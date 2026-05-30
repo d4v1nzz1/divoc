@@ -117,14 +117,36 @@ Revisión y QA del panel `apps/divoc-ops` — iteración UX, audit log endpoint,
   - TopBar: acepta `children` para badges/acciones contextuales
   - Typecheck limpio en todo el monorepo
 
-## Next Up — Fase 1 (cierre)
+## ✅ BASE 100% COMPLETA — 2026-05-30
 
-1. Seguimiento a Janeth: DNS, datos semilla y aprobación del video — Alta (bloqueado — externo)
-2. [x] OpenAPI / Swagger en `/api/docs` (dev only) — 2026-05-30
-3. [x] Tests unitarios: 18 tests, state machine + LoginError — 2026-05-30
-4. [x] Manual de usuario `docs/MANUAL.md` — 2026-05-30
-5. [x] `git init` + commit inicial + tag `v1.0.0-fase-1` — 2026-05-30
-6. Deploy en Hetzner + smoke tests en producción — Alta (bloqueado por item 1)
+Todo el código técnico está listo. Lo que resta es infraestructura de producción (bloqueada por Janeth).
+
+### Completado en cierre de base (2026-05-30)
+- [x] OpenAPI / Swagger en `/api/docs` (dev only)
+- [x] 37 tests pasando: 18 unit + 19 integración (auth + reservaciones)
+- [x] `docs/MANUAL.md` — manual de usuario
+- [x] `docs/FAQ.md` — 11 preguntas frecuentes del equipo ops
+- [x] `HITO_3_CHECKLIST.md` actualizado — refleja estado real
+- [x] Código limpio: sin TODOs ni console.logs de debug
+- [x] `git tag v1.0.0-fase-1` y `v2.0.0-fase-2`
+- [x] 5 bugs post-mockup corregidos (clientId, realtime, driver status, token loop, audit)
+- [x] PostgreSQL 18 nativo configurado — sin dependencia de Docker para dev
+
+### Pendiente — bloqueado por Janeth (externo)
+1. Seguimiento a Janeth: DNS, datos semilla y aprobación del video — Alta
+2. Deploy en Hetzner + SSL + smoke tests en producción
+3. Cron job de backups activo en servidor
+4. Prueba de restore validada
+5. Capacitación inicial (4 hrs contractuales)
+6. Firma Acta de Aceptación → cobro $32,000 MXN
+
+## Fine-tuning disponible (sin Janeth)
+
+- UX polish: animaciones, micro-interacciones, estados vacíos con ilustraciones
+- Accesibilidad WCAG AA en cdivoc-web y divoc-ops
+- Performance: lazy loading de módulos en divoc-ops, LCP cdivoc-web
+- Seed data con datos ficticios realistas para demo a Janeth
+- Reporte semanal en PDF automático (scripts/generate_weekly_report_pdf.ps1 ya existe)
 
 ## Fase 2 — Plan (inicia tras cobro de Hito 3)
 
