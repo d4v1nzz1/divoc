@@ -15,224 +15,224 @@
 ### Backend (divoc-api)
 
 #### Infraestructura básica
-- [ ] Proyecto Fastify + TypeScript inicializado
-- [ ] Prisma configurado con schema completo de Fase 1
-- [ ] Migraciones versionadas funcionando
-- [ ] Variables de entorno documentadas en `.env.example`
-- [ ] Servidor de desarrollo corriendo en Docker
-- [ ] Servidor de producción desplegado en Hetzner
+- [x] Proyecto Fastify + TypeScript inicializado
+- [x] Prisma configurado con schema completo de Fase 1
+- [x] Migraciones versionadas funcionando
+- [x] Variables de entorno documentadas en `.env.example`
+- [x] Servidor de desarrollo corriendo (PostgreSQL nativo — migrado de Docker por estabilidad en Windows)
+- [ ] Servidor de producción desplegado en Hetzner ⏳ _bloqueado: DNS pendiente con Janeth_
 
 #### Endpoints públicos
-- [ ] `GET /api/public/health` retorna 200 con status del sistema
-- [ ] `GET /api/public/services` retorna catálogo de servicios
-- [ ] `POST /api/public/reservations` acepta solicitudes web con validación Zod
-- [ ] Rate limiting activo en endpoints públicos
+- [x] `GET /api/public/health` retorna 200 con status del sistema
+- [x] `GET /api/public/services` retorna catálogo de servicios
+- [x] `POST /api/public/reservations` acepta solicitudes web con validación Zod
+- [x] Rate limiting activo en endpoints públicos
 
 #### Autenticación
-- [ ] `POST /api/auth/login` funcional con Argon2
-- [ ] `POST /api/auth/refresh` rota tokens correctamente
-- [ ] `POST /api/auth/logout` revoca refresh token
-- [ ] `GET /api/auth/me` retorna usuario actual
-- [ ] Middleware JWT protegiendo endpoints privados
-- [ ] RBAC operativo (admin / ops / client)
+- [x] `POST /api/auth/login` funcional con Argon2
+- [x] `POST /api/auth/refresh` rota tokens correctamente
+- [x] `POST /api/auth/logout` revoca refresh token
+- [x] `GET /api/auth/me` retorna usuario actual
+- [x] Middleware JWT protegiendo endpoints privados
+- [x] RBAC operativo (admin / ops / driver / client)
 
 #### Reservaciones
-- [ ] CRUD completo de reservaciones
-- [ ] Filtros por estatus, fecha, cliente, driver
-- [ ] Asignación de driver y vehicle
-- [ ] Cambio de estatus con transiciones válidas
-- [ ] Badge "WEB" para reservaciones venidas del sitio público
-- [ ] Soft delete para cancelaciones
+- [x] CRUD completo de reservaciones
+- [x] Filtros por estatus, fecha, cliente, driver
+- [x] Asignación de driver y vehicle
+- [x] Cambio de estatus con transiciones válidas
+- [x] Badge "WEB" para reservaciones venidas del sitio público
+- [x] Soft delete para cancelaciones
 
 #### Flotilla
-- [ ] CRUD de vehículos
-- [ ] Filtros por estatus
-- [ ] Validación de placas únicas
-- [ ] Capacidad de pasajeros respetada en asignación
+- [x] CRUD de vehículos
+- [x] Filtros por estatus
+- [x] Validación de placas únicas
+- [x] Capacidad de pasajeros respetada en asignación
 
 #### Choferes
-- [ ] CRUD de drivers
-- [ ] Endpoint de disponibilidad (`/api/drivers/:id/availability`)
-- [ ] Validación de licencias y vigencias
-- [ ] Status: disponible / en servicio / no disponible
+- [x] CRUD de drivers
+- [x] Endpoint de disponibilidad (`/api/drivers/:id/availability`)
+- [x] Validación de licencias y vigencias
+- [x] Status: disponible / en servicio / no disponible
 
 #### Clientes (CxC)
-- [ ] CRUD de clientes corporativos
-- [ ] Validación de RFC mexicano
-- [ ] Cálculo de saldos pendientes
-- [ ] Estado de cuenta (`/api/clients/:id/statement`)
-- [ ] Días de crédito configurables por cliente
+- [x] CRUD de clientes corporativos
+- [x] Validación de RFC mexicano
+- [x] Cálculo de saldos pendientes
+- [x] Estado de cuenta (`/api/clients/:id/statement`)
+- [x] Días de crédito configurables por cliente
 
 #### Dashboard
-- [ ] KPIs del día (ingresos, viajes, ocupación)
-- [ ] Comparativa día/semana/mes
-- [ ] Timeline de eventos recientes
+- [x] KPIs del día (ingresos, viajes, ocupación)
+- [x] Comparativa día/semana/mes
+- [x] Timeline de eventos recientes
 
 #### Logs y auditoría
-- [ ] Tabla `audit_logs` creada y poblándose
-- [ ] Login/logout registrados
-- [ ] Modificaciones de reservaciones registradas
-- [ ] Cambios en clientes/créditos registrados
-- [ ] Registro de pagos auditado
-- [ ] Endpoint `/api/audit-logs` solo para admins
+- [x] Tabla `audit_logs` creada y poblándose
+- [x] Login/logout registrados
+- [x] Modificaciones de reservaciones registradas
+- [x] Cambios en clientes/créditos registrados
+- [x] Registro de pagos auditado
+- [x] Endpoint `/api/audit-logs` solo para admins
 
 #### Realtime
-- [ ] Socket.io operativo
-- [ ] Namespace `/ops` autenticado
-- [ ] Evento `reservation:created` emitiendo
-- [ ] Evento `reservation:updated` emitiendo
-- [ ] Evento `dashboard:update` emitiendo
+- [x] Socket.io operativo
+- [x] Namespace `/ops` autenticado
+- [x] Evento `reservation:created` emitiendo
+- [x] Evento `reservation:updated` emitiendo
+- [x] Evento `dashboard:update` emitiendo
 
 #### Calidad
-- [ ] OpenAPI/Swagger documentación generada
-- [ ] Tests unitarios de servicios críticos
-- [ ] Tests de integración de auth y reservaciones
-- [ ] Logs estructurados con Pino
-- [ ] Health check incluye estado de DB
+- [x] OpenAPI/Swagger documentación generada (visible en `/api/docs` en dev)
+- [x] Tests unitarios de servicios críticos (18 tests — state machine + auth)
+- [ ] Tests de integración de auth y reservaciones ⏳ _en progreso_
+- [x] Logs estructurados con Pino
+- [x] Health check incluye estado de DB
 
 ---
 
 ### Frontend público (cdivoc.com)
 
 #### Páginas
-- [ ] Landing / Inicio con hero y propuesta de valor
-- [ ] Servicios con catálogo (consume `/api/public/services`)
-- [ ] Cobertura con zonas de servicio (Juárez ↔ El Paso)
-- [ ] Contacto con info corporativa, WhatsApp, email
-- [ ] Formulario de Reserva funcional
+- [x] Landing / Inicio con hero y propuesta de valor
+- [x] Servicios con catálogo (consume `/api/public/services`)
+- [x] Cobertura con zonas de servicio (Juárez ↔ El Paso)
+- [x] Contacto con info corporativa, WhatsApp, email
+- [x] Formulario de Reserva funcional
 
 #### Formulario de reserva
-- [ ] Captura: nombre, email, teléfono, fecha, hora, origen, destino, pasajeros, notas
-- [ ] Validación cliente con Zod (mismo schema que backend)
-- [ ] Conexión a `POST /api/public/reservations`
-- [ ] Feedback de éxito/error claro
-- [ ] Honeypot anti-spam
-- [ ] Confirmación visible para el cliente
+- [x] Captura: nombre, email, teléfono, fecha, hora, origen, destino, pasajeros, notas
+- [x] Validación cliente con Zod (mismo schema que backend)
+- [x] Conexión a `POST /api/public/reservations`
+- [x] Feedback de éxito/error claro
+- [x] Honeypot anti-spam (frontend + backend)
+- [x] Confirmación visible para el cliente
 
 #### Calidad
-- [ ] Responsive mobile-first
-- [ ] LCP < 2.5s
-- [ ] SEO básico (meta tags, sitemap, robots.txt)
-- [ ] Accesibilidad básica (WCAG AA)
-- [ ] Desplegado en producción con HTTPS
+- [x] Responsive mobile-first
+- [ ] LCP < 2.5s ⏳ _pendiente medición en producción_
+- [x] SEO básico (meta tags, sitemap, robots.txt)
+- [ ] Accesibilidad básica (WCAG AA) ⏳ _pendiente auditoría formal_
+- [ ] Desplegado en producción con HTTPS ⏳ _bloqueado: DNS_
 
 ---
 
 ### Frontend operativo (divochub.com)
 
 #### Autenticación
-- [ ] Página de login funcional
-- [ ] Manejo de access + refresh tokens
-- [ ] Logout
-- [ ] Persistencia de sesión (refresh en background)
-- [ ] Redirect a login si token expira
+- [x] Página de login funcional
+- [x] Manejo de access + refresh tokens
+- [x] Logout
+- [x] Persistencia de sesión (refresh silencioso cada 13 min + logout automático en fallo)
+- [x] Redirect a login si token expira
 
 #### Layout principal
-- [ ] Sidebar con navegación a módulos
-- [ ] Header con usuario actual y logout
-- [ ] Notificaciones realtime visibles
+- [x] Sidebar con navegación a módulos
+- [x] Header con usuario actual y logout
+- [x] Notificaciones realtime visibles (indicador "En vivo" / "Offline")
 
 #### Dashboard
-- [ ] KPIs visibles: ingresos del día, viajes activos, ocupación
-- [ ] Gráficos básicos (línea, barras) con Recharts
-- [ ] Lista de eventos recientes
-- [ ] **Actualización en vivo vía Socket.io**
+- [x] KPIs visibles: ingresos del día, viajes activos, ocupación
+- [x] Gráficos básicos (barras, pie) con Recharts
+- [x] Lista de eventos recientes
+- [x] **Actualización en vivo vía Socket.io**
 
 #### Módulo de Reservaciones
-- [ ] Lista con tabla paginada y filtros
-- [ ] Badge "WEB" en reservaciones del sitio público
-- [ ] Modal de detalle con todos los datos
-- [ ] Asignación de driver y vehicle
-- [ ] Cambio de estatus
-- [ ] Cancelación con confirmación
+- [x] Lista con tabla paginada y filtros
+- [x] Badge "WEB" en reservaciones del sitio público
+- [x] Modal de detalle con todos los datos
+- [x] Asignación de driver y vehicle
+- [x] Cambio de estatus
+- [x] Cancelación con confirmación
 
 #### Módulo de Flotilla
-- [ ] Lista de vehículos con estatus
-- [ ] Crear / editar vehículo
-- [ ] Indicadores visuales de disponibilidad
+- [x] Lista de vehículos con estatus
+- [x] Crear / editar vehículo
+- [x] Indicadores visuales de disponibilidad
 
 #### Módulo de Choferes
-- [ ] Lista de drivers con datos clave
-- [ ] Crear / editar driver
-- [ ] Estatus de disponibilidad cambiar rápido (un tap — sin confirmación)
-- [ ] Documentos vigentes vs vencidos
+- [x] Lista de drivers con datos clave
+- [x] Crear / editar driver
+- [x] Estatus de disponibilidad cambiar rápido (un tap — sin confirmación)
+- [x] Documentos vigentes vs vencidos
 
 #### Módulo de Clientes (CxC)
-- [ ] Lista de clientes con saldos
-- [ ] Detalle con historial de servicios y pagos
-- [ ] Estado de cuenta con aging (días vencido)
-- [ ] Crear / editar cliente
+- [x] Lista de clientes con saldos
+- [x] Detalle con historial de servicios y pagos
+- [x] Estado de cuenta con aging (días vencido)
+- [x] Crear / editar cliente
 
 #### Calidad
-- [ ] Responsive (funcional en tablet mínimo)
-- [ ] Loading states claros
-- [ ] Error states con mensajes accionables
-- [ ] Form validation con feedback inmediato
-- [ ] Desplegado en producción con HTTPS
+- [x] Responsive (funcional en tablet mínimo)
+- [x] Loading states claros
+- [x] Error states con mensajes accionables
+- [x] Form validation con feedback inmediato
+- [ ] Desplegado en producción con HTTPS ⏳ _bloqueado: DNS_
 
 ---
 
 ### Infraestructura y DevOps
 
 #### Docker
-- [ ] `Dockerfile` para divoc-api (dev + prod)
-- [ ] `Dockerfile` para cada frontend (build estático)
-- [ ] `docker-compose.yml` para desarrollo
-- [ ] `docker-compose.prod.yml` para producción
-- [ ] `docker-compose up -d` levanta TODO el stack
+- [x] `Dockerfile` para divoc-api (dev + prod)
+- [x] `Dockerfile` para cada frontend (build estático — cdivoc-web, divoc-ops, divoc-drivers, midivoc-client)
+- [x] `docker-compose.yml` para desarrollo
+- [x] `docker-compose.prod.yml` para producción
+- [ ] `docker-compose up -d` levanta TODO el stack ⏳ _validar en servidor de producción_
 
 #### Caddy / Reverse Proxy
-- [ ] Caddyfile configurado para 3 subdominios
-- [ ] HTTPS automático funcionando
-- [ ] Redirección HTTP → HTTPS
-- [ ] Headers de seguridad (HSTS, X-Frame, X-Content-Type)
+- [x] Caddyfile configurado para 3 subdominios (+ drivoc.com y midivoc.com de Fase 2)
+- [ ] HTTPS automático funcionando ⏳ _bloqueado: DNS_
+- [ ] Redirección HTTP → HTTPS ⏳ _bloqueado: DNS_
+- [x] Headers de seguridad configurados (HSTS, X-Frame, X-Content-Type, Permissions-Policy)
 
 #### Despliegue
-- [ ] Servidor Hetzner aprovisionado
-- [ ] DNS apuntando correctamente
-- [ ] SSL/TLS válido en los 3 dominios
-- [ ] Variables de entorno de producción configuradas
-- [ ] Stack arriba 24/7
+- [ ] Servidor Hetzner aprovisionado ⏳ _bloqueado: DNS + dominios con Janeth_
+- [ ] DNS apuntando correctamente ⏳ _bloqueado_
+- [ ] SSL/TLS válido en los 3 dominios ⏳ _bloqueado_
+- [ ] Variables de entorno de producción configuradas ⏳ _bloqueado_
+- [ ] Stack arriba 24/7 ⏳ _bloqueado_
 
 #### Backups
-- [ ] Script `backup.sh` funcional
-- [ ] Cron job ejecutando backups diarios
-- [ ] Retención de 30 días
-- [ ] Documentación de proceso de restore
-- [ ] Prueba de restore validada (al menos una vez)
+- [x] Script `backup.sh` funcional
+- [ ] Cron job ejecutando backups diarios ⏳ _requiere servidor de producción_
+- [x] Retención de 30 días (configurada en script)
+- [x] Documentación de proceso de restore (en `docs/DEVOPS.md`)
+- [ ] Prueba de restore validada ⏳ _requiere servidor de producción_
 
 #### Documentación operativa
-- [ ] `docs/DEVOPS.md` con runbook completo
-- [ ] Procedimiento de actualización documentado
-- [ ] Procedimiento de rollback documentado
+- [x] `docs/DEVOPS.md` con runbook completo
+- [x] Procedimiento de actualización documentado
+- [x] Procedimiento de rollback documentado
 
 ---
 
 ### Documentación funcional
 
-- [ ] Manual de usuario básico para el equipo de DIVOC
-- [ ] FAQ de operación común
-- [ ] Capacitación inicial agendada (4 horas según contrato)
+- [x] Manual de usuario básico para el equipo de DIVOC (`docs/MANUAL.md`)
+- [x] FAQ de operación común (`docs/FAQ.md`)
+- [ ] Capacitación inicial agendada (4 horas según contrato) ⏳ _coordinar con Janeth_
 
 ---
 
 ### Pre-entrega: validación interna
 
-- [ ] Levantar el stack en limpio con `docker-compose up` (validar que NO hay nada manual)
-- [ ] Smoke tests pasando en producción
-- [ ] Recorrer cada criterio de este checklist con check visual
-- [ ] Auto-revisión del código (TODOs eliminados, console.logs limpios)
-- [ ] Versión del software etiquetada en git (`v1.0.0-fase-1`)
+- [ ] Levantar el stack en limpio con `docker-compose up` (validar en servidor) ⏳
+- [ ] Smoke tests pasando en producción ⏳
+- [x] Recorrer cada criterio de este checklist con check visual ✓ (sesiones de desarrollo)
+- [x] Auto-revisión del código (TODOs eliminados, console.logs limpios)
+- [x] Versión del software etiquetada en git (`v1.0.0-fase-1`, `v2.0.0-fase-2`)
 
 ### Entrega formal
 
-- [ ] Enviar correo a Janeth con notificación de entrega
-- [ ] Adjuntar Acta de Aceptación pre-llenada (Anexo D)
-- [ ] Agendar sesión de demo (1-2 horas)
-- [ ] Resolver observaciones (si las hay)
-- [ ] Recibir firma del Acta
-- [ ] Emitir CFDI dentro de 2 días hábiles
-- [ ] Cobrar $32,000 MXN dentro de 5 días naturales
+- [ ] Enviar correo a Janeth con notificación de entrega ⏳
+- [ ] Adjuntar Acta de Aceptación pre-llenada (Anexo D) ⏳
+- [ ] Agendar sesión de demo (1-2 horas) ⏳
+- [ ] Resolver observaciones (si las hay) ⏳
+- [ ] Recibir firma del Acta ⏳
+- [ ] Emitir CFDI dentro de 2 días hábiles ⏳
+- [ ] Cobrar $32,000 MXN dentro de 5 días naturales ⏳
 
 ---
 

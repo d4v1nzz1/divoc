@@ -1,0 +1,117 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+// Mock Prisma and argon2 before importing the service
+vi.mock('@divoc/db', () => ({
+  prisma: {
+    user: {
+      findUnique: vi.fn(),
+      update: vi.fn(),
+    },
+    refreshToken: {
+      deleteMany: vi.fn(),
+      create: vi.fn(),
+      findUnique: vi.fn(),
+      update: vi.fn(),
+      updateMany: vi.fn(),
+    },
+    auditLog: {
+      create: vi.fn(),
+    },
+  },
+  Prisma: {
+    InputJsonObject: {},
+  },
+}))
+
+vi.mock('argon2', () => ({
+  verify: vi.fn(),
+  hash: vi.fn(),
+}))
+
+import { prisma } from '@divoc/db'
+import * as argon2 from 'argon2'
+import { login, LoginError } from './auth.service'
+
+const mockUser = {
+  id: 'user-uuid-1',
+  email: 'admin@divoc.mx',
+  name: 'Admin DIVOC',
+  role: 'admin' as const,
+  active: true,
+  passwordHash: '$argon2id$v=19$mock-hash',
+  lastLogin: null,
+  clientId: null,
+  driverId: null,
+  createdAt: new Date(),
+  updatedAt: new Date(),
+  refreshTokens: [],
+  auditLogs: [],
+  createdReservations: [],
+  recordedPayments: [],
+}
+
+describe('auth.service — login integration', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.refreshToken.deleteMany).mockResolvedValue({ count: 0 })
+    vi.mocked(prisma.refreshToken.create).mockResolvedValue({} as never)
+    vi.mocked(prisma.user.update).mockResolvedValue(mockUser)
+    vi.mocked(prisma.auditLog.create).mockResolvedValue({} as never)
+  })
+
+  it('throws LoginError when user is not found', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue(null)
+    await expect(login('noexiste@divoc.mx', 'cualquier', null, null))
+      .rejects.toBeInstanceOf(LoginError)
+  })
+
+  it('throws LoginError when password is incorrect', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue(mockUser)
+    vi.mocked(argon2.verify).mockResolvedValue(false)
+    await expect(login(mockUser.email, 'incorrecta', null, null))
+      .rejects.toBeInstanceOf(LoginError)
+  })
+
+  it('throws 403 when account is disabled', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ ...mockUser, active: false })
+    vi.mocked(argon2.verify).mockResolvedValue(true)
+    await expect(login(mockUser.email, 'correcta', null, null))
+      .rejects.toMatchObject({ statusCode: 403 })
+  })
+
+  it('returns JWT payload and user on valid credentials', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue(mockUser)
+    vi.mocked(argon2.verify).mockResolvedValue(true)
+
+    const result = await login(mockUser.email, 'correcta', '127.0.0.1', 'test-agent')
+
+    expect(result.jwtPayload.sub).toBe(mockUser.id)
+    expect(result.jwtPayload.email).toBe(mockUser.email)
+    expect(result.jwtPayload.role).toBe(mockUser.role)
+    expect(result.user.email).toBe(mockUser.email)
+    expect(result.rawRefreshToken).toBeTypeOf('string')
+    expect(result.rawRefreshToken.length).toBeGreaterThan(10)
+  })
+
+  it('creates an audit log on successful login', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue(mockUser)
+    vi.mocked(argon2.verify).mockResolvedValue(true)
+
+    await login(mockUser.email, 'correcta', '127.0.0.1', null)
+
+    const auditCalls = vi.mocked(prisma.auditLog.create).mock.calls
+    const loginLog = auditCalls.find(c => (c[0] as { data: { action: string } }).data.action === 'LOGIN')
+    expect(loginLog).toBeDefined()
+  })
+
+  it('creates a LOGIN_FAILED audit log on wrong password', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue(mockUser)
+    vi.mocked(argon2.verify).mockResolvedValue(false)
+
+    await login(mockUser.email, 'incorrecta', '127.0.0.1', null).catch(() => {})
+
+    const auditCalls = vi.mocked(prisma.auditLog.create).mock.calls
+    const failLog = auditCalls.find(c => (c[0] as { data: { action: string } }).data.action === 'LOGIN_FAILED')
+    expect(failLog).toBeDefined()
+  })
+})

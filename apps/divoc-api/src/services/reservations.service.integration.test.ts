@@ -1,0 +1,165 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+vi.mock('@divoc/db', () => ({
+  prisma: {
+    reservation: {
+      create: vi.fn(),
+      findUnique: vi.fn(),
+      findFirst: vi.fn(),
+      update: vi.fn(),
+      count: vi.fn(),
+      findMany: vi.fn(),
+    },
+    service: { create: vi.fn() },
+    auditLog: { create: vi.fn() },
+    user: { findFirst: vi.fn() },
+    $transaction: vi.fn(),
+  },
+  Prisma: {
+    PrismaClientKnownRequestError: class extends Error {
+      code: string
+      constructor(msg: string, opts: { code: string; clientVersion: string }) {
+        super(msg)
+        this.code = opts.code
+      }
+    },
+    Decimal: class Decimal {
+      constructor(public val: number) {}
+      toString() { return String(this.val) }
+    },
+    InputJsonObject: {},
+  },
+}))
+
+vi.mock('../realtime/socket', () => ({
+  emitToOps: vi.fn(),
+  emitDashboardUpdate: vi.fn(),
+  emitToDriver: vi.fn(),
+}))
+
+import { prisma } from '@divoc/db'
+import { emitToOps, emitDashboardUpdate } from '../realtime/socket'
+import {
+  confirmReservation,
+  cancelReservation,
+} from './reservations.service'
+import { isValidTransition } from '../lib/reservation-transitions'
+import type { ReservationStatus } from '@divoc/shared-types'
+
+const mockReservation = {
+  id: 'res-uuid-1',
+  folio: 'DIV-20260530-AAABBB',
+  status: 'pending' as ReservationStatus,
+  driverId: null,
+  passengerName: 'Juan Garcia',
+  passengerPhone: null,
+  passengerEmail: 'juan@empresa-demo.com',
+  pickup: 'Hotel Camino Real',
+  dropoff: 'Puente Cordova',
+  scheduledAt: new Date(),
+  passengers: 2,
+  luggage: 1,
+  notes: null,
+  internalNotes: null,
+  channel: 'web',
+  clientId: null,
+  createdById: null,
+  confirmedAt: null,
+  startedAt: null,
+  completedAt: null,
+  cancelledAt: null,
+  cancellationReason: null,
+  vehicleId: null,
+  createdAt: new Date(),
+  updatedAt: new Date(),
+  driver: null,
+  vehicle: null,
+  client: null,
+  createdBy: null,
+  service: null,
+}
+
+describe('reservations.service — status transitions integration', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.auditLog.create).mockResolvedValue({} as never)
+  })
+
+  describe('state machine — isValidTransition', () => {
+    const validPaths: [ReservationStatus, ReservationStatus][] = [
+      ['pending', 'confirmed'],
+      ['confirmed', 'assigned'],
+      ['assigned', 'in_progress'],
+      ['in_progress', 'completed'],
+      ['in_progress', 'no_show'],
+    ]
+    const invalidPaths: [ReservationStatus, ReservationStatus][] = [
+      ['completed', 'pending'],
+      ['cancelled', 'confirmed'],
+      ['pending', 'completed'],
+      ['in_progress', 'pending'],
+    ]
+
+    it.each(validPaths)('%s → %s is valid', (from, to) => {
+      expect(isValidTransition(from, to)).toBe(true)
+    })
+
+    it.each(invalidPaths)('%s → %s is invalid', (from, to) => {
+      expect(isValidTransition(from, to)).toBe(false)
+    })
+  })
+
+  describe('confirmReservation', () => {
+    it('transitions pending → confirmed and emits to ops', async () => {
+      vi.mocked(prisma.reservation.findUnique).mockResolvedValue({
+        ...mockReservation, status: 'pending', driverId: null,
+      } as never)
+      vi.mocked(prisma.reservation.update).mockResolvedValue({
+        ...mockReservation, status: 'confirmed',
+      } as never)
+
+      await confirmReservation('res-uuid-1', 'user-admin', null)
+
+      expect(prisma.reservation.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ status: 'confirmed' }) }),
+      )
+      expect(emitToOps).toHaveBeenCalledWith('reservation:status_changed', expect.objectContaining({ to: 'confirmed' }))
+      expect(emitDashboardUpdate).toHaveBeenCalled()
+    })
+
+    it('throws 422 on invalid transition (e.g. completed → confirmed)', async () => {
+      vi.mocked(prisma.reservation.findUnique).mockResolvedValue({
+        ...mockReservation, status: 'completed', driverId: null,
+      } as never)
+
+      await expect(confirmReservation('res-uuid-1', 'user-admin', null))
+        .rejects.toMatchObject({ statusCode: 422 })
+    })
+  })
+
+  describe('cancelReservation', () => {
+    it('cancels a pending reservation and emits to ops', async () => {
+      vi.mocked(prisma.reservation.findUnique).mockResolvedValue({
+        ...mockReservation, status: 'pending', driverId: null,
+      } as never)
+      vi.mocked(prisma.reservation.update).mockResolvedValue({
+        ...mockReservation, status: 'cancelled',
+      } as never)
+
+      await cancelReservation('res-uuid-1', 'Solicitado por cliente', 'user-admin', null)
+
+      expect(prisma.reservation.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ status: 'cancelled', cancellationReason: 'Solicitado por cliente' }),
+        }),
+      )
+      expect(emitToOps).toHaveBeenCalledWith('reservation:status_changed', expect.objectContaining({ to: 'cancelled' }))
+    })
+
+    it('throws 404 when reservation does not exist', async () => {
+      vi.mocked(prisma.reservation.findUnique).mockResolvedValue(null)
+      await expect(cancelReservation('no-existe', 'razón', 'user-admin', null))
+        .rejects.toMatchObject({ statusCode: 404 })
+    })
+  })
+})
