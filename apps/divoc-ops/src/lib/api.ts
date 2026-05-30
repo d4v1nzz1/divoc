@@ -22,11 +22,12 @@ async function req<T>(path: string, options: RequestInit = {}): Promise<T> {
     credentials: 'include',
   })
 
-  if (res.status === 401) {
+  // 401 = token expired/invalid, 403 = wrong role (stale token) — both require re-login
+  if (res.status === 401 || res.status === 403) {
     localStorage.removeItem('divoc_token')
     localStorage.removeItem('divoc_user')
     window.location.href = '/login'
-    throw new ApiError(401, 'No autorizado')
+    throw new ApiError(res.status, 'No autorizado')
   }
 
   if (!res.ok) {
