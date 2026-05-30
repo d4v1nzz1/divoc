@@ -1,0 +1,271 @@
+import { prisma, Prisma } from '@divoc/db'
+import type {
+  CreateClientPayload,
+  UpdateClientPayload,
+  ClientFilters,
+} from '@divoc/shared-types'
+
+async function writeAuditLog(
+  action: 'CREATE' | 'UPDATE',
+  resourceId: string,
+  userId: string,
+  ip: string | null,
+  payload?: Prisma.InputJsonValue,
+): Promise<void> {
+  await prisma.auditLog.create({
+    data: {
+      action,
+      resource: 'client',
+      resourceId,
+      userId,
+      ip: ip ?? undefined,
+      payload,
+    },
+  })
+}
+
+const clientSummarySelect = {
+  id: true,
+  rfc: true,
+  name: true,
+  commercialName: true,
+  phone: true,
+  email: true,
+  contactName: true,
+  creditDays: true,
+  creditLimit: true,
+  active: true,
+  createdAt: true,
+  updatedAt: true,
+} as const
+
+const clientDetailSelect = {
+  ...clientSummarySelect,
+  address: true,
+  contactRole: true,
+  paymentTerms: true,
+} as const
+
+export async function listClients(filters: ClientFilters) {
+  const where: Prisma.ClientWhereInput = {
+    ...(filters.active !== undefined && { active: filters.active }),
+    ...(filters.search && {
+      OR: [
+        { name: { contains: filters.search, mode: 'insensitive' } },
+        { rfc: { contains: filters.search.toUpperCase() } },
+        { commercialName: { contains: filters.search, mode: 'insensitive' } },
+      ],
+    }),
+  }
+
+  const [total, data] = await prisma.$transaction([
+    prisma.client.count({ where }),
+    prisma.client.findMany({
+      where,
+      select: clientSummarySelect,
+      orderBy: [{ active: 'desc' }, { name: 'asc' }],
+      skip: (filters.page - 1) * filters.limit,
+      take: filters.limit,
+    }),
+  ])
+
+  return {
+    data,
+    meta: {
+      page: filters.page,
+      limit: filters.limit,
+      total,
+      totalPages: Math.ceil(total / filters.limit),
+    },
+  }
+}
+
+export async function getClient(id: string) {
+  const client = await prisma.client.findUnique({
+    where: { id },
+    select: clientDetailSelect,
+  })
+
+  if (!client) {
+    throw Object.assign(new Error('Client not found'), { statusCode: 404 })
+  }
+
+  return client
+}
+
+export async function createClient(
+  data: CreateClientPayload,
+  userId: string,
+  ip: string | null,
+) {
+  try {
+    const client = await prisma.client.create({
+      data: {
+        rfc: data.rfc.trim().toUpperCase(),
+        name: data.name.trim(),
+        commercialName: data.commercialName?.trim(),
+        address: data.address?.trim(),
+        phone: data.phone?.trim(),
+        email: data.email?.trim().toLowerCase(),
+        contactName: data.contactName?.trim(),
+        contactRole: data.contactRole?.trim(),
+        creditDays: data.creditDays ?? 0,
+        creditLimit: data.creditLimit !== undefined
+          ? new Prisma.Decimal(data.creditLimit)
+          : undefined,
+        paymentTerms: data.paymentTerms?.trim(),
+      },
+      select: clientDetailSelect,
+    })
+
+    await writeAuditLog('CREATE', client.id, userId, ip, {
+      rfc: client.rfc,
+      name: client.name,
+    } satisfies Prisma.InputJsonObject)
+
+    return client
+  } catch (err) {
+    handleKnownPrismaError(err)
+    throw err
+  }
+}
+
+export async function updateClient(
+  id: string,
+  data: UpdateClientPayload,
+  userId: string,
+  ip: string | null,
+) {
+  const existing = await prisma.client.findUnique({
+    where: { id },
+    select: { id: true },
+  })
+
+  if (!existing) {
+    throw Object.assign(new Error('Client not found'), { statusCode: 404 })
+  }
+
+  try {
+    const client = await prisma.client.update({
+      where: { id },
+      data: {
+        ...(data.rfc !== undefined && { rfc: data.rfc.trim().toUpperCase() }),
+        ...(data.name !== undefined && { name: data.name.trim() }),
+        ...(data.commercialName !== undefined && {
+          commercialName: data.commercialName?.trim() || null,
+        }),
+        ...(data.address !== undefined && { address: data.address?.trim() || null }),
+        ...(data.phone !== undefined && { phone: data.phone?.trim() || null }),
+        ...(data.email !== undefined && {
+          email: data.email?.trim().toLowerCase() || null,
+        }),
+        ...(data.contactName !== undefined && {
+          contactName: data.contactName?.trim() || null,
+        }),
+        ...(data.contactRole !== undefined && {
+          contactRole: data.contactRole?.trim() || null,
+        }),
+        ...(data.creditDays !== undefined && { creditDays: data.creditDays }),
+        ...(data.creditLimit !== undefined && {
+          creditLimit: data.creditLimit !== null
+            ? new Prisma.Decimal(data.creditLimit)
+            : null,
+        }),
+        ...(data.paymentTerms !== undefined && {
+          paymentTerms: data.paymentTerms?.trim() || null,
+        }),
+        ...(data.active !== undefined && { active: data.active }),
+      },
+      select: clientDetailSelect,
+    })
+
+    await writeAuditLog('UPDATE', id, userId, ip, {
+      fields: Object.keys(data),
+    } satisfies Prisma.InputJsonObject)
+
+    return client
+  } catch (err) {
+    handleKnownPrismaError(err)
+    throw err
+  }
+}
+
+export async function getClientStatement(id: string) {
+  const client = await prisma.client.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      rfc: true,
+      name: true,
+      commercialName: true,
+      creditDays: true,
+      creditLimit: true,
+      active: true,
+    },
+  })
+
+  if (!client) {
+    throw Object.assign(new Error('Client not found'), { statusCode: 404 })
+  }
+
+  const [invoices, reservationCount] = await prisma.$transaction([
+    prisma.invoice.findMany({
+      where: { clientId: id },
+      select: {
+        id: true,
+        folio: true,
+        amount: true,
+        amountPaid: true,
+        currency: true,
+        status: true,
+        issuedAt: true,
+        dueAt: true,
+        notes: true,
+      },
+      orderBy: { issuedAt: 'desc' },
+      take: 100,
+    }),
+    prisma.reservation.count({ where: { clientId: id } }),
+  ])
+
+  const zero = new Prisma.Decimal(0)
+
+  const activeInvoices = invoices.filter(
+    inv => inv.status === 'emitted' || inv.status === 'overdue',
+  )
+
+  const balance = activeInvoices.reduce(
+    (sum, inv) => sum.add(inv.amount).minus(inv.amountPaid),
+    zero,
+  )
+
+  const nonCancelledInvoices = invoices.filter(inv => inv.status !== 'cancelled')
+  const totalInvoiced = nonCancelledInvoices.reduce(
+    (sum, inv) => sum.add(inv.amount),
+    zero,
+  )
+  const totalPaid = nonCancelledInvoices.reduce(
+    (sum, inv) => sum.add(inv.amountPaid),
+    zero,
+  )
+
+  return {
+    client,
+    statement: {
+      balance,
+      totalInvoiced,
+      totalPaid,
+      invoiceCount: nonCancelledInvoices.length,
+      overdueCount: invoices.filter(inv => inv.status === 'overdue').length,
+      reservationCount,
+    },
+    invoices,
+  }
+}
+
+function handleKnownPrismaError(err: unknown): void {
+  if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+    const fields = Array.isArray(err.meta?.target) ? err.meta.target.join(', ') : 'unique field'
+    throw Object.assign(new Error(`Duplicate value for ${fields}`), { statusCode: 409 })
+  }
+}

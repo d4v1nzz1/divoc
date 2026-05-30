@@ -1,0 +1,258 @@
+import { z } from 'zod'
+
+// ============================================================
+// AUTH
+// ============================================================
+
+export const loginSchema = z.object({
+  email: z.string().email(),
+  password: z.string().min(8).max(128),
+})
+export type LoginPayload = z.infer<typeof loginSchema>
+
+export const authUserDto = z.object({
+  id: z.string().uuid(),
+  email: z.string().email(),
+  name: z.string(),
+  role: z.enum(['admin', 'ops', 'driver', 'client']),
+})
+export type AuthUserDto = z.infer<typeof authUserDto>
+
+export type JwtPayload = {
+  sub: string
+  email: string
+  role: 'admin' | 'ops' | 'driver' | 'client'
+}
+
+// ============================================================
+// RESERVATIONS
+// ============================================================
+
+export const RESERVATION_STATUSES = [
+  'pending', 'confirmed', 'assigned', 'in_progress', 'completed', 'cancelled', 'no_show',
+] as const
+export type ReservationStatus = (typeof RESERVATION_STATUSES)[number]
+
+export const RESERVATION_CHANNELS = [
+  'web', 'whatsapp', 'phone', 'email', 'in_person',
+] as const
+export type ReservationChannel = (typeof RESERVATION_CHANNELS)[number]
+
+export const PAYMENT_METHODS = [
+  'cash', 'card_zettle', 'transfer', 'check', 'credit',
+] as const
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number]
+
+// Booking form public (cdivoc.com) — channel always 'web'
+export const publicBookingSchema = z.object({
+  passengerName: z.string().min(2).max(100),
+  passengerPhone: z.string().min(7).max(20).optional(),
+  passengerEmail: z.string().email().optional(),
+  pickup: z.string().min(3).max(500),
+  dropoff: z.string().min(3).max(500),
+  scheduledAt: z.string().datetime(),
+  passengers: z.number().int().min(1).max(20).default(1),
+  luggage: z.number().int().min(0).max(20).default(0),
+  notes: z.string().max(1000).optional(),
+})
+export type PublicBookingPayload = z.infer<typeof publicBookingSchema>
+
+// Ops creation — same fields + channel + clientId + internalNotes
+export const createReservationSchema = publicBookingSchema.extend({
+  channel: z.enum(RESERVATION_CHANNELS),
+  clientId: z.string().uuid().optional(),
+  internalNotes: z.string().max(2000).optional(),
+})
+export type CreateReservationPayload = z.infer<typeof createReservationSchema>
+
+// General data update (no status changes)
+export const updateReservationSchema = z.object({
+  passengerName: z.string().min(2).max(100).optional(),
+  passengerPhone: z.string().min(7).max(20).optional(),
+  passengerEmail: z.string().email().optional(),
+  pickup: z.string().min(3).max(500).optional(),
+  dropoff: z.string().min(3).max(500).optional(),
+  scheduledAt: z.string().datetime().optional(),
+  passengers: z.number().int().min(1).max(20).optional(),
+  luggage: z.number().int().min(0).max(20).optional(),
+  notes: z.string().max(1000).optional(),
+  internalNotes: z.string().max(2000).optional(),
+  clientId: z.string().uuid().optional(),
+}).strict()
+export type UpdateReservationPayload = z.infer<typeof updateReservationSchema>
+
+// Assign driver + vehicle
+export const assignSchema = z.object({
+  driverId: z.string().uuid(),
+  vehicleId: z.string().uuid(),
+})
+export type AssignPayload = z.infer<typeof assignSchema>
+
+// Complete trip (creates Service record)
+export const completeReservationSchema = z.object({
+  fare: z.number().positive(),
+  tip: z.number().min(0).default(0),
+  paymentMethod: z.enum(PAYMENT_METHODS),
+  startOdometer: z.number().int().positive().optional(),
+  endOdometer: z.number().int().positive().optional(),
+  notes: z.string().max(1000).optional(),
+})
+export type CompleteReservationPayload = z.infer<typeof completeReservationSchema>
+
+// Cancel
+export const cancelSchema = z.object({
+  reason: z.string().min(3).max(500),
+})
+export type CancelPayload = z.infer<typeof cancelSchema>
+
+// List query filters
+export const reservationFiltersSchema = z.object({
+  status: z.enum(RESERVATION_STATUSES).optional(),
+  driverId: z.string().uuid().optional(),
+  clientId: z.string().uuid().optional(),
+  from: z.string().datetime().optional(),
+  to: z.string().datetime().optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+})
+export type ReservationFilters = z.infer<typeof reservationFiltersSchema>
+
+// ============================================================
+// CLIENTS
+// ============================================================
+
+export const createClientSchema = z.object({
+  rfc: z.string().regex(/^[A-Z&Ñ]{3,4}\d{6}[A-Z\d]{3}$/, 'RFC format invalid'),
+  name: z.string().min(2).max(200),
+  commercialName: z.string().max(200).optional(),
+  address: z.string().max(500).optional(),
+  phone: z.string().min(7).max(20).optional(),
+  email: z.string().email().optional(),
+  contactName: z.string().max(100).optional(),
+  contactRole: z.string().max(100).optional(),
+  creditDays: z.number().int().min(0).max(365).default(0),
+  creditLimit: z.number().min(0).optional(),
+  paymentTerms: z.string().max(500).optional(),
+}).strict()
+export type CreateClientPayload = z.infer<typeof createClientSchema>
+
+export const updateClientSchema = createClientSchema
+  .extend({ active: z.boolean() })
+  .partial()
+export type UpdateClientPayload = z.infer<typeof updateClientSchema>
+
+export const clientFiltersSchema = z.object({
+  active: z.enum(['true', 'false']).transform(v => v === 'true').optional(),
+  search: z.string().max(100).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+}).strict()
+export type ClientFilters = z.infer<typeof clientFiltersSchema>
+
+// ============================================================
+// DRIVERS
+// ============================================================
+
+export const DRIVER_STATUSES = [
+  'available', 'busy', 'off_duty', 'vacation', 'inactive',
+] as const
+export type DriverStatus = (typeof DRIVER_STATUSES)[number]
+
+export const DRIVER_MODALITIES = ['commission', 'salary', 'mixed'] as const
+export type DriverModality = (typeof DRIVER_MODALITIES)[number]
+
+export const driverDocumentsSchema = z.object({
+  ine: z.object({ expiresAt: z.string().datetime().optional() }).optional(),
+  medicalCert: z.object({ expiresAt: z.string().datetime().optional() }).optional(),
+  nss: z.string().max(20).optional(),
+}).strict()
+export type DriverDocuments = z.infer<typeof driverDocumentsSchema>
+
+export const createDriverSchema = z.object({
+  name: z.string().min(2).max(100),
+  phone: z.string().min(7).max(20).optional(),
+  email: z.string().email().optional(),
+  license: z.string().min(5).max(50),
+  licenseExpiry: z.string().datetime().optional(),
+  documents: driverDocumentsSchema.optional(),
+  status: z.enum(DRIVER_STATUSES).optional(),
+  modality: z.enum(DRIVER_MODALITIES),
+  commissionPct: z.number().min(0).max(100).optional(),
+  baseSalary: z.number().min(0).optional(),
+  notes: z.string().max(2000).optional(),
+}).strict()
+export type CreateDriverPayload = z.infer<typeof createDriverSchema>
+
+export const updateDriverSchema = createDriverSchema.partial()
+export type UpdateDriverPayload = z.infer<typeof updateDriverSchema>
+
+export const driverFiltersSchema = z.object({
+  status: z.enum(DRIVER_STATUSES).optional(),
+  modality: z.enum(DRIVER_MODALITIES).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+}).strict()
+export type DriverFilters = z.infer<typeof driverFiltersSchema>
+
+// ============================================================
+// AUDIT LOGS
+// ============================================================
+
+export const AUDIT_ACTIONS = [
+  'LOGIN', 'LOGIN_FAILED', 'LOGOUT', 'CREATE', 'UPDATE', 'DELETE', 'ACCESS', 'EXPORT',
+] as const
+export type AuditAction = (typeof AUDIT_ACTIONS)[number]
+
+export const auditLogFiltersSchema = z.object({
+  action: z.enum(AUDIT_ACTIONS).optional(),
+  resource: z.string().max(50).optional(),
+  userId: z.string().uuid().optional(),
+  from: z.string().datetime().optional(),
+  to: z.string().datetime().optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+}).strict()
+export type AuditLogFilters = z.infer<typeof auditLogFiltersSchema>
+
+// ============================================================
+// VEHICLES
+// ============================================================
+
+export const VEHICLE_STATUSES = [
+  'available', 'in_service', 'maintenance', 'inactive',
+] as const
+export type VehicleStatus = (typeof VEHICLE_STATUSES)[number]
+
+export const vehicleInsuranceSchema = z.object({
+  policyNumber: z.string().min(1).max(100).optional(),
+  provider: z.string().min(1).max(100).optional(),
+  expiresAt: z.string().datetime().optional(),
+}).strict()
+export type VehicleInsurance = z.infer<typeof vehicleInsuranceSchema>
+
+export const createVehicleSchema = z.object({
+  plate: z.string().min(5).max(20),
+  econNumber: z.string().min(1).max(50).optional(),
+  brand: z.string().min(2).max(100),
+  model: z.string().min(1).max(100),
+  year: z.number().int().min(1990).max(2100),
+  color: z.string().min(1).max(50).optional(),
+  capacity: z.number().int().min(1).max(50),
+  vin: z.string().min(11).max(50).optional(),
+  insurance: vehicleInsuranceSchema.optional(),
+  status: z.enum(VEHICLE_STATUSES).optional(),
+  notes: z.string().max(2000).optional(),
+  lastService: z.string().datetime().optional(),
+  nextService: z.string().datetime().optional(),
+}).strict()
+export type CreateVehiclePayload = z.infer<typeof createVehicleSchema>
+
+export const updateVehicleSchema = createVehicleSchema.partial()
+export type UpdateVehiclePayload = z.infer<typeof updateVehicleSchema>
+
+export const vehicleFiltersSchema = z.object({
+  status: z.enum(VEHICLE_STATUSES).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+}).strict()
+export type VehicleFilters = z.infer<typeof vehicleFiltersSchema>

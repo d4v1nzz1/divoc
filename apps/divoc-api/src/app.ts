@@ -1,0 +1,118 @@
+import './types'
+import Fastify from 'fastify'
+import type { FastifyInstance } from 'fastify'
+import cookie from '@fastify/cookie'
+import jwt from '@fastify/jwt'
+import cors from '@fastify/cors'
+import helmet from '@fastify/helmet'
+import rateLimit from '@fastify/rate-limit'
+import swagger from '@fastify/swagger'
+import swaggerUi from '@fastify/swagger-ui'
+import { prisma } from '@divoc/db'
+import { authRoutes } from './routes/auth'
+import { reservationRoutes } from './routes/reservations'
+import { vehicleRoutes } from './routes/vehicles'
+import { driverRoutes } from './routes/drivers'
+import { clientRoutes } from './routes/clients'
+import { dashboardRoutes } from './routes/dashboard'
+import { serviceCatalogRoutes } from './routes/service-catalog'
+import { auditLogRoutes } from './routes/audit-logs'
+import { contactRoutes } from './routes/contact'
+import { driverPortalRoutes } from './routes/driver-portal'
+
+export async function buildApp(): Promise<FastifyInstance> {
+  const app = Fastify({
+    logger: {
+      level: process.env.LOG_LEVEL ?? 'info',
+      ...(process.env.NODE_ENV === 'development'
+        ? {
+            transport: {
+              target: 'pino-pretty',
+              options: { colorize: true, translateTime: 'HH:MM:ss Z', ignore: 'pid,hostname' },
+            },
+          }
+        : {}),
+    },
+  })
+
+  // OpenAPI / Swagger — dev only
+  if (process.env.NODE_ENV !== 'production') {
+    await app.register(swagger, {
+      openapi: {
+        info: {
+          title: 'DIVOC API',
+          description: 'Ecosistema operativo DIVOC — API interna',
+          version: '1.0.0',
+        },
+        components: {
+          securitySchemes: {
+            bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
+          },
+        },
+      },
+    })
+    await app.register(swaggerUi, {
+      routePrefix: '/api/docs',
+      uiConfig: { docExpansion: 'list', deepLinking: true },
+    })
+  }
+
+  // Security headers
+  await app.register(helmet, { global: true })
+
+  // CORS — origins from env
+  const corsOrigins = (process.env.CORS_ORIGINS ?? '').split(',').filter(Boolean)
+  await app.register(cors, {
+    origin: corsOrigins,
+    credentials: true,
+  })
+
+  // Global rate limit (per route overrides allowed via config.rateLimit)
+  await app.register(rateLimit, {
+    max: Number(process.env.RATE_LIMIT_MAX ?? 100),
+    timeWindow: Number(process.env.RATE_LIMIT_WINDOW ?? 60_000),
+  })
+
+  // Cookies (required before JWT cookie helpers and auth routes)
+  await app.register(cookie)
+
+  // JWT
+  await app.register(jwt, {
+    secret: process.env.JWT_SECRET!,
+    sign: { expiresIn: process.env.JWT_ACCESS_EXPIRY ?? '15m' },
+  })
+
+  // ---- Routes ----
+
+  app.get('/api/public/health', async (_req, reply) => {
+    try {
+      await prisma.$queryRaw`SELECT 1`
+      return reply.send({
+        status: 'ok',
+        service: 'divoc-api',
+        db: 'ok',
+        timestamp: new Date().toISOString(),
+      })
+    } catch {
+      return reply.status(503).send({
+        status: 'degraded',
+        service: 'divoc-api',
+        db: 'unavailable',
+        timestamp: new Date().toISOString(),
+      })
+    }
+  })
+
+  await app.register(authRoutes)
+  await app.register(reservationRoutes)
+  await app.register(vehicleRoutes)
+  await app.register(driverRoutes)
+  await app.register(clientRoutes)
+  await app.register(dashboardRoutes)
+  await app.register(serviceCatalogRoutes)
+  await app.register(auditLogRoutes)
+  await app.register(contactRoutes)
+  await app.register(driverPortalRoutes)
+
+  return app
+}

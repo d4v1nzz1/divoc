@@ -1,0 +1,97 @@
+import { useState, useEffect } from 'react'
+import { Menu, X } from 'lucide-react'
+
+const LINKS = [
+  { href: '#inicio',   label: 'Inicio' },
+  { href: '#acerca',   label: 'Acerca de nosotros' },
+  { href: '#porque',   label: 'Por qué elegirnos' },
+  { href: '#flotilla', label: 'Nuestra flotilla' },
+  { href: '#contacto', label: 'Contacto' },
+]
+
+export default function Navbar() {
+  const [scrolled, setScrolled] = useState(false)
+  const [open, setOpen] = useState(false)
+
+  useEffect(() => {
+    const handler = () => setScrolled(window.scrollY > 60)
+    window.addEventListener('scroll', handler, { passive: true })
+    return () => window.removeEventListener('scroll', handler)
+  }, [])
+
+  const bgClass = scrolled || open ? 'bg-divoc-navy shadow-lux' : 'bg-transparent'
+
+  return (
+    <header className={`fixed top-0 inset-x-0 z-50 transition-all duration-300 ${bgClass}`}>
+      <div className="max-w-7xl mx-auto px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
+
+        {/* Logo */}
+        <a href="#inicio" className="flex items-center gap-3 shrink-0">
+          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-divoc-gold to-divoc-gold-2 flex items-center justify-center">
+            <span className="font-display font-bold text-divoc-navy text-sm">D</span>
+          </div>
+          <span className="font-display font-semibold text-white text-sm hidden sm:block">
+            DIVOC <span className="font-normal opacity-70">Transporte Ejecutivo</span>
+          </span>
+        </a>
+
+        {/* Desktop nav */}
+        <nav className="hidden lg:flex items-center gap-1 flex-1 justify-center">
+          {LINKS.map(l => (
+            <a
+              key={l.href}
+              href={l.href}
+              className="px-3 py-1.5 text-sm text-white/70 hover:text-white hover:bg-white/5 rounded-lg transition"
+            >
+              {l.label}
+            </a>
+          ))}
+        </nav>
+
+        {/* Desktop CTA */}
+        <a
+          href="#reservar"
+          className="hidden sm:flex items-center gap-2 px-5 py-2 rounded-xl
+                     bg-gradient-to-r from-divoc-gold to-divoc-gold-2
+                     text-divoc-navy font-semibold text-sm hover:opacity-90 transition shadow-gold shrink-0"
+        >
+          Reservar Servicio
+        </a>
+
+        {/* Mobile toggle */}
+        <button
+          onClick={() => setOpen(v => !v)}
+          className="lg:hidden text-white/80 hover:text-white transition p-1"
+          aria-label="Menú"
+        >
+          {open ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+        </button>
+      </div>
+
+      {/* Mobile menu */}
+      {open && (
+        <div className="lg:hidden bg-divoc-navy border-t border-white/10 px-6 pb-6 pt-3 space-y-1">
+          {LINKS.map(l => (
+            <a
+              key={l.href}
+              href={l.href}
+              onClick={() => setOpen(false)}
+              className="block px-3 py-2.5 text-sm text-white/70 hover:text-white hover:bg-white/5 rounded-xl transition"
+            >
+              {l.label}
+            </a>
+          ))}
+          <a
+            href="#reservar"
+            onClick={() => setOpen(false)}
+            className="block mt-3 px-4 py-3 rounded-xl text-center
+                       bg-gradient-to-r from-divoc-gold to-divoc-gold-2
+                       text-divoc-navy font-semibold text-sm"
+          >
+            Reservar Servicio
+          </a>
+        </div>
+      )}
+    </header>
+  )
+}

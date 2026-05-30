@@ -1,0 +1,81 @@
+name: divoc
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: divoc-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-divoc}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-DEV_CHANGE_ME}
+      POSTGRES_DB: ${POSTGRES_DB:-divoc}
+    ports:
+      - "5434:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-divoc}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - divoc-net
+
+  divoc-api:
+    build:
+      context: .
+      dockerfile: apps/divoc-api/Dockerfile
+      target: development
+    container_name: divoc-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://${POSTGRES_USER:-divoc}:${POSTGRES_PASSWORD:-DEV_CHANGE_ME}@postgres:5432/${POSTGRES_DB:-divoc}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
+      PORT: 3000
+      HOST: 0.0.0.0
+      LOG_LEVEL: debug
+      CORS_ORIGINS: "http://localhost:5173,http://localhost:5174,http://localhost:5175"
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./apps/divoc-api:/app/apps/divoc-api
+      - ./packages:/app/packages
+      - /app/node_modules
+      - /app/apps/divoc-api/node_modules
+    command: pnpm dev
+    networks:
+      - divoc-net
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: divoc-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - divoc-net
+    profiles:
+      - production
+
+volumes:
+  postgres_data:
+    driver: local
+  caddy_data:
+    driver: local
+  caddy_config:
+    driver: local
+
+networks:
+  divoc-net:
+    driver: bridge

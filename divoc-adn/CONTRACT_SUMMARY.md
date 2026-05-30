@@ -1,0 +1,125 @@
+# CONTRACT SUMMARY · DIVOC
+
+> Resumen ejecutivo de los compromisos contractuales firmados. **Leer antes de cualquier decisión que pueda afectar alcance o cronograma.**
+
+---
+
+## Partes
+
+| Concepto | Detalle |
+|----------|---------|
+| **Cliente** | Comercializadora DIVOC, S.A. de C.V. |
+| **Representante** | Lic. Janeth Esparza (Dirección General) |
+| **Prestador** | Daniel Eduardo Gutiérrez Fernández (freelance, persona física) |
+| **Fecha de inicio** | Lunes 11 de mayo de 2026 |
+| **Duración estimada** | 2 meses (Fase 1: 4 semanas, Fase 2: 4 semanas) |
+| **Monto total** | $160,000.00 MXN + IVA |
+| **Jurisdicción** | Tribunales de Ciudad Juárez, Chihuahua |
+
+## Cronograma de pagos (5 hitos)
+
+| Hito | Concepto | Monto | Estado |
+|------|----------|-------|--------|
+| 1 | Anticipo · Firma de contrato | $32,000 | ✅ Cobrado |
+| 2 | Avance funcional Fase 1 | $32,000 | ⏳ Por entregar |
+| 3 | **Fase 1 completa** (← OBJETIVO ACTUAL) | $32,000 | 🎯 En curso |
+| 4 | Avance funcional Fase 2 | $32,000 | Pendiente |
+| 5 | Entrega final | $32,000 | Pendiente |
+
+**Mecánica de cobro:** Acta de Aceptación firmada → CFDI en 2 días hábiles → cliente paga a 5 días naturales.
+
+## Criterios objetivos verificables del Hito 3
+
+Para considerar Fase 1 completa según contrato, **TODO esto debe estar funcionando y desplegado en producción:**
+
+- [ ] `cdivoc.com` funcional con formulario de reserva conectado al backend
+- [ ] `divochub.com` con autenticación operativa
+- [ ] `divochub.com` con dashboard funcional
+- [ ] Módulo de reservaciones (CRUD completo + badge "WEB" para solicitudes públicas)
+- [ ] Módulo de flotilla operativo
+- [ ] Módulo de choferes operativo
+- [ ] Módulo de clientes (CxC) operativo
+- [ ] Sistema de logs y auditoría activo (capturando eventos críticos)
+
+## Alcance funcional (Cláusula Tercera)
+
+### Servicios incluidos en el alcance base
+- Análisis y diseño técnico de los 3 portales + backend
+- Desarrollo completo del Código Fuente
+- Esquema PostgreSQL con migraciones versionadas
+- Pruebas unitarias y de integración
+- Configuración de entornos de producción
+- Configuración de dominios, HTTPS, variables de entorno
+- Documentación técnica funcional + manual de usuario
+- **4 horas de capacitación inicial** al personal de DIVOC
+- **Sistema de logs y auditoría** de acciones críticas (login, modificaciones de reservaciones, cambios de cobranza, accesos admin)
+- **Garantía Extendida** de 6 meses post-entrega
+
+### Servicios adicionales (negociados, incluidos en los $160K)
+- **Documentación DevOps profesional completa** (+$15K incluidos)
+- **Paquete de Seguridad Avanzada** (+$25K incluidos): respaldos automatizados, cifrado en reposo, plan de recuperación
+- **Garantía extendida** de 6 meses (+$20K incluidos)
+
+### Servicios NO incluidos (cotización separada)
+- Costos de infraestructura cloud (los paga DIVOC directamente)
+- Timbrado CFDI / facturación electrónica SAT (requiere PAC externo)
+- Integraciones con pasarelas de pago, SMS, correo masivo
+- Aplicación móvil nativa
+- Migración de datos históricos previos
+- Diseño gráfico, branding, fotografía, copy
+
+## Plazos (Cláusula Cuarta)
+
+⚠️ Los plazos son **estimaciones técnicas razonables, no plazos fatales**. Pueden ajustarse por:
+- Cambios de alcance (van por Change Order)
+- Retrasos en entrega de información por parte del cliente
+- Atrasos en pagos del cliente (derecho a suspender servicios)
+
+**Compromiso firme:** reporte semanal escrito de avance todos los viernes vía correo a Janeth.
+
+## Aceptación de entregables (Cláusula Sexta)
+
+- **10 días naturales** para que Janeth revise cada entrega
+- Sin respuesta en 10 días → **aceptación tácita**
+- Observaciones limitadas al alcance original; cualquier funcionalidad nueva → Change Order
+
+## Propiedad Intelectual (Cláusula Octava)
+
+- Cesión total, exclusiva, definitiva e irrevocable al cliente
+- **Surte efectos al recibir el ÚLTIMO pago** (Hito 5)
+- Daniel conserva derechos morales (paternidad, inalienables)
+- **Cláusula de NO REUTILIZACIÓN:** arquitectura específica DIVOC no se usa para terceros (vigencia indefinida)
+
+## Confidencialidad (Cláusula Novena)
+
+- **Mutua**, 5 años de vigencia post-término
+- Cubre datos de clientes, tarifas, procesos, finanzas, equipo, drivers
+
+## Soporte Post-Garantía (Cláusula Décima Segunda)
+
+**Periodo total de 6 años** con estructura escalonada:
+
+| Tramo | Meses | Modalidad | Tarifa |
+|-------|-------|-----------|--------|
+| 1 | 1-24 | Disponibilidad **obligatoria** | $580 MXN/hora (fija) |
+| 2 | 25-72 | Disponibilidad bajo **mejor esfuerzo razonable** | $580 MXN/hora ajustada por INPC |
+
+**Tiempo de respuesta inicial:** 72 horas hábiles.
+
+## Change Orders firmados
+
+| # | Concepto | Fecha | Costo | Impacto |
+|---|----------|-------|-------|---------|
+| **CO-001** | Adopción de Stack Soberano (TypeScript + Docker + monorepo) | Mayo 2026 | $0 MXN | Sin cambio en alcance ni cronograma |
+
+---
+
+## ⚠️ Reglas críticas
+
+1. **Cualquier solicitud de Janeth fuera del alcance = Change Order.** No trabajar hasta que firme.
+2. **Comunicación semanal obligatoria** todos los viernes. Omitir una semana = incumplimiento.
+3. **Repositorios y credenciales se entregan DESPUÉS del último pago.**
+4. **No reutilizar arquitectura para otros clientes.**
+5. **CFDI dentro de 2 días hábiles** tras Acta de Aceptación firmada.
+6. **TypeScript end-to-end NO negociable** — CO-001.
+7. **Todo en Docker desde día 1** — CO-001.

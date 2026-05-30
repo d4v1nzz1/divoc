@@ -1,0 +1,96 @@
+import { type FormEvent, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useAuth } from '@/contexts/AuthContext'
+import { AlertCircle, Loader2 } from 'lucide-react'
+
+export default function Login() {
+  const { login } = useAuth()
+  const navigate = useNavigate()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault()
+    setError('')
+    setLoading(true)
+    try {
+      await login(email, password)
+      navigate('/', { replace: true })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error al iniciar sesión')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-divoc-navy-2 flex flex-col items-center justify-center px-6">
+      <div className="w-full max-w-sm">
+
+        {/* Logo area */}
+        <div className="text-center mb-10">
+          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-divoc-gold/10 border border-divoc-gold/20 mb-4">
+            <span className="text-divoc-gold font-bold text-2xl">D</span>
+          </div>
+          <h1 className="text-2xl font-bold text-white">DIVOC Drivers</h1>
+          <p className="text-white/40 text-sm mt-1">Accede a tu plataforma de trabajo</p>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label className="block text-sm text-white/60 mb-2">Correo electrónico</label>
+            <input
+              type="email"
+              value={email}
+              onChange={e => setEmail(e.target.value)}
+              placeholder="tu@correo.com"
+              required
+              className="w-full bg-divoc-surface border border-white/10 rounded-xl px-4 py-3.5
+                         text-white placeholder-white/25 text-base
+                         focus:outline-none focus:ring-2 focus:ring-divoc-gold/50 focus:border-divoc-gold/50
+                         transition"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm text-white/60 mb-2">Contraseña</label>
+            <input
+              type="password"
+              value={password}
+              onChange={e => setPassword(e.target.value)}
+              placeholder="••••••••"
+              required
+              className="w-full bg-divoc-surface border border-white/10 rounded-xl px-4 py-3.5
+                         text-white placeholder-white/25 text-base
+                         focus:outline-none focus:ring-2 focus:ring-divoc-gold/50 focus:border-divoc-gold/50
+                         transition"
+            />
+          </div>
+
+          {error && (
+            <div className="flex items-center gap-2 bg-red-500/10 border border-red-500/30 rounded-xl px-4 py-3">
+              <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+              <p className="text-sm text-red-300">{error}</p>
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full min-h-14 rounded-xl bg-divoc-gold text-divoc-navy font-semibold text-base
+                       hover:bg-divoc-gold-2 transition disabled:opacity-50 disabled:cursor-not-allowed
+                       flex items-center justify-center gap-2 mt-2"
+          >
+            {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Entrar'}
+          </button>
+        </form>
+
+        <p className="text-center text-xs text-white/20 mt-8">
+          © {new Date().getFullYear()} Comercializadora DIVOC
+        </p>
+      </div>
+    </div>
+  )
+}

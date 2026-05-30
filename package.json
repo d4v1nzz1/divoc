@@ -1,0 +1,36 @@
+{
+  "name": "divoc",
+  "version": "1.0.0",
+  "private": true,
+  "description": "DIVOC · Ecosistema Digital · Stack E Soberano",
+  "author": "Daniel Eduardo Gutiérrez Fernández",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel --filter './apps/*' run dev",
+    "build": "pnpm -r --filter './apps/*' run build",
+    "test": "pnpm -r run test",
+    "lint": "pnpm -r run lint",
+    "typecheck": "pnpm -r run typecheck",
+    "db:generate": "pnpm --filter @divoc/db run generate",
+    "db:migrate": "pnpm --filter @divoc/db run migrate",
+    "db:migrate:deploy": "pnpm --filter @divoc/db run migrate:deploy",
+    "db:seed": "pnpm --filter @divoc/db run seed",
+    "db:studio": "pnpm --filter @divoc/db run studio",
+    "docker:up": "docker-compose up -d",
+    "docker:down": "docker-compose down",
+    "docker:logs": "docker-compose logs -f",
+    "docker:rebuild": "docker-compose down && docker-compose build && docker-compose up -d",
+    "backup": "./scripts/backup.sh",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "prettier": "^3.3.0",
+    "typescript": "^5.6.0"
+  },
+  "packageManager": "pnpm@9.12.0"
+}

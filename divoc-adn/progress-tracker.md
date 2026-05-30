@@ -1,0 +1,216 @@
+# Progress Tracker · DIVOC
+
+Update this file after every meaningful implementation change.
+
+---
+
+## Current Phase
+
+**Fase 1 - Fundamentos** · In progress  
+Objective: Hito 3 ($32,000 MXN) - Full Fase 1 deployed and accepted by Janeth.
+
+## Current Goal
+
+Revisión y QA del panel `apps/divoc-ops` — iteración UX, audit log endpoint, y arrancar `apps/cdivoc-web`.
+
+## Completed
+
+- [x] All `divoc-adn/` context files written and aligned to DIVOC specs (2026-05-22)
+- [x] `docs/` and `config/` cleaned up - merged into `divoc-adn/`, orphans deleted
+- [x] `context/` renamed to `divoc-adn/` - single source of truth
+- [x] Monorepo directory structure created: `apps/`, `packages/`, `docker/`
+- [x] Root `package.json`, `pnpm-workspace.yaml`, `tsconfig.base.json`, `.env.example`
+- [x] `docker/Caddyfile` - fixed (HSTS preload removed, `/api/public/*` proxy added to cdivoc.com)
+- [x] `docker/postgres/init.sql` - extensions: uuid-ossp, pgcrypto, pg_trgm
+- [x] `docker-compose.yml` - postgres + api + caddy (caddy gated behind `production` profile)
+- [x] `packages/db` - Prisma 5 schema (11 tables) + client singleton + seed stub
+- [x] `packages/shared-types` - Zod package structure ready
+- [x] `packages/ui` - shared component package structure ready
+- [x] `apps/divoc-api` - Fastify 5 skeleton, health endpoint with DB check, Dockerfile (dev)
+- [x] `apps/cdivoc-web`, `apps/divoc-ops`, `apps/midivoc-client` - workspace placeholders
+- [x] `pnpm install` - 202 packages, argon2 native compiled OK
+- [x] `pnpm db:generate` - Prisma client generated from schema
+- [x] `pnpm typecheck` - passes clean across all 8 workspace projects
+- [x] PostgreSQL 17 container running healthy on port 5434 (port 5432 conflicts with native Windows PG)
+- [x] Prisma migration `initial-schema` applied - 11 tables created in DB (2026-05-22)
+- [x] `GET /api/public/health` returns `{ status: "ok", db: "ok" }` (2026-05-22)
+- [x] `.dockerignore` created - prevents Windows `node_modules` from polluting Alpine container
+- [x] Dockerfile fixed: `openssl` + `binaryTargets` for Prisma Alpine compatibility
+- [x] Auth endpoints: POST /login, POST /refresh, POST /logout, GET /me (2026-05-23)
+  - Argon2 password verify, JWT HS256 15m access token, httpOnly cookie refresh token (7d)
+  - Single-use refresh token rotation with sha256 hash stored in DB
+  - Audit logs: LOGIN, LOGIN_FAILED (with payload), LOGOUT all confirmed in DB
+  - Rate limit 10req/min on /login
+  - cors + helmet + @fastify/rate-limit registered globally
+- [x] Reservations CRUD + workflow endpoints implemented in `apps/divoc-api` (2026-05-23)
+  - Public booking endpoint: POST /api/public/reservations
+  - Ops endpoints: create/list/detail/update plus confirm/assign/start/complete/cancel
+  - Service layer enforces reservation status transitions
+  - Audit logs for reservation mutations
+- [x] `packages/shared-types` - reservation + vehicle schemas available (2026-05-23)
+- [x] Drivers CRUD implemented in `apps/divoc-api` (2026-05-23)
+  - GET/POST /api/drivers, GET/PATCH /api/drivers/:id (opsAdmin only)
+  - `packages/shared-types`: DRIVER_STATUSES, DRIVER_MODALITIES, driverDocumentsSchema, createDriverSchema, updateDriverSchema, driverFiltersSchema
+  - Service layer: listDrivers (paginated + status/modality filters), getDriver, createDriver, updateDriver
+  - Audit logs: CREATE, UPDATE
+  - P2002 → 409 on duplicate license
+- [x] `apps/divoc-ops` — Panel operativo React 18 + Vite 5 + TypeScript + Tailwind (2026-05-23)
+  - 28 archivos: config (vite, tailwind, tsconfig), layout (Sidebar, TopBar, AppLayout), 8 páginas
+  - Auth: Login con split-panel navy/sand, JWT en localStorage, AuthContext, ProtectedRoute
+  - Dashboard: 4 KPI cards, BarChart revenue, PieChart status, tabla upcoming, alertas — datos reales de la API
+  - Reservaciones, Flotilla, Choferes, Clientes: tablas paginadas con filtros, StatusBadge, datos de la API
+  - Operaciones: live polling cada 15s, tarjetas de servicios en curso
+  - Facturación: shell para Fase 2
+  - Colores DIVOC: navy #0B1B2B, gold #C9A961, sand #F5F1E8 — tipografía Playfair + Inter
+  - Proxy Vite: /api → localhost:3000, /socket.io → localhost:3000 (ws)
+  - Typecheck limpio, dev server corriendo en localhost:5173
+- [x] Socket.io setup (2026-05-23)
+  - Namespace `/ops` con JWT auth en handshake (HS256 verify manual, zero deps extra)
+  - Roles permitidos: admin, ops — rechaza todo lo demás
+  - Eventos emitidos: `reservation:created`, `reservation:updated`, `reservation:status_changed`, `driver:status_changed`
+  - Emit desde servicios: reservations.service + drivers.service
+  - Verificado: polling handshake responde con SID `{ upgrades: ["websocket"] }`
+- [x] Dashboard KPI endpoint `GET /api/dashboard/kpis` (2026-05-23)
+  - 19 queries en paralelo con Promise.all: reservation counts por status, fleet counts, driver counts, revenue agregado (hoy/semana/mes), próximas 5 reservaciones
+  - Protected by requireRole('admin', 'ops')
+- [x] Clients CRUD + account statement implemented in `apps/divoc-api` (2026-05-23)
+  - GET/POST /api/clients, GET/PATCH /api/clients/:id, GET /api/clients/:id/statement (opsAdmin)
+  - `packages/shared-types`: createClientSchema (RFC regex MX), updateClientSchema, clientFiltersSchema (search by name/rfc/commercialName)
+  - Service layer: listClients (paginated + active filter + text search), getClient, createClient, updateClient, getClientStatement
+  - Account statement: balance (emitted+overdue invoices), totalInvoiced, totalPaid, overdueCount, reservationCount
+  - Audit logs: CREATE, UPDATE
+  - P2002 → 409 on duplicate RFC
+
+- [x] `apps/cdivoc-web` — landing pública completa (2026-05-23)
+  - Hero (carousel 3 slides), AcercaDe (stats + misión/visión), PorQueElegirnos (6 cards),
+    Flotilla (3 categorías), Reservar (formulario completo con Zod + publicBookingSchema),
+    Contacto (info cards + formulario)
+  - Navbar fija + Footer · Typecheck limpio · Dev server localhost:5174
+- [x] `docker-compose.prod.yml` + Dockerfiles de producción (divoc-api, cdivoc-web, divoc-ops) (2026-05-23)
+  - Multi-stage Dockerfiles para las 3 apps
+  - Caddyfile.prod con TLS automático via Let's Encrypt
+  - Postgres sin puertos expuestos, solo red interna divoc-net
+- [x] Script de backup `scripts/backup.sh` con retención 30 días (2026-05-23)
+  - pg_dump → gzip → timestamp, limpieza automática de backups >30 días
+  - Path corregido en docker-compose.prod.yml (2026-05-30)
+- [x] `GET /api/public/contact` endpoint (2026-05-23) — registrado en app.ts, rate limit 5req/15min
+- [x] SEO cdivoc-web: robots.txt, sitemap.xml, meta OG + Twitter Card (2026-05-23)
+- [x] Honeypot anti-spam en formulario de reservaciones públicas (2026-05-30)
+  - Frontend: campo oculto `website` fuera de pantalla, tabIndex=-1
+  - Backend: validación en `/api/public/reservations` — si `website` viene relleno → 201 silencioso
+- [x] Runbook DevOps `docs/DEVOPS.md` (2026-05-23) — arranque, deploy, rollback, backup, monitoreo
+- [x] Backend — 4 endpoints adicionales (2026-05-23)
+  - `GET /api/public/services` — catálogo público de servicios (ServiceCatalog, activos, ordenados)
+  - `GET /api/audit-logs` — admin only, paginado, filtros: action/resource/userId/from/to
+  - `GET /api/drivers/:id/availability` — estado, licencia expirada, próximas reservaciones
+  - Evento `dashboard:update` vía Socket.io — emite en: reservation:created, status_changed, driver:status_changed
+  - Typecheck limpio en todo el monorepo
+
+- [x] `apps/divoc-ops` — modales + CRUD completo (2026-05-23)
+  - Modal base reutilizable (Esc para cerrar, scroll interno, tamaños md/lg/xl)
+  - Reservaciones: modal detalle completo, asignar driver+vehicle (dropdowns con disponibles), cambio de estatus (confirm/start/complete/cancel/no_show), formulario nueva reservación, badge WEB
+  - Flotilla: crear/editar vehículo (todos los campos + estado), fila clickeable
+  - Choferes: crear/editar chofer, cambio rápido de estatus inline (un tap, sin confirmación)
+  - Clientes: crear/editar con tabs (Info / Estado de cuenta con KPIs balance/facturado/cobrado/vencidos)
+  - Dashboard: Socket.io live (indicator "En vivo" / "Offline"), refetch KPIs en `dashboard:update`
+  - AuthContext: token refresh silencioso cada 13 min (evita logout en demos)
+  - TopBar: acepta `children` para badges/acciones contextuales
+  - Typecheck limpio en todo el monorepo
+
+## Next Up — Fase 1 (cierre)
+
+1. Seguimiento a Janeth: DNS, datos semilla y aprobación del video — Alta (bloqueado — externo)
+2. OpenAPI / Swagger generado y visible en `/api/docs` — Media
+3. Tests unitarios de servicios críticos (auth, reservaciones) — Media
+4. Manual de usuario básico para el equipo de DIVOC — Media
+5. `git init` + tag `v1.0.0-fase-1` — Alta (requerido para deploy)
+6. Deploy en Hetzner + smoke tests en producción — Alta (bloqueado por item 1)
+
+## Fase 2 — Plan (inicia tras cobro de Hito 3)
+
+### `divoc-drivers` — Plataforma para choferes (`drivoc.com`)
+- [x] Migración de schema: `User.driverId → Driver` — schema actualizado + Prisma Client regenerado (2026-05-30)
+  - Pendiente: correr `pnpm db:migrate` cuando Docker esté activo para aplicar la migración a la DB
+- [x] API: 4 endpoints `/api/driver/me/*` — trips list, detail, status patch, profile (2026-05-30)
+  - `apps/divoc-api/src/routes/driver-portal.ts` + `src/services/driver-portal.service.ts`
+  - Registrado en `app.ts`
+- [x] Socket.io namespace `/driver` — `trip:assigned`, `trip:updated`, `trip:cancelled` (2026-05-30)
+  - `emitToDriver(driverUserId, event, data)` exportada para uso desde servicios
+- [x] `apps/divoc-drivers/` — React 18 + Vite + TypeScript + Tailwind, mobile-first (2026-05-30)
+  - Login, AuthContext, ProtectedRoute, silent token refresh cada 13 min
+  - Pantalla Hoy: viajes del día, viaje activo destacado, skeleton loading, refresh manual
+  - Pantalla Detalle: ruta con tap-to-maps, info pasajero, vehículo, botones de estado
+  - Pantalla Próximos: viajes agrupados por día (7 días)
+  - Pantalla Perfil: info chofer, alertas de licencia, logout
+  - TripAssignedBanner: Socket.io live, banner gold auto-dismiss 8s
+  - Bottom tab nav: Hoy / Próximos / Perfil
+- [x] Dockerfile + `docker-compose.prod.yml` + `Caddyfile.prod` para `drivoc.com` (2026-05-30)
+- [ ] Domain: confirmar registro de `drivoc.com` con Daniel/Janeth
+- [ ] `pnpm db:migrate` — aplicar migración `add_driver_user_link` a la DB (requiere Docker activo)
+
+### `midivoc-client` — Portal de clientes corporativos (`midivoc.com`)
+- [ ] Migración de schema: activar vínculo `User.clientId → Client` para login de clientes
+- [ ] API: endpoints `/api/client/me/*` (mis reservaciones, mis facturas, mi estado de cuenta)
+- [ ] `apps/midivoc-client/` — React 18 + Vite + TypeScript + Tailwind
+  - Login corporativo
+  - Dashboard: saldo pendiente, última factura, próximos viajes
+  - Historial de servicios
+  - Estado de cuenta con aging
+  - Solicitud de nuevo servicio (form simplificado)
+- [ ] Dockerfile + `docker-compose.prod.yml` + Caddyfile.prod para `midivoc.com`
+
+### Reporting (adición al módulo ops)
+- [ ] `GET /api/reports/trips` — exportable CSV/PDF por rango de fechas
+- [ ] `GET /api/reports/revenue` — ingresos por período, por cliente, por chofer
+- [ ] UI en `divoc-ops`: sección Reportes con filtros y descarga
+
+## Open Questions
+
+- **Brand palette:** Janeth has not delivered logo or definitive color palette.
+  Using placeholder tokens (navy + gold) until received.
+  -> Required before cdivoc.com visual polish and final frontend delivery.
+
+- **Seed data:** Need from Janeth:
+  - Current service catalog (types + approximate fares) for `service_catalog` seed
+  - List of current corporate clients with credit terms
+  - Current driver roster with modality
+  - Current fleet list with plates and capacity
+  -> Required before `db:seed` and demo to Janeth.
+
+- **Domain registration:** Confirm cdivoc.com, divochub.com, midivoc.com are registered
+  and DNS manageable (Cloudflare assumed). -> Required before Hetzner deploy.
+
+- **Corporate email:** DIVOC business email for system notifications.
+  -> Required before production launch, not blocking dev.
+
+## Architecture Decisions
+
+- **Stack E Soberano locked by CO-001:** React 18 + Vite + TS + Tailwind /
+  Node 22 + Fastify 5 + Prisma 5 + PostgreSQL 17 / Docker + Caddy.
+  No deviations without signed Change Order.
+- **No shadcn/ui:** Custom component package (`packages/ui`) - no external style lock-in,
+  lean bundle for 6-year maintenance horizon.
+- **Shared Zod schemas in `packages/shared-types`:** Single source of truth for validation.
+  Frontend and backend import the same schemas - no schema drift possible.
+- **Soft-deletes via status fields:** Reservations use `cancelled`. Drivers/vehicles use
+  `inactive`. No `deletedAt` columns - keeps queries simple, audit trail in `audit_logs`.
+- **tsconfig `module: CommonJS` for backend:** Avoids `.js` extension requirement in relative
+  imports. tsx handles transpilation; no compile step needed for dev or initial prod.
+- **Caddyfile HSTS without `preload`:** Domain is new. `preload` added after 6+ months stable
+  in production to avoid irreversible browser preload list registration.
+
+## Session Notes
+
+**2026-05-22 - Bootstrap + DB migration session**
+Monorepo fully scaffolded. Migration applied. Health endpoint returning `db: "ok"`.
+
+Key issues resolved during session:
+- Native Windows PostgreSQL (postgres.exe) occupies port 5432 -> Docker postgres mapped to 5434
+- No `.dockerignore` caused Windows `node_modules` to pollute Alpine container build
+- Prisma binaryTargets needed `linux-musl-openssl-3.0.x` + `openssl` apk package for detection
+- DATABASE_URL with `localhost` connects to native PG, not Docker -> must use port 5434
+
+Next session starts here: Dashboard KPI endpoint, then Socket.io setup.
+
+Pending from client (Janeth): brand palette, seed data, domain confirmation.
+Not blocking development, blocking demo/delivery.

@@ -1,0 +1,69 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+.yarn/install-state.gz
+
+# Production builds
+dist/
+build/
+.next/
+out/
+.vercel/
+
+# Environment files
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+.env.production
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# IDE
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.swp
+*.swo
+.DS_Store
+
+# Testing
+coverage/
+.nyc_output/
+*.lcov
+
+# Cache
+.cache/
+.turbo/
+.eslintcache
+.prettiercache
+
+# Docker
+docker-compose.override.yml
+
+# Backups (no subir backups al repo)
+backups/
+*.sql
+*.sql.gz
+*.dump
+
+# Prisma
+prisma/migrations/dev.db*
+
+# OS
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# Temporales
+tmp/
+temp/

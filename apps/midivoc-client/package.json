@@ -1,0 +1,10 @@
+{
+  "name": "@divoc/midivoc-client",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "echo 'midivoc-client: Fase 2 — not in current scope'",
+    "build": "echo 'midivoc-client: Fase 2 — not in current scope'",
+    "typecheck": "echo 'midivoc-client: Fase 2 — not in current scope'"
+  }
+}

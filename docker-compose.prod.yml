@@ -1,0 +1,118 @@
+name: divoc-prod
+
+# ============================================================
+# DIVOC · Production stack
+# Usage:
+#   docker compose -f docker-compose.prod.yml up -d --build
+# ============================================================
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: divoc-postgres
+    restart: always
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-divoc}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./scripts/backup.sh:/scripts/backup.sh:ro
+      - postgres_backups:/backups
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - divoc-net
+    # No ports exposed — only accessible inside divoc-net
+
+  divoc-api:
+    build:
+      context: .
+      dockerfile: apps/divoc-api/Dockerfile
+      target: production
+    container_name: divoc-api
+    restart: always
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-divoc}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
+      JWT_ACCESS_EXPIRY: ${JWT_ACCESS_EXPIRY:-15m}
+      JWT_REFRESH_EXPIRY: ${JWT_REFRESH_EXPIRY:-7d}
+      PORT: 3000
+      HOST: 0.0.0.0
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      CORS_ORIGINS: "https://cdivoc.com,https://www.cdivoc.com,https://divochub.com,https://midivoc.com"
+      RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-100}
+      RATE_LIMIT_WINDOW: ${RATE_LIMIT_WINDOW:-60000}
+    networks:
+      - divoc-net
+
+  cdivoc-web:
+    build:
+      context: .
+      dockerfile: apps/cdivoc-web/Dockerfile
+      target: production
+    container_name: divoc-cdivoc-web
+    restart: always
+    networks:
+      - divoc-net
+
+  divoc-ops:
+    build:
+      context: .
+      dockerfile: apps/divoc-ops/Dockerfile
+      target: production
+    container_name: divoc-ops
+    restart: always
+    networks:
+      - divoc-net
+
+  divoc-drivers:
+    build:
+      context: .
+      dockerfile: apps/divoc-drivers/Dockerfile
+      target: production
+    container_name: divoc-drivers
+    restart: always
+    networks:
+      - divoc-net
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: divoc-caddy
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./docker/Caddyfile.prod:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+      - caddy_logs:/var/log/caddy
+    networks:
+      - divoc-net
+
+volumes:
+  postgres_data:
+    driver: local
+  postgres_backups:
+    driver: local
+  caddy_data:
+    driver: local
+  caddy_config:
+    driver: local
+  caddy_logs:
+    driver: local
+
+networks:
+  divoc-net:
+    driver: bridge

@@ -1,0 +1,370 @@
+import { useEffect, useState, useCallback } from 'react'
+import { Building2, Plus, Loader2, AlertCircle, TrendingDown, FileText, Calendar } from 'lucide-react'
+import TopBar from '@/components/layout/TopBar'
+import Spinner from '@/components/ui/Spinner'
+import Modal from '@/components/ui/Modal'
+import { api } from '@/lib/api'
+import { fmt } from '@/lib/format'
+import type { ClientSummary, ClientDetail, ClientStatement, Paginated } from '@/types'
+
+type FormData = {
+  rfc: string; name: string; commercialName: string; address: string;
+  phone: string; email: string; contactName: string; contactRole: string;
+  creditDays: string; creditLimit: string; paymentTerms: string; active: string;
+}
+
+const emptyForm: FormData = {
+  rfc: '', name: '', commercialName: '', address: '',
+  phone: '', email: '', contactName: '', contactRole: '',
+  creditDays: '0', creditLimit: '', paymentTerms: '', active: 'true',
+}
+
+// ---------- Client Modal (form + statement tabs) ----------
+
+function ClientModal({
+  client, onClose, onSaved,
+}: {
+  client: ClientDetail | null
+  onClose: () => void
+  onSaved: () => void
+}) {
+  const isEdit = !!client
+  const [tab, setTab] = useState<'info' | 'statement'>('info')
+  const [form, setForm] = useState<FormData>(client ? {
+    rfc: client.rfc,
+    name: client.name,
+    commercialName: client.commercialName ?? '',
+    address: client.address ?? '',
+    phone: client.phone ?? '',
+    email: client.email ?? '',
+    contactName: client.contactName ?? '',
+    contactRole: client.contactRole ?? '',
+    creditDays: String(client.creditDays),
+    creditLimit: client.creditLimit ? parseFloat(client.creditLimit).toString() : '',
+    paymentTerms: client.paymentTerms ?? '',
+    active: String(client.active),
+  } : emptyForm)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [statement, setStatement] = useState<ClientStatement | null>(null)
+  const [stmtLoading, setStmtLoading] = useState(false)
+
+  function set(k: keyof FormData, v: string) { setForm(f => ({ ...f, [k]: v })) }
+
+  useEffect(() => {
+    if (tab === 'statement' && client && !statement) {
+      setStmtLoading(true)
+      api.clients.statement(client.id)
+        .then(setStatement)
+        .catch(() => {})
+        .finally(() => setStmtLoading(false))
+    }
+  }, [tab, client, statement])
+
+  async function submit() {
+    if (!form.rfc || !form.name) {
+      setError('RFC y nombre son requeridos.')
+      return
+    }
+    setBusy(true); setError('')
+    const payload = {
+      rfc: form.rfc.trim().toUpperCase(),
+      name: form.name.trim(),
+      commercialName: form.commercialName.trim() || undefined,
+      address: form.address.trim() || undefined,
+      phone: form.phone.trim() || undefined,
+      email: form.email.trim() || undefined,
+      contactName: form.contactName.trim() || undefined,
+      contactRole: form.contactRole.trim() || undefined,
+      creditDays: parseInt(form.creditDays) || 0,
+      creditLimit: form.creditLimit ? parseFloat(form.creditLimit) : undefined,
+      paymentTerms: form.paymentTerms.trim() || undefined,
+      ...(isEdit ? { active: form.active === 'true' } : {}),
+    }
+    try {
+      if (isEdit && client) {
+        await api.clients.update(client.id, payload)
+      } else {
+        await api.clients.create(payload)
+      }
+      onSaved(); onClose()
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const input = 'w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-gold/40 text-divoc-ink placeholder-slate-300'
+  const label = 'block text-xs font-medium text-slate-500 mb-1'
+
+  return (
+    <Modal title={isEdit ? client!.name : 'Nuevo cliente'} onClose={onClose} size="xl">
+      {isEdit && (
+        <div className="flex border-b border-slate-100 mb-6 -mt-2">
+          {(['info', 'statement'] as const).map(t => (
+            <button key={t} onClick={() => setTab(t)}
+              className={`px-5 py-2.5 text-sm font-medium border-b-2 transition -mb-px ${tab === t ? 'border-divoc-gold text-divoc-ink' : 'border-transparent text-slate-400 hover:text-divoc-ink'}`}>
+              {t === 'info' ? 'Información' : 'Estado de cuenta'}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {error && (
+        <div className="mb-4 flex items-center gap-2 bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-red-600 text-sm">
+          <AlertCircle className="w-4 h-4 shrink-0" /> {error}
+        </div>
+      )}
+
+      {/* Info tab */}
+      {tab === 'info' && (
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label className={label}>RFC *</label>
+            <input className={`${input} uppercase`} value={form.rfc} onChange={e => set('rfc', e.target.value.toUpperCase())} placeholder="XAXX010101000" />
+          </div>
+          <div>
+            <label className={label}>Nombre / Razón social *</label>
+            <input className={input} value={form.name} onChange={e => set('name', e.target.value)} placeholder="Empresa S.A. de C.V." />
+          </div>
+          <div className="col-span-2">
+            <label className={label}>Nombre comercial</label>
+            <input className={input} value={form.commercialName} onChange={e => set('commercialName', e.target.value)} placeholder="Como lo conocen" />
+          </div>
+          <div>
+            <label className={label}>Teléfono</label>
+            <input className={input} value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="(656) 000 0000" />
+          </div>
+          <div>
+            <label className={label}>Correo</label>
+            <input type="email" className={input} value={form.email} onChange={e => set('email', e.target.value)} placeholder="contacto@empresa.com" />
+          </div>
+          <div>
+            <label className={label}>Contacto principal</label>
+            <input className={input} value={form.contactName} onChange={e => set('contactName', e.target.value)} placeholder="Nombre del contacto" />
+          </div>
+          <div>
+            <label className={label}>Cargo</label>
+            <input className={input} value={form.contactRole} onChange={e => set('contactRole', e.target.value)} placeholder="Gerente de operaciones" />
+          </div>
+          <div>
+            <label className={label}>Días de crédito</label>
+            <input type="number" min="0" max="365" className={input} value={form.creditDays} onChange={e => set('creditDays', e.target.value)} />
+          </div>
+          <div>
+            <label className={label}>Límite de crédito (MXN)</label>
+            <input type="number" min="0" step="0.01" className={input} value={form.creditLimit} onChange={e => set('creditLimit', e.target.value)} placeholder="50000" />
+          </div>
+          <div className="col-span-2">
+            <label className={label}>Términos de pago</label>
+            <input className={input} value={form.paymentTerms} onChange={e => set('paymentTerms', e.target.value)} placeholder="Ej. Transferencia a 30 días" />
+          </div>
+          <div className="col-span-2">
+            <label className={label}>Dirección</label>
+            <textarea rows={2} className={`${input} resize-none`} value={form.address} onChange={e => set('address', e.target.value)} placeholder="Dirección fiscal completa" />
+          </div>
+          {isEdit && (
+            <div>
+              <label className={label}>Estado</label>
+              <select className={input} value={form.active} onChange={e => set('active', e.target.value)}>
+                <option value="true">Activo</option>
+                <option value="false">Inactivo</option>
+              </select>
+            </div>
+          )}
+          <div className={`${isEdit ? '' : 'col-span-2'} flex justify-end gap-3 col-span-2 pt-4 mt-2 border-t border-slate-100`}>
+            <button onClick={onClose} className="px-5 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-600 hover:border-slate-300 transition">Cancelar</button>
+            <button onClick={submit} disabled={busy}
+              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-divoc-gold to-divoc-gold-2 text-divoc-navy font-semibold text-sm hover:opacity-90 transition disabled:opacity-50">
+              {busy && <Loader2 className="w-4 h-4 animate-spin" />}
+              {isEdit ? 'Guardar cambios' : 'Crear cliente'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Statement tab */}
+      {tab === 'statement' && (
+        <div>
+          {stmtLoading ? <Spinner className="py-12" />
+          : !statement ? <p className="text-sm text-slate-400 text-center py-8">Sin datos de cuenta</p>
+          : (
+            <div className="space-y-5">
+              {/* KPI row */}
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                {[
+                  { icon: TrendingDown, label: 'Saldo pendiente', value: fmt.currency(parseFloat(statement.balance)), color: parseFloat(statement.balance) > 0 ? 'text-red-600' : 'text-emerald-600' },
+                  { icon: FileText, label: 'Total facturado', value: fmt.currency(parseFloat(statement.totalInvoiced)), color: 'text-divoc-ink' },
+                  { icon: FileText, label: 'Total cobrado', value: fmt.currency(parseFloat(statement.totalPaid)), color: 'text-divoc-ink' },
+                  { icon: Calendar, label: 'Servicios totales', value: String(statement.reservationCount), color: 'text-divoc-ink' },
+                ].map(item => {
+                  const Icon = item.icon
+                  return (
+                    <div key={item.label} className="bg-slate-50 rounded-xl p-4">
+                      <div className="flex items-center gap-2 mb-2">
+                        <Icon className="w-4 h-4 text-slate-400" />
+                        <p className="text-xs text-slate-400 font-medium">{item.label}</p>
+                      </div>
+                      <p className={`text-lg font-bold font-display ${item.color}`}>{item.value}</p>
+                    </div>
+                  )
+                })}
+              </div>
+
+              {statement.overdueCount > 0 && (
+                <div className="flex items-center gap-3 bg-red-50 border border-red-200 rounded-xl px-5 py-4">
+                  <AlertCircle className="w-5 h-5 text-red-500 shrink-0" />
+                  <div>
+                    <p className="text-sm font-semibold text-red-700">{statement.overdueCount} factura{statement.overdueCount > 1 ? 's' : ''} vencida{statement.overdueCount > 1 ? 's' : ''}</p>
+                    <p className="text-xs text-red-500 mt-0.5">Hay facturas con saldo pendiente vencido. Gestionar cobro.</p>
+                  </div>
+                </div>
+              )}
+
+              <div className="bg-slate-50 rounded-xl p-4">
+                <div className="flex items-center justify-between text-sm mb-3">
+                  <span className="font-medium text-divoc-ink">Términos de crédito</span>
+                </div>
+                <div className="grid grid-cols-2 gap-y-2 text-sm">
+                  <span className="text-slate-500">Días de crédito</span>
+                  <span className="font-medium text-divoc-ink">{client!.creditDays} días</span>
+                  <span className="text-slate-500">Límite de crédito</span>
+                  <span className="font-medium text-divoc-ink">
+                    {client!.creditLimit ? fmt.currency(parseFloat(client!.creditLimit)) : 'Sin límite asignado'}
+                  </span>
+                  {client!.paymentTerms && (
+                    <>
+                      <span className="text-slate-500">Condiciones</span>
+                      <span className="font-medium text-divoc-ink">{client!.paymentTerms}</span>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </Modal>
+  )
+}
+
+// ---------- Page ----------
+
+export default function Clientes() {
+  const [result, setResult] = useState<Paginated<ClientSummary> | null>(null)
+  const [search, setSearch] = useState('')
+  const [active, setActive] = useState<'true' | 'false' | ''>('')
+  const [page, setPage] = useState(1)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [editing, setEditing] = useState<ClientDetail | null | 'new'>(null)
+
+  const load = useCallback(() => {
+    setLoading(true)
+    const params: Record<string, string | number> = { page, limit: 20 }
+    if (search) params.search = search
+    if (active) params.active = active
+    api.clients.list(params)
+      .then(setResult)
+      .catch(e => setError(e.message))
+      .finally(() => setLoading(false))
+  }, [search, active, page])
+
+  useEffect(() => { load() }, [load])
+
+  async function openEdit(id: string) {
+    try {
+      const { client } = await api.clients.get(id)
+      setEditing(client)
+    } catch { /* ignore */ }
+  }
+
+  return (
+    <>
+      <TopBar title="Clientes" subtitle="Cartera de clientes corporativos" />
+      <div className="p-8">
+        <div className="flex flex-wrap items-center gap-3 mb-6">
+          <input type="search" placeholder="Buscar por nombre o RFC…"
+            value={search} onChange={e => { setSearch(e.target.value); setPage(1) }}
+            className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm text-divoc-ink placeholder-slate-300 focus:outline-none focus:ring-2 focus:ring-divoc-gold/40 w-64" />
+          <select value={active} onChange={e => { setActive(e.target.value as '' | 'true' | 'false'); setPage(1) }}
+            className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-gold/40">
+            <option value="">Todos</option>
+            <option value="true">Activos</option>
+            <option value="false">Inactivos</option>
+          </select>
+          {result && <span className="text-xs text-slate-400">{result.meta.total} clientes</span>}
+          <button onClick={() => setEditing('new')}
+            className="ml-auto flex items-center gap-2 px-5 py-2 rounded-xl bg-gradient-to-r from-divoc-gold to-divoc-gold-2 text-divoc-navy font-semibold text-sm hover:opacity-90 transition shadow-gold">
+            <Plus className="w-4 h-4" /> Nuevo cliente
+          </button>
+        </div>
+
+        <div className="bg-white rounded-2xl shadow-lux overflow-hidden">
+          {loading ? <Spinner className="py-20" />
+          : error ? <p className="p-8 text-red-500 text-sm text-center">{error}</p>
+          : !result?.data.length ? (
+            <div className="flex flex-col items-center py-20 text-slate-300">
+              <Building2 className="w-12 h-12 mb-3" /><p className="text-sm">Sin clientes registrados</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-slate-100">
+                    {['Cliente','RFC','Contacto','Crédito','Límite','Estado'].map(h => (
+                      <th key={h} className="px-5 py-3.5 text-left text-xs font-semibold text-slate-400 uppercase tracking-wide whitespace-nowrap">{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-50">
+                  {result.data.map(c => (
+                    <tr key={c.id} onClick={() => openEdit(c.id)} className="hover:bg-slate-50 transition cursor-pointer">
+                      <td className="px-5 py-4">
+                        <p className="font-medium text-divoc-ink">{c.name}</p>
+                        {c.commercialName && c.commercialName !== c.name && (
+                          <p className="text-xs text-slate-400">{c.commercialName}</p>
+                        )}
+                      </td>
+                      <td className="px-5 py-4 font-mono text-xs text-slate-500">{c.rfc}</td>
+                      <td className="px-5 py-4">
+                        <p className="text-divoc-ink">{c.contactName ?? '—'}</p>
+                        {c.email && <p className="text-xs text-slate-400">{c.email}</p>}
+                      </td>
+                      <td className="px-5 py-4 text-slate-600">{c.creditDays} días</td>
+                      <td className="px-5 py-4 text-slate-600">{c.creditLimit ? fmt.currency(parseFloat(c.creditLimit)) : '—'}</td>
+                      <td className="px-5 py-4">
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${c.active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'}`}>
+                          {c.active ? 'Activo' : 'Inactivo'}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        {result && result.meta.totalPages > 1 && (
+          <div className="flex items-center justify-center gap-3 mt-6">
+            <button disabled={page === 1} onClick={() => setPage(p => p - 1)}
+              className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm disabled:opacity-40 hover:border-divoc-gold transition">Anterior</button>
+            <span className="text-sm text-slate-400">Página {page} de {result.meta.totalPages}</span>
+            <button disabled={page === result.meta.totalPages} onClick={() => setPage(p => p + 1)}
+              className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm disabled:opacity-40 hover:border-divoc-gold transition">Siguiente</button>
+          </div>
+        )}
+      </div>
+
+      {editing !== null && (
+        <ClientModal
+          client={editing === 'new' ? null : editing}
+          onClose={() => setEditing(null)}
+          onSaved={load}
+        />
+      )}
+    </>
+  )
+}

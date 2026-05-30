@@ -1,0 +1,111 @@
+# Caddyfile.prod · DIVOC Ecosystem — Producción
+# Los frontends son contenedores separados; Caddy hace proxy a ellos.
+
+# Sitio público
+cdivoc.com, www.cdivoc.com {
+    encode gzip zstd
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Permissions-Policy "geolocation=(), microphone=(), camera=()"
+        -Server
+    }
+
+    # Public API only — no private endpoints exposed on cdivoc.com
+    handle /api/public/* {
+        reverse_proxy divoc-api:3000
+    }
+
+    # Frontend
+    handle {
+        reverse_proxy cdivoc-web:80
+    }
+
+    log {
+        output file /var/log/caddy/cdivoc-access.log {
+            roll_size 100mb
+            roll_keep 10
+        }
+        format json
+    }
+}
+
+# Panel operativo interno
+divochub.com {
+    encode gzip zstd
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Permissions-Policy "geolocation=(), microphone=(), camera=()"
+        -Server
+    }
+
+    # API + Socket.io
+    handle /api/* {
+        reverse_proxy divoc-api:3000
+    }
+
+    handle /socket.io/* {
+        reverse_proxy divoc-api:3000
+    }
+
+    # Frontend
+    handle {
+        reverse_proxy divoc-ops:80
+    }
+
+    log {
+        output file /var/log/caddy/divochub-access.log {
+            roll_size 100mb
+            roll_keep 10
+        }
+        format json
+    }
+}
+
+# Portal de cliente (Fase 2 — placeholder)
+midivoc.com {
+    respond "Próximamente" 200
+}
+
+# Plataforma de choferes (Fase 2)
+drivoc.com {
+    encode gzip zstd
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Permissions-Policy "geolocation=(), microphone=(), camera=()"
+        -Server
+    }
+
+    # API + Socket.io /driver namespace
+    handle /api/* {
+        reverse_proxy divoc-api:3000
+    }
+
+    handle /socket.io/* {
+        reverse_proxy divoc-api:3000
+    }
+
+    # Frontend
+    handle {
+        reverse_proxy divoc-drivers:80
+    }
+
+    log {
+        output file /var/log/caddy/drivoc-access.log {
+            roll_size 100mb
+            roll_keep 10
+        }
+        format json
+    }
+}

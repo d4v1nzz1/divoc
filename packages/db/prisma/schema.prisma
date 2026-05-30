@@ -1,0 +1,451 @@
+// ============================================================
+// DIVOC · Prisma Schema
+// Fase 1 — Ecosistema operativo completo
+// ============================================================
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================
+// ENUMS
+// ============================================================
+
+enum UserRole {
+  admin
+  ops
+  driver
+  client
+}
+
+enum ReservationStatus {
+  pending       // recién creada, sin asignar
+  confirmed     // confirmada con cliente
+  assigned      // driver y vehicle asignados
+  in_progress   // viaje en curso
+  completed     // servicio completado
+  cancelled     // cancelada
+  no_show       // cliente no se presentó
+}
+
+enum ReservationChannel {
+  web           // del formulario público
+  whatsapp      // tomada por WhatsApp
+  phone         // llamada telefónica
+  email         // correo
+  in_person     // presencial
+}
+
+enum DriverStatus {
+  available
+  busy
+  off_duty
+  vacation
+  inactive
+}
+
+enum DriverModality {
+  commission    // por comisión
+  salary        // sueldo fijo
+  mixed         // mixto
+}
+
+enum VehicleStatus {
+  available
+  in_service
+  maintenance
+  inactive
+}
+
+enum PaymentMethod {
+  cash
+  card_zettle
+  transfer
+  check
+  credit
+}
+
+enum InvoiceStatus {
+  draft
+  emitted
+  paid
+  overdue
+  cancelled
+}
+
+enum AuditAction {
+  LOGIN
+  LOGIN_FAILED
+  LOGOUT
+  CREATE
+  UPDATE
+  DELETE
+  ACCESS
+  EXPORT
+}
+
+// ============================================================
+// USERS & AUTH
+// ============================================================
+
+model User {
+  id            String   @id @default(uuid()) @db.Uuid
+  email         String   @unique
+  passwordHash  String   @map("password_hash")
+  name          String
+  role          UserRole
+  active        Boolean  @default(true)
+  lastLogin     DateTime? @map("last_login")
+  clientId      String?  @map("client_id") @db.Uuid
+  client        Client?  @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  driverId      String?  @unique @map("driver_id") @db.Uuid
+  driver        Driver?  @relation("UserDriver", fields: [driverId], references: [id], onDelete: SetNull)
+
+  refreshTokens RefreshToken[]
+  auditLogs     AuditLog[]
+  createdReservations Reservation[] @relation("CreatedBy")
+  recordedPayments Payment[] @relation("RecordedBy")
+
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@index([email])
+  @@index([role])
+  @@index([clientId])
+  @@index([driverId])
+  @@map("users")
+}
+
+model RefreshToken {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash   String   @unique @map("token_hash")
+  expiresAt   DateTime @map("expires_at")
+  revoked     Boolean  @default(false)
+  revokedAt   DateTime? @map("revoked_at")
+  ip          String?
+  userAgent   String?  @map("user_agent")
+
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@index([tokenHash])
+  @@index([expiresAt])
+  @@map("refresh_tokens")
+}
+
+// ============================================================
+// CLIENTS (Empresas corporativas)
+// ============================================================
+
+model Client {
+  id              String   @id @default(uuid()) @db.Uuid
+  rfc             String   @unique
+  name            String
+  commercialName  String?  @map("commercial_name")
+  address         String?
+  phone           String?
+  email           String?
+  contactName     String?  @map("contact_name")
+  contactRole     String?  @map("contact_role")
+
+  creditDays      Int      @default(0) @map("credit_days")
+  creditLimit     Decimal? @map("credit_limit") @db.Decimal(12, 2)
+  paymentTerms    String?  @map("payment_terms")
+
+  active          Boolean  @default(true)
+
+  users           User[]
+  reservations    Reservation[]
+  invoices        Invoice[]
+
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@index([rfc])
+  @@index([name])
+  @@index([active])
+  @@map("clients")
+}
+
+// ============================================================
+// DRIVERS (Choferes)
+// ============================================================
+
+model Driver {
+  id              String         @id @default(uuid()) @db.Uuid
+  name            String
+  phone           String?
+  email           String?
+  license         String         @unique
+  licenseExpiry   DateTime?      @map("license_expiry")
+  documents       Json?
+
+  status          DriverStatus   @default(available)
+  modality        DriverModality
+  commissionPct   Decimal?       @map("commission_pct") @db.Decimal(5, 2)
+  baseSalary      Decimal?       @map("base_salary") @db.Decimal(10, 2)
+
+  rating          Decimal?       @db.Decimal(3, 2)
+  notes           String?
+
+  reservations    Reservation[]
+  userAccount     User?          @relation("UserDriver")
+
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+
+  @@index([status])
+  @@index([name])
+  @@map("drivers")
+}
+
+// ============================================================
+// VEHICLES (Flotilla)
+// ============================================================
+
+model Vehicle {
+  id            String        @id @default(uuid()) @db.Uuid
+  plate         String        @unique
+  econNumber    String?       @unique @map("econ_number")
+  brand         String
+  model         String
+  year          Int
+  color         String?
+  capacity      Int
+  vin           String?       @unique
+  insurance     Json?
+
+  status        VehicleStatus @default(available)
+  notes         String?
+  lastService   DateTime?     @map("last_service")
+  nextService   DateTime?     @map("next_service")
+
+  reservations  Reservation[]
+
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  @@index([status])
+  @@index([plate])
+  @@map("vehicles")
+}
+
+// ============================================================
+// RESERVATIONS (núcleo del negocio)
+// ============================================================
+
+model Reservation {
+  id                String              @id @default(uuid()) @db.Uuid
+  folio             String              @unique
+
+  clientId          String?             @map("client_id") @db.Uuid
+  client            Client?             @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  passengerName     String              @map("passenger_name")
+  passengerPhone    String?             @map("passenger_phone")
+  passengerEmail    String?             @map("passenger_email")
+
+  pickup            String
+  pickupLat         Decimal?            @map("pickup_lat") @db.Decimal(10, 7)
+  pickupLng         Decimal?            @map("pickup_lng") @db.Decimal(10, 7)
+  dropoff           String
+  dropoffLat        Decimal?            @map("dropoff_lat") @db.Decimal(10, 7)
+  dropoffLng        Decimal?            @map("dropoff_lng") @db.Decimal(10, 7)
+  scheduledAt       DateTime            @map("scheduled_at")
+  passengers        Int                 @default(1)
+  luggage           Int                 @default(0)
+  notes             String?
+  internalNotes     String?             @map("internal_notes")
+
+  driverId          String?             @map("driver_id") @db.Uuid
+  driver            Driver?             @relation(fields: [driverId], references: [id], onDelete: SetNull)
+  vehicleId         String?             @map("vehicle_id") @db.Uuid
+  vehicle           Vehicle?            @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+
+  status            ReservationStatus   @default(pending)
+  channel           ReservationChannel
+  createdById       String?             @map("created_by_id") @db.Uuid
+  createdBy         User?               @relation("CreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  confirmedAt       DateTime?           @map("confirmed_at")
+  startedAt         DateTime?           @map("started_at")
+  completedAt       DateTime?           @map("completed_at")
+  cancelledAt       DateTime?           @map("cancelled_at")
+  cancellationReason String?            @map("cancellation_reason")
+
+  service           Service?
+
+  createdAt         DateTime            @default(now()) @map("created_at")
+  updatedAt         DateTime            @updatedAt @map("updated_at")
+
+  @@index([status])
+  @@index([scheduledAt])
+  @@index([clientId])
+  @@index([driverId])
+  @@index([vehicleId])
+  @@index([channel])
+  @@index([folio])
+  @@map("reservations")
+}
+
+// ============================================================
+// SERVICES (post-reservación, datos del viaje completado)
+// ============================================================
+
+model Service {
+  id                String       @id @default(uuid()) @db.Uuid
+  reservationId     String       @unique @map("reservation_id") @db.Uuid
+  reservation       Reservation  @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+
+  startOdometer     Int?         @map("start_odometer")
+  endOdometer       Int?         @map("end_odometer")
+  startPhotoUrl     String?      @map("start_photo_url")
+  endPhotoUrl       String?      @map("end_photo_url")
+
+  fare              Decimal      @db.Decimal(10, 2)
+  tip               Decimal      @default(0) @db.Decimal(10, 2)
+  total             Decimal      @db.Decimal(10, 2)
+  paymentMethod     PaymentMethod? @map("payment_method")
+  paidAt            DateTime?    @map("paid_at")
+
+  payment           Payment?
+
+  invoiceId         String?      @map("invoice_id") @db.Uuid
+  invoice           Invoice?     @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+
+  notes             String?
+
+  createdAt         DateTime     @default(now()) @map("created_at")
+  updatedAt         DateTime     @updatedAt @map("updated_at")
+
+  @@index([paidAt])
+  @@index([invoiceId])
+  @@map("services")
+}
+
+// ============================================================
+// INVOICES (facturas — referenciadas, no emitidas por el sistema)
+// ============================================================
+
+model Invoice {
+  id              String        @id @default(uuid()) @db.Uuid
+  folio           String?       @unique
+  uuid            String?       @unique
+
+  clientId        String        @map("client_id") @db.Uuid
+  client          Client        @relation(fields: [clientId], references: [id], onDelete: Restrict)
+
+  amount          Decimal       @db.Decimal(12, 2)
+  amountPaid      Decimal       @default(0) @map("amount_paid") @db.Decimal(12, 2)
+  currency        String        @default("MXN")
+
+  issuedAt        DateTime      @map("issued_at")
+  dueAt           DateTime      @map("due_at")
+  status          InvoiceStatus @default(emitted)
+
+  pdfUrl          String?       @map("pdf_url")
+  xmlUrl          String?       @map("xml_url")
+
+  services        Service[]
+  payments        Payment[]
+
+  notes           String?
+
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  @@index([clientId])
+  @@index([status])
+  @@index([dueAt])
+  @@index([folio])
+  @@map("invoices")
+}
+
+// ============================================================
+// PAYMENTS (pagos recibidos)
+// ============================================================
+
+model Payment {
+  id            String        @id @default(uuid()) @db.Uuid
+
+  invoiceId     String?       @map("invoice_id") @db.Uuid
+  invoice       Invoice?      @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+
+  serviceId     String?       @unique @map("service_id") @db.Uuid
+  service       Service?      @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+
+  amount        Decimal       @db.Decimal(12, 2)
+  method        PaymentMethod
+  reference     String?
+
+  receivedAt    DateTime      @map("received_at")
+  recordedById  String?       @map("recorded_by_id") @db.Uuid
+  recordedBy    User?         @relation("RecordedBy", fields: [recordedById], references: [id], onDelete: SetNull)
+
+  notes         String?
+
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  @@index([invoiceId])
+  @@index([receivedAt])
+  @@index([method])
+  @@map("payments")
+}
+
+// ============================================================
+// AUDIT LOGS (compromiso contractual)
+// ============================================================
+
+model AuditLog {
+  id            String      @id @default(uuid()) @db.Uuid
+
+  userId        String?     @map("user_id") @db.Uuid
+  user          User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userEmail     String?     @map("user_email")
+
+  action        AuditAction
+  resource      String
+  resourceId    String?     @map("resource_id")
+
+  payload       Json?
+  ip            String?
+  userAgent     String?     @map("user_agent")
+
+  timestamp     DateTime    @default(now())
+
+  @@index([userId])
+  @@index([action])
+  @@index([resource])
+  @@index([resourceId])
+  @@index([timestamp])
+  @@map("audit_logs")
+}
+
+// ============================================================
+// SERVICE CATALOG (catálogo público de servicios)
+// ============================================================
+
+model ServiceCatalog {
+  id            String   @id @default(uuid()) @db.Uuid
+  slug          String   @unique
+  name          String
+  description   String?
+  baseFare      Decimal? @map("base_fare") @db.Decimal(10, 2)
+  imageUrl      String?  @map("image_url")
+  order         Int      @default(0)
+  active        Boolean  @default(true)
+
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@index([active, order])
+  @@map("service_catalog")
+}

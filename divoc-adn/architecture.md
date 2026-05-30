@@ -1,0 +1,203 @@
+# Architecture Context · DIVOC
+
+## Stack
+
+| Layer | Technology | Role |
+|-------|-----------|------|
+| Public frontend | React 18 + Vite + TypeScript + Tailwind | cdivoc.com — SEO-optimized public site |
+| Ops frontend | React 18 + Vite + TypeScript + Tailwind | divochub.com — internal dashboard |
+| Client portal | React 18 + Vite + TypeScript + Tailwind | midivoc.com — corporate client (Fase 2) |
+| Driver portal | React 18 + Vite + TypeScript + Tailwind | drivoc.com — driver workstation (Fase 2) |
+| Backend | Node.js 22 LTS + Fastify 5 + TypeScript | REST API + Socket.io |
+| ORM | Prisma 5 | Type-safe DB access, versioned migrations |
+| Database | PostgreSQL 17 | Primary data store |
+| Auth | JWT (access 15min) + Argon2 + httpOnly refresh cookies | Authentication |
+| Realtime | Socket.io | Live dashboard and reservation updates |
+| Validation | Zod (shared via `@divoc/shared-types`) | All input boundaries, front + back |
+| HTTP client | Axios + JWT refresh interceptor | Frontend → API calls |
+| State (server) | TanStack Query v5 | Server state, caching, invalidation |
+| State (client) | Zustand | Lightweight UI state |
+| Routing | React Router v6 | Frontend navigation |
+| Forms | React Hook Form + Zod | All form handling |
+| Logging | Pino | Structured JSON logs |
+| Proxy | Caddy 2 | Reverse proxy, automatic HTTPS |
+| Infra | Docker + docker-compose | All services containerized |
+| Hosting | Hetzner Cloud (CX21) | Initial production deployment |
+
+## Monorepo Structure
+
+```
+divoc/
+├── apps/
+│   ├── cdivoc-web/          # cdivoc.com — public site
+│   ├── divoc-ops/           # divochub.com — operations dashboard
+│   ├── midivoc-client/      # midivoc.com — corporate portal (Fase 2)
+│   ├── divoc-drivers/       # drivoc.com — driver workstation (Fase 2)
+│   └── divoc-api/           # Fastify backend
+│       └── src/
+│           ├── routes/      # auth/, reservations/, vehicles/, drivers/, clients/, dashboard/, public/
+│           ├── plugins/     # Fastify plugins: jwt, cors, helmet, rate-limit
+│           ├── services/    # business logic (pure functions, no Fastify coupling)
+│           ├── lib/         # utilities, helpers
+│           ├── socket/      # Socket.io handlers and namespaces
+│           ├── jobs/        # node-cron scheduled tasks
+│           └── types/       # TypeScript types internal to the API
+├── packages/
+│   ├── shared-types/        # Zod schemas + inferred TS types (shared front ↔ back)
+│   ├── ui/                  # shared React components and Tailwind base config
+│   └── db/                  # Prisma schema, migrations, seed, client export
+├── docker/
+│   ├── docker-compose.yml
+│   ├── docker-compose.prod.yml
+│   ├── Caddyfile
+│   └── postgres/init.sql
+├── scripts/
+│   ├── backup.sh
+│   ├── restore.sh
+│   └── deploy.sh
+└── docs/
+```
+
+## System Boundaries
+
+- **`apps/divoc-api/src/routes/`** — Request entry points. Responsible for: Zod validation,
+  auth/RBAC enforcement, calling services, emitting Socket.io events, returning responses.
+  No business logic here.
+- **`apps/divoc-api/src/services/`** — Business logic. Pure functions, no Fastify types.
+  Owns state transitions, aggregate computations, and DB queries via Prisma.
+- **`apps/divoc-api/src/socket/`** — Socket.io event handlers. Auth-gated per namespace.
+  Emits events after service-layer mutations.
+- **`apps/divoc-api/src/jobs/`** — Cron tasks (daily backups, overdue invoice detection,
+  automated reports).
+- **`packages/shared-types/`** — Single source of truth for request/response shapes.
+  Both frontend and backend import from here. Never diverge validation logic.
+- **`packages/db/`** — Prisma schema and migrations only. No business logic in schema.
+- **Frontend apps** — UI composition and presentation. No direct DB access. All data
+  via `divoc-api` HTTP/WebSocket.
+
+## Storage Model
+
+- **PostgreSQL (primary)**: All operational data — users, reservations, clients, drivers,
+  vehicles, invoices, payments, audit logs, service catalog, refresh tokens.
+- **File storage (future)**: Driver document uploads, dashboard photo evidence from trips.
+  Currently stored as URLs in `Json` fields (linked to external storage or filesystem).
+- **No large content in DB columns**: Photos, PDFs, and large blobs are stored as URLs.
+  The database holds metadata and references only.
+
+## Auth and Access Model
+
+- Every session requires a valid JWT access token (`Authorization: Bearer <token>`).
+- Access tokens expire in 15 minutes. Refresh tokens live in httpOnly cookies, expire in 7 days.
+- Refresh tokens are hashed in DB and rotated on every use.
+- Logout revokes the refresh token server-side.
+- RBAC is enforced at the route level via a Fastify `preHandler` hook.
+- Roles: `admin` (full access), `ops` (all ops modules), `driver` (Fase 2 — divoc-drivers), `client` (Fase 2 — midivoc).
+- Public endpoints (prefix `/api/public/`) require no auth.
+
+## Database Schema Summary
+
+| Table | Purpose |
+|-------|---------|
+| `users` | System users with roles; `client_id` links corporate clients; `driver_id` links drivers (Fase 2 migration) |
+| `refresh_tokens` | Active refresh token hashes for session management |
+| `clients` | Corporate accounts: RFC, credit terms, credit limit |
+| `drivers` | Fleet drivers: license, status, modality, commission |
+| `vehicles` | Fleet units: plate, capacity, status, insurance metadata |
+| `reservations` | Core entity: pickup, dropoff, schedule, assignment, status, channel |
+| `services` | Completed trip data: odometer, photos, fare, tip, payment |
+| `invoices` | Invoice references (issued externally via Advans): amount, due date, status |
+| `payments` | Payment records: amount, method, linked to invoice or direct service |
+| `audit_logs` | Immutable action log: user, action, resource, payload diff, IP, timestamp |
+| `service_catalog` | Public service types for cdivoc.com catalog page |
+
+Full schema in `packages/db/prisma/schema.prisma`.
+
+## Real-time Architecture (Socket.io)
+
+- Namespace `/ops` — authenticated `ops` and `admin` users only.
+- Namespace `/driver` — authenticated `driver` users only (Fase 2).
+- Auth check on `connection` event using the JWT access token.
+- Server → client events (`/ops`): `reservation:created`, `reservation:updated`, `payment:received`,
+  `dashboard:update`, `driver:status`.
+- Server → client events (`/driver`): `trip:assigned`, `trip:updated`, `trip:cancelled`.
+- Client → server events: `subscribe:dashboard`, `subscribe:reservations`.
+- Rooms are not used in Fase 1; broadcast to namespace is sufficient.
+
+## Invariants
+
+1. **All inputs are Zod-validated before any logic runs.** Routes reject before touching services.
+2. **All mutations write to `audit_logs`.** No exception for the 8 critical event types
+   (login, logout, reservation changes, payment recording, client/credit changes, admin access).
+3. **Business logic lives in services, not routes.** Routes coordinate; services decide.
+4. **No raw SQL.** All queries go through Prisma. Schema changes go through `prisma migrate`.
+5. **All services run in Docker.** Nothing requires manual host setup to run the stack.
+6. **Refresh tokens are single-use.** Each refresh rotates the token and revokes the previous.
+7. **Reservation status transitions are validated.** `completed → pending` is not a valid
+   transition; the service layer enforces the state machine.
+8. **Secrets never appear in logs, responses, or commits.** Use `.env`; `.env.example` only
+   shows key names with placeholder values.
+
+## API Endpoints (Hito 3 minimum viable)
+
+### Public (no auth)
+- `GET  /api/public/health` — health check, includes DB status
+- `GET  /api/public/services` — service catalog for cdivoc.com
+- `POST /api/public/reservations` — booking form submission
+
+### Auth
+- `POST /api/auth/login`
+- `POST /api/auth/refresh`
+- `POST /api/auth/logout`
+- `GET  /api/auth/me`
+
+### Reservations (`ops`, `admin`)
+- `GET    /api/reservations` — paginated list with filters (status, date, client, driver, channel)
+- `POST   /api/reservations` — create
+- `GET    /api/reservations/:id` — detail
+- `PATCH  /api/reservations/:id` — update (assign driver/vehicle, change status)
+- `DELETE /api/reservations/:id` — soft-delete (cancel)
+
+### Fleet (`ops`, `admin`)
+- `GET   /api/vehicles` — list
+- `POST  /api/vehicles` — create
+- `GET   /api/vehicles/:id` — detail
+- `PATCH /api/vehicles/:id` — update
+
+### Drivers (`ops`, `admin`)
+- `GET   /api/drivers` — list
+- `POST  /api/drivers` — create
+- `GET   /api/drivers/:id` — detail
+- `PATCH /api/drivers/:id` — update
+- `GET   /api/drivers/:id/availability` — availability check
+
+### Clients / CxC (`ops`, `admin`)
+- `GET   /api/clients` — list with outstanding balances
+- `POST  /api/clients` — create
+- `GET   /api/clients/:id` — detail + service history
+- `PATCH /api/clients/:id` — update
+- `GET   /api/clients/:id/statement` — account statement with aging
+
+### Dashboard (`ops`, `admin`)
+- `GET /api/dashboard/kpis` — today/week/month KPIs
+- `GET /api/dashboard/timeline` — recent event timeline
+
+### Audit (`admin` only)
+- `GET /api/audit-logs` — filterable audit log
+
+### Driver portal — `driver` role only (Fase 2)
+- `GET  /api/driver/me/trips` — mis viajes asignados (hoy + próximos, ordenados por `scheduled_at`)
+- `GET  /api/driver/me/trips/:id` — detalle del viaje (pasajero, pickup, dropoff, vehículo, notas)
+- `PATCH /api/driver/me/trips/:id/status` — transición de estado: `assigned → in_progress → completed`
+- `GET  /api/driver/me/profile` — mi perfil de chofer (solo lectura)
+
+## Performance Targets
+
+### Backend
+- p95 < 200ms for simple read endpoints
+- p95 < 500ms for aggregation endpoints (dashboard, statement)
+- Throughput: 100+ req/s on Hetzner CX21 (well above DIVOC's scale)
+
+### Frontend
+- LCP < 2.5s on cdivoc.com (public, SEO critical)
+- LCP < 1.5s on divochub.com (internal, warm cache)
+- Initial bundle < 250KB gzipped per app

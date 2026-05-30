@@ -1,0 +1,159 @@
+// Auth
+export interface AuthUser {
+  id: string
+  email: string
+  name: string
+  role: 'admin' | 'ops' | 'driver' | 'client'
+}
+
+// Dashboard
+export interface KPIData {
+  reservations: {
+    scheduledToday: number
+    pending: number
+    confirmed: number
+    assigned: number
+    inProgress: number
+    completedToday: number
+    cancelledToday: number
+    upcoming: UpcomingReservation[]
+  }
+  fleet: { available: number; inService: number; maintenance: number; inactive: number; total: number }
+  drivers: { available: number; busy: number; offDuty: number; vacation: number; total: number }
+  revenue: { today: string; thisWeek: string; thisMonth: string }
+  generatedAt: string
+}
+
+export interface UpcomingReservation {
+  id: string
+  folio: string
+  passengerName: string
+  pickup: string
+  dropoff: string
+  scheduledAt: string
+  status: string
+  passengers: number
+  driver: { id: string; name: string } | null
+  vehicle: { id: string; plate: string; brand: string; model: string } | null
+}
+
+// Reservations
+export type ReservationStatus =
+  | 'pending' | 'confirmed' | 'assigned' | 'in_progress'
+  | 'completed' | 'cancelled' | 'no_show'
+
+export interface ReservationSummary {
+  id: string
+  folio: string
+  status: ReservationStatus
+  channel: string
+  passengerName: string
+  passengerPhone: string | null
+  scheduledAt: string
+  pickup: string
+  dropoff: string
+  passengers: number
+  luggage: number
+  createdAt: string
+  driver: { id: string; name: string } | null
+  vehicle: { id: string; plate: string; brand: string; model: string } | null
+  client: { id: string; name: string } | null
+}
+
+export interface ReservationDetail extends ReservationSummary {
+  passengerEmail: string | null
+  notes: string | null
+  internalNotes: string | null
+  confirmedAt: string | null
+  startedAt: string | null
+  completedAt: string | null
+  cancelledAt: string | null
+  cancellationReason: string | null
+}
+
+// Vehicles
+export type VehicleStatus = 'available' | 'in_service' | 'maintenance' | 'inactive'
+
+export interface VehicleSummary {
+  id: string
+  plate: string
+  econNumber: string | null
+  brand: string
+  model: string
+  year: number
+  color: string | null
+  capacity: number
+  status: VehicleStatus
+  lastService: string | null
+  nextService: string | null
+  createdAt: string
+}
+
+export interface VehicleDetail extends VehicleSummary {
+  vin: string | null
+  notes: string | null
+  insurance: { policyNumber?: string; provider?: string; expiresAt?: string } | null
+}
+
+// Drivers
+export type DriverStatus = 'available' | 'busy' | 'off_duty' | 'vacation' | 'inactive'
+export type DriverModality = 'commission' | 'salary' | 'mixed'
+
+export interface DriverSummary {
+  id: string
+  name: string
+  phone: string | null
+  license: string
+  licenseExpiry: string | null
+  status: DriverStatus
+  modality: DriverModality
+  rating: string | null
+  createdAt: string
+}
+
+export interface DriverDetail extends DriverSummary {
+  email: string | null
+  commissionPct: string | null
+  baseSalary: string | null
+  documents: {
+    ine?: { expiresAt?: string }
+    medicalCert?: { expiresAt?: string }
+    nss?: string
+  } | null
+  notes: string | null
+}
+
+// Clients
+export interface ClientSummary {
+  id: string
+  rfc: string
+  name: string
+  commercialName: string | null
+  phone: string | null
+  email: string | null
+  contactName: string | null
+  creditDays: number
+  creditLimit: string | null
+  active: boolean
+  createdAt: string
+}
+
+export interface ClientDetail extends ClientSummary {
+  address: string | null
+  contactRole: string | null
+  paymentTerms: string | null
+}
+
+export interface ClientStatement {
+  balance: string
+  totalInvoiced: string
+  totalPaid: string
+  overdueCount: number
+  reservationCount: number
+}
+
+// Paginated response
+export interface Paginated<T> {
+  data: T[]
+  meta: { page: number; limit: number; total: number; totalPages: number }
+}

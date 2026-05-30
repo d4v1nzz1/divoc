@@ -1,0 +1,51 @@
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { AuthProvider, useAuth } from '@/contexts/AuthContext'
+import AppLayout from '@/components/layout/AppLayout'
+import Login from '@/pages/Login'
+import Dashboard from '@/pages/Dashboard'
+import Reservaciones from '@/pages/Reservaciones'
+import Operaciones from '@/pages/Operaciones'
+import Flotilla from '@/pages/Flotilla'
+import Choferes from '@/pages/Choferes'
+import Clientes from '@/pages/Clientes'
+import Facturacion from '@/pages/Facturacion'
+
+function ProtectedRoute({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth()
+  return user ? <>{children}</> : <Navigate to="/login" replace />
+}
+
+function AppRoutes() {
+  const { user } = useAuth()
+  return (
+    <Routes>
+      <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
+      <Route
+        element={
+          <ProtectedRoute>
+            <AppLayout />
+          </ProtectedRoute>
+        }
+      >
+        <Route path="/" element={<Dashboard />} />
+        <Route path="/reservaciones" element={<Reservaciones />} />
+        <Route path="/operaciones" element={<Operaciones />} />
+        <Route path="/flotilla" element={<Flotilla />} />
+        <Route path="/choferes" element={<Choferes />} />
+        <Route path="/clientes" element={<Clientes />} />
+        <Route path="/facturacion" element={<Facturacion />} />
+      </Route>
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  )
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <AppRoutes />
+      </AuthProvider>
+    </BrowserRouter>
+  )
+}

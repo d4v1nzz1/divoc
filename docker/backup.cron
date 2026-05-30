@@ -1,0 +1,8 @@
+# DIVOC · Cron schedule for PostgreSQL backups
+# Install on the host with: crontab docker/backup.cron
+# Or copy to /etc/cron.d/divoc-backup on the server
+#
+# Runs at 02:00 AM server time every day
+# Adjust BACKUP_DIR and env vars as needed
+
+0 2 * * * root docker exec divoc-postgres sh -c 'POSTGRES_USER=$POSTGRES_USER POSTGRES_PASSWORD=$POSTGRES_PASSWORD POSTGRES_DB=$POSTGRES_DB BACKUP_DIR=/backups /scripts/backup.sh' >> /var/log/divoc-backup.log 2>&1
