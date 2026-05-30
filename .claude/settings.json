@@ -83,10 +83,33 @@
       "Bash(git config *)",
       "Bash(git add *)",
       "Bash(git commit -m ' *)",
-      "Bash(git tag *)"
+      "Bash(git tag *)",
+      "PowerShell(Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }; Write-Host \"Puerto 3000 liberado\")",
+      "Bash(curl -s -X POST http://localhost:3000/api/auth/login -H \"Content-Type: application/json\" -d \"{\\\\\"email\\\\\":\\\\\"admin@divoc.mx\\\\\",\\\\\"password\\\\\":\\\\\"Divoc@2026!\\\\\"}\")",
+      "PowerShell(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $_.LocalPort -in @\\(5173, 5174, 5175, 5176, 3000\\) } | Select-Object LocalPort, OwningProcess)",
+      "Bash(pnpm --filter @divoc/midivoc-client dev)",
+      "Bash(pg_isready -h localhost -p 5432)",
+      "Bash(psql -U postgres -p 5432 -c \"SELECT version\\(\\);\")",
+      "PowerShell($pgPath = \\(Get-ChildItem \"C:\\\\Program Files\\\\PostgreSQL\" -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1\\).FullName; Write-Host \"$pgPath\\\\bin\\\\psql.exe\")",
+      "PowerShell(& \"C:\\\\Program Files\\\\PostgreSQL\\\\18\\\\bin\\\\psql.exe\" -U postgres -p 5432 -c \"SELECT current_user, version\\(\\);\" 2>&1)",
+      "PowerShell($env:PGPASSWORD = \"ZZ1996zz\"; & \"C:\\\\Program Files\\\\PostgreSQL\\\\18\\\\bin\\\\psql.exe\" -U postgres -p 5432 -c \"\\\\l\" 2>&1)",
+      "Bash(\"C:\\\\Program Files\\\\PostgreSQL\\\\18\\\\bin\\\\psql.exe\" -U postgres -p 5432 -d divoc -c 'CREATE EXTENSION IF NOT EXISTS \"uuid-ossp\";')",
+      "Bash(DATABASE_URL=\"postgresql://postgres:ZZ1996zz@localhost:5432/divoc\" node_modules/.bin/prisma db push --accept-data-loss)",
+      "Bash(DATABASE_URL=\"postgresql://postgres:ZZ1996zz@localhost:5432/divoc\" node_modules/.bin/prisma db push --force-reset)",
+      "PowerShell(Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }; Write-Host \"OK\")",
+      "Bash(curl -s -X POST http://localhost:3000/api/auth/login -H \"Content-Type: application/json\" -d \"{\\\\\"email\\\\\":\\\\\"carlos@divoc.mx\\\\\",\\\\\"password\\\\\":\\\\\"Divoc@2026!\\\\\"}\")",
+      "Bash(curl -s -X POST http://localhost:3000/api/auth/login -H \"Content-Type: application/json\" -d \"{\\\\\"email\\\\\":\\\\\"juan@empresa-demo.com\\\\\",\\\\\"password\\\\\":\\\\\"Divoc@2026!\\\\\"}\")",
+      "PowerShell(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $_.LocalPort -in @\\(5173, 5174, 5175, 5176\\) } | Select-Object LocalPort)",
+      "Bash(curl -s http://localhost:5173)",
+      "Bash(curl -s http://localhost:5174)",
+      "Bash(curl -s http://localhost:5175)",
+      "Bash(curl -s http://localhost:5176)",
+      "Bash(date -u -v+1H '+%Y-%m-%dT%H:%M:%SZ')",
+      "Bash(curl -s -X POST http://localhost:3000/api/public/reservations -H 'Content-Type: application/json' -d '{\"passengerName\":\"Juan García\",\"passengerPhone\":\"656-200-0001\",\"passengerEmail\":\"juan@empresa-demo.com\",\"pickup\":\"Hotel Camino Real Juárez\",\"dropoff\":\"Puente Internacional Córdova\",\"scheduledAt\":\"__CMDSUB_OUTPUT__\",\"passengers\":2,\"luggage\":1,\"notes\":\"Vuelo AA1234 - requiere puntualidad\"}')"
     ],
     "additionalDirectories": [
-      "c:\\Users\\dangu\\.claude\\projects\\c--Users-dangu-OneDrive-Desktop-divoc-kickoff\\memory"
+      "c:\\Users\\dangu\\.claude\\projects\\c--Users-dangu-OneDrive-Desktop-divoc-kickoff\\memory",
+      "c:\\Users\\dangu\\AppData\\Local\\Temp"
     ]
   }
 }

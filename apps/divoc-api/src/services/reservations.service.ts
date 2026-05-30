@@ -1,7 +1,7 @@
 import crypto from 'crypto'
 import { prisma, Prisma } from '@divoc/db'
 import type { ReservationStatus } from '@divoc/shared-types'
-import { emitToOps, emitDashboardUpdate } from '../realtime/socket'
+import { emitToOps, emitDashboardUpdate, emitToDriver } from '../realtime/socket'
 import { assertValidTransition } from '../lib/reservation-transitions'
 import type {
   CreateReservationPayload,
@@ -256,6 +256,22 @@ export async function assignReservation(
     timestamp: new Date().toISOString(),
   })
 
+  // Notify the assigned driver in real time
+  const driverUser = await prisma.user.findFirst({
+    where: { driverId: data.driverId },
+    select: { id: true },
+  })
+  if (driverUser) {
+    emitToDriver(driverUser.id, 'trip:assigned', {
+      id: updated.id,
+      folio: updated.folio,
+      passengerName: updated.passengerName,
+      pickup: updated.pickup,
+      dropoff: updated.dropoff,
+      scheduledAt: updated.scheduledAt,
+    })
+  }
+
   return updated
 }
 
@@ -323,7 +339,10 @@ async function transitionStatus(
   ip: string | null,
   extra: Record<string, unknown> = {},
 ) {
-  const existing = await prisma.reservation.findUnique({ where: { id }, select: { status: true, folio: true } })
+  const existing = await prisma.reservation.findUnique({
+    where: { id },
+    select: { status: true, folio: true, driverId: true },
+  })
   if (!existing) throw Object.assign(new Error('Reservation not found'), { statusCode: 404 })
 
   const from = existing.status as ReservationStatus
@@ -345,6 +364,17 @@ async function transitionStatus(
     timestamp: new Date().toISOString(),
   })
   emitDashboardUpdate('reservation:status_changed')
+
+  // Notify the driver if the trip is cancelled while they were assigned
+  if (next === 'cancelled' && existing.driverId) {
+    const driverUser = await prisma.user.findFirst({
+      where: { driverId: existing.driverId },
+      select: { id: true },
+    })
+    if (driverUser) {
+      emitToDriver(driverUser.id, 'trip:cancelled', { id, folio: existing.folio })
+    }
+  }
 
   return updated
 }

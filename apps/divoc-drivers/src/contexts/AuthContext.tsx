@@ -26,15 +26,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .finally(() => setLoading(false))
   }, [])
 
-  // Silent token refresh every 13 minutes
+  // Silent token refresh every 13 minutes — logout after 2 consecutive failures
   useEffect(() => {
     if (!user) return
+    let failCount = 0
     const id = setInterval(async () => {
-      const res = await fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' })
-      if (res.ok) {
-        const data = await res.json() as { accessToken: string }
-        api.setToken(data.accessToken)
-      }
+      try {
+        const res = await fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' })
+        if (res.ok) {
+          const data = await res.json() as { accessToken: string }
+          api.setToken(data.accessToken)
+          failCount = 0
+        } else {
+          failCount++
+          if (failCount >= 2) { api.clearToken(); setUser(null) }
+        }
+      } catch { /* network error — retry next interval */ }
     }, 13 * 60 * 1000)
     return () => clearInterval(id)
   }, [user])

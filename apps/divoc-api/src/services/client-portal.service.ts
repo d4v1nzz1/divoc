@@ -1,11 +1,12 @@
 import { prisma, Prisma } from '@divoc/db'
 
-async function getClientIdFromUserId(userId: string): Promise<string | null> {
+async function getClientContext(userId: string): Promise<{ clientId: string | null; email: string } | null> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { clientId: true },
+    select: { clientId: true, email: true },
   })
-  return user?.clientId ?? null
+  if (!user) return null
+  return { clientId: user.clientId ?? null, email: user.email }
 }
 
 const RESERVATION_SELECT = {
@@ -35,11 +36,17 @@ export async function getMyReservations(
   page = 1,
   limit = 20,
 ) {
-  const clientId = await getClientIdFromUserId(userId)
-  if (!clientId) return { reservations: [], total: 0, page, limit }
+  const ctx = await getClientContext(userId)
+  if (!ctx?.clientId) return { reservations: [], total: 0, page, limit }
 
   const skip = (page - 1) * limit
-  const where = { clientId }
+  // Include reservations linked to the client account OR made via public form with the same email
+  const where = {
+    OR: [
+      { clientId: ctx.clientId },
+      { passengerEmail: ctx.email, clientId: null },
+    ],
+  }
 
   const [reservations, total] = await Promise.all([
     prisma.reservation.findMany({
@@ -56,17 +63,24 @@ export async function getMyReservations(
 }
 
 export async function getMyReservation(userId: string, reservationId: string) {
-  const clientId = await getClientIdFromUserId(userId)
-  if (!clientId) return null
+  const ctx = await getClientContext(userId)
+  if (!ctx?.clientId) return null
 
   return prisma.reservation.findFirst({
-    where: { id: reservationId, clientId },
+    where: {
+      id: reservationId,
+      OR: [
+        { clientId: ctx.clientId },
+        { passengerEmail: ctx.email, clientId: null },
+      ],
+    },
     select: RESERVATION_SELECT,
   })
 }
 
 export async function getMyStatement(userId: string) {
-  const clientId = await getClientIdFromUserId(userId)
+  const ctx = await getClientContext(userId)
+  const clientId = ctx?.clientId
   if (!clientId) return null
 
   const now = new Date()
@@ -99,7 +113,12 @@ export async function getMyStatement(userId: string) {
       orderBy: { issuedAt: 'desc' },
     }),
     prisma.reservation.count({
-      where: { clientId, status: 'completed' },
+      where: {
+        OR: [
+          { clientId, status: 'completed' },
+          { passengerEmail: ctx!.email, clientId: null, status: 'completed' },
+        ],
+      },
     }),
   ])
 
