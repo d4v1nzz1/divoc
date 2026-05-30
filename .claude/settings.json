@@ -81,7 +81,9 @@
       "Bash(pnpm --filter @divoc/api test)",
       "Bash(git init *)",
       "Bash(git config *)",
-      "Bash(git add *)"
+      "Bash(git add *)",
+      "Bash(git commit -m ' *)",
+      "Bash(git tag *)"
     ],
     "additionalDirectories": [
       "c:\\Users\\dangu\\.claude\\projects\\c--Users-dangu-OneDrive-Desktop-divoc-kickoff\\memory"

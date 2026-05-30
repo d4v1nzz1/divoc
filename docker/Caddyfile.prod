@@ -69,9 +69,34 @@ divochub.com {
     }
 }
 
-# Portal de cliente (Fase 2 — placeholder)
+# Portal de clientes corporativos (Fase 2)
 midivoc.com {
-    respond "Próximamente" 200
+    encode gzip zstd
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Permissions-Policy "geolocation=(), microphone=(), camera=()"
+        -Server
+    }
+
+    handle /api/* {
+        reverse_proxy divoc-api:3000
+    }
+
+    handle {
+        reverse_proxy midivoc-client:80
+    }
+
+    log {
+        output file /var/log/caddy/midivoc-access.log {
+            roll_size 100mb
+            roll_keep 10
+        }
+        format json
+    }
 }
 
 # Plataforma de choferes (Fase 2)

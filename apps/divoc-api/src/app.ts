@@ -19,6 +19,8 @@ import { serviceCatalogRoutes } from './routes/service-catalog'
 import { auditLogRoutes } from './routes/audit-logs'
 import { contactRoutes } from './routes/contact'
 import { driverPortalRoutes } from './routes/driver-portal'
+import { clientPortalRoutes } from './routes/client-portal'
+import { reportRoutes } from './routes/reports'
 
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
@@ -113,6 +115,8 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(auditLogRoutes)
   await app.register(contactRoutes)
   await app.register(driverPortalRoutes)
+  await app.register(clientPortalRoutes)
+  await app.register(reportRoutes)
 
   return app
 }

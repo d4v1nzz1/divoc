@@ -120,10 +120,10 @@ Revisión y QA del panel `apps/divoc-ops` — iteración UX, audit log endpoint,
 ## Next Up — Fase 1 (cierre)
 
 1. Seguimiento a Janeth: DNS, datos semilla y aprobación del video — Alta (bloqueado — externo)
-2. OpenAPI / Swagger generado y visible en `/api/docs` — Media
-3. Tests unitarios de servicios críticos (auth, reservaciones) — Media
-4. Manual de usuario básico para el equipo de DIVOC — Media
-5. `git init` + tag `v1.0.0-fase-1` — Alta (requerido para deploy)
+2. [x] OpenAPI / Swagger en `/api/docs` (dev only) — 2026-05-30
+3. [x] Tests unitarios: 18 tests, state machine + LoginError — 2026-05-30
+4. [x] Manual de usuario `docs/MANUAL.md` — 2026-05-30
+5. [x] `git init` + commit inicial + tag `v1.0.0-fase-1` — 2026-05-30
 6. Deploy en Hetzner + smoke tests en producción — Alta (bloqueado por item 1)
 
 ## Fase 2 — Plan (inicia tras cobro de Hito 3)
@@ -149,20 +149,22 @@ Revisión y QA del panel `apps/divoc-ops` — iteración UX, audit log endpoint,
 - [ ] `pnpm db:migrate` — aplicar migración `add_driver_user_link` a la DB (requiere Docker activo)
 
 ### `midivoc-client` — Portal de clientes corporativos (`midivoc.com`)
-- [ ] Migración de schema: activar vínculo `User.clientId → Client` para login de clientes
-- [ ] API: endpoints `/api/client/me/*` (mis reservaciones, mis facturas, mi estado de cuenta)
-- [ ] `apps/midivoc-client/` — React 18 + Vite + TypeScript + Tailwind
-  - Login corporativo
-  - Dashboard: saldo pendiente, última factura, próximos viajes
-  - Historial de servicios
-  - Estado de cuenta con aging
-  - Solicitud de nuevo servicio (form simplificado)
-- [ ] Dockerfile + `docker-compose.prod.yml` + Caddyfile.prod para `midivoc.com`
+- [x] Sin migración requerida — `User.clientId → Client` ya existía desde Fase 1
+- [x] API: 5 endpoints `/api/client/me/*` — reservaciones, detalle, estado de cuenta, perfil, booking (2026-05-30)
+- [x] `apps/midivoc-client/` — React 18 + Vite + TypeScript + Tailwind (2026-05-30)
+  - Login corporativo (split-panel navy/white)
+  - Dashboard: saldo, vencido, servicios completados, viajes activos
+  - Mis servicios: historial paginado con detalle
+  - Estado de cuenta: KPIs + tabla de facturas con aging en días
+  - Solicitar servicio: form completo con confirmación de folio
+  - Mi empresa: perfil corporativo read-only
+- [x] Dockerfile + `docker-compose.prod.yml` + Caddyfile.prod para `midivoc.com` (2026-05-30)
+- [ ] Domain: confirmar registro de `midivoc.com` con Daniel/Janeth
 
 ### Reporting (adición al módulo ops)
-- [ ] `GET /api/reports/trips` — exportable CSV/PDF por rango de fechas
-- [ ] `GET /api/reports/revenue` — ingresos por período, por cliente, por chofer
-- [ ] UI en `divoc-ops`: sección Reportes con filtros y descarga
+- [x] `GET /api/reports/trips` — viajes con filtros de fecha/cliente/chofer/estatus + CSV (2026-05-30)
+- [x] `GET /api/reports/revenue` — ingresos con breakdown por método de pago y chofer + CSV (2026-05-30)
+- [x] UI en `divoc-ops`: sección Reportes con selector de tipo, rango de fechas, KPIs y descarga CSV (2026-05-30)
 
 ## Open Questions
 

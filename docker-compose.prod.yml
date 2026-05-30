@@ -85,6 +85,16 @@ services:
     networks:
       - divoc-net
 
+  midivoc-client:
+    build:
+      context: .
+      dockerfile: apps/midivoc-client/Dockerfile
+      target: production
+    container_name: divoc-midivoc-client
+    restart: always
+    networks:
+      - divoc-net
+
   caddy:
     image: caddy:2-alpine
     container_name: divoc-caddy

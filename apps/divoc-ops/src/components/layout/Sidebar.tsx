@@ -1,7 +1,7 @@
 import { NavLink, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, CalendarCheck, Radio, Car, Users, Building2, Receipt,
-  LogOut, Plus,
+  LogOut, Plus, BarChart2,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { fmt } from '@/lib/format'
@@ -14,6 +14,7 @@ const NAV = [
   { to: '/choferes',      label: 'Choferes',       icon: Users },
   { to: '/clientes',      label: 'Clientes',       icon: Building2 },
   { to: '/facturacion',   label: 'Facturación',    icon: Receipt },
+  { to: '/reportes',      label: 'Reportes',       icon: BarChart2 },
 ]
 
 export default function Sidebar() {

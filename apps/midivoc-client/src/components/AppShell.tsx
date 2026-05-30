@@ -1,0 +1,103 @@
+import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { useAuth } from '@/contexts/AuthContext'
+import { LayoutDashboard, Car, FileText, PlusCircle, Building2, LogOut, Menu, X } from 'lucide-react'
+import { useState } from 'react'
+
+const NAV = [
+  { to: '/',          label: 'Inicio',          Icon: LayoutDashboard, end: true },
+  { to: '/servicios', label: 'Mis servicios',    Icon: Car },
+  { to: '/cuenta',    label: 'Estado de cuenta', Icon: FileText },
+  { to: '/solicitar', label: 'Solicitar servicio', Icon: PlusCircle },
+  { to: '/empresa',   label: 'Mi empresa',       Icon: Building2 },
+]
+
+export default function AppShell() {
+  const { user, logout } = useAuth()
+  const navigate = useNavigate()
+  const [mobileOpen, setMobileOpen] = useState(false)
+
+  async function handleLogout() { await logout(); navigate('/login', { replace: true }) }
+
+  const NavItems = () => (
+    <>
+      {NAV.map(({ to, label, Icon, end }) => (
+        <NavLink
+          key={to}
+          to={to}
+          end={end}
+          onClick={() => setMobileOpen(false)}
+          className={({ isActive }) =>
+            `flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition
+             ${isActive
+               ? 'bg-divoc-navy text-white'
+               : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
+             }`
+          }
+        >
+          <Icon className="w-4 h-4 shrink-0" />
+          {label}
+        </NavLink>
+      ))}
+    </>
+  )
+
+  return (
+    <div className="min-h-screen bg-gray-50 flex">
+      {/* Desktop sidebar */}
+      <aside className="hidden lg:flex w-64 bg-white border-r border-gray-100 flex-col">
+        <div className="px-6 py-6 border-b border-gray-100">
+          <h1 className="text-divoc-navy font-display font-bold text-xl">DIVOC</h1>
+          <p className="text-gray-400 text-xs mt-0.5">Portal Corporativo</p>
+        </div>
+        <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+          <NavItems />
+        </nav>
+        <div className="px-3 py-4 border-t border-gray-100">
+          <div className="px-4 py-2 mb-2">
+            <p className="text-sm font-medium text-gray-900 truncate">{user?.name}</p>
+            <p className="text-xs text-gray-400 truncate">{user?.email}</p>
+          </div>
+          <button
+            onClick={handleLogout}
+            className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm text-gray-500 hover:bg-red-50 hover:text-red-600 transition"
+          >
+            <LogOut className="w-4 h-4" />
+            Cerrar sesión
+          </button>
+        </div>
+      </aside>
+
+      {/* Mobile overlay */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-40 lg:hidden">
+          <div className="absolute inset-0 bg-black/40" onClick={() => setMobileOpen(false)} />
+          <aside className="absolute left-0 top-0 bottom-0 w-72 bg-white flex flex-col">
+            <div className="px-6 py-6 flex items-center justify-between border-b border-gray-100">
+              <h1 className="text-divoc-navy font-display font-bold text-xl">DIVOC</h1>
+              <button onClick={() => setMobileOpen(false)}><X className="w-5 h-5 text-gray-400" /></button>
+            </div>
+            <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto"><NavItems /></nav>
+            <div className="px-3 py-4 border-t border-gray-100">
+              <button onClick={handleLogout} className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm text-gray-500 hover:bg-red-50 hover:text-red-600 transition">
+                <LogOut className="w-4 h-4" />Cerrar sesión
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Main content */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Mobile topbar */}
+        <header className="lg:hidden flex items-center justify-between px-4 py-4 bg-white border-b border-gray-100">
+          <button onClick={() => setMobileOpen(true)}><Menu className="w-5 h-5 text-gray-600" /></button>
+          <h1 className="text-divoc-navy font-display font-bold text-lg">DIVOC</h1>
+          <div className="w-5" />
+        </header>
+        <main className="flex-1 overflow-y-auto p-6 max-w-5xl w-full mx-auto">
+          <Outlet />
+        </main>
+      </div>
+    </div>
+  )
+}
