@@ -1,45 +1,51 @@
 import { Target, Eye } from 'lucide-react'
 
 const STATS = [
-  { value: '10+', label: 'Años de experiencia' },
-  { value: '11', label: 'Operadores certificados' },
-  { value: '14', label: 'Unidades en flotilla' },
-  { value: '98%', label: 'Clientes satisfechos' },
+  { value: '10+', label: 'Años de experiencia',       accent: 'bg-divoc-gold' },
+  { value: '11',  label: 'Operadores certificados',   accent: 'bg-divoc-electric' },
+  { value: '14',  label: 'Unidades en flotilla',       accent: 'bg-emerald-500' },
+  { value: '98%', label: 'Clientes satisfechos',       accent: 'bg-divoc-gold-2' },
 ]
 
 export default function AcercaDe() {
   return (
-    <section id="acerca" className="bg-divoc-navy">
+    <section id="acerca" className="bg-white">
       <div className="max-w-7xl mx-auto px-6 lg:px-8 py-24">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
 
           {/* Text */}
           <div>
-            <p className="text-divoc-gold text-sm font-medium uppercase tracking-widest mb-4">Quiénes somos</p>
-            <h2 className="font-display text-4xl md:text-5xl font-bold text-white leading-tight">
+            {/* F1-style section marker */}
+            <div className="flex items-center gap-3 mb-6">
+              <span className="w-[3px] h-5 bg-divoc-gold rounded-full shrink-0" />
+              <p className="text-xs font-bold uppercase tracking-widest text-divoc-gold">Quiénes somos</p>
+            </div>
+
+            <h2 className="font-display text-4xl md:text-5xl font-bold text-divoc-navy leading-tight">
               Somos tu transporte{' '}
               <span className="gold-gradient-text">ejecutivo</span>
             </h2>
-            <p className="mt-6 text-white/60 leading-relaxed">
+            <p className="mt-6 text-slate-600 leading-relaxed">
               Empresa 100% juarense dedicada a brindar soluciones de traslados profesionales
               con conductores altamente capacitados con dominio del inglés y español, listos
               para atenderte en Ciudad Juárez y la región fronteriza.
             </p>
 
-            {/* Stats */}
+            {/* Stats — KPI F1 style */}
             <div className="mt-10 grid grid-cols-2 gap-4">
               {STATS.map(s => (
-                <div key={s.label} className="bg-white/5 rounded-2xl p-5 border border-white/10">
-                  <p className="font-display text-3xl font-bold gold-gradient-text">{s.value}</p>
-                  <p className="text-white/50 text-sm mt-1">{s.label}</p>
+                <div key={s.label} className="relative bg-white border border-slate-200 rounded-xl p-5 overflow-hidden">
+                  <span className={`absolute top-0 left-0 right-0 h-[3px] ${s.accent}`} />
+                  <p className="text-3xl font-bold text-divoc-navy tabular-nums mt-1">{s.value}</p>
+                  <p className="text-xs text-slate-400 uppercase tracking-widest mt-1.5">{s.label}</p>
                 </div>
               ))}
             </div>
           </div>
 
-          {/* Mission / Vision cards */}
+          {/* Mission / Vision — deliberadamente en navy oscuro para contraste */}
           <div className="space-y-5">
-            <div className="bg-divoc-navy-2 rounded-2xl p-7 border border-white/10 shadow-lux">
+            <div className="bg-divoc-navy rounded-2xl p-7 border border-divoc-navy-2">
               <div className="flex items-center gap-3 mb-4">
                 <div className="w-10 h-10 rounded-xl bg-divoc-gold/10 flex items-center justify-center">
                   <Target className="w-5 h-5 text-divoc-gold" />
@@ -52,7 +58,7 @@ export default function AcercaDe() {
               </p>
             </div>
 
-            <div className="bg-divoc-navy-2 rounded-2xl p-7 border border-white/10 shadow-lux">
+            <div className="bg-divoc-navy rounded-2xl p-7 border border-divoc-navy-2">
               <div className="flex items-center gap-3 mb-4">
                 <div className="w-10 h-10 rounded-xl bg-divoc-gold/10 flex items-center justify-center">
                   <Eye className="w-5 h-5 text-divoc-gold" />

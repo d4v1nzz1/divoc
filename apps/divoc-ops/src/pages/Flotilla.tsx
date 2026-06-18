@@ -1,8 +1,9 @@
 import { useEffect, useState, useCallback } from 'react'
-import { Car, Plus, Loader2, AlertCircle } from 'lucide-react'
+import { Plus, Loader2, AlertCircle } from 'lucide-react'
 import TopBar from '@/components/layout/TopBar'
 import StatusBadge from '@/components/ui/StatusBadge'
-import Spinner from '@/components/ui/Spinner'
+import SkeletonRow from '@/components/ui/SkeletonRow'
+import EmptyState from '@/components/ui/EmptyState'
 import Modal from '@/components/ui/Modal'
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
@@ -205,41 +206,40 @@ export default function Flotilla() {
         </div>
 
         <div className="bg-white rounded-2xl shadow-lux overflow-hidden">
-          {loading ? <Spinner className="py-20" />
-          : error ? <p className="p-8 text-red-500 text-sm text-center">{error}</p>
-          : !result?.data.length ? (
-            <div className="flex flex-col items-center py-20 text-slate-300">
-              <Car className="w-12 h-12 mb-3" /><p className="text-sm">Sin vehículos registrados</p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-slate-100">
-                    {['Placa','Unidad','Año','Capacidad','Último serv.','Próx. serv.','Estado'].map(h => (
-                      <th key={h} className="px-5 py-3.5 text-left text-xs font-semibold text-slate-400 uppercase tracking-wide whitespace-nowrap">{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-50">
-                  {result.data.map(v => (
-                    <tr key={v.id} onClick={() => openEdit(v.id)} className="hover:bg-slate-50 transition cursor-pointer">
-                      <td className="px-5 py-4 font-mono font-medium text-divoc-ink">{v.plate}</td>
-                      <td className="px-5 py-4">
-                        <p className="font-medium text-divoc-ink">{v.brand} {v.model}</p>
-                        {v.color && <p className="text-xs text-slate-400">{v.color}</p>}
-                      </td>
-                      <td className="px-5 py-4 text-slate-600">{v.year}</td>
-                      <td className="px-5 py-4 text-slate-600">{v.capacity} pax</td>
-                      <td className="px-5 py-4 text-slate-400 text-xs">{v.lastService ? fmt.date(v.lastService) : '—'}</td>
-                      <td className="px-5 py-4 text-slate-400 text-xs">{v.nextService ? fmt.date(v.nextService) : '—'}</td>
-                      <td className="px-5 py-4"><StatusBadge status={v.status} variant="vehicle" /></td>
-                    </tr>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-100">
+                  {['Placa','Unidad','Año','Capacidad','Último serv.','Próx. serv.','Estado'].map(h => (
+                    <th key={h} className="px-5 py-3.5 text-left text-xs font-semibold text-slate-400 uppercase tracking-wide whitespace-nowrap">{h}</th>
                   ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+                </tr>
+              </thead>
+              {loading
+                ? <SkeletonRow cols={7} />
+                : error
+                ? <tbody><tr><td colSpan={7} className="p-8 text-center text-red-500 text-sm">{error}</td></tr></tbody>
+                : !result?.data.length
+                ? <EmptyState title="Sin vehículos registrados" subtitle="Agrega la primera unidad con el botón superior." />
+                : <tbody className="divide-y divide-slate-50">
+                    {result.data.map(v => (
+                      <tr key={v.id} onClick={() => openEdit(v.id)} className="hover:bg-slate-50 transition cursor-pointer">
+                        <td className="px-5 py-4 font-mono font-medium text-divoc-ink">{v.plate}</td>
+                        <td className="px-5 py-4">
+                          <p className="font-medium text-divoc-ink">{v.brand} {v.model}</p>
+                          {v.color && <p className="text-xs text-slate-400">{v.color}</p>}
+                        </td>
+                        <td className="px-5 py-4 text-slate-600">{v.year}</td>
+                        <td className="px-5 py-4 text-slate-600">{v.capacity} pax</td>
+                        <td className="px-5 py-4 text-slate-400 text-xs">{v.lastService ? fmt.date(v.lastService) : '—'}</td>
+                        <td className="px-5 py-4 text-slate-400 text-xs">{v.nextService ? fmt.date(v.nextService) : '—'}</td>
+                        <td className="px-5 py-4"><StatusBadge status={v.status} variant="vehicle" /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+              }
+            </table>
+          </div>
         </div>
 
         {result && result.meta.totalPages > 1 && (

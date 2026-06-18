@@ -19,7 +19,9 @@ export default function Navbar() {
     return () => window.removeEventListener('scroll', handler)
   }, [])
 
-  const bgClass = scrolled || open ? 'bg-divoc-navy shadow-lux' : 'bg-transparent'
+  const bgClass = scrolled || open
+    ? 'bg-white/95 backdrop-blur-sm shadow-sm border-b border-slate-200'
+    : 'bg-transparent'
 
   return (
     <header className={`fixed top-0 inset-x-0 z-50 transition-all duration-300 ${bgClass}`}>
@@ -30,8 +32,8 @@ export default function Navbar() {
           <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-divoc-gold to-divoc-gold-2 flex items-center justify-center">
             <span className="font-display font-bold text-divoc-navy text-sm">D</span>
           </div>
-          <span className="font-display font-semibold text-white text-sm hidden sm:block">
-            DIVOC <span className="font-normal opacity-70">Transporte Ejecutivo</span>
+          <span className={`font-display font-semibold text-sm hidden sm:block transition-colors duration-300 ${scrolled || open ? 'text-divoc-navy' : 'text-white'}`}>
+            DIVOC <span className="font-normal opacity-60">Transporte Ejecutivo</span>
           </span>
         </a>
 
@@ -41,7 +43,8 @@ export default function Navbar() {
             <a
               key={l.href}
               href={l.href}
-              className="px-3 py-1.5 text-sm text-white/70 hover:text-white hover:bg-white/5 rounded-lg transition"
+              className={`px-3 py-1.5 text-sm rounded-lg transition-colors duration-300
+                ${scrolled ? 'text-slate-600 hover:text-divoc-navy hover:bg-slate-50' : 'text-white/80 hover:text-white hover:bg-white/10'}`}
             >
               {l.label}
             </a>
@@ -52,8 +55,8 @@ export default function Navbar() {
         <a
           href="#reservar"
           className="hidden sm:flex items-center gap-2 px-5 py-2 rounded-xl
-                     bg-gradient-to-r from-divoc-gold to-divoc-gold-2
-                     text-divoc-navy font-semibold text-sm hover:opacity-90 transition shadow-gold shrink-0"
+                     bg-divoc-navy text-white font-semibold text-sm
+                     hover:bg-divoc-navy-2 transition shrink-0"
         >
           Reservar Servicio
         </a>
@@ -61,7 +64,7 @@ export default function Navbar() {
         {/* Mobile toggle */}
         <button
           onClick={() => setOpen(v => !v)}
-          className="lg:hidden text-white/80 hover:text-white transition p-1"
+          className={`lg:hidden transition p-1 ${scrolled || open ? 'text-divoc-navy' : 'text-white/80 hover:text-white'}`}
           aria-label="Menú"
         >
           {open ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -70,13 +73,13 @@ export default function Navbar() {
 
       {/* Mobile menu */}
       {open && (
-        <div className="lg:hidden bg-divoc-navy border-t border-white/10 px-6 pb-6 pt-3 space-y-1">
+        <div className="lg:hidden bg-white border-t border-slate-100 px-6 pb-6 pt-3 space-y-1">
           {LINKS.map(l => (
             <a
               key={l.href}
               href={l.href}
               onClick={() => setOpen(false)}
-              className="block px-3 py-2.5 text-sm text-white/70 hover:text-white hover:bg-white/5 rounded-xl transition"
+              className="block px-3 py-2.5 text-sm text-slate-600 hover:text-divoc-navy hover:bg-slate-50 rounded-xl transition"
             >
               {l.label}
             </a>
@@ -84,9 +87,7 @@ export default function Navbar() {
           <a
             href="#reservar"
             onClick={() => setOpen(false)}
-            className="block mt-3 px-4 py-3 rounded-xl text-center
-                       bg-gradient-to-r from-divoc-gold to-divoc-gold-2
-                       text-divoc-navy font-semibold text-sm"
+            className="block mt-3 px-4 py-3 rounded-xl text-center bg-divoc-navy text-white font-semibold text-sm hover:bg-divoc-navy-2 transition"
           >
             Reservar Servicio
           </a>

@@ -1,7 +1,9 @@
 import { useEffect, useState, useCallback } from 'react'
-import { Building2, Plus, Loader2, AlertCircle, TrendingDown, FileText, Calendar } from 'lucide-react'
+import { Plus, Loader2, AlertCircle, TrendingDown, FileText, Calendar } from 'lucide-react'
 import TopBar from '@/components/layout/TopBar'
 import Spinner from '@/components/ui/Spinner'
+import SkeletonRow from '@/components/ui/SkeletonRow'
+import EmptyState from '@/components/ui/EmptyState'
 import Modal from '@/components/ui/Modal'
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
@@ -302,49 +304,48 @@ export default function Clientes() {
         </div>
 
         <div className="bg-white rounded-2xl shadow-lux overflow-hidden">
-          {loading ? <Spinner className="py-20" />
-          : error ? <p className="p-8 text-red-500 text-sm text-center">{error}</p>
-          : !result?.data.length ? (
-            <div className="flex flex-col items-center py-20 text-slate-300">
-              <Building2 className="w-12 h-12 mb-3" /><p className="text-sm">Sin clientes registrados</p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-slate-100">
-                    {['Cliente','RFC','Contacto','Crédito','Límite','Estado'].map(h => (
-                      <th key={h} className="px-5 py-3.5 text-left text-xs font-semibold text-slate-400 uppercase tracking-wide whitespace-nowrap">{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-50">
-                  {result.data.map(c => (
-                    <tr key={c.id} onClick={() => openEdit(c.id)} className="hover:bg-slate-50 transition cursor-pointer">
-                      <td className="px-5 py-4">
-                        <p className="font-medium text-divoc-ink">{c.name}</p>
-                        {c.commercialName && c.commercialName !== c.name && (
-                          <p className="text-xs text-slate-400">{c.commercialName}</p>
-                        )}
-                      </td>
-                      <td className="px-5 py-4 font-mono text-xs text-slate-500">{c.rfc}</td>
-                      <td className="px-5 py-4">
-                        <p className="text-divoc-ink">{c.contactName ?? '—'}</p>
-                        {c.email && <p className="text-xs text-slate-400">{c.email}</p>}
-                      </td>
-                      <td className="px-5 py-4 text-slate-600">{c.creditDays} días</td>
-                      <td className="px-5 py-4 text-slate-600">{c.creditLimit ? fmt.currency(parseFloat(c.creditLimit)) : '—'}</td>
-                      <td className="px-5 py-4">
-                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${c.active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'}`}>
-                          {c.active ? 'Activo' : 'Inactivo'}
-                        </span>
-                      </td>
-                    </tr>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-100">
+                  {['Cliente','RFC','Contacto','Crédito','Límite','Estado'].map(h => (
+                    <th key={h} className="px-5 py-3.5 text-left text-xs font-semibold text-slate-400 uppercase tracking-wide whitespace-nowrap">{h}</th>
                   ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+                </tr>
+              </thead>
+              {loading
+                ? <SkeletonRow cols={6} />
+                : error
+                ? <tbody><tr><td colSpan={6} className="p-8 text-center text-red-500 text-sm">{error}</td></tr></tbody>
+                : !result?.data.length
+                ? <EmptyState title="Sin clientes registrados" subtitle="Agrega el primer cliente corporativo con el botón superior." />
+                : <tbody className="divide-y divide-slate-50">
+                    {result.data.map(c => (
+                      <tr key={c.id} onClick={() => openEdit(c.id)} className="hover:bg-slate-50 transition cursor-pointer">
+                        <td className="px-5 py-4">
+                          <p className="font-medium text-divoc-ink">{c.name}</p>
+                          {c.commercialName && c.commercialName !== c.name && (
+                            <p className="text-xs text-slate-400">{c.commercialName}</p>
+                          )}
+                        </td>
+                        <td className="px-5 py-4 font-mono text-xs text-slate-500">{c.rfc}</td>
+                        <td className="px-5 py-4">
+                          <p className="text-divoc-ink">{c.contactName ?? '—'}</p>
+                          {c.email && <p className="text-xs text-slate-400">{c.email}</p>}
+                        </td>
+                        <td className="px-5 py-4 text-slate-600">{c.creditDays} días</td>
+                        <td className="px-5 py-4 text-slate-600">{c.creditLimit ? fmt.currency(parseFloat(c.creditLimit)) : '—'}</td>
+                        <td className="px-5 py-4">
+                          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${c.active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'}`}>
+                            {c.active ? 'Activo' : 'Inactivo'}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+              }
+            </table>
+          </div>
         </div>
 
         {result && result.meta.totalPages > 1 && (

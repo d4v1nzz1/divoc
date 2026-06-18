@@ -69,6 +69,7 @@ export interface ReservationDetail extends ReservationSummary {
   completedAt: string | null
   cancelledAt: string | null
   cancellationReason: string | null
+  passengerToken: string | null
 }
 
 // Vehicles
@@ -150,6 +151,43 @@ export interface ClientStatement {
   totalPaid: string
   overdueCount: number
   reservationCount: number
+}
+
+// Audit logs
+export interface AuditLog {
+  id: string
+  action: string
+  resource: string
+  resourceId: string | null
+  payload: unknown
+  ip: string | null
+  userAgent: string | null
+  timestamp: string
+  userId: string | null
+  userEmail: string | null
+  user: { name: string; email: string; role: string } | null
+}
+
+// Driver availability
+export interface DriverNextReservation {
+  id: string
+  folio: string
+  passengerName: string
+  pickup: string
+  dropoff: string
+  scheduledAt: string
+  status: string
+}
+
+export interface DriverAvailability {
+  driverId: string
+  name: string
+  status: DriverStatus
+  licenseExpired: boolean
+  available: boolean
+  upcomingCount: number
+  nextReservation: DriverNextReservation | null
+  upcomingReservations: ReservationSummary[]
 }
 
 // Paginated response

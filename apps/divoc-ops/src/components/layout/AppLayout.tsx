@@ -3,7 +3,7 @@ import Sidebar from './Sidebar'
 
 export default function AppLayout() {
   return (
-    <div className="flex h-screen overflow-hidden bg-divoc-sand">
+    <div className="flex h-screen overflow-hidden bg-white">
       <Sidebar />
       <main className="flex-1 overflow-y-auto">
         <Outlet />

@@ -24,7 +24,7 @@ const FEATURES = [
   {
     icon: Users,
     title: 'Atención 24 / 7',
-    body: 'Servicio disponible las 24 horas, los 365 días del año. Nuestro equipo siempre está listo para atenderlo.',
+    body: 'Servicio disponible las 24 horas, los 365 días del año. Nuestro equipo siempre está listo para atenderle.',
   },
   {
     icon: Car,
@@ -35,33 +35,39 @@ const FEATURES = [
 
 export default function PorQueElegirnos() {
   return (
-    <section id="porque" className="bg-divoc-navy-2">
+    <section id="porque" className="bg-slate-50">
       <div className="max-w-7xl mx-auto px-6 lg:px-8 py-24">
 
         <div className="text-center max-w-2xl mx-auto mb-16">
-          <p className="text-divoc-gold text-sm font-medium uppercase tracking-widest mb-4">Nuestras ventajas</p>
-          <h2 className="font-display text-4xl md:text-5xl font-bold text-white leading-tight">
+          <div className="flex items-center justify-center gap-3 mb-6">
+            <span className="w-[3px] h-5 bg-divoc-gold rounded-full shrink-0" />
+            <p className="text-xs font-bold uppercase tracking-widest text-divoc-gold">Nuestras ventajas</p>
+            <span className="w-[3px] h-5 bg-divoc-gold rounded-full shrink-0" />
+          </div>
+          <h2 className="font-display text-4xl md:text-5xl font-bold text-divoc-navy leading-tight">
             Por qué elegir{' '}
             <span className="gold-gradient-text">DIVOC</span>
           </h2>
-          <p className="mt-5 text-white/50 leading-relaxed">
+          <p className="mt-5 text-slate-500 leading-relaxed">
             No somos solo un servicio de transporte. Somos su socio de movilidad profesional en la frontera.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {FEATURES.map(f => {
             const Icon = f.icon
             return (
               <div
                 key={f.title}
-                className="group bg-divoc-navy rounded-2xl p-7 border border-white/8 hover:border-divoc-gold/30 transition-all duration-300 hover:shadow-lux"
+                className="group bg-white border border-slate-200 rounded-xl p-6
+                           border-l-4 border-l-transparent hover:border-l-divoc-gold
+                           hover:shadow-lux transition-all duration-300"
               >
-                <div className="w-12 h-12 rounded-xl bg-divoc-gold/10 group-hover:bg-divoc-gold/20 transition flex items-center justify-center mb-5">
-                  <Icon className="w-6 h-6 text-divoc-gold" />
+                <div className="w-11 h-11 rounded-xl bg-divoc-gold/10 group-hover:bg-divoc-gold/20 transition flex items-center justify-center mb-5">
+                  <Icon className="w-5 h-5 text-divoc-gold" />
                 </div>
-                <h3 className="font-display font-semibold text-white text-lg mb-3">{f.title}</h3>
-                <p className="text-white/50 text-sm leading-relaxed">{f.body}</p>
+                <h3 className="font-display font-semibold text-divoc-navy text-base mb-2">{f.title}</h3>
+                <p className="text-slate-500 text-sm leading-relaxed">{f.body}</p>
               </div>
             )
           })}

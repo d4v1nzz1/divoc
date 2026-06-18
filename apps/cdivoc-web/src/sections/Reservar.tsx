@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { publicBookingSchema } from '@divoc/shared-types'
 import { CheckCircle2, AlertCircle, Loader2 } from 'lucide-react'
+import LocationAutocomplete from '@/components/ui/LocationAutocomplete'
 
 type Field = {
   label: string
@@ -52,6 +53,10 @@ const FIELD_GROUPS: { heading: string; fields: Field[] }[] = [
   },
 ]
 
+const INPUT_BASE = 'w-full bg-white border rounded-xl px-4 py-3 text-divoc-navy placeholder-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-divoc-gold/30 focus:border-divoc-gold transition'
+const INPUT_OK  = 'border-slate-300 hover:border-slate-400'
+const INPUT_ERR = 'border-red-400'
+
 type Status = 'idle' | 'loading' | 'success' | 'error'
 
 export default function Reservar() {
@@ -71,11 +76,7 @@ export default function Reservar() {
     setErrors({})
     setServerError('')
 
-    // Honeypot — bots fill hidden fields, humans don't
-    if (honeypot) {
-      setStatus('success')
-      return
-    }
+    if (honeypot) { setStatus('success'); return }
 
     const newErrors: Record<string, string> = {}
     if (!form.nombre?.trim()) newErrors.nombre = 'El nombre es obligatorio.'
@@ -85,13 +86,9 @@ export default function Reservar() {
     if (!form.hora) newErrors.hora = 'Seleccione una hora.'
     if (!form.pasajeros || Number(form.pasajeros) < 1) newErrors.pasajeros = 'Mínimo 1 pasajero.'
 
-    if (Object.keys(newErrors).length > 0) {
-      setErrors(newErrors)
-      return
-    }
+    if (Object.keys(newErrors).length > 0) { setErrors(newErrors); return }
 
     const scheduledAt = new Date(`${form.fecha}T${form.hora}:00`).toISOString()
-
     const noteParts = [
       form.vuelo ? `Vuelo: ${form.vuelo}` : '',
       form.empresa ? `Empresa: ${form.empresa}` : '',
@@ -142,19 +139,19 @@ export default function Reservar() {
 
   if (status === 'success') {
     return (
-      <section id="reservar" className="bg-divoc-navy-2">
+      <section id="reservar" className="bg-white">
         <div className="max-w-7xl mx-auto px-6 lg:px-8 py-24 flex flex-col items-center text-center">
-          <div className="w-20 h-20 rounded-full bg-divoc-gold/10 flex items-center justify-center mb-6">
+          <div className="w-20 h-20 rounded-full bg-divoc-gold/10 border border-divoc-gold/20 flex items-center justify-center mb-6">
             <CheckCircle2 className="w-10 h-10 text-divoc-gold" />
           </div>
-          <h2 className="font-display text-3xl font-bold text-white mb-4">¡Solicitud recibida!</h2>
-          <p className="text-white/60 max-w-md leading-relaxed mb-8">
+          <h2 className="font-display text-3xl font-bold text-divoc-navy mb-4">¡Solicitud recibida!</h2>
+          <p className="text-slate-500 max-w-md leading-relaxed mb-8">
             Nuestro equipo revisará su solicitud y le contactará en breve para confirmar su reservación.
             Revise su correo electrónico o teléfono.
           </p>
           <button
             onClick={() => setStatus('idle')}
-            className="px-8 py-3 rounded-xl bg-gradient-to-r from-divoc-gold to-divoc-gold-2 text-divoc-navy font-semibold text-sm hover:opacity-90 transition"
+            className="px-8 py-3 rounded-xl bg-divoc-navy text-white font-semibold text-sm hover:bg-divoc-navy-2 transition"
           >
             Realizar otra reservación
           </button>
@@ -164,16 +161,20 @@ export default function Reservar() {
   }
 
   return (
-    <section id="reservar" className="bg-divoc-navy-2">
+    <section id="reservar" className="bg-white">
       <div className="max-w-7xl mx-auto px-6 lg:px-8 py-24">
 
         <div className="text-center max-w-2xl mx-auto mb-16">
-          <p className="text-divoc-gold text-sm font-medium uppercase tracking-widest mb-4">Reservaciones</p>
-          <h2 className="font-display text-4xl md:text-5xl font-bold text-white leading-tight">
+          <div className="flex items-center justify-center gap-3 mb-6">
+            <span className="w-[3px] h-5 bg-divoc-gold rounded-full shrink-0" />
+            <p className="text-xs font-bold uppercase tracking-widest text-divoc-gold">Reservaciones</p>
+            <span className="w-[3px] h-5 bg-divoc-gold rounded-full shrink-0" />
+          </div>
+          <h2 className="font-display text-4xl md:text-5xl font-bold text-divoc-navy leading-tight">
             Reserve su{' '}
             <span className="gold-gradient-text">servicio</span>
           </h2>
-          <p className="mt-5 text-white/50 leading-relaxed">
+          <p className="mt-5 text-slate-500 leading-relaxed">
             Complete el formulario y nuestro equipo le confirmará su reservación en menos de 30 minutos.
           </p>
         </div>
@@ -183,16 +184,23 @@ export default function Reservar() {
 
             {FIELD_GROUPS.map(group => (
               <div key={group.heading}>
-                <h3 className="text-xs font-semibold uppercase tracking-widest text-white/30 mb-5">
-                  {group.heading}
-                </h3>
+                {/* F1-style group header */}
+                <div className="flex items-center gap-3 mb-5">
+                  <span className="w-[3px] h-4 bg-divoc-gold rounded-full shrink-0" />
+                  <h3 className="text-xs font-bold uppercase tracking-widest text-divoc-gold">
+                    {group.heading}
+                  </h3>
+                  <span className="flex-1 h-px bg-slate-200" />
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                   {group.fields.map(field => {
                     const isTextarea = field.name === 'notas'
+                    const isWide = ['nombre', 'origen', 'destino', 'notas'].includes(field.name)
                     const err = errors[field.name]
                     return (
-                      <div key={field.name} className={field.name === 'nombre' || field.name === 'origen' || field.name === 'destino' || field.name === 'notas' ? 'sm:col-span-2' : ''}>
-                        <label className="block text-sm text-white/60 mb-2">
+                      <div key={field.name} className={isWide ? 'sm:col-span-2' : ''}>
+                        <label className="block text-sm font-medium text-slate-700 mb-1.5">
                           {field.label}
                           {field.required && <span className="text-divoc-gold ml-1">*</span>}
                         </label>
@@ -203,9 +211,15 @@ export default function Reservar() {
                             onChange={ev => handleChange(field.name, ev.target.value)}
                             placeholder={field.placeholder}
                             rows={3}
-                            className={`w-full bg-divoc-navy border rounded-xl px-4 py-3 text-white placeholder-white/25 text-sm
-                                        focus:outline-none focus:ring-2 focus:ring-divoc-gold/50 transition resize-none
-                                        ${err ? 'border-red-500/60' : 'border-white/10 hover:border-white/20'}`}
+                            className={`${INPUT_BASE} resize-none ${err ? INPUT_ERR : INPUT_OK}`}
+                          />
+                        ) : (field.name === 'origen' || field.name === 'destino') ? (
+                          <LocationAutocomplete
+                            id={field.name}
+                            value={form[field.name] ?? ''}
+                            onChange={v => handleChange(field.name, v)}
+                            placeholder={field.placeholder}
+                            className={`${INPUT_BASE} ${err ? INPUT_ERR : INPUT_OK}`}
                           />
                         ) : (
                           <input
@@ -216,14 +230,11 @@ export default function Reservar() {
                             placeholder={field.placeholder}
                             min={field.min}
                             max={field.max}
-                            className={`w-full bg-divoc-navy border rounded-xl px-4 py-3 text-white placeholder-white/25 text-sm
-                                        focus:outline-none focus:ring-2 focus:ring-divoc-gold/50 transition
-                                        [color-scheme:dark]
-                                        ${err ? 'border-red-500/60' : 'border-white/10 hover:border-white/20'}`}
+                            className={`${INPUT_BASE} ${err ? INPUT_ERR : INPUT_OK}`}
                           />
                         )}
                         {err && (
-                          <p className="mt-1.5 text-xs text-red-400 flex items-center gap-1">
+                          <p className="mt-1.5 text-xs text-red-500 flex items-center gap-1">
                             <AlertCircle className="w-3 h-3 shrink-0" />
                             {err}
                           </p>
@@ -236,44 +247,33 @@ export default function Reservar() {
             ))}
 
             {serverError && (
-              <div className="flex items-start gap-3 bg-red-500/10 border border-red-500/30 rounded-xl px-5 py-4">
-                <AlertCircle className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
-                <p className="text-sm text-red-300">{serverError}</p>
+              <div className="flex items-start gap-3 bg-red-50 border border-red-200 rounded-xl px-5 py-4">
+                <AlertCircle className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />
+                <p className="text-sm text-red-600">{serverError}</p>
               </div>
             )}
 
             <button
               type="submit"
               disabled={status === 'loading'}
-              className="w-full py-4 rounded-2xl bg-gradient-to-r from-divoc-gold to-divoc-gold-2
-                         text-divoc-navy font-semibold text-base hover:opacity-90 transition shadow-gold
-                         disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              className="w-full py-4 rounded-xl bg-divoc-navy text-white font-bold text-sm uppercase tracking-wide
+                         hover:bg-divoc-navy-2 transition disabled:opacity-50 disabled:cursor-not-allowed
+                         flex items-center justify-center gap-2"
             >
               {status === 'loading' ? (
-                <>
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                  Enviando solicitud…
-                </>
+                <><Loader2 className="w-5 h-5 animate-spin" />Enviando solicitud…</>
               ) : (
                 'Solicitar Reservación'
               )}
             </button>
 
-            {/* Honeypot — invisible for humans, bots fill it */}
+            {/* Honeypot */}
             <div aria-hidden="true" style={{ position: 'absolute', left: '-9999px', width: '1px', height: '1px', overflow: 'hidden' }}>
               <label htmlFor="website">No llenar</label>
-              <input
-                id="website"
-                name="website"
-                type="text"
-                tabIndex={-1}
-                autoComplete="off"
-                value={honeypot}
-                onChange={e => setHoneypot(e.target.value)}
-              />
+              <input id="website" name="website" type="text" tabIndex={-1} autoComplete="off" value={honeypot} onChange={e => setHoneypot(e.target.value)} />
             </div>
 
-            <p className="text-center text-xs text-white/25">
+            <p className="text-center text-xs text-slate-400">
               Al enviar acepta nuestro aviso de privacidad. Sus datos son tratados de manera confidencial.
             </p>
           </form>

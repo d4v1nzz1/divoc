@@ -2,8 +2,9 @@ import type {
   AuthUser, KPIData, Paginated,
   ReservationSummary, ReservationDetail,
   VehicleSummary, VehicleDetail,
-  DriverSummary, DriverDetail,
+  DriverSummary, DriverDetail, DriverAvailability,
   ClientSummary, ClientDetail, ClientStatement,
+  AuditLog,
 } from '@/types'
 
 class ApiError extends Error {
@@ -123,6 +124,8 @@ export const api = {
       req<Paginated<DriverSummary>>(`/drivers${qs(params)}`),
     get: (id: string) =>
       req<{ driver: DriverDetail }>(`/drivers/${id}`),
+    availability: (id: string) =>
+      req<DriverAvailability>(`/drivers/${id}/availability`),
     create: (data: unknown) =>
       req<{ driver: DriverDetail }>('/drivers', {
         method: 'POST',
@@ -133,6 +136,11 @@ export const api = {
         method: 'PATCH',
         body: JSON.stringify(data),
       }),
+  },
+
+  auditLogs: {
+    list: (params: Record<string, string | number> = {}) =>
+      req<Paginated<AuditLog>>(`/audit-logs${qs(params)}`),
   },
 
   clients: {

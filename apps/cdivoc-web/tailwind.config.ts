@@ -11,7 +11,8 @@ export default {
         'divoc-gold':   '#C9A961',
         'divoc-gold-2': '#B8954A',
         'divoc-sand':   '#F5F1E8',
-        'divoc-ink':    '#0F172A',
+        'divoc-ink':     '#0F172A',
+        'divoc-electric': '#1565C0',
       },
       fontFamily: {
         display: ['"Playfair Display"', 'serif'],

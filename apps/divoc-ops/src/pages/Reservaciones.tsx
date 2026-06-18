@@ -1,9 +1,13 @@
-import { useEffect, useState, useCallback } from 'react'
-import { Plus, RefreshCw, X, Loader2, CheckCircle, UserCheck, Play, Flag, Ban, AlertCircle } from 'lucide-react'
+import { useEffect, useState, useCallback, useRef } from 'react'
+import { Plus, RefreshCw, X, Loader2, CheckCircle, UserCheck, Play, Flag, Ban, AlertCircle, Link2, Copy, Bell } from 'lucide-react'
+import { io as socketIO } from 'socket.io-client'
 import TopBar from '@/components/layout/TopBar'
 import StatusBadge from '@/components/ui/StatusBadge'
 import Spinner from '@/components/ui/Spinner'
+import SkeletonRow from '@/components/ui/SkeletonRow'
+import EmptyState from '@/components/ui/EmptyState'
 import Modal from '@/components/ui/Modal'
+import LocationAutocomplete from '@/components/ui/LocationAutocomplete'
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
 import type { ReservationSummary, ReservationDetail, DriverSummary, VehicleSummary, Paginated } from '@/types'
@@ -15,6 +19,40 @@ const PAYMENT_METHODS = ['cash','card_zettle','transfer','check','credit']
 const STATUS_LABELS: Record<string, string> = {
   pending: 'Pendiente', confirmed: 'Confirmada', assigned: 'Asignada',
   in_progress: 'En curso', completed: 'Completada', cancelled: 'Cancelada', no_show: 'No presentó',
+}
+
+// ---------- Passenger Link ----------
+
+function PassengerLinkSection({ token }: { token: string }) {
+  const [copied, setCopied] = useState(false)
+  const baseUrl = window.location.hostname === 'localhost'
+    ? 'http://localhost:5177'
+    : 'https://pasajero.cdivoc.com'
+  const url = `${baseUrl}/viaje/${token}`
+
+  function copy() {
+    navigator.clipboard.writeText(url).then(() => {
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    })
+  }
+
+  return (
+    <div className="mb-4 rounded-xl border border-divoc-gold/30 bg-amber-50 p-3">
+      <div className="flex items-center gap-2 mb-1.5">
+        <Link2 className="w-3.5 h-3.5 text-divoc-gold" />
+        <span className="text-xs font-semibold text-amber-700 uppercase tracking-wide">Enlace del pasajero</span>
+      </div>
+      <div className="flex items-center gap-2">
+        <p className="flex-1 font-mono text-xs text-slate-500 truncate">{url}</p>
+        <button onClick={copy}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-divoc-gold text-divoc-navy text-xs font-semibold hover:opacity-90 transition whitespace-nowrap">
+          <Copy className="w-3 h-3" />
+          {copied ? '¡Copiado!' : 'Copiar enlace'}
+        </button>
+      </div>
+    </div>
+  )
 }
 
 // ---------- Detail Modal ----------
@@ -139,6 +177,11 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
           </div>
         )}
       </div>
+
+      {/* Passenger link — shown when assigned or later and token exists */}
+      {res.passengerToken && ['assigned','in_progress','completed'].includes(res.status) && (
+        <PassengerLinkSection token={res.passengerToken} />
+      )}
 
       {/* Assign panel */}
       {showAssign && (s === 'confirmed' || s === 'assigned') && (
@@ -342,12 +385,24 @@ function NewReservationModal({ onClose, onCreated }: { onClose: () => void; onCr
             <input type="email" className={inputClass} value={form.passengerEmail} onChange={e => set('passengerEmail', e.target.value)} placeholder="correo@empresa.com" />
           </div>
           <div className="col-span-2">
-            <label className={labelClass}>Origen *</label>
-            <input className={inputClass} value={form.pickup} onChange={e => set('pickup', e.target.value)} placeholder="Punto de recogida" />
+            <label className={labelClass} htmlFor="pickup">Origen *</label>
+            <LocationAutocomplete
+              id="pickup"
+              value={form.pickup}
+              onChange={v => set('pickup', v)}
+              placeholder="Punto de recogida"
+              className={inputClass}
+            />
           </div>
           <div className="col-span-2">
-            <label className={labelClass}>Destino *</label>
-            <input className={inputClass} value={form.dropoff} onChange={e => set('dropoff', e.target.value)} placeholder="Punto de llegada" />
+            <label className={labelClass} htmlFor="dropoff">Destino *</label>
+            <LocationAutocomplete
+              id="dropoff"
+              value={form.dropoff}
+              onChange={v => set('dropoff', v)}
+              placeholder="Punto de llegada"
+              className={inputClass}
+            />
           </div>
           <div>
             <label className={labelClass}>Fecha *</label>
@@ -399,6 +454,21 @@ export default function Reservaciones() {
   const [error, setError] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [showNew, setShowNew] = useState(false)
+  const [changeAlert, setChangeAlert] = useState<{ folio: string; name: string; message: string } | null>(null)
+  const alertTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  // Listen for passenger change requests
+  useEffect(() => {
+    const token = localStorage.getItem('divoc_token')
+    if (!token) return
+    const socket = socketIO('/ops', { auth: { token }, transports: ['websocket', 'polling'] })
+    socket.on('reservation:change_request', (data: { folio: string; passengerName: string; message: string }) => {
+      if (alertTimer.current) clearTimeout(alertTimer.current)
+      setChangeAlert({ folio: data.folio, name: data.passengerName, message: data.message })
+      alertTimer.current = setTimeout(() => setChangeAlert(null), 8000)
+    })
+    return () => { socket.disconnect() }
+  }, [])
 
   const load = useCallback(() => {
     setLoading(true); setError('')
@@ -415,6 +485,22 @@ export default function Reservaciones() {
   return (
     <>
       <TopBar title="Reservaciones" subtitle="Gestión integral del flujo de servicios" />
+
+      {/* Passenger change-request toast */}
+      {changeAlert && (
+        <div className="fixed top-4 right-4 z-50 max-w-sm bg-white border border-divoc-gold/40 rounded-2xl shadow-lux p-4 flex items-start gap-3 animate-fade-in-up">
+          <Bell className="w-5 h-5 text-divoc-gold mt-0.5 shrink-0" />
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-semibold text-divoc-ink">Solicitud de cambio de ruta</p>
+            <p className="text-xs text-slate-500 mt-0.5"><span className="font-medium">{changeAlert.name}</span> · {changeAlert.folio}</p>
+            <p className="text-xs text-slate-600 mt-1 line-clamp-2">{changeAlert.message}</p>
+          </div>
+          <button onClick={() => setChangeAlert(null)} className="text-slate-300 hover:text-slate-500 transition shrink-0">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       <div className="p-8">
 
         <div className="flex flex-wrap items-center gap-3 mb-6">
@@ -434,52 +520,54 @@ export default function Reservaciones() {
         </div>
 
         <div className="bg-white rounded-2xl shadow-lux overflow-hidden">
-          {loading ? <Spinner className="py-20" />
-          : error ? <p className="p-8 text-red-500 text-sm text-center">{error}</p>
-          : !result?.data.length ? <p className="p-8 text-slate-400 text-sm text-center">Sin reservaciones</p>
-          : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-slate-100 text-left">
-                    {['Folio','Pasajero','Origen → Destino','Fecha','Chofer / Unidad','Estado'].map(h => (
-                      <th key={h} className="px-5 py-3.5 text-xs font-semibold text-slate-400 uppercase tracking-wide whitespace-nowrap">{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-50">
-                  {result.data.map(r => (
-                    <tr key={r.id} onClick={() => setSelectedId(r.id)}
-                      className="hover:bg-slate-50 transition cursor-pointer">
-                      <td className="px-5 py-4">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-mono text-xs text-slate-500">{r.folio}</span>
-                          {r.channel === 'web' && <span className="text-xs px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 font-bold leading-none">WEB</span>}
-                        </div>
-                      </td>
-                      <td className="px-5 py-4">
-                        <p className="font-medium text-divoc-ink">{r.passengerName}</p>
-                        {r.passengerPhone && <p className="text-xs text-slate-400">{r.passengerPhone}</p>}
-                      </td>
-                      <td className="px-5 py-4 max-w-xs">
-                        <p className="truncate text-divoc-ink">{r.pickup}</p>
-                        <p className="truncate text-slate-400 text-xs">→ {r.dropoff}</p>
-                      </td>
-                      <td className="px-5 py-4 whitespace-nowrap">
-                        <p className="text-divoc-ink">{fmt.date(r.scheduledAt)}</p>
-                        <p className="text-xs text-slate-400">{fmt.time(r.scheduledAt)}</p>
-                      </td>
-                      <td className="px-5 py-4">
-                        {r.driver ? <p className="text-divoc-ink">{r.driver.name}</p> : <p className="text-slate-300 text-xs">Sin asignar</p>}
-                        {r.vehicle && <p className="text-xs text-slate-400">{r.vehicle.plate} · {r.vehicle.brand}</p>}
-                      </td>
-                      <td className="px-5 py-4"><StatusBadge status={r.status} /></td>
-                    </tr>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-100 text-left">
+                  {['Folio','Pasajero','Origen → Destino','Fecha','Chofer / Unidad','Estado'].map(h => (
+                    <th key={h} className="px-5 py-3.5 text-xs font-semibold text-slate-400 uppercase tracking-wide whitespace-nowrap">{h}</th>
                   ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+                </tr>
+              </thead>
+              {loading
+                ? <SkeletonRow cols={6} />
+                : error
+                ? <tbody><tr><td colSpan={6} className="p-8 text-center text-red-500 text-sm">{error}</td></tr></tbody>
+                : !result?.data.length
+                ? <EmptyState title="Sin reservaciones" subtitle="Las reservaciones nuevas aparecerán aquí." />
+                : <tbody className="divide-y divide-slate-50">
+                    {result.data.map(r => (
+                      <tr key={r.id} onClick={() => setSelectedId(r.id)}
+                        className="hover:bg-slate-50 transition cursor-pointer">
+                        <td className="px-5 py-4">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono text-xs text-slate-500">{r.folio}</span>
+                            {r.channel === 'web' && <span className="text-xs px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 font-bold leading-none">WEB</span>}
+                          </div>
+                        </td>
+                        <td className="px-5 py-4">
+                          <p className="font-medium text-divoc-ink">{r.passengerName}</p>
+                          {r.passengerPhone && <p className="text-xs text-slate-400">{r.passengerPhone}</p>}
+                        </td>
+                        <td className="px-5 py-4 max-w-xs">
+                          <p className="truncate text-divoc-ink">{r.pickup}</p>
+                          <p className="truncate text-slate-400 text-xs">→ {r.dropoff}</p>
+                        </td>
+                        <td className="px-5 py-4 whitespace-nowrap">
+                          <p className="text-divoc-ink">{fmt.date(r.scheduledAt)}</p>
+                          <p className="text-xs text-slate-400">{fmt.time(r.scheduledAt)}</p>
+                        </td>
+                        <td className="px-5 py-4">
+                          {r.driver ? <p className="text-divoc-ink">{r.driver.name}</p> : <p className="text-slate-300 text-xs">Sin asignar</p>}
+                          {r.vehicle && <p className="text-xs text-slate-400">{r.vehicle.plate} · {r.vehicle.brand}</p>}
+                        </td>
+                        <td className="px-5 py-4"><StatusBadge status={r.status} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+              }
+            </table>
+          </div>
         </div>
 
         {result && result.meta.totalPages > 1 && (

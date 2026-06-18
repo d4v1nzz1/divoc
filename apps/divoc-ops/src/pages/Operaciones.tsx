@@ -1,19 +1,31 @@
-import { useEffect, useState, useCallback } from 'react'
-import { Radio } from 'lucide-react'
-import TopBar from '@/components/layout/TopBar'
+import { useEffect, useState, useCallback, useRef } from 'react'
+import { io as socketIO } from 'socket.io-client'
+import { ChevronDown } from 'lucide-react'
 import StatusBadge from '@/components/ui/StatusBadge'
 import Spinner from '@/components/ui/Spinner'
+import OperationsMap from '@/components/map/OperationsMap'
+import TripDetailPanel from '@/components/map/TripDetailPanel'
 import { api } from '@/lib/api'
-import { fmt } from '@/lib/format'
 import type { ReservationSummary, Paginated } from '@/types'
 
 export default function Operaciones() {
-  const [result, setResult] = useState<Paginated<ReservationSummary> | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [result, setResult]         = useState<Paginated<ReservationSummary> | null>(null)
+  const [loading, setLoading]       = useState(true)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [live, setLive]             = useState(false)
+  const socketRef                   = useRef<ReturnType<typeof socketIO> | null>(null)
 
   const load = useCallback(() => {
     api.reservations.list({ status: 'in_progress', limit: 50 })
-      .then(r => { setResult(r); setLoading(false) })
+      .then(r => {
+        setResult(r)
+        setLoading(false)
+        setSelectedId(prev => {
+          const ids = r.data.map(x => x.id)
+          if (prev && ids.includes(prev)) return prev
+          return r.data[0]?.id ?? null
+        })
+      })
       .catch(() => setLoading(false))
   }, [])
 
@@ -23,53 +35,83 @@ export default function Operaciones() {
     return () => clearInterval(interval)
   }, [load])
 
-  const active = result?.data ?? []
+  useEffect(() => {
+    const token = localStorage.getItem('divoc_token')
+    if (!token) return
+    const socket = socketIO('/ops', { auth: { token }, transports: ['websocket', 'polling'] })
+    socketRef.current = socket
+    socket.on('connect',    () => setLive(true))
+    socket.on('disconnect', () => setLive(false))
+    socket.on('reservation:status_changed', load)
+    socket.on('reservation:created',        load)
+    return () => { socket.disconnect(); socketRef.current = null }
+  }, [load])
+
+  const active   = result?.data ?? []
+  const selected = active.find(r => r.id === selectedId) ?? null
 
   return (
-    <>
-      <TopBar title="Operaciones" subtitle="Torre de control · Servicios en tiempo real" />
-      <div className="p-8">
+    <div className="flex flex-col h-full overflow-hidden">
 
-        {/* Live indicator */}
-        <div className="flex items-center gap-2 mb-6">
-          <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
-          <span className="text-sm font-medium text-emerald-700">En vivo</span>
-          <span className="text-xs text-slate-400 ml-1">· Actualización automática cada 15s</span>
+      {/* ── Mapa — ocupa todo el ancho, crece con flex-1 ── */}
+      <div className="flex-1 relative min-h-0">
+        <OperationsMap
+          reservations={active}
+          selectedId={selectedId}
+          onSelect={setSelectedId}
+        />
+        <div className="absolute bottom-4 right-4 z-[1000] bg-white/90 backdrop-blur-sm rounded-xl px-3 py-2 shadow-lux text-xs text-slate-500 flex items-center gap-2">
+          <span className="w-2 h-2 rounded-full bg-slate-300" />
+          Posición simulada · GPS real disponible en Fase 2
         </div>
+      </div>
 
-        {loading ? <Spinner className="mt-20" /> : (
+      {/* ── Barra de control horizontal (rosa → navy) ── */}
+      <div className="bg-divoc-navy px-4 py-2.5 flex items-center gap-4 shrink-0 border-t border-divoc-navy-3">
+        <p className="text-xs font-semibold uppercase tracking-widest text-divoc-gold shrink-0">
+          Operaciones en curso
+        </p>
+
+        {loading ? (
+          <Spinner className="!w-4 !h-4 border-divoc-gold" />
+        ) : active.length === 0 ? (
+          <p className="text-xs text-slate-400">Sin servicios activos</p>
+        ) : (
+          <div className="relative w-72">
+            <select
+              value={selectedId ?? ''}
+              onChange={e => setSelectedId(e.target.value)}
+              className="w-full appearance-none bg-white/10 text-white text-sm rounded-lg px-3 py-1.5 pr-8 border border-white/20 focus:outline-none focus:ring-2 focus:ring-divoc-gold cursor-pointer"
+            >
+              {active.map(r => (
+                <option key={r.id} value={r.id} className="bg-divoc-navy text-white">
+                  {r.folio} — {r.passengerName}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-white/60 pointer-events-none" />
+          </div>
+        )}
+
+        {selected && (
           <>
-            {active.length === 0 ? (
-              <div className="flex flex-col items-center py-24 text-slate-300">
-                <Radio className="w-14 h-14 mb-4" />
-                <p className="font-display text-lg">Sin servicios en curso</p>
-                <p className="text-sm mt-1">Los viajes activos aparecerán aquí en tiempo real</p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                {active.map(r => (
-                  <div key={r.id} className="bg-white rounded-2xl shadow-lux p-5 border-l-4 border-emerald-400">
-                    <div className="flex items-start justify-between gap-2 mb-3">
-                      <span className="font-mono text-xs text-slate-400">{r.folio}</span>
-                      <StatusBadge status={r.status} />
-                    </div>
-                    <p className="font-semibold text-divoc-ink">{r.passengerName}</p>
-                    <div className="mt-2 space-y-1 text-sm text-slate-500">
-                      <p className="truncate">📍 {r.pickup}</p>
-                      <p className="truncate">🏁 {r.dropoff}</p>
-                    </div>
-                    <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
-                      <span>{r.driver?.name ?? 'Sin chofer'}</span>
-                      <span>{r.vehicle?.plate ?? '—'}</span>
-                      <span>{fmt.time(r.scheduledAt)}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
+            <span className="font-mono text-xs text-white/40 ml-1">{selected.folio}</span>
+            <StatusBadge status={selected.status} />
           </>
         )}
+
+        <div className="ml-auto flex items-center gap-1.5">
+          <span className={`w-2 h-2 rounded-full ${live ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}`} />
+          <span className={`text-xs font-medium ${live ? 'text-emerald-400' : 'text-slate-400'}`}>
+            {live ? 'En vivo' : 'Polling'}
+          </span>
+          <span className="text-xs text-slate-500 ml-1">· cada 15s</span>
+        </div>
       </div>
-    </>
+
+      {/* ── Panel de detalle con tabs — ancho completo ── */}
+      {selected && <TripDetailPanel reservation={selected} />}
+
+    </div>
   )
 }

@@ -27,11 +27,12 @@ export default function Sidebar() {
   }
 
   return (
-    <aside className="w-64 shrink-0 h-screen sticky top-0 bg-divoc-navy flex flex-col overflow-hidden">
+    <aside className="w-64 shrink-0 h-screen sticky top-0 bg-white border-r border-slate-200 flex flex-col overflow-hidden">
+
       {/* Logo */}
-      <div className="px-6 py-6 border-b border-white/10">
-        <p className="font-display text-xl font-bold text-white tracking-wide">DIVOC</p>
-        <p className="text-xs text-white/40 mt-0.5">Panel Operativo</p>
+      <div className="px-6 py-6 border-b border-slate-100">
+        <p className="font-display text-xl font-bold text-divoc-navy tracking-wide">DIVOC</p>
+        <p className="text-xs text-slate-400 mt-0.5 font-normal">Panel Operativo</p>
       </div>
 
       {/* Nueva reservación */}
@@ -48,23 +49,27 @@ export default function Sidebar() {
       </div>
 
       {/* Nav */}
-      <nav className="flex-1 px-4 mt-5 space-y-1 overflow-y-auto">
+      <nav className="flex-1 px-3 mt-5 space-y-0.5 overflow-y-auto">
         {NAV.map(({ to, label, icon: Icon, live }) => (
           <NavLink
             key={to}
             to={to}
             end={to === '/'}
             className={({ isActive }) =>
-              `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition
+              `flex items-center gap-3 px-3 py-2.5 text-sm font-medium transition-all rounded-lg
                ${isActive
-                ? 'bg-white/10 text-divoc-gold'
-                : 'text-white/60 hover:bg-white/5 hover:text-white'}`
+                ? 'border-l-2 border-divoc-gold bg-slate-50 text-divoc-navy pl-[10px]'
+                : 'text-slate-500 hover:text-divoc-navy hover:bg-slate-50 border-l-2 border-transparent'}`
             }
           >
-            <Icon className="w-4 h-4 shrink-0" />
-            <span className="flex-1">{label}</span>
-            {live && (
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            {({ isActive }) => (
+              <>
+                <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-divoc-gold' : 'text-slate-400'}`} />
+                <span className="flex-1">{label}</span>
+                {live && (
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                )}
+              </>
             )}
           </NavLink>
         ))}
@@ -72,19 +77,19 @@ export default function Sidebar() {
 
       {/* User */}
       {user && (
-        <div className="px-4 pb-5 pt-4 border-t border-white/10">
+        <div className="px-4 pb-5 pt-4 border-t border-slate-100">
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-full bg-divoc-gold flex items-center justify-center text-divoc-navy text-xs font-bold shrink-0">
               {fmt.initials(user.name)}
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-white text-sm font-medium truncate">{user.name}</p>
-              <p className="text-white/40 text-xs capitalize">{user.role}</p>
+              <p className="text-divoc-navy text-sm font-semibold truncate">{user.name}</p>
+              <p className="text-slate-400 text-xs capitalize">{user.role}</p>
             </div>
             <button
               onClick={handleLogout}
               title="Cerrar sesión"
-              className="text-white/30 hover:text-white/70 transition"
+              className="text-slate-300 hover:text-slate-600 transition"
             >
               <LogOut className="w-4 h-4" />
             </button>

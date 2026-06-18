@@ -1,8 +1,9 @@
 import { useEffect, useState, useCallback } from 'react'
-import { Users, Plus, Loader2, AlertCircle, Star } from 'lucide-react'
+import { Plus, Loader2, AlertCircle, Star } from 'lucide-react'
 import TopBar from '@/components/layout/TopBar'
 import StatusBadge from '@/components/ui/StatusBadge'
-import Spinner from '@/components/ui/Spinner'
+import SkeletonRow from '@/components/ui/SkeletonRow'
+import EmptyState from '@/components/ui/EmptyState'
 import Modal from '@/components/ui/Modal'
 import { api } from '@/lib/api'
 import type { DriverSummary, DriverDetail, DriverStatus, Paginated } from '@/types'
@@ -218,23 +219,22 @@ export default function Choferes() {
         </div>
 
         <div className="bg-white rounded-2xl shadow-lux overflow-hidden">
-          {loading ? <Spinner className="py-20" />
-          : error ? <p className="p-8 text-red-500 text-sm text-center">{error}</p>
-          : !result?.data.length ? (
-            <div className="flex flex-col items-center py-20 text-slate-300">
-              <Users className="w-12 h-12 mb-3" /><p className="text-sm">Sin choferes registrados</p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-slate-100">
-                    {['Chofer','Teléfono','Licencia','Modalidad','Rating','Estado','Cambio rápido'].map(h => (
-                      <th key={h} className="px-5 py-3.5 text-left text-xs font-semibold text-slate-400 uppercase tracking-wide whitespace-nowrap">{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-50">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-100">
+                  {['Chofer','Teléfono','Licencia','Modalidad','Rating','Estado','Cambio rápido'].map(h => (
+                    <th key={h} className="px-5 py-3.5 text-left text-xs font-semibold text-slate-400 uppercase tracking-wide whitespace-nowrap">{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              {loading
+                ? <SkeletonRow cols={7} />
+                : error
+                ? <tbody><tr><td colSpan={7} className="p-8 text-center text-red-500 text-sm">{error}</td></tr></tbody>
+                : !result?.data.length
+                ? <EmptyState title="Sin choferes registrados" subtitle="Agrega el primer chofer con el botón superior." />
+                : <tbody className="divide-y divide-slate-50">
                   {result.data.map(d => (
                     <tr key={d.id} onClick={() => openEdit(d.id)} className="hover:bg-slate-50 transition cursor-pointer">
                       <td className="px-5 py-4">
@@ -270,10 +270,10 @@ export default function Choferes() {
                       </td>
                     </tr>
                   ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+                  </tbody>
+              }
+            </table>
+          </div>
         </div>
 
         {result && result.meta.totalPages > 1 && (
