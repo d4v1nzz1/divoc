@@ -8,6 +8,7 @@
 | Ops frontend | React 18 + Vite + TypeScript + Tailwind | divochub.com — internal dashboard |
 | Client portal | React 18 + Vite + TypeScript + Tailwind | midivoc.com — corporate client (Fase 2) |
 | Driver portal | React 18 + Vite + TypeScript + Tailwind | drivoc.com — driver workstation (Fase 2) |
+| Passenger portal | React 18 + Vite + TypeScript + Tailwind | pasajero.cdivoc.com — temporary trip link |
 | Backend | Node.js 22 LTS + Fastify 5 + TypeScript | REST API + Socket.io |
 | ORM | Prisma 5 | Type-safe DB access, versioned migrations |
 | Database | PostgreSQL 17 | Primary data store |
@@ -33,6 +34,7 @@ divoc/
 │   ├── divoc-ops/           # divochub.com — operations dashboard
 │   ├── midivoc-client/      # midivoc.com — corporate portal (Fase 2)
 │   ├── divoc-drivers/       # drivoc.com — driver workstation (Fase 2)
+│   ├── divoc-passenger/     # pasajero.cdivoc.com — temporary trip link
 │   └── divoc-api/           # Fastify backend
 │       └── src/
 │           ├── routes/      # auth/, reservations/, vehicles/, drivers/, clients/, dashboard/, public/
@@ -103,7 +105,7 @@ divoc/
 | `clients` | Corporate accounts: RFC, credit terms, credit limit |
 | `drivers` | Fleet drivers: license, status, modality, commission |
 | `vehicles` | Fleet units: plate, capacity, status, insurance metadata |
-| `reservations` | Core entity: pickup, dropoff, schedule, assignment, status, channel |
+| `reservations` | Core entity: pickup, dropoff, schedule, assignment, status, channel, passenger token |
 | `services` | Completed trip data: odometer, photos, fare, tip, payment |
 | `invoices` | Invoice references (issued externally via Advans): amount, due date, status |
 | `payments` | Payment records: amount, method, linked to invoice or direct service |
@@ -116,10 +118,12 @@ Full schema in `packages/db/prisma/schema.prisma`.
 
 - Namespace `/ops` — authenticated `ops` and `admin` users only.
 - Namespace `/driver` — authenticated `driver` users only (Fase 2).
+- Namespace `/passenger` — reservation-scoped room authenticated with an expiring passenger token.
 - Auth check on `connection` event using the JWT access token.
 - Server → client events (`/ops`): `reservation:created`, `reservation:updated`, `payment:received`,
   `dashboard:update`, `driver:status`.
 - Server → client events (`/driver`): `trip:assigned`, `trip:updated`, `trip:cancelled`.
+- Server → client events (`/passenger`): `trip:status_changed`.
 - Client → server events: `subscribe:dashboard`, `subscribe:reservations`.
 - Rooms are not used in Fase 1; broadcast to namespace is sufficient.
 

@@ -54,22 +54,22 @@ Example: "Reserve su traslado ejecutivo" — not "Book your ride."
 ## divochub.com — Operations dashboard
 
 ### Theme
-Dark only. No light mode. Dense, functional, data-forward. Every pixel serves operational
-clarity for the DIVOC team.
+Light only. Dense, functional and data-forward, with white surfaces, navy text and gold
+accents. Every pixel serves operational clarity for the DIVOC team.
 
 ### Colors
 | Role | CSS Variable | Value |
 |------|-------------|-------|
-| Page background | `--bg-base` | `#0c0e14` |
-| Surface | `--bg-surface` | `#151820` |
-| Elevated surface | `--bg-elevated` | `#1c2030` |
-| Primary text | `--text-primary` | `#f1f5f9` |
+| Page background | `--bg-base` | `#ffffff` |
+| Surface | `--bg-surface` | `#ffffff` |
+| Elevated surface | `--bg-elevated` | `#f8fafc` |
+| Primary text | `--text-primary` | `#0f172a` |
 | Muted text | `--text-muted` | `#64748b` |
-| Brand accent | `--accent-primary` | `#3b82f6` (blue-500) |
+| Brand accent | `--accent-primary` | `#c9a961` (gold) |
 | Success / active | `--state-success` | `#22c55e` |
 | Warning / pending | `--state-warning` | `#f59e0b` |
 | Error / cancelled | `--state-error` | `#ef4444` |
-| Border | `--border-default` | `#1e2535` |
+| Border | `--border-default` | `#e2e8f0` |
 
 ### Status colors (reservation + driver + vehicle badges)
 | Status | Color class |
@@ -101,9 +101,9 @@ clarity for the DIVOC team.
 ### Layout Patterns
 - **App shell:** full-viewport. Fixed sidebar left (`w-64`), main content area right.
   Top header bar with user info and notification bell.
-- **Sidebar:** dark surface, logo at top, nav items with icon + label, active item
-  highlighted with accent color left border + soft background.
-- **Data tables:** full-width inside content area. Striped rows (`bg-elevated` on odd).
+- **Sidebar:** white surface, logo at top, nav items with icon + label, active item
+  highlighted with a gold left border and soft slate background.
+- **Data tables:** full-width inside content area with subtle row separators.
   Sortable columns. Pagination at bottom. Filter bar above.
 - **Modals:** centered overlay, `max-w-2xl`, backdrop blur, slide-in animation.
 - **Dashboard cards (KPI):** `2×4` grid on desktop, single column on mobile.
@@ -121,7 +121,7 @@ any component shared between `cdivoc-web` and `divoc-ops`.
 Lucide React. Stroke-based. `h-4 w-4` inline, `h-5 w-5` for nav and buttons.
 
 ### Charts (divochub.com only)
-Recharts. Dark-compatible. Use `--accent-primary` for primary series,
+Recharts on white surfaces. Use `--accent-primary` for primary series,
 `--state-success` for positive, `--state-error` for negative. No default Recharts colors.
 
 ### UI Language

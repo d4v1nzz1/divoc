@@ -6,12 +6,24 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
-**Fase 1 - Fundamentos** · In progress  
-Objective: Hito 3 ($32,000 MXN) - Full Fase 1 deployed and accepted by Janeth.
+**Fase 1 - Fundamentos** · Código completo — en espera de producción
+Objective: Hito 3 ($32,000 MXN) - Deploy en Hetzner + demo a Janeth + firma del Acta de Aceptación.
 
 ## Current Goal
 
-Revisión y QA del panel `apps/divoc-ops` — iteración UX, audit log endpoint, y arrancar `apps/cdivoc-web`.
+**Desbloquear el deploy de producción con Janeth.**
+- Daniel envía email de seguimiento (plantilla lista en `deliverables/email-seguimiento-janeth-2026-06-05.md`)
+- Janeth entrega: acceso DNS cdivoc.com, datos reales del negocio, fecha de capacitación
+- En paralelo (sin Janeth): fine-tuning accesibilidad y performance si se desea
+
+## Bloqueadores externos (Janeth)
+
+1. Acceso al panel DNS de cdivoc.com
+2. Confirmación/registro de drivoc.com y midivoc.com
+3. Datos reales: catálogo de servicios, clientes, choferes, flotilla
+4. Fecha de capacitación (4 hrs contractuales)
+
+Cuando estén listos → deploy Hetzner (2-4 hrs) → smoke tests → demo → firma Acta → cobro $32,000 MXN
 
 ## Completed
 
@@ -140,13 +152,79 @@ Todo el código técnico está listo. Lo que resta es infraestructura de producc
 5. Capacitación inicial (4 hrs contractuales)
 6. Firma Acta de Aceptación → cobro $32,000 MXN
 
+### Sesión 2026-06-03 / 2026-06-05
+
+- [x] Entorno de desarrollo restaurado — PostgreSQL 18.4 nativo en puerto 5432, usuario `divoc`, DB `divoc`, 11 tablas, usuarios de prueba (admin, driver, client)
+- [x] `GET /api/public/health` → `{ status: "ok", db: "ok" }` confirmado en entorno restaurado
+- [x] Login `admin@divoc.mx` verificado — JWT generado correctamente
+- [x] Migraciones sincronizadas en PG 18.4 nativo (`migrate resolve --applied` para ambas migrations)
+- [x] 37 tests pasando en PG 18.4 nativo
+- [x] UX polish divoc-ops: SkeletonRow + EmptyState (4 páginas), fade-in-up en KPI cards
+- [x] Mapa dinámico Fase A: multi-marcadores, Socket.io live, clic-to-select bidireccional
+- [x] HITO_3_CHECKLIST.md actualizado — tests de integración marcados como completos
+- [x] Reporte semanal 2026-06-02 al 2026-06-05 generado
+- [x] `packages/db/prisma/seed.ts` — seed data completo e idempotente para demo:
+  - 4 servicios en catálogo: Traslado Aeropuerto, Ejecutivo/Hora, Tour Corporativo, Eventos
+  - 4 clientes corporativos con RFC, crédito y contacto (Grupo Norteño, DistPacífico, CEN Consultores, TecAvanzada)
+  - 4 choferes con licencias, estados y modalidades distintas (Carlos, Roberto, Luis, Miguel)
+  - 5 vehículos (Lincoln, Suburban, Sprinter, BMW Serie 7, Hiace en mantenimiento)
+  - 14 reservaciones en 7 estados distintos (pending×2, confirmed×2, assigned×2, in_progress×1, completed×4, cancelled×2, no_show×1)
+  - 4 servicios completados con tarifas, propinas y odómetros
+  - 3 facturas (emitted, overdue, paid) para clientes corporativos
+  - Dashboard KPIs verificados: revenue $9,250 semanal, 4 upcoming con choferes asignados
+
 ## Fine-tuning disponible (sin Janeth)
 
-- UX polish: animaciones, micro-interacciones, estados vacíos con ilustraciones
 - Accesibilidad WCAG AA en cdivoc-web y divoc-ops
 - Performance: lazy loading de módulos en divoc-ops, LCP cdivoc-web
-- Seed data con datos ficticios realistas para demo a Janeth
+- [x] ~~Seed data con datos ficticios realistas para demo a Janeth~~ — completado 2026-06-03
+- [x] ~~Mapa interactivo en `/operaciones`~~ — completado 2026-06-05
+  - Fase A: multi-marcadores (todos los viajes activos), Socket.io live, clic en marcador selecciona viaje
 - Reporte semanal en PDF automático (scripts/generate_weekly_report_pdf.ps1 ya existe)
+- [x] ~~UX polish: skeletons, estados vacíos con ilustraciones, animaciones de entrada KPI~~ — completado 2026-06-05
+
+### Sesión 2026-06-05 / 2026-06-06
+
+- [x] `divoc-passenger` — portal temporal del pasajero implementado y verificado en dev
+  - Magic link por token: 64-char hex generado en `assignReservation`, expira `scheduledAt + 48h`
+  - `packages/db/prisma/schema.prisma` — 2 campos en Reservation: `passengerToken`, `passengerTokenExpiresAt`
+  - Migración `20260605000000_add_passenger_token` aplicada en PG 18.4 nativo
+  - `packages/shared-types` — `passengerTripSchema` + `changeRequestSchema` agregados
+  - `apps/divoc-api/src/routes/passenger-portal.ts` + servicio — 2 endpoints públicos:
+    - `GET /api/public/passenger/:token` — datos del viaje sin autenticación
+    - `POST /api/public/passenger/:token/change-request` — solicitud de cambio de ruta
+  - `apps/divoc-api/src/realtime/socket.ts` — namespace `/passenger` (auth por token DB), `emitToPassenger()`
+  - `reservations.service.ts` — emit `trip:status_changed` al pasajero en `in_progress`, `completed`, `cancelled`
+  - `divoc-ops/Reservaciones.tsx` — sección "Enlace del pasajero" con botón copiar + toast change_request
+  - `apps/divoc-passenger/` — app React 18 mobile-first (port 5177):
+    - Página única, token en URL `/viaje/:token`
+    - TripStatus badge (colores por estado, pulso en `in_progress`)
+    - RouteMap: Leaflet con marcadores pickup/dropoff
+    - DriverCard: nombre chofer + vehículo (cuando `assigned`/`in_progress`)
+    - TripDetails: fecha, folio, pasajeros, equipaje, notas
+    - ChangeRequestForm: formulario expandible con mensaje + nuevas direcciones
+    - Socket.io `/passenger`: actualiza badge en tiempo real sin refetch
+    - Pantalla de enlace inválido/expirado
+  - Infraestructura: `apps/divoc-passenger/Dockerfile`, `docker-compose.prod.yml`, `Caddyfile.prod`
+  - Dominio de producción: `pasajero.cdivoc.com` (subdominio de cdivoc.com)
+  - CORS actualizado: `localhost:5177` + `pasajero.cdivoc.com`
+  - Fix 2026-06-06: `apps/divoc-passenger/postcss.config.js` agregado — Tailwind no procesaba sin él
+  - `pnpm typecheck` limpio en todo el monorepo (9 workspaces)
+
+### Estabilización P0 — 2026-06-18
+
+- [x] Estado previo preservado en `backup/pre-stabilization-20260618`
+- [x] Cambios reorganizados en `stabilization/p0-20260618`
+- [x] Migraciones Prisma SQL incluidas en Git; se eliminó el bloqueo causado por `*.sql`
+- [x] Migraciones validadas desde PostgreSQL 17 vacío: esquema inicial, vínculo usuario-chofer y token de pasajero
+- [x] Seed demo ejecutado dos veces sobre base limpia sin duplicar registros
+- [x] `pnpm typecheck` limpio en 9 workspaces
+- [x] Suite completa: 37 pruebas pasando
+- [x] `pnpm build`: API y cinco frontends compilados
+- [x] Docker Compose de desarrollo y producción valida su configuración
+- [x] API configurada para esperar `prisma migrate deploy` antes de arrancar en Docker
+- [x] Permisos de `/api/audit-logs` conservados como `admin only`
+- [x] README alineado nuevamente al contrato de $160,000 MXN y cinco hitos de $32,000 MXN
 
 ## Fase 2 — Plan (inicia tras cobro de Hito 3)
 

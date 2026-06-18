@@ -18,6 +18,7 @@ client communication channels.
 | **Jonathan Saucedo** | Accounting | divochub.com — payments module |
 | **Corporate Clients** | External | midivoc.com (Fase 2) |
 | **General Public** | External prospects | cdivoc.com — booking form |
+| **Passengers with an assigned trip** | External | pasajero.cdivoc.com — temporary trip link |
 
 ## Goals
 
@@ -97,6 +98,12 @@ client communication channels.
 ### Public Service Catalog
 - `GET /api/public/services` feeds cdivoc.com services page.
 - Managed from admin module via `service_catalog` table.
+
+### Temporary Passenger Trip Link
+- An assigned reservation receives a 64-character token that expires 48 hours after its scheduled time.
+- The passenger can view trip status, route, assigned driver and vehicle without creating an account.
+- Route-change requests are appended to the reservation notes, audited and emitted to the operations panel.
+- This extension is implemented but is not an acceptance criterion for Hito 3.
 
 ## Scope
 

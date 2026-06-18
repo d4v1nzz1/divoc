@@ -142,12 +142,14 @@ Este proyecto ya incluye `.env`. Antes de correr las apps, confirmar que los val
 ```bash
 PORT=3000
 DATABASE_URL="postgresql://divoc:DEV_CHANGE_ME_BEFORE_PROD@localhost:5434/divoc"
-CORS_ORIGINS=http://localhost:5173,http://localhost:5174,http://localhost:5175
-PUBLIC_API_URL=http://localhost:3000
-PUBLIC_WS_URL=ws://localhost:3000
-PUBLIC_CDIVOC_URL=http://localhost:5173
-PUBLIC_OPS_URL=http://localhost:5174
-PUBLIC_MIDIVOC_URL=http://localhost:5175
+CORS_ORIGINS=http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:5176,http://localhost:5177
+PUBLIC_API_URL=http://127.0.0.1:3000
+PUBLIC_WS_URL=ws://127.0.0.1:3000
+PUBLIC_OPS_URL=http://localhost:5173
+PUBLIC_CDIVOC_URL=http://localhost:5174
+PUBLIC_DRIVERS_URL=http://localhost:5175
+PUBLIC_MIDIVOC_URL=http://localhost:5176
+PUBLIC_PASSENGER_URL=http://localhost:5177
 ```
 
 ### 4. Levantar PostgreSQL
@@ -180,6 +182,14 @@ Si ocupas datos de prueba:
 pnpm db:seed
 ```
 
+Credenciales demo locales:
+
+```text
+admin@divoc.mx        / DivocDemo2026!  (Ops)
+carlos@divoc.mx       / DivocDemo2026!  (Drivers)
+juan@empresa-demo.com / DivocDemo2026!  (Portal corporativo)
+```
+
 ### 7. Levantar `divoc-api`
 
 En una terminal nueva:
@@ -191,7 +201,7 @@ pnpm --filter @divoc/api dev
 Disponible en:
 
 ```bash
-http://localhost:3000
+http://127.0.0.1:3000
 ```
 
 ### 8. Levantar `divoc-ops`
@@ -222,15 +232,23 @@ Disponible en:
 http://localhost:5174
 ```
 
-### 10. Estado de `midivoc-client`
+### 10. Levantar portales restantes
 
-Hoy no levanta una app funcional. Su script actual solo imprime un mensaje de Fase 2.
+En terminales separadas:
 
 ```bash
+pnpm --filter @divoc/drivers dev
 pnpm --filter @divoc/midivoc-client dev
+pnpm --filter @divoc/passenger dev
 ```
 
-No expone `localhost` funcional en este momento.
+Disponibles en:
+
+```bash
+http://localhost:5175
+http://localhost:5176
+http://localhost:5177
+```
 
 ### 11. Correr todo lo disponible al mismo tiempo
 
@@ -242,10 +260,12 @@ pnpm dev
 
 Resultado esperado:
 
-- `divoc-api` corre en `http://localhost:3000`
+- `divoc-api` corre en `http://127.0.0.1:3000`
 - `divoc-ops` corre en `http://localhost:5173`
 - `cdivoc-web` corre en `http://localhost:5174`
-- `midivoc-client` solo imprime mensaje y no levanta servidor
+- `divoc-drivers` corre en `http://localhost:5175`
+- `midivoc-client` corre en `http://localhost:5176`
+- `divoc-passenger` corre en `http://localhost:5177`
 
 ## 🔐 Variables de Entorno
 
@@ -257,12 +277,14 @@ PORT=3000
 DATABASE_URL="postgresql://divoc:DEV_CHANGE_ME_BEFORE_PROD@localhost:5434/divoc"
 JWT_SECRET="<generar con openssl rand -base64 64>"
 JWT_REFRESH_SECRET="<generar con openssl rand -base64 64>"
-CORS_ORIGINS="http://localhost:5173,http://localhost:5174,http://localhost:5175"
-PUBLIC_API_URL="http://localhost:3000"
-PUBLIC_WS_URL="ws://localhost:3000"
-PUBLIC_CDIVOC_URL="http://localhost:5173"
-PUBLIC_OPS_URL="http://localhost:5174"
-PUBLIC_MIDIVOC_URL="http://localhost:5175"
+CORS_ORIGINS="http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:5176,http://localhost:5177"
+PUBLIC_API_URL="http://127.0.0.1:3000"
+PUBLIC_WS_URL="ws://127.0.0.1:3000"
+PUBLIC_OPS_URL="http://localhost:5173"
+PUBLIC_CDIVOC_URL="http://localhost:5174"
+PUBLIC_DRIVERS_URL="http://localhost:5175"
+PUBLIC_MIDIVOC_URL="http://localhost:5176"
+PUBLIC_PASSENGER_URL="http://localhost:5177"
 ```
 
 ## 💾 Backups

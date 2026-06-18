@@ -86,7 +86,7 @@
 #### Calidad
 - [x] OpenAPI/Swagger documentación generada (visible en `/api/docs` en dev)
 - [x] Tests unitarios de servicios críticos (18 tests — state machine + auth)
-- [ ] Tests de integración de auth y reservaciones ⏳ _en progreso_
+- [x] Tests de integración de auth y reservaciones (19 tests — 6 auth + 13 reservaciones, 37 total)
 - [x] Logs estructurados con Pino
 - [x] Health check incluye estado de DB
 
