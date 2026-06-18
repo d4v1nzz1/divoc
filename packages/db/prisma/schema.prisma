@@ -278,7 +278,10 @@ model Reservation {
   startedAt         DateTime?           @map("started_at")
   completedAt       DateTime?           @map("completed_at")
   cancelledAt       DateTime?           @map("cancelled_at")
-  cancellationReason String?            @map("cancellation_reason")
+  cancellationReason      String?   @map("cancellation_reason")
+
+  passengerToken          String?   @unique @map("passenger_token")
+  passengerTokenExpiresAt DateTime? @map("passenger_token_expires_at")
 
   service           Service?
 

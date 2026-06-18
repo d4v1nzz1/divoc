@@ -58,6 +58,7 @@ backups/
 
 # Prisma
 prisma/migrations/dev.db*
+!packages/db/prisma/migrations/**/migration.sql
 
 # OS
 Thumbs.db
