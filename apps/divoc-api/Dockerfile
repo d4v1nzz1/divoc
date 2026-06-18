@@ -34,6 +34,8 @@ FROM deps AS builder
 COPY packages/ ./packages/
 COPY apps/divoc-api/ ./apps/divoc-api/
 RUN pnpm --filter @divoc/db generate
+RUN pnpm --filter @divoc/db build
+RUN pnpm --filter @divoc/shared-types build
 WORKDIR /app/apps/divoc-api
 RUN pnpm build
 
@@ -53,7 +55,12 @@ RUN pnpm install --frozen-lockfile --prod
 # Copy compiled output and Prisma schema
 COPY --from=builder /app/apps/divoc-api/dist ./apps/divoc-api/dist
 COPY --from=builder /app/packages/db/prisma ./packages/db/prisma
+COPY --from=builder /app/packages/db/dist ./packages/db/dist
+COPY --from=builder /app/packages/shared-types/dist ./packages/shared-types/dist
 COPY --from=builder /app/node_modules/.pnpm ./node_modules/.pnpm
+RUN sed -i 's#./src/index.ts#./dist/index.js#g' \
+    packages/db/package.json \
+    packages/shared-types/package.json
 RUN pnpm --filter @divoc/db generate
 
 WORKDIR /app/apps/divoc-api
