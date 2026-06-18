@@ -35,10 +35,11 @@ vi.mock('../realtime/socket', () => ({
   emitToOps: vi.fn(),
   emitDashboardUpdate: vi.fn(),
   emitToDriver: vi.fn(),
+  emitToPassenger: vi.fn(),
 }))
 
 import { prisma } from '@divoc/db'
-import { emitToOps, emitDashboardUpdate } from '../realtime/socket'
+import { emitToOps, emitDashboardUpdate, emitToPassenger } from '../realtime/socket'
 import {
   confirmReservation,
   cancelReservation,
@@ -154,6 +155,11 @@ describe('reservations.service — status transitions integration', () => {
         }),
       )
       expect(emitToOps).toHaveBeenCalledWith('reservation:status_changed', expect.objectContaining({ to: 'cancelled' }))
+      expect(emitToPassenger).toHaveBeenCalledWith(
+        'res-uuid-1',
+        'trip:status_changed',
+        expect.objectContaining({ status: 'cancelled', reason: 'Solicitado por cliente' }),
+      )
     })
 
     it('throws 404 when reservation does not exist', async () => {

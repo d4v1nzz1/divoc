@@ -206,6 +206,7 @@ export type AuditAction = (typeof AUDIT_ACTIONS)[number]
 export const auditLogFiltersSchema = z.object({
   action: z.enum(AUDIT_ACTIONS).optional(),
   resource: z.string().max(50).optional(),
+  resourceId: z.string().uuid().optional(),
   userId: z.string().uuid().optional(),
   from: z.string().datetime().optional(),
   to: z.string().datetime().optional(),
@@ -256,3 +257,41 @@ export const vehicleFiltersSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
 }).strict()
 export type VehicleFilters = z.infer<typeof vehicleFiltersSchema>
+
+// ============================================================
+// PASSENGER PORTAL
+// ============================================================
+
+export const passengerTripSchema = z.object({
+  folio: z.string(),
+  status: z.enum(RESERVATION_STATUSES),
+  scheduledAt: z.string().datetime(),
+  passengers: z.number().int(),
+  luggage: z.number().int(),
+  notes: z.string().nullable(),
+  cancellationReason: z.string().nullable(),
+  pickup: z.string(),
+  pickupLat: z.number().nullable(),
+  pickupLng: z.number().nullable(),
+  dropoff: z.string(),
+  dropoffLat: z.number().nullable(),
+  dropoffLng: z.number().nullable(),
+  driver: z.object({
+    name: z.string(),
+  }).nullable(),
+  vehicle: z.object({
+    brand: z.string(),
+    model: z.string(),
+    plate: z.string(),
+    color: z.string().nullable(),
+    capacity: z.number().int(),
+  }).nullable(),
+})
+export type PassengerTrip = z.infer<typeof passengerTripSchema>
+
+export const changeRequestSchema = z.object({
+  message: z.string().min(10).max(500),
+  newPickup: z.string().max(300).optional(),
+  newDropoff: z.string().max(300).optional(),
+})
+export type ChangeRequestPayload = z.infer<typeof changeRequestSchema>

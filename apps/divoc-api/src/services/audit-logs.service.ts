@@ -5,6 +5,7 @@ export async function listAuditLogs(filters: AuditLogFilters) {
   const where: Prisma.AuditLogWhereInput = {
     ...(filters.action && { action: filters.action as never }),
     ...(filters.resource && { resource: filters.resource }),
+    ...(filters.resourceId && { resourceId: filters.resourceId }),
     ...(filters.userId && { userId: filters.userId }),
     ...((filters.from || filters.to) && {
       timestamp: {

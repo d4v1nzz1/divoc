@@ -1,7 +1,7 @@
 import crypto from 'crypto'
 import { prisma, Prisma } from '@divoc/db'
 import type { ReservationStatus } from '@divoc/shared-types'
-import { emitToOps, emitDashboardUpdate, emitToDriver } from '../realtime/socket'
+import { emitToOps, emitDashboardUpdate, emitToDriver, emitToPassenger } from '../realtime/socket'
 import { assertValidTransition } from '../lib/reservation-transitions'
 import type {
   CreateReservationPayload,
@@ -69,6 +69,8 @@ const reservationDetailSelect = {
   completedAt: true,
   cancelledAt: true,
   cancellationReason: true,
+  passengerToken: true,
+  passengerTokenExpiresAt: true,
   updatedAt: true,
   createdBy: { select: { id: true, name: true } },
   service: {
@@ -229,14 +231,26 @@ export async function assignReservation(
   userId: string,
   ip: string | null,
 ) {
-  const existing = await prisma.reservation.findUnique({ where: { id }, select: { status: true } })
+  const existing = await prisma.reservation.findUnique({
+    where: { id },
+    select: { status: true, scheduledAt: true },
+  })
   if (!existing) throw Object.assign(new Error('Reservation not found'), { statusCode: 404 })
 
   assertValidTransition(existing.status as ReservationStatus, 'assigned')
 
+  const passengerToken = crypto.randomBytes(32).toString('hex')
+  const passengerTokenExpiresAt = new Date(existing.scheduledAt.getTime() + 48 * 60 * 60 * 1000)
+
   const updated = await prisma.reservation.update({
     where: { id },
-    data: { status: 'assigned', driverId: data.driverId, vehicleId: data.vehicleId },
+    data: {
+      status: 'assigned',
+      driverId: data.driverId,
+      vehicleId: data.vehicleId,
+      passengerToken,
+      passengerTokenExpiresAt,
+    },
     select: reservationDetailSelect,
   })
 
@@ -315,6 +329,11 @@ export async function completeReservation(
     status: 'completed', fare: data.fare, tip: data.tip, paymentMethod: data.paymentMethod,
   } satisfies Prisma.InputJsonObject)
 
+  emitToPassenger(id, 'trip:status_changed', {
+    status: 'completed',
+    timestamp: new Date().toISOString(),
+  })
+
   return updated
 }
 
@@ -364,6 +383,15 @@ async function transitionStatus(
     timestamp: new Date().toISOString(),
   })
   emitDashboardUpdate('reservation:status_changed')
+
+  // Notify passenger in real time for relevant status changes
+  if (next === 'in_progress' || next === 'completed' || next === 'cancelled') {
+    emitToPassenger(id, 'trip:status_changed', {
+      status: next,
+      ...(next === 'cancelled' && { reason: (extra as Record<string, unknown>).cancellationReason ?? null }),
+      timestamp: new Date().toISOString(),
+    })
+  }
 
   // Notify the driver if the trip is cancelled while they were assigned
   if (next === 'cancelled' && existing.driverId) {
