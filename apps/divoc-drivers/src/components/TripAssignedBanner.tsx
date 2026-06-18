@@ -30,12 +30,23 @@ export default function TripAssignedBanner() {
 
     socket.on('trip:assigned', (data: TripAssignedPayload) => {
       setNotification(data)
+      window.dispatchEvent(new Event('divoc:trips-changed'))
       // Auto-dismiss after 8 seconds
       setTimeout(() => setNotification(null), 8000)
     })
 
     socket.on('trip:cancelled', () => {
       setNotification(null)
+      window.dispatchEvent(new Event('divoc:trips-changed'))
+    })
+
+    socket.on('trip:unassigned', () => {
+      setNotification(null)
+      window.dispatchEvent(new Event('divoc:trips-changed'))
+    })
+
+    socket.on('trip:operational_status_changed', () => {
+      window.dispatchEvent(new Event('divoc:trips-changed'))
     })
 
     return () => { socket.disconnect(); socketRef.current = null }

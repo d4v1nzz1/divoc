@@ -1,24 +1,17 @@
-import { prisma, Prisma } from '@divoc/db'
-import { emitToOps, emitDashboardUpdate } from '../realtime/socket'
+import { prisma } from '@divoc/db'
+import type { Prisma } from '@divoc/db'
 
-async function writeAuditLog(
-  resourceId: string,
-  userId: string,
-  userEmail: string,
-  ip: string | null,
-  payload?: Prisma.InputJsonValue,
-): Promise<void> {
-  await prisma.auditLog.create({
-    data: {
-      action: 'UPDATE',
-      resource: 'reservation',
-      resourceId,
-      userId,
-      userEmail,
-      payload,
-      ip,
-    },
-  })
+interface DriverProfileResult {
+  id: string
+  name: string
+  phone: string | null
+  email: string
+  license: string
+  licenseExpiry: Date | null
+  status: string
+  modality: string
+  rating: Prisma.Decimal | null
+  documents: Prisma.JsonValue
 }
 
 const TRIP_SELECT = {
@@ -33,11 +26,20 @@ const TRIP_SELECT = {
   luggage: true,
   notes: true,
   status: true,
+  operationalStatus: true,
   channel: true,
   startedAt: true,
   completedAt: true,
   vehicle: {
-    select: { id: true, plate: true, brand: true, model: true, year: true, color: true, capacity: true },
+    select: {
+      id: true,
+      plate: true,
+      brand: true,
+      model: true,
+      year: true,
+      color: true,
+      capacity: true,
+    },
   },
   client: {
     select: { id: true, name: true, commercialName: true, phone: true },
@@ -81,74 +83,7 @@ export async function getMyTrip(userId: string, reservationId: string) {
   })
 }
 
-export async function updateMyTripStatus(
-  userId: string,
-  reservationId: string,
-  newStatus: 'in_progress' | 'completed',
-  ip: string | null,
-) {
-  const user = await getDriverContext(userId)
-  if (!user?.driverId) return null
-
-  const trip = await prisma.reservation.findFirst({
-    where: { id: reservationId, driverId: user.driverId },
-    select: { id: true, status: true, folio: true },
-  })
-  if (!trip) return null
-
-  // Validate transition: assigned → in_progress → completed
-  const validTransitions: Record<string, string> = {
-    assigned: 'in_progress',
-    in_progress: 'completed',
-  }
-  if (validTransitions[trip.status] !== newStatus) return null
-
-  const now = new Date()
-  const updated = await prisma.reservation.update({
-    where: { id: reservationId },
-    data: {
-      status: newStatus,
-      ...(newStatus === 'in_progress' ? { startedAt: now } : {}),
-      ...(newStatus === 'completed' ? { completedAt: now } : {}),
-    },
-    select: TRIP_SELECT,
-  })
-
-  // Bug #3: sync driver status with trip status
-  const driverStatus = newStatus === 'in_progress' ? 'busy' : 'available'
-  await prisma.driver.update({
-    where: { id: user.driverId },
-    data: { status: driverStatus },
-  })
-
-  // Bug #5: include userEmail in audit log
-  await writeAuditLog(reservationId, userId, user.email, ip, {
-    folio: trip.folio,
-    prevStatus: trip.status,
-    newStatus,
-    source: 'driver_portal',
-  } satisfies Prisma.InputJsonObject)
-
-  // Bug #2b: notify ops of reservation and driver status changes
-  emitToOps('reservation:status_changed', {
-    id: reservationId,
-    folio: trip.folio,
-    from: trip.status,
-    to: newStatus,
-    source: 'driver',
-    timestamp: now.toISOString(),
-  })
-  emitToOps('driver:status_changed', {
-    id: user.driverId,
-    status: driverStatus,
-    timestamp: now.toISOString(),
-  })
-  emitDashboardUpdate('driver:status_changed')
-
-  return updated
-}
-
-export async function getMyProfile(userId: string) {
+export async function getMyProfile(userId: string): Promise<DriverProfileResult | null> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: {

@@ -31,10 +31,19 @@ export default function Hoy() {
     }
   }
 
-  useEffect(() => { void load() }, [])
+  useEffect(() => {
+    void load()
+    const refresh = () => { void load(true) }
+    window.addEventListener('divoc:trips-changed', refresh)
+    return () => window.removeEventListener('divoc:trips-changed', refresh)
+  }, [])
 
-  const active = trips.find(t => t.status === 'in_progress')
-  const pending = trips.filter(t => t.status !== 'in_progress' && t.status !== 'completed' && t.status !== 'cancelled')
+  const active = trips.find(t =>
+    t.operationalStatus !== null
+    && !['assigned', 'completed', 'cancelled'].includes(t.operationalStatus))
+  const pending = trips.filter(t =>
+    t.operationalStatus === 'assigned'
+    || (!t.operationalStatus && t.status !== 'completed' && t.status !== 'cancelled'))
   const done = trips.filter(t => t.status === 'completed' || t.status === 'cancelled')
 
   const today = new Date().toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' })

@@ -58,6 +58,20 @@ Los datos se actualizan **automáticamente** cada vez que alguien realiza un cam
 | **Cancelado** | Servicio cancelado |
 | **No se presentó** | El cliente no apareció |
 
+El estado anterior es el estado administrativo. Cuando el servicio ya tiene chofer y unidad,
+también verá un segundo indicador con el avance operativo:
+
+| Estado operativo | Significado |
+|---|---|
+| **Asignado** | Chofer y unidad preparados |
+| **En camino al punto** | El chofer salió hacia el punto de ascenso |
+| **Pasajero a bordo** | El pasajero ya abordó |
+| **En tránsito** | El traslado está en curso |
+| **Parada / Waiting Time** | El servicio está en una espera temporal |
+| **Finalizando servicio** | El recorrido terminó y se prepara el cierre |
+| **Completado** | El servicio concluyó operativamente |
+| **Cancelado** | Operaciones canceló el servicio con motivo |
+
 ### Crear una reservación
 
 1. En la lista de reservaciones, haga clic en **+ Nueva reservación**.
@@ -70,8 +84,22 @@ Los datos se actualizan **automáticamente** cada vez que alguien realiza un cam
 
 1. **Confirmar** — Verifique datos con el cliente y presione *Confirmar*.
 2. **Asignar** — Seleccione el chofer disponible y el vehículo. Presione *Asignar*.
-3. **En curso** — El chofer inicia el servicio.
-4. **Completar** — El servicio termina. Registre tarifa, propina y método de pago.
+3. **Seguimiento** — El chofer avanza cada etapa desde drivoc.com; Operaciones puede verla en tiempo real.
+4. **Completar operación** — El chofer u Operaciones finalizan el servicio sin capturar el cobro.
+5. **Registrar cobro** — Operaciones captura tarifa, propina y método de pago posteriormente.
+
+> Si el viaje ya terminó pero todavía no existe un cobro, aparecerá como
+> **Completado · cobro pendiente**. El sistema impide registrar un segundo cobro.
+
+### Correcciones, reasignaciones y bitácora
+
+- El chofer solo puede avanzar al siguiente paso de su propio viaje.
+- Operaciones puede retroceder un paso cuando exista un error, indicando el motivo.
+- Chofer y unidad solo pueden reasignarse antes de que el pasajero aborde.
+- La hora puede modificarse hasta que el chofer vaya en camino; el destino puede modificarse
+  mientras el servicio no haya terminado.
+- En el detalle de la reservación puede consultar la bitácora cronológica de creación,
+  asignaciones, cambios, estados, cancelación y cobro.
 
 ### Cancelar una reservación
 
@@ -124,6 +152,18 @@ En la lista de choferes, haga clic en el indicador de estatus de la fila del cho
 4. Haga clic en **Guardar**.
 
 > **Importante:** Si la licencia de un chofer está próxima a vencer, el sistema mostrará una alerta.
+
+### Operar un servicio desde drivoc.com
+
+1. Abra el viaje asignado en **Hoy**.
+2. Use el botón principal para avanzar a **En camino al punto**, **Pasajero a bordo** y
+   **En tránsito**.
+3. Durante el traslado, use **Iniciar parada** cuando exista tiempo de espera.
+4. Desde **Parada / Waiting Time**, pulse **Reanudar tránsito**; puede repetir este ciclo.
+5. Pulse **Finalizar recorrido** y después **Completar servicio**.
+
+El chofer no captura cobros ni puede cancelar servicios. Una reasignación o cancelación hecha
+por Operaciones se refleja automáticamente en drivoc.com.
 
 ---
 

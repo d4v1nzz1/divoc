@@ -106,7 +106,8 @@ divoc/
 | `drivers` | Fleet drivers: license, status, modality, commission |
 | `vehicles` | Fleet units: plate, capacity, status, insurance metadata |
 | `patrimonial_records` | Maintenance, cleaning and inspection history linked to fleet units |
-| `reservations` | Core entity: pickup, dropoff, schedule, assignment, status, channel, passenger token |
+| `reservations` | Core entity: pickup, dropoff, schedule, assignment, administrative status, operational status, channel, passenger token |
+| `reservation_events` | Immutable operational timeline: creation, assignments, route/time edits, status changes, cancellations and financial close |
 | `services` | Completed trip data: odometer, photos, fare, tip, payment |
 | `invoices` | Invoice references (issued externally via Advans): amount, due date, status |
 | `payments` | Payment records: amount, method, linked to invoice or direct service |
@@ -122,8 +123,10 @@ Full schema in `packages/db/prisma/schema.prisma`.
 - Namespace `/passenger` — reservation-scoped room authenticated with an expiring passenger token.
 - Auth check on `connection` event using the JWT access token.
 - Server → client events (`/ops`): `reservation:created`, `reservation:updated`, `payment:received`,
-  `dashboard:update`, `driver:status`.
-- Server → client events (`/driver`): `trip:assigned`, `trip:updated`, `trip:cancelled`.
+  `reservation:operational_status_changed`, `reservation:financial_closed`, `dashboard:update`,
+  `driver:status`.
+- Server → client events (`/driver`): `trip:assigned`, `trip:unassigned`, `trip:updated`,
+  `trip:operational_status_changed`, `trip:cancelled`.
 - Server → client events (`/passenger`): `trip:status_changed`.
 - Client → server events: `subscribe:dashboard`, `subscribe:reservations`.
 - Rooms are not used in Fase 1; broadcast to namespace is sufficient.
@@ -141,6 +144,13 @@ Full schema in `packages/db/prisma/schema.prisma`.
    transition; the service layer enforces the state machine.
 8. **Secrets never appear in logs, responses, or commits.** Use `.env`; `.env.example` only
    shows key names with placeholder values.
+9. **Administrative and operational reservation state are separate.** Existing consumers keep
+   using `Reservation.status`; Driver and Ops use `operational_status` for the granular trip flow.
+10. **Operational events are append-only.** `reservation_events` is written in the same
+    transaction as the change it describes and is not exposed through update/delete endpoints.
+11. **Operational completion and financial close are separate.** A reservation may be
+    `completed` without a `Service`; creating the first `Service` closes payment and a second
+    financial close is rejected.
 
 ## API Endpoints (Hito 3 minimum viable)
 
@@ -159,7 +169,9 @@ Full schema in `packages/db/prisma/schema.prisma`.
 - `GET    /api/reservations` — paginated list with filters (status, date, client, driver, channel)
 - `POST   /api/reservations` — create
 - `GET    /api/reservations/:id` — detail
+- `GET    /api/reservations/:id/events` — immutable operational timeline
 - `PATCH  /api/reservations/:id` — update (assign driver/vehicle, change status)
+- `PATCH  /api/reservations/:id/operational-status` — Ops advance or one-step correction
 - `DELETE /api/reservations/:id` — soft-delete (cancel)
 
 ### Fleet (`ops`, `admin`)
@@ -198,8 +210,22 @@ Full schema in `packages/db/prisma/schema.prisma`.
 ### Driver portal — `driver` role only (Fase 2)
 - `GET  /api/driver/me/trips` — mis viajes asignados (hoy + próximos, ordenados por `scheduled_at`)
 - `GET  /api/driver/me/trips/:id` — detalle del viaje (pasajero, pickup, dropoff, vehículo, notas)
-- `PATCH /api/driver/me/trips/:id/status` — transición de estado: `assigned → in_progress → completed`
+- `PATCH /api/driver/me/trips/:id/status` — avance operativo del viaje propio:
+  `assigned → en_route_pickup → passenger_on_board → in_transit ↔ waiting → finishing → completed`
 - `GET  /api/driver/me/profile` — mi perfil de chofer (solo lectura)
+
+## Operational Reservation State
+
+- `Reservation.status` remains the compatibility state used by dashboard, reports, passenger
+  portal and existing billing flows.
+- `Reservation.operational_status` is nullable until assignment and follows:
+  `assigned → en_route_pickup → passenger_on_board → in_transit ↔ waiting → finishing → completed`.
+- `cancelled` is terminal and can only be applied by Ops with a reason.
+- Drivers can only advance their own assigned trip. Ops can advance normally or move back one
+  step with a mandatory correction reason; terminal states cannot be corrected.
+- Driver/vehicle reassignment is allowed only in `assigned` and `en_route_pickup`.
+- Starting the route marks the driver `busy` and vehicle `in_service`. Completion or cancellation
+  recalculates availability without releasing a vehicle blocked by an active patrimonial record.
 
 ## Performance Targets
 

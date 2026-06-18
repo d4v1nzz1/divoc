@@ -1,6 +1,9 @@
 import {
   PrismaClient,
   ReservationStatus,
+  OperationalStatus,
+  ReservationEventType,
+  ReservationEventSource,
   ReservationChannel,
   DriverStatus,
   DriverModality,
@@ -608,12 +611,36 @@ async function main() {
 
   const reservationMap: Record<string, string> = {}
   for (const data of reservationDefs) {
+    const operationalStatus =
+      data.status === ReservationStatus.assigned ? OperationalStatus.assigned
+      : data.status === ReservationStatus.in_progress ? OperationalStatus.in_transit
+      : data.status === ReservationStatus.completed ? OperationalStatus.completed
+      : data.status === ReservationStatus.cancelled || data.status === ReservationStatus.no_show
+        ? OperationalStatus.cancelled
+        : undefined
+    const reservationData = { ...data, operationalStatus }
     const r = await prisma.reservation.upsert({
       where: { folio: data.folio },
-      update: data,
-      create: data,
+      update: reservationData,
+      create: reservationData,
     })
     reservationMap[data.folio] = r.id
+    const createdEvent = await prisma.reservationEvent.findFirst({
+      where: { reservationId: r.id, type: ReservationEventType.service_created },
+      select: { id: true },
+    })
+    if (!createdEvent) {
+      await prisma.reservationEvent.create({
+        data: {
+          reservationId: r.id,
+          type: ReservationEventType.service_created,
+          source: ReservationEventSource.system,
+          newValue: data.status,
+          metadata: { seeded: true },
+          createdAt: r.createdAt,
+        },
+      })
+    }
   }
   console.log(`  ${Object.keys(reservationMap).length} reservations seeded`)
 

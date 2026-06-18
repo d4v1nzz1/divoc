@@ -7,9 +7,12 @@ import {
   completeReservationSchema,
   cancelSchema,
   reservationFiltersSchema,
+  operationalTransitionSchema,
 } from '@divoc/shared-types'
 import { requireRole } from '../middleware/rbac'
 import * as svc from '../services/reservations.service'
+import { transitionOperationalStatus } from '../services/operational-flow.service'
+import { listReservationEvents } from '../services/reservation-events.service'
 
 const opsAdmin = requireRole('admin', 'ops')
 
@@ -90,6 +93,20 @@ export async function reservationRoutes(app: FastifyInstance): Promise<void> {
     },
   )
 
+  app.get(
+    '/api/reservations/:id/events',
+    { preHandler: opsAdmin },
+    async (request, reply) => {
+      const { id } = request.params as { id: string }
+      try {
+        return reply.send({ events: await listReservationEvents(id) })
+      } catch (err) {
+        if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+        throw err
+      }
+    },
+  )
+
   // ---- Update data fields ----
   app.patch(
     '/api/reservations/:id',
@@ -151,6 +168,33 @@ export async function reservationRoutes(app: FastifyInstance): Promise<void> {
     }
   })
 
+  app.patch(
+    '/api/reservations/:id/operational-status',
+    { preHandler: opsAdmin },
+    async (request, reply) => {
+      const { id } = request.params as { id: string }
+      const parsed = operationalTransitionSchema.safeParse(request.body)
+      if (!parsed.success) {
+        return reply.status(400).send({ error: 'Invalid request', details: parsed.error.flatten() })
+      }
+      try {
+        const reservation = await transitionOperationalStatus({
+          reservationId: id,
+          nextStatus: parsed.data.status,
+          reason: parsed.data.reason,
+          userId: request.user.sub,
+          source: 'ops',
+          allowBackward: true,
+          driverOwnedOnly: false,
+        })
+        return reply.send({ reservation })
+      } catch (err) {
+        if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+        throw err
+      }
+    },
+  )
+
   app.post('/api/reservations/:id/complete', { preHandler: opsAdmin }, async (request, reply) => {
     const { id } = request.params as { id: string }
     const parsed = completeReservationSchema.safeParse(request.body)
@@ -176,6 +220,17 @@ export async function reservationRoutes(app: FastifyInstance): Promise<void> {
 
     try {
       const reservation = await svc.cancelReservation(id, parsed.data.reason, request.user.sub, request.ip ?? null)
+      return reply.send({ reservation })
+    } catch (err) {
+      if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+      throw err
+    }
+  })
+
+  app.post('/api/reservations/:id/no_show', { preHandler: opsAdmin }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    try {
+      const reservation = await svc.noShowReservation(id, request.user.sub, request.ip ?? null)
       return reply.send({ reservation })
     } catch (err) {
       if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })

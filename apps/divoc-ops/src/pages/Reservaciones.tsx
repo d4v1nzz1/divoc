@@ -10,7 +10,22 @@ import Modal from '@/components/ui/Modal'
 import LocationAutocomplete from '@/components/ui/LocationAutocomplete'
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
-import type { ReservationSummary, ReservationDetail, DriverSummary, VehicleSummary, Paginated } from '@/types'
+import {
+  BACKWARD_OPERATIONAL_STATUS,
+  canReassignOperationalStatus,
+  OPERATIONAL_FORWARD_TRANSITIONS,
+  OPERATIONAL_STATUS_CLASSES,
+  OPERATIONAL_STATUS_LABELS,
+} from '@/lib/operational'
+import type {
+  ReservationSummary,
+  ReservationDetail,
+  ReservationEvent,
+  DriverSummary,
+  VehicleSummary,
+  Paginated,
+  OperationalStatus,
+} from '@/types'
 
 const STATUSES = ['pending','confirmed','assigned','in_progress','completed','cancelled','no_show']
 const CHANNELS = ['web','whatsapp','phone','email','in_person']
@@ -19,6 +34,20 @@ const PAYMENT_METHODS = ['cash','card_zettle','transfer','check','credit']
 const STATUS_LABELS: Record<string, string> = {
   pending: 'Pendiente', confirmed: 'Confirmada', assigned: 'Asignada',
   in_progress: 'En curso', completed: 'Completada', cancelled: 'Cancelada', no_show: 'No presentó',
+}
+
+const OPERATIONAL_EVENT_LABELS: Record<string, string> = {
+  service_created: 'Servicio creado',
+  driver_assigned: 'Chofer asignado',
+  driver_reassigned: 'Chofer reasignado',
+  vehicle_assigned: 'Unidad asignada',
+  vehicle_reassigned: 'Unidad reasignada',
+  scheduled_at_changed: 'Hora modificada',
+  destination_changed: 'Destino modificado',
+  operational_status_changed: 'Estado operativo actualizado',
+  service_cancelled: 'Servicio cancelado',
+  service_no_show: 'Pasajero no se presentó',
+  financial_closed: 'Cierre financiero registrado',
 }
 
 // ---------- Passenger Link ----------
@@ -73,12 +102,15 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
   const [fare, setFare] = useState('')
   const [tip, setTip] = useState('0')
   const [paymentMethod, setPaymentMethod] = useState('cash')
+  const [events, setEvents] = useState<ReservationEvent[]>([])
+  const [correctionReason, setCorrectionReason] = useState('')
 
   useEffect(() => {
     api.reservations.get(id).then(r => {
       setRes(r.reservation)
       setLoading(false)
     }).catch(e => { setError(e.message); setLoading(false) })
+    api.reservations.events(id).then(r => setEvents(r.events)).catch(() => {})
 
     api.drivers.list({ status: 'available', limit: 100 }).then(d => setDrivers(d.data)).catch(() => {})
     api.vehicles.list({ status: 'available', limit: 100 }).then(v => setVehicles(v.data)).catch(() => {})
@@ -89,6 +121,7 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
     try {
       const r = await fn()
       setRes(r.reservation)
+      api.reservations.events(id).then(result => setEvents(result.events)).catch(() => {})
       onUpdated()
       setShowCancel(false); setShowAssign(false); setShowComplete(false)
     } catch (e) {
@@ -114,6 +147,11 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
       {/* Status + Channel */}
       <div className="flex items-center gap-3 mb-6">
         <StatusBadge status={res.status} />
+        {res.operationalStatus && (
+          <span className={`text-xs px-2.5 py-0.5 rounded-full font-medium ${OPERATIONAL_STATUS_CLASSES[res.operationalStatus]}`}>
+            {OPERATIONAL_STATUS_LABELS[res.operationalStatus]}
+          </span>
+        )}
         <span className="text-xs px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-500 font-medium uppercase">
           {res.channel}
         </span>
@@ -183,8 +221,37 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
         <PassengerLinkSection token={res.passengerToken} />
       )}
 
+      <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+        <p className="mb-3 text-sm font-semibold text-divoc-ink">Bitácora del servicio</p>
+        {events.length === 0 ? (
+          <p className="text-xs text-slate-400">Sin eventos registrados.</p>
+        ) : (
+          <ol className="max-h-48 space-y-3 overflow-y-auto">
+            {events.map(event => (
+              <li key={event.id} className="flex items-start gap-3">
+                <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-divoc-gold" />
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-divoc-ink">
+                    {OPERATIONAL_EVENT_LABELS[event.type] ?? event.type}
+                    {event.actorName && <span className="font-normal text-slate-400"> · {event.actorName}</span>}
+                  </p>
+                  {event.type === 'operational_status_changed' && event.newValue && (
+                    <p className="text-xs text-slate-500">
+                      {event.previousValue ? `${OPERATIONAL_STATUS_LABELS[event.previousValue as OperationalStatus]} → ` : ''}
+                      {OPERATIONAL_STATUS_LABELS[event.newValue as OperationalStatus]}
+                    </p>
+                  )}
+                  {event.reason && <p className="text-xs text-amber-700">Motivo: {event.reason}</p>}
+                  <p className="text-xs text-slate-400">{fmt.datetime(event.createdAt)}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+
       {/* Assign panel */}
-      {showAssign && (s === 'confirmed' || s === 'assigned') && (
+      {showAssign && (s === 'confirmed' || canReassignOperationalStatus(res.operationalStatus)) && (
         <div className="bg-slate-50 rounded-xl p-4 mb-4 space-y-3">
           <p className="text-sm font-semibold text-divoc-ink">Asignar chofer y unidad</p>
           <div className="grid grid-cols-2 gap-3">
@@ -219,9 +286,9 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
       )}
 
       {/* Complete panel */}
-      {showComplete && s === 'in_progress' && (
+      {showComplete && s === 'completed' && !res.service && (
         <div className="bg-slate-50 rounded-xl p-4 mb-4 space-y-3">
-          <p className="text-sm font-semibold text-divoc-ink">Registrar servicio completado</p>
+          <p className="text-sm font-semibold text-divoc-ink">Registrar cierre financiero</p>
           <div className="grid grid-cols-3 gap-3">
             <div>
               <label className="block text-xs text-slate-500 mb-1">Tarifa *</label>
@@ -248,7 +315,7 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
               onClick={() => action(() => api.reservations.complete(res.id, { fare: parseFloat(fare), tip: parseFloat(tip) || 0, paymentMethod }))}
               disabled={!fare || busy}
               className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:opacity-90 transition disabled:opacity-40">
-              {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Registrar completado'}
+              {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Registrar cobro'}
             </button>
             <button onClick={() => setShowComplete(false)} className="px-4 py-2 rounded-xl border border-slate-200 text-sm text-slate-600 hover:border-slate-300 transition">
               Cancelar
@@ -286,29 +353,38 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
             <CheckCircle className="w-4 h-4" /> Confirmar
           </button>
         )}
-        {(s === 'confirmed' || s === 'assigned') && (
+        {(s === 'confirmed' || canReassignOperationalStatus(res.operationalStatus)) && (
           <button onClick={() => setShowAssign(v => !v)} disabled={busy}
             className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-medium hover:opacity-90 transition">
-            <UserCheck className="w-4 h-4" /> Asignar
+            <UserCheck className="w-4 h-4" /> {res.driver ? 'Reasignar' : 'Asignar'}
           </button>
         )}
-        {s === 'assigned' && (
-          <button onClick={() => action(() => api.reservations.start(res.id))} disabled={busy}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 text-white text-sm font-medium hover:opacity-90 transition disabled:opacity-40">
-            <Play className="w-4 h-4" /> Iniciar viaje
+        {res.operationalStatus && !['completed', 'cancelled'].includes(res.operationalStatus) && (
+          OPERATIONAL_FORWARD_TRANSITIONS[res.operationalStatus].map(next => (
+            <button key={next}
+              onClick={() => action(() => api.reservations.operationalStatus(res.id, next))}
+              disabled={busy}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-medium hover:opacity-90 transition disabled:opacity-40">
+              <Play className="w-4 h-4" /> {OPERATIONAL_STATUS_LABELS[next]}
+            </button>
+          ))
+        )}
+        {s === 'completed' && !res.service && (
+          <button onClick={() => setShowComplete(v => !v)} disabled={busy}
+            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-divoc-gold text-divoc-navy text-sm font-semibold hover:opacity-90 transition">
+            <Flag className="w-4 h-4" /> Registrar cobro
           </button>
         )}
-        {s === 'in_progress' && (
-          <>
-            <button onClick={() => setShowComplete(v => !v)} disabled={busy}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-medium hover:opacity-90 transition">
-              <Flag className="w-4 h-4" /> Completar
-            </button>
-            <button onClick={() => action(() => api.reservations.noShow(res.id))} disabled={busy}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-500 text-white text-sm font-medium hover:opacity-90 transition disabled:opacity-40">
-              <X className="w-4 h-4" /> No se presentó
-            </button>
-          </>
+        {res.service && (
+          <span className="inline-flex items-center rounded-xl bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700">
+            Cobro registrado
+          </span>
+        )}
+        {res.operationalStatus === 'en_route_pickup' && (
+          <button onClick={() => action(() => api.reservations.noShow(res.id))} disabled={busy}
+            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-500 text-white text-sm font-medium hover:opacity-90 transition disabled:opacity-40">
+            <X className="w-4 h-4" /> No se presentó
+          </button>
         )}
         {!['completed','cancelled','no_show'].includes(s) && (
           <button onClick={() => setShowCancel(v => !v)} disabled={busy}
@@ -317,6 +393,27 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
           </button>
         )}
       </div>
+      {res.operationalStatus && BACKWARD_OPERATIONAL_STATUS[res.operationalStatus] && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3">
+          <input
+            value={correctionReason}
+            onChange={event => setCorrectionReason(event.target.value)}
+            placeholder="Motivo de corrección (requerido)"
+            className="min-w-64 flex-1 rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-300"
+          />
+          <button
+            onClick={() => action(() => api.reservations.operationalStatus(
+              res.id,
+              BACKWARD_OPERATIONAL_STATUS[res.operationalStatus!]!,
+              correctionReason,
+            ))}
+            disabled={busy || correctionReason.trim().length < 3}
+            className="rounded-lg border border-amber-300 px-3 py-2 text-sm font-semibold text-amber-700 disabled:opacity-40"
+          >
+            Corregir al estado anterior
+          </button>
+        </div>
+      )}
     </Modal>
   )
 }
@@ -449,6 +546,7 @@ function NewReservationModal({ onClose, onCreated }: { onClose: () => void; onCr
 export default function Reservaciones() {
   const [result, setResult] = useState<Paginated<ReservationSummary> | null>(null)
   const [status, setStatus] = useState('')
+  const [operationalStatus, setOperationalStatus] = useState('')
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -474,13 +572,24 @@ export default function Reservaciones() {
     setLoading(true); setError('')
     const params: Record<string, string | number> = { page, limit: 20 }
     if (status) params.status = status
+    if (operationalStatus) params.operationalStatus = operationalStatus
     api.reservations.list(params)
       .then(setResult)
       .catch(e => setError(e.message))
       .finally(() => setLoading(false))
-  }, [status, page])
+  }, [status, operationalStatus, page])
 
   useEffect(() => { load() }, [load])
+
+  useEffect(() => {
+    const token = localStorage.getItem('divoc_token')
+    if (!token) return
+    const socket = socketIO('/ops', { auth: { token }, transports: ['websocket', 'polling'] })
+    socket.on('reservation:operational_status_changed', load)
+    socket.on('reservation:financial_closed', load)
+    socket.on('reservation:updated', load)
+    return () => { socket.disconnect() }
+  }, [load])
 
   return (
     <>
@@ -508,6 +617,13 @@ export default function Reservaciones() {
             className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-gold/40">
             <option value="">Todos los estados</option>
             {STATUSES.map(s => <option key={s} value={s}>{STATUS_LABELS[s] ?? s}</option>)}
+          </select>
+          <select value={operationalStatus} onChange={e => { setOperationalStatus(e.target.value); setPage(1) }}
+            className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-gold/40">
+            <option value="">Todos los estados operativos</option>
+            {Object.entries(OPERATIONAL_STATUS_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
           </select>
           <button onClick={load} className="p-2 rounded-xl border border-black/10 bg-white text-slate-400 hover:text-divoc-ink hover:border-divoc-gold transition">
             <RefreshCw className="w-4 h-4" />
@@ -561,7 +677,17 @@ export default function Reservaciones() {
                           {r.driver ? <p className="text-divoc-ink">{r.driver.name}</p> : <p className="text-slate-300 text-xs">Sin asignar</p>}
                           {r.vehicle && <p className="text-xs text-slate-400">{r.vehicle.plate} · {r.vehicle.brand}</p>}
                         </td>
-                        <td className="px-5 py-4"><StatusBadge status={r.status} /></td>
+                        <td className="px-5 py-4">
+                          <StatusBadge status={r.status} />
+                          {r.operationalStatus && (
+                            <span className={`mt-1 block w-fit rounded-full px-2 py-0.5 text-[11px] font-medium ${OPERATIONAL_STATUS_CLASSES[r.operationalStatus]}`}>
+                              {OPERATIONAL_STATUS_LABELS[r.operationalStatus]}
+                            </span>
+                          )}
+                          {r.status === 'completed' && !r.service && (
+                            <span className="mt-1 block text-[11px] font-medium text-amber-600">Cobro por revisar</span>
+                          )}
+                        </td>
                       </tr>
                     ))}
                   </tbody>

@@ -12,8 +12,11 @@ vi.mock('@divoc/db', () => ({
     },
     service: { create: vi.fn() },
     vehicle: { findUnique: vi.fn() },
+    driver: { findUnique: vi.fn(), update: vi.fn() },
+    patrimonialRecord: { findFirst: vi.fn() },
+    reservationEvent: { create: vi.fn() },
     auditLog: { create: vi.fn() },
-    user: { findFirst: vi.fn() },
+    user: { findFirst: vi.fn(), findUnique: vi.fn() },
     $transaction: vi.fn(),
   },
   Prisma: {
@@ -86,6 +89,12 @@ describe('reservations.service — status transitions integration', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(prisma.auditLog.create).mockResolvedValue({} as never)
+    vi.mocked(prisma.$transaction).mockImplementation(async value => {
+      if (typeof value === 'function') return value(prisma as never)
+      return Promise.all(value as never)
+    })
+    vi.mocked(prisma.reservationEvent.create).mockResolvedValue({} as never)
+    vi.mocked(prisma.driver.update).mockResolvedValue({} as never)
   })
 
   describe('state machine — isValidTransition', () => {
@@ -176,6 +185,10 @@ describe('reservations.service — status transitions integration', () => {
       vi.mocked(prisma.reservation.findUnique).mockResolvedValue({
         ...mockReservation,
         status: 'confirmed',
+      } as never)
+      vi.mocked(prisma.driver.findUnique).mockResolvedValue({
+        id: '4b4d5a68-069d-438c-9a62-79034d3fc3b0',
+        status: 'available',
       } as never)
       vi.mocked(prisma.vehicle.findUnique).mockResolvedValue({
         status: 'maintenance',

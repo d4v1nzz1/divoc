@@ -1,0 +1,219 @@
+import { prisma, Prisma } from '@divoc/db'
+import {
+  ACTIVE_PATRIMONIAL_STATUSES,
+  type OperationalStatus,
+  type ReservationEventSource,
+} from '@divoc/shared-types'
+import {
+  administrativeStatusForOperational,
+  assertOperationalTransition,
+} from '../lib/operational-transitions'
+import {
+  emitDashboardUpdate,
+  emitToDriver,
+  emitToOps,
+  emitToPassenger,
+} from '../realtime/socket'
+import { createReservationEvent } from './reservation-events.service'
+
+const operationalTripSelect = {
+  id: true,
+  folio: true,
+  passengerName: true,
+  passengerPhone: true,
+  pickup: true,
+  dropoff: true,
+  scheduledAt: true,
+  passengers: true,
+  luggage: true,
+  notes: true,
+  status: true,
+  operationalStatus: true,
+  channel: true,
+  startedAt: true,
+  completedAt: true,
+  vehicle: {
+    select: { id: true, plate: true, brand: true, model: true, year: true, color: true, capacity: true },
+  },
+  client: {
+    select: { id: true, name: true, commercialName: true, phone: true },
+  },
+} as const
+
+interface TransitionOptions {
+  reservationId: string
+  nextStatus: OperationalStatus
+  userId: string
+  source: ReservationEventSource
+  reason?: string
+  allowBackward: boolean
+  driverOwnedOnly: boolean
+}
+
+export async function transitionOperationalStatus(options: TransitionOptions) {
+  const actor = await prisma.user.findUnique({
+    where: { id: options.userId },
+    select: { id: true, name: true, email: true, driverId: true },
+  })
+  if (!actor) throw statusError('User not found', 404)
+
+  const existing = await prisma.reservation.findUnique({
+    where: { id: options.reservationId },
+    select: {
+      id: true,
+      folio: true,
+      status: true,
+      operationalStatus: true,
+      driverId: true,
+      vehicleId: true,
+      startedAt: true,
+    },
+  })
+  if (!existing) throw statusError('Reservation not found', 404)
+  if (options.driverOwnedOnly && (!actor.driverId || existing.driverId !== actor.driverId)) {
+    throw statusError('Trip not found or not yours', 404)
+  }
+  if (!existing.operationalStatus) {
+    throw statusError('Reservation has not been assigned', 422)
+  }
+  if (options.nextStatus === 'cancelled') {
+    throw statusError('Cancellation is only available through the operations cancellation flow', 403)
+  }
+
+  const current = existing.operationalStatus as OperationalStatus
+  assertOperationalTransition(
+    current,
+    options.nextStatus,
+    options.allowBackward,
+    options.reason,
+  )
+
+  const nextAdministrativeStatus = administrativeStatusForOperational(options.nextStatus)
+  const now = new Date()
+
+  const updated = await prisma.$transaction(async tx => {
+    const reservation = await tx.reservation.update({
+      where: { id: options.reservationId },
+      data: {
+        operationalStatus: options.nextStatus as never,
+        status: nextAdministrativeStatus as never,
+        ...(options.nextStatus === 'en_route_pickup' && !existing.startedAt
+          ? { startedAt: now }
+          : {}),
+        ...(options.nextStatus === 'completed' ? { completedAt: now } : {}),
+      },
+      select: operationalTripSelect,
+    })
+
+    await synchronizeResources(
+      tx,
+      existing.driverId,
+      existing.vehicleId,
+      options.nextStatus,
+    )
+
+    await createReservationEvent(tx, {
+      reservationId: options.reservationId,
+      type: 'operational_status_changed',
+      source: options.source,
+      actorUserId: options.userId,
+      actorName: actor.name,
+      previousValue: current,
+      newValue: options.nextStatus,
+      reason: options.reason,
+    })
+
+    await tx.auditLog.create({
+      data: {
+        action: 'UPDATE',
+        resource: 'reservation',
+        resourceId: options.reservationId,
+        userId: options.userId,
+        userEmail: actor.email,
+        payload: {
+          operationalStatus: options.nextStatus,
+          previousOperationalStatus: current,
+          source: options.source,
+          reason: options.reason,
+        },
+      },
+    })
+
+    return reservation
+  })
+
+  const payload = {
+    id: existing.id,
+    folio: existing.folio,
+    from: current,
+    to: options.nextStatus,
+    administrativeStatus: nextAdministrativeStatus,
+    source: options.source,
+    timestamp: now.toISOString(),
+  }
+  emitToOps('reservation:operational_status_changed', payload)
+  emitDashboardUpdate('reservation:operational_status_changed')
+
+  if (existing.driverId) {
+    const driverUser = await prisma.user.findFirst({
+      where: { driverId: existing.driverId },
+      select: { id: true },
+    })
+    if (driverUser) emitToDriver(driverUser.id, 'trip:operational_status_changed', payload)
+  }
+
+  if (options.nextStatus === 'en_route_pickup') {
+    emitToPassenger(existing.id, 'trip:status_changed', {
+      status: 'in_progress',
+      timestamp: now.toISOString(),
+    })
+  }
+  if (options.nextStatus === 'completed') {
+    emitToPassenger(existing.id, 'trip:status_changed', {
+      status: 'completed',
+      timestamp: now.toISOString(),
+    })
+  }
+
+  return updated
+}
+
+async function synchronizeResources(
+  tx: Prisma.TransactionClient,
+  driverId: string | null,
+  vehicleId: string | null,
+  nextStatus: OperationalStatus,
+): Promise<void> {
+  const active = !['assigned', 'completed', 'cancelled'].includes(nextStatus)
+  if (driverId) {
+    await tx.driver.update({
+      where: { id: driverId },
+      data: { status: active ? 'busy' : 'available' },
+    })
+  }
+  if (!vehicleId) return
+
+  if (active) {
+    await tx.vehicle.update({
+      where: { id: vehicleId },
+      data: { status: 'in_service' },
+    })
+    return
+  }
+
+  const patrimonialBlock = await tx.patrimonialRecord.findFirst({
+    where: {
+      vehicleId,
+      status: { in: [...ACTIVE_PATRIMONIAL_STATUSES] as never[] },
+    },
+    select: { id: true },
+  })
+  await tx.vehicle.update({
+    where: { id: vehicleId },
+    data: { status: patrimonialBlock ? 'maintenance' : 'available' },
+  })
+}
+
+function statusError(message: string, statusCode: number): Error & { statusCode: number } {
+  return Object.assign(new Error(message), { statusCode })
+}

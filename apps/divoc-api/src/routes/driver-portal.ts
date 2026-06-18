@@ -1,6 +1,8 @@
 import type { FastifyInstance } from 'fastify'
+import { operationalTransitionSchema } from '@divoc/shared-types'
 import { requireRole } from '../middleware/rbac'
 import * as svc from '../services/driver-portal.service'
+import { transitionOperationalStatus } from '../services/operational-flow.service'
 
 const requireDriver = requireRole('driver')
 
@@ -33,21 +35,25 @@ export async function driverPortalRoutes(app: FastifyInstance): Promise<void> {
     { preHandler: requireDriver },
     async (request, reply) => {
       const { id } = request.params as { id: string }
-      const { status } = request.body as { status: string }
-
-      const allowed = ['in_progress', 'completed']
-      if (!allowed.includes(status)) {
-        return reply.status(400).send({ error: `Status must be one of: ${allowed.join(', ')}` })
+      const parsed = operationalTransitionSchema.safeParse(request.body)
+      if (!parsed.success) {
+        return reply.status(400).send({ error: 'Invalid request', details: parsed.error.flatten() })
       }
 
-      const trip = await svc.updateMyTripStatus(
-        request.user.sub,
-        id,
-        status as 'in_progress' | 'completed',
-        request.ip ?? null,
-      )
-      if (!trip) return reply.status(404).send({ error: 'Trip not found or not yours' })
-      return reply.send({ trip })
+      try {
+        const trip = await transitionOperationalStatus({
+          reservationId: id,
+          nextStatus: parsed.data.status,
+          userId: request.user.sub,
+          source: 'driver',
+          allowBackward: false,
+          driverOwnedOnly: true,
+        })
+        return reply.send({ trip })
+      } catch (err) {
+        if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+        throw err
+      }
     },
   )
 
@@ -61,4 +67,8 @@ export async function driverPortalRoutes(app: FastifyInstance): Promise<void> {
       return reply.send({ profile })
     },
   )
+}
+
+function isStatusError(err: unknown): err is Error & { statusCode: number } {
+  return err instanceof Error && 'statusCode' in err
 }

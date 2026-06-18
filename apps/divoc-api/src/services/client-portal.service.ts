@@ -1,4 +1,6 @@
 import { prisma, Prisma } from '@divoc/db'
+import { emitDashboardUpdate, emitToOps } from '../realtime/socket'
+import { createReservationEvent } from './reservation-events.service'
 
 async function getClientContext(userId: string): Promise<{ clientId: string | null; email: string } | null> {
   const user = await prisma.user.findUnique({
@@ -197,7 +199,7 @@ export async function createMyBooking(
 ) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { clientId: true, name: true },
+    select: { clientId: true },
   })
   if (!user?.clientId) return null
 
@@ -206,36 +208,55 @@ export async function createMyBooking(
   const suffix = Math.random().toString(36).substring(2, 8).toUpperCase()
   const folio = `DIV-${ymd}-${suffix}`
 
-  const reservation = await prisma.reservation.create({
-    data: {
-      folio,
-      clientId: user.clientId,
-      passengerName: data.passengerName,
-      passengerPhone: data.passengerPhone,
-      passengerEmail: data.passengerEmail,
-      pickup: data.pickup,
-      dropoff: data.dropoff,
-      scheduledAt: new Date(data.scheduledAt),
-      passengers: data.passengers,
-      luggage: data.luggage ?? 0,
-      notes: data.notes,
-      channel: 'email',
-      createdById: userId,
-      status: 'pending',
-    },
-    select: { id: true, folio: true, status: true, scheduledAt: true },
+  const reservation = await prisma.$transaction(async tx => {
+    const created = await tx.reservation.create({
+      data: {
+        folio,
+        clientId: user.clientId,
+        passengerName: data.passengerName,
+        passengerPhone: data.passengerPhone,
+        passengerEmail: data.passengerEmail,
+        pickup: data.pickup,
+        dropoff: data.dropoff,
+        scheduledAt: new Date(data.scheduledAt),
+        passengers: data.passengers,
+        luggage: data.luggage ?? 0,
+        notes: data.notes,
+        channel: 'email',
+        createdById: userId,
+        status: 'pending',
+      },
+      select: { id: true, folio: true, status: true, scheduledAt: true },
+    })
+    await createReservationEvent(tx, {
+      reservationId: created.id,
+      type: 'service_created',
+      source: 'client',
+      actorUserId: userId,
+      newValue: created.status,
+      metadata: { channel: 'email' },
+    })
+    await tx.auditLog.create({
+      data: {
+        action: 'CREATE',
+        resource: 'reservation',
+        resourceId: created.id,
+        userId,
+        ip: ip ?? undefined,
+        payload: { folio: created.folio, source: 'client_portal' } satisfies Prisma.InputJsonObject,
+      },
+    })
+    return created
   })
 
-  await prisma.auditLog.create({
-    data: {
-      action: 'CREATE',
-      resource: 'reservation',
-      resourceId: reservation.id,
-      userId,
-      ip: ip ?? undefined,
-      payload: { folio: reservation.folio, source: 'client_portal' } satisfies Prisma.InputJsonObject,
-    },
+  emitToOps('reservation:created', {
+    id: reservation.id,
+    folio: reservation.folio,
+    scheduledAt: reservation.scheduledAt,
+    status: reservation.status,
+    channel: 'email',
   })
+  emitDashboardUpdate('reservation:created')
 
   return reservation
 }

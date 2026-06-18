@@ -42,8 +42,17 @@ client communication channels.
 1. Signs in with email + password.
 2. Sees dashboard: today's trips, revenue, active drivers.
 3. Processes pending reservations (confirm → assign driver + vehicle → track).
-4. Registers payments (cash / Zettle / transfer); Jonathan reconciles at end of day.
-5. Manages corporate client accounts: invoices, credit, aging.
+4. Tracks the granular operational journey and its immutable event timeline.
+5. Registers payment after operational completion (cash / Zettle / transfer); Jonathan reconciles at end of day.
+6. Manages corporate client accounts: invoices, credit, aging.
+
+### Driver Journey (drivoc.com)
+1. Receives an assigned trip and opens its details.
+2. Advances through: assigned, on the way to pickup, passenger on board and in transit.
+3. Can enter and leave waiting time repeatedly while the trip is in progress.
+4. Moves to finishing and completes the service without entering payment data.
+5. Ops later records fare, tip and payment method; until then the trip shows
+   **Completed · payment pending**.
 
 ### Real-time Coordination
 - New reservation appears instantly in divochub.com via Socket.io (no page refresh).
@@ -59,6 +68,10 @@ client communication channels.
 
 ### Reservations (core of the business)
 - CRUD with status machine: `pending → confirmed → assigned → in_progress → completed`.
+- Separate granular operational state for Driver and Ops:
+  `assigned → en_route_pickup → passenger_on_board → in_transit ↔ waiting → finishing → completed`.
+- Immutable `reservation_events` timeline for creation, assignments/reassignments, schedule and
+  destination changes, every operational transition, cancellations/no-show and financial close.
 - Soft-delete for cancellations with reason.
 - Channel tracking: `web`, `whatsapp`, `phone`, `email`, `in_person`.
 - WEB badge for public-form requests.
@@ -123,7 +136,7 @@ client communication channels.
   - Login with `driver` role account
   - Today's trips: list ordered by time, clean and scannable
   - Trip detail: passenger name, pickup, dropoff, notes, assigned vehicle
-  - Status control: confirm on way → start trip → complete trip (3 taps max)
+  - Status control with one primary action per step; dedicated waiting/resume and finish actions
   - Upcoming schedule: next 7 days of assigned trips
   - My profile: personal info, license status, document alerts (read-only)
   - Real-time notifications via Socket.io `/driver` namespace: new assignments, cancellations

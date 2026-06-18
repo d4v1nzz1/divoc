@@ -95,7 +95,7 @@ export const api = {
     return request<{ trip: import('../types').Trip }>(`/driver/me/trips/${id}`)
   },
 
-  async updateTripStatus(id: string, status: 'in_progress' | 'completed') {
+  async updateTripStatus(id: string, status: import('../types').OperationalStatus) {
     return request<{ trip: import('../types').Trip }>(`/driver/me/trips/${id}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ status }),

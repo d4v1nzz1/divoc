@@ -1,8 +1,14 @@
 import crypto from 'crypto'
 import { prisma, Prisma } from '@divoc/db'
-import { ACTIVE_PATRIMONIAL_STATUSES, type ReservationStatus } from '@divoc/shared-types'
+import {
+  ACTIVE_PATRIMONIAL_STATUSES,
+  type ReservationEventSource,
+  type ReservationStatus,
+} from '@divoc/shared-types'
 import { emitToOps, emitDashboardUpdate, emitToDriver, emitToPassenger } from '../realtime/socket'
 import { assertValidTransition } from '../lib/reservation-transitions'
+import { transitionOperationalStatus } from './operational-flow.service'
+import { createReservationEvent } from './reservation-events.service'
 import type {
   CreateReservationPayload,
   UpdateReservationPayload,
@@ -45,6 +51,7 @@ const reservationSummarySelect = {
   id: true,
   folio: true,
   status: true,
+  operationalStatus: true,
   channel: true,
   passengerName: true,
   passengerPhone: true,
@@ -57,6 +64,7 @@ const reservationSummarySelect = {
   driver: { select: { id: true, name: true } },
   vehicle: { select: { id: true, plate: true, brand: true, model: true } },
   client: { select: { id: true, name: true } },
+  service: { select: { id: true } },
 } as const
 
 const reservationDetailSelect = {
@@ -74,7 +82,7 @@ const reservationDetailSelect = {
   updatedAt: true,
   createdBy: { select: { id: true, name: true } },
   service: {
-    select: { fare: true, tip: true, total: true, paymentMethod: true, paidAt: true, notes: true },
+    select: { id: true, fare: true, tip: true, total: true, paymentMethod: true, paidAt: true, notes: true },
   },
 } as const
 
@@ -84,6 +92,7 @@ export async function createReservation(
   data: Omit<CreateReservationPayload, 'channel'> & { channel: string },
   createdById: string | null,
   ip: string | null,
+  source: ReservationEventSource = createdById ? 'ops' : 'public',
 ) {
   let folio = await generateFolio()
 
@@ -91,24 +100,35 @@ export async function createReservation(
   let reservation
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      reservation = await prisma.reservation.create({
-        data: {
-          folio,
-          passengerName: data.passengerName,
-          passengerPhone: data.passengerPhone,
-          passengerEmail: data.passengerEmail,
-          pickup: data.pickup,
-          dropoff: data.dropoff,
-          scheduledAt: new Date(data.scheduledAt),
-          passengers: data.passengers,
-          luggage: data.luggage,
-          notes: data.notes,
-          internalNotes: data.internalNotes,
-          channel: data.channel as never,
-          clientId: data.clientId,
-          createdById: createdById ?? undefined,
-        },
-        select: reservationDetailSelect,
+      reservation = await prisma.$transaction(async tx => {
+        const created = await tx.reservation.create({
+          data: {
+            folio,
+            passengerName: data.passengerName,
+            passengerPhone: data.passengerPhone,
+            passengerEmail: data.passengerEmail,
+            pickup: data.pickup,
+            dropoff: data.dropoff,
+            scheduledAt: new Date(data.scheduledAt),
+            passengers: data.passengers,
+            luggage: data.luggage,
+            notes: data.notes,
+            internalNotes: data.internalNotes,
+            channel: data.channel as never,
+            clientId: data.clientId,
+            createdById: createdById ?? undefined,
+          },
+          select: reservationDetailSelect,
+        })
+        await createReservationEvent(tx, {
+          reservationId: created.id,
+          type: 'service_created',
+          source,
+          actorUserId: createdById,
+          newValue: created.status,
+          metadata: { channel: data.channel },
+        })
+        return created
       })
       break
     } catch (err) {
@@ -140,10 +160,11 @@ export async function createReservation(
 }
 
 export async function listReservations(filters: ReservationFilters) {
-  const { status, driverId, clientId, from, to, page, limit } = filters
+  const { status, operationalStatus, driverId, clientId, from, to, page, limit } = filters
 
   const where: Prisma.ReservationWhereInput = {
     ...(status && { status: status as never }),
+    ...(operationalStatus && { operationalStatus: operationalStatus as never }),
     ...(driverId && { driverId }),
     ...(clientId && { clientId }),
     ...(from || to
@@ -185,29 +206,78 @@ export async function updateReservation(
   userId: string,
   ip: string | null,
 ) {
-  const existing = await prisma.reservation.findUnique({ where: { id }, select: { id: true, status: true } })
+  const existing = await prisma.reservation.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      status: true,
+      operationalStatus: true,
+      scheduledAt: true,
+      dropoff: true,
+    },
+  })
   if (!existing) throw Object.assign(new Error('Reservation not found'), { statusCode: 404 })
 
   if (['completed', 'cancelled', 'no_show'].includes(existing.status)) {
     throw Object.assign(new Error('Cannot update a finalized reservation'), { statusCode: 422 })
   }
 
-  const updated = await prisma.reservation.update({
-    where: { id },
-    data: {
-      ...(data.passengerName && { passengerName: data.passengerName }),
-      ...(data.passengerPhone !== undefined && { passengerPhone: data.passengerPhone }),
-      ...(data.passengerEmail !== undefined && { passengerEmail: data.passengerEmail }),
-      ...(data.pickup && { pickup: data.pickup }),
-      ...(data.dropoff && { dropoff: data.dropoff }),
-      ...(data.scheduledAt && { scheduledAt: new Date(data.scheduledAt) }),
-      ...(data.passengers !== undefined && { passengers: data.passengers }),
-      ...(data.luggage !== undefined && { luggage: data.luggage }),
-      ...(data.notes !== undefined && { notes: data.notes }),
-      ...(data.internalNotes !== undefined && { internalNotes: data.internalNotes }),
-      ...(data.clientId !== undefined && { clientId: data.clientId }),
-    },
-    select: reservationDetailSelect,
+  if (
+    data.scheduledAt !== undefined
+    && existing.operationalStatus
+    && !['assigned', 'en_route_pickup'].includes(existing.operationalStatus)
+  ) {
+    throw Object.assign(new Error('Scheduled time cannot be changed after pickup'), { statusCode: 422 })
+  }
+  if (
+    data.dropoff !== undefined
+    && ['completed', 'cancelled'].includes(existing.operationalStatus ?? '')
+  ) {
+    throw Object.assign(new Error('Destination cannot be changed after the service is finalized'), {
+      statusCode: 422,
+    })
+  }
+
+  const updated = await prisma.$transaction(async tx => {
+    const reservation = await tx.reservation.update({
+      where: { id },
+      data: {
+        ...(data.passengerName && { passengerName: data.passengerName }),
+        ...(data.passengerPhone !== undefined && { passengerPhone: data.passengerPhone }),
+        ...(data.passengerEmail !== undefined && { passengerEmail: data.passengerEmail }),
+        ...(data.pickup && { pickup: data.pickup }),
+        ...(data.dropoff && { dropoff: data.dropoff }),
+        ...(data.scheduledAt && { scheduledAt: new Date(data.scheduledAt) }),
+        ...(data.passengers !== undefined && { passengers: data.passengers }),
+        ...(data.luggage !== undefined && { luggage: data.luggage }),
+        ...(data.notes !== undefined && { notes: data.notes }),
+        ...(data.internalNotes !== undefined && { internalNotes: data.internalNotes }),
+        ...(data.clientId !== undefined && { clientId: data.clientId }),
+      },
+      select: reservationDetailSelect,
+    })
+
+    if (data.scheduledAt && new Date(data.scheduledAt).getTime() !== existing.scheduledAt.getTime()) {
+      await createReservationEvent(tx, {
+        reservationId: id,
+        type: 'scheduled_at_changed',
+        source: 'ops',
+        actorUserId: userId,
+        previousValue: existing.scheduledAt.toISOString(),
+        newValue: new Date(data.scheduledAt).toISOString(),
+      })
+    }
+    if (data.dropoff && data.dropoff !== existing.dropoff) {
+      await createReservationEvent(tx, {
+        reservationId: id,
+        type: 'destination_changed',
+        source: 'ops',
+        actorUserId: userId,
+        previousValue: existing.dropoff,
+        newValue: data.dropoff,
+      })
+    }
+    return reservation
   })
 
   await writeAuditLog('UPDATE', id, userId, ip, { fields: Object.keys(data) } satisfies Prisma.InputJsonObject)
@@ -233,16 +303,44 @@ export async function assignReservation(
 ) {
   const existing = await prisma.reservation.findUnique({
     where: { id },
-    select: { status: true, scheduledAt: true },
+    select: {
+      status: true,
+      operationalStatus: true,
+      scheduledAt: true,
+      driverId: true,
+      vehicleId: true,
+      driver: { select: { name: true } },
+      vehicle: { select: { plate: true } },
+      passengerToken: true,
+      passengerTokenExpiresAt: true,
+      folio: true,
+    },
   })
   if (!existing) throw Object.assign(new Error('Reservation not found'), { statusCode: 404 })
 
-  assertValidTransition(existing.status as ReservationStatus, 'assigned')
+  const firstAssignment = existing.status === 'confirmed'
+  const reassignment = existing.status === 'assigned'
+    && ['assigned', 'en_route_pickup'].includes(existing.operationalStatus ?? '')
+  if (!firstAssignment && !reassignment) {
+    throw Object.assign(new Error('Reservation cannot be assigned or reassigned at this stage'), {
+      statusCode: 422,
+    })
+  }
+
+  const driver = await prisma.driver.findUnique({
+    where: { id: data.driverId },
+    select: { id: true, name: true, status: true },
+  })
+  if (!driver) throw Object.assign(new Error('Driver not found'), { statusCode: 404 })
+  if (data.driverId !== existing.driverId && driver.status !== 'available') {
+    throw Object.assign(new Error('Driver is not available for assignment'), { statusCode: 409 })
+  }
 
   const vehicle = await prisma.vehicle.findUnique({
     where: { id: data.vehicleId },
     select: {
       status: true,
+      plate: true,
       patrimonialRecords: {
         where: { status: { in: [...ACTIVE_PATRIMONIAL_STATUSES] as never[] } },
         select: { id: true },
@@ -251,40 +349,137 @@ export async function assignReservation(
     },
   })
   if (!vehicle) throw Object.assign(new Error('Vehicle not found'), { statusCode: 404 })
-  if (vehicle.status !== 'available' || vehicle.patrimonialRecords.length > 0) {
+  if (
+    data.vehicleId !== existing.vehicleId
+    && (vehicle.status !== 'available' || vehicle.patrimonialRecords.length > 0)
+  ) {
     throw Object.assign(new Error('Vehicle is not available for assignment'), { statusCode: 409 })
   }
 
-  const passengerToken = crypto.randomBytes(32).toString('hex')
-  const passengerTokenExpiresAt = new Date(existing.scheduledAt.getTime() + 48 * 60 * 60 * 1000)
+  const passengerToken = existing.passengerToken ?? crypto.randomBytes(32).toString('hex')
+  const passengerTokenExpiresAt = existing.passengerTokenExpiresAt
+    ?? new Date(existing.scheduledAt.getTime() + 48 * 60 * 60 * 1000)
+  const nextOperationalStatus = existing.operationalStatus ?? 'assigned'
+  const resourcesActive = nextOperationalStatus === 'en_route_pickup'
 
-  const updated = await prisma.reservation.update({
-    where: { id },
-    data: {
-      status: 'assigned',
-      driverId: data.driverId,
-      vehicleId: data.vehicleId,
-      passengerToken,
-      passengerTokenExpiresAt,
-    },
-    select: reservationDetailSelect,
+  const updated = await prisma.$transaction(async tx => {
+    const reservation = await tx.reservation.update({
+      where: { id },
+      data: {
+        status: resourcesActive ? 'in_progress' : 'assigned',
+        operationalStatus: nextOperationalStatus,
+        driverId: data.driverId,
+        vehicleId: data.vehicleId,
+        passengerToken,
+        passengerTokenExpiresAt,
+      },
+      select: reservationDetailSelect,
+    })
+
+    if (existing.driverId && existing.driverId !== data.driverId) {
+      await tx.driver.update({ where: { id: existing.driverId }, data: { status: 'available' } })
+    }
+    await tx.driver.update({
+      where: { id: data.driverId },
+      data: { status: resourcesActive ? 'busy' : 'available' },
+    })
+
+    if (existing.vehicleId && existing.vehicleId !== data.vehicleId) {
+      const oldPatrimonialBlock = await tx.patrimonialRecord.findFirst({
+        where: {
+          vehicleId: existing.vehicleId,
+          status: { in: [...ACTIVE_PATRIMONIAL_STATUSES] as never[] },
+        },
+        select: { id: true },
+      })
+      await tx.vehicle.update({
+        where: { id: existing.vehicleId },
+        data: { status: oldPatrimonialBlock ? 'maintenance' : 'available' },
+      })
+    }
+    await tx.vehicle.update({
+      where: { id: data.vehicleId },
+      data: { status: resourcesActive ? 'in_service' : 'available' },
+    })
+
+    if (existing.driverId !== data.driverId) {
+      await createReservationEvent(tx, {
+        reservationId: id,
+        type: existing.driverId ? 'driver_reassigned' : 'driver_assigned',
+        source: 'ops',
+        actorUserId: userId,
+        previousValue: existing.driver?.name,
+        newValue: driver.name,
+        metadata: {
+          previousDriverId: existing.driverId,
+          newDriverId: data.driverId,
+        },
+      })
+    }
+    if (existing.vehicleId !== data.vehicleId) {
+      await createReservationEvent(tx, {
+        reservationId: id,
+        type: existing.vehicleId ? 'vehicle_reassigned' : 'vehicle_assigned',
+        source: 'ops',
+        actorUserId: userId,
+        previousValue: existing.vehicle?.plate,
+        newValue: vehicle.plate,
+        metadata: {
+          previousVehicleId: existing.vehicleId,
+          newVehicleId: data.vehicleId,
+        },
+      })
+    }
+    if (!existing.operationalStatus) {
+      await createReservationEvent(tx, {
+        reservationId: id,
+        type: 'operational_status_changed',
+        source: 'ops',
+        actorUserId: userId,
+        newValue: 'assigned',
+      })
+    }
+    await tx.auditLog.create({
+      data: {
+        action: 'UPDATE',
+        resource: 'reservation',
+        resourceId: id,
+        userId,
+        ip: ip ?? undefined,
+        payload: {
+          status: resourcesActive ? 'in_progress' : 'assigned',
+          operationalStatus: nextOperationalStatus,
+          driverId: data.driverId,
+          vehicleId: data.vehicleId,
+        },
+      },
+    })
+    return reservation
   })
-
-  await writeAuditLog('UPDATE', id, userId, ip, {
-    status: 'assigned',
-    driverId: data.driverId,
-    vehicleId: data.vehicleId,
-  } satisfies Prisma.InputJsonObject)
 
   emitToOps('reservation:status_changed', {
     id: updated.id,
     folio: updated.folio,
     from: existing.status,
-    to: 'assigned',
+    to: updated.status,
+    operationalStatus: updated.operationalStatus,
     driverId: data.driverId,
     vehicleId: data.vehicleId,
     timestamp: new Date().toISOString(),
   })
+
+  if (existing.driverId && existing.driverId !== data.driverId) {
+    const previousDriverUser = await prisma.user.findFirst({
+      where: { driverId: existing.driverId },
+      select: { id: true },
+    })
+    if (previousDriverUser) {
+      emitToDriver(previousDriverUser.id, 'trip:unassigned', {
+        id: updated.id,
+        folio: updated.folio,
+      })
+    }
+  }
 
   // Notify the assigned driver in real time
   const driverUser = await prisma.user.findFirst({
@@ -306,7 +501,15 @@ export async function assignReservation(
 }
 
 export async function startReservation(id: string, userId: string, ip: string | null) {
-  return transitionStatus(id, 'in_progress', userId, ip, { startedAt: new Date() })
+  void ip
+  return transitionOperationalStatus({
+    reservationId: id,
+    nextStatus: 'en_route_pickup',
+    userId,
+    source: 'ops',
+    allowBackward: false,
+    driverOwnedOnly: false,
+  })
 }
 
 export async function completeReservation(
@@ -315,19 +518,24 @@ export async function completeReservation(
   userId: string,
   ip: string | null,
 ) {
-  const existing = await prisma.reservation.findUnique({ where: { id }, select: { status: true } })
+  const existing = await prisma.reservation.findUnique({
+    where: { id },
+    select: { status: true, operationalStatus: true, service: { select: { id: true } } },
+  })
   if (!existing) throw Object.assign(new Error('Reservation not found'), { statusCode: 404 })
-  assertValidTransition(existing.status as ReservationStatus, 'completed')
+  if (existing.status !== 'completed' || existing.operationalStatus !== 'completed') {
+    throw Object.assign(new Error('Service must be operationally completed before financial close'), {
+      statusCode: 422,
+    })
+  }
+  if (existing.service) {
+    throw Object.assign(new Error('Financial close already exists for this service'), { statusCode: 409 })
+  }
 
   const total = data.fare + data.tip
 
-  const [updated] = await prisma.$transaction([
-    prisma.reservation.update({
-      where: { id },
-      data: { status: 'completed', completedAt: new Date() },
-      select: reservationDetailSelect,
-    }),
-    prisma.service.create({
+  const updated = await prisma.$transaction(async tx => {
+    await tx.service.create({
       data: {
         reservationId: id,
         fare: new Prisma.Decimal(data.fare),
@@ -338,17 +546,46 @@ export async function completeReservation(
         endOdometer: data.endOdometer,
         notes: data.notes,
       },
-    }),
-  ])
+    })
+    await createReservationEvent(tx, {
+      reservationId: id,
+      type: 'financial_closed',
+      source: 'ops',
+      actorUserId: userId,
+      newValue: String(total),
+      metadata: {
+        fare: data.fare,
+        tip: data.tip,
+        paymentMethod: data.paymentMethod,
+      },
+    })
+    await tx.auditLog.create({
+      data: {
+        action: 'UPDATE',
+        resource: 'reservation',
+        resourceId: id,
+        userId,
+        ip: ip ?? undefined,
+        payload: {
+          financialClosed: true,
+          fare: data.fare,
+          tip: data.tip,
+          paymentMethod: data.paymentMethod,
+        },
+      },
+    })
+    return tx.reservation.findUniqueOrThrow({
+      where: { id },
+      select: reservationDetailSelect,
+    })
+  })
 
-  await writeAuditLog('UPDATE', id, userId, ip, {
-    status: 'completed', fare: data.fare, tip: data.tip, paymentMethod: data.paymentMethod,
-  } satisfies Prisma.InputJsonObject)
-
-  emitToPassenger(id, 'trip:status_changed', {
-    status: 'completed',
+  emitToOps('reservation:financial_closed', {
+    id,
+    total,
     timestamp: new Date().toISOString(),
   })
+  emitDashboardUpdate('reservation:financial_closed')
 
   return updated
 }
@@ -365,6 +602,17 @@ export async function cancelReservation(
   })
 }
 
+export async function noShowReservation(
+  id: string,
+  userId: string,
+  ip: string | null,
+) {
+  return transitionStatus(id, 'no_show', userId, ip, {
+    cancelledAt: new Date(),
+    cancellationReason: 'Pasajero no se presentó',
+  })
+}
+
 // ---- Internal helpers ----
 
 async function transitionStatus(
@@ -376,20 +624,73 @@ async function transitionStatus(
 ) {
   const existing = await prisma.reservation.findUnique({
     where: { id },
-    select: { status: true, folio: true, driverId: true },
+    select: {
+      status: true,
+      operationalStatus: true,
+      folio: true,
+      driverId: true,
+      vehicleId: true,
+    },
   })
   if (!existing) throw Object.assign(new Error('Reservation not found'), { statusCode: 404 })
 
   const from = existing.status as ReservationStatus
   assertValidTransition(from, next)
 
-  const updated = await prisma.reservation.update({
-    where: { id },
-    data: { status: next as never, ...extra },
-    select: reservationDetailSelect,
-  })
+  const terminal = next === 'cancelled' || next === 'no_show'
+  const updated = await prisma.$transaction(async tx => {
+    const reservation = await tx.reservation.update({
+      where: { id },
+      data: {
+        status: next as never,
+        ...(terminal && { operationalStatus: 'cancelled' }),
+        ...extra,
+      },
+      select: reservationDetailSelect,
+    })
 
-  await writeAuditLog('UPDATE', id, userId, ip, { status: next } satisfies Prisma.InputJsonObject)
+    if (terminal) {
+      if (existing.driverId) {
+        await tx.driver.update({
+          where: { id: existing.driverId },
+          data: { status: 'available' },
+        })
+      }
+      if (existing.vehicleId) {
+        const patrimonialBlock = await tx.patrimonialRecord.findFirst({
+          where: {
+            vehicleId: existing.vehicleId,
+            status: { in: [...ACTIVE_PATRIMONIAL_STATUSES] as never[] },
+          },
+          select: { id: true },
+        })
+        await tx.vehicle.update({
+          where: { id: existing.vehicleId },
+          data: { status: patrimonialBlock ? 'maintenance' : 'available' },
+        })
+      }
+      await createReservationEvent(tx, {
+        reservationId: id,
+        type: next === 'no_show' ? 'service_no_show' : 'service_cancelled',
+        source: 'ops',
+        actorUserId: userId,
+        previousValue: existing.operationalStatus ?? existing.status,
+        newValue: next === 'no_show' ? 'no_show' : 'cancelled',
+        reason: String((extra as Record<string, unknown>).cancellationReason ?? ''),
+      })
+    }
+    await tx.auditLog.create({
+      data: {
+        action: 'UPDATE',
+        resource: 'reservation',
+        resourceId: id,
+        userId,
+        ip: ip ?? undefined,
+        payload: { status: next },
+      },
+    })
+    return reservation
+  })
 
   emitToOps('reservation:status_changed', {
     id,

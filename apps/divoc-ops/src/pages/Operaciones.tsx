@@ -6,6 +6,7 @@ import Spinner from '@/components/ui/Spinner'
 import OperationsMap from '@/components/map/OperationsMap'
 import TripDetailPanel from '@/components/map/TripDetailPanel'
 import { api } from '@/lib/api'
+import { OPERATIONAL_STATUS_CLASSES, OPERATIONAL_STATUS_LABELS } from '@/lib/operational'
 import type { ReservationSummary, Paginated } from '@/types'
 
 export default function Operaciones() {
@@ -43,6 +44,7 @@ export default function Operaciones() {
     socket.on('connect',    () => setLive(true))
     socket.on('disconnect', () => setLive(false))
     socket.on('reservation:status_changed', load)
+    socket.on('reservation:operational_status_changed', load)
     socket.on('reservation:created',        load)
     return () => { socket.disconnect(); socketRef.current = null }
   }, [load])
@@ -97,6 +99,11 @@ export default function Operaciones() {
           <>
             <span className="font-mono text-xs text-white/40 ml-1">{selected.folio}</span>
             <StatusBadge status={selected.status} />
+            {selected.operationalStatus && (
+              <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${OPERATIONAL_STATUS_CLASSES[selected.operationalStatus]}`}>
+                {OPERATIONAL_STATUS_LABELS[selected.operationalStatus]}
+              </span>
+            )}
           </>
         )}
 

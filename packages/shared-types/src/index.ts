@@ -33,6 +33,60 @@ export const RESERVATION_STATUSES = [
 ] as const
 export type ReservationStatus = (typeof RESERVATION_STATUSES)[number]
 
+export const OPERATIONAL_STATUSES = [
+  'assigned',
+  'en_route_pickup',
+  'passenger_on_board',
+  'in_transit',
+  'waiting',
+  'finishing',
+  'completed',
+  'cancelled',
+] as const
+export type OperationalStatus = (typeof OPERATIONAL_STATUSES)[number]
+
+export const OPERATIONAL_STATUS_LABELS: Record<OperationalStatus, string> = {
+  assigned: 'Asignado',
+  en_route_pickup: 'En camino al punto',
+  passenger_on_board: 'Pasajero a bordo',
+  in_transit: 'En tránsito',
+  waiting: 'Parada / Waiting Time',
+  finishing: 'Finalizando servicio',
+  completed: 'Completado',
+  cancelled: 'Cancelado',
+}
+
+export const OPERATIONAL_FORWARD_TRANSITIONS: Record<OperationalStatus, OperationalStatus[]> = {
+  assigned: ['en_route_pickup'],
+  en_route_pickup: ['passenger_on_board'],
+  passenger_on_board: ['in_transit'],
+  in_transit: ['waiting', 'finishing'],
+  waiting: ['in_transit'],
+  finishing: ['completed'],
+  completed: [],
+  cancelled: [],
+}
+
+export const RESERVATION_EVENT_TYPES = [
+  'service_created',
+  'driver_assigned',
+  'driver_reassigned',
+  'vehicle_assigned',
+  'vehicle_reassigned',
+  'scheduled_at_changed',
+  'destination_changed',
+  'operational_status_changed',
+  'service_cancelled',
+  'service_no_show',
+  'financial_closed',
+] as const
+export type ReservationEventType = (typeof RESERVATION_EVENT_TYPES)[number]
+
+export const RESERVATION_EVENT_SOURCES = [
+  'ops', 'driver', 'public', 'client', 'system',
+] as const
+export type ReservationEventSource = (typeof RESERVATION_EVENT_SOURCES)[number]
+
 export const RESERVATION_CHANNELS = [
   'web', 'whatsapp', 'phone', 'email', 'in_person',
 ] as const
@@ -99,6 +153,12 @@ export const completeReservationSchema = z.object({
 })
 export type CompleteReservationPayload = z.infer<typeof completeReservationSchema>
 
+export const operationalTransitionSchema = z.object({
+  status: z.enum(OPERATIONAL_STATUSES),
+  reason: z.string().min(3).max(500).optional(),
+}).strict()
+export type OperationalTransitionPayload = z.infer<typeof operationalTransitionSchema>
+
 // Cancel
 export const cancelSchema = z.object({
   reason: z.string().min(3).max(500),
@@ -108,6 +168,7 @@ export type CancelPayload = z.infer<typeof cancelSchema>
 // List query filters
 export const reservationFiltersSchema = z.object({
   status: z.enum(RESERVATION_STATUSES).optional(),
+  operationalStatus: z.enum(OPERATIONAL_STATUSES).optional(),
   driverId: z.string().uuid().optional(),
   clientId: z.string().uuid().optional(),
   from: z.string().datetime().optional(),

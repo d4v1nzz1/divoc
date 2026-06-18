@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { MapPin, Flag, Phone, IdCard, Car, Clock, User, AlertTriangle, CheckCircle, Info, Calendar } from 'lucide-react'
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
-import type { ReservationSummary, ReservationDetail, DriverDetail, DriverAvailability, AuditLog, Paginated } from '@/types'
+import type { ReservationSummary, ReservationDetail, DriverDetail, DriverAvailability, ReservationEvent } from '@/types'
 
 // ── helpers ─────────────────────────────────────────────────────────────────
 
@@ -16,8 +16,17 @@ const MODALITY_LABELS: Record<string, string> = {
 }
 
 const ACTION_LABELS: Record<string, string> = {
-  CREATE: 'Creado', UPDATE: 'Actualizado', DELETE: 'Eliminado',
-  ACCESS: 'Acceso', EXPORT: 'Exportado',
+  service_created: 'Servicio creado',
+  driver_assigned: 'Chofer asignado',
+  driver_reassigned: 'Chofer reasignado',
+  vehicle_assigned: 'Unidad asignada',
+  vehicle_reassigned: 'Unidad reasignada',
+  scheduled_at_changed: 'Hora modificada',
+  destination_changed: 'Destino modificado',
+  operational_status_changed: 'Estado operativo actualizado',
+  service_cancelled: 'Servicio cancelado',
+  service_no_show: 'Pasajero no se presentó',
+  financial_closed: 'Cierre financiero registrado',
 }
 
 function daysUntil(dateStr: string | null): number | null {
@@ -298,7 +307,7 @@ function EventsTab({ res, detail, driver, availability, logs }: {
   detail: ReservationDetail | null
   driver: DriverDetail | null
   availability: DriverAvailability | null
-  logs: AuditLog[]
+  logs: ReservationEvent[]
 }) {
   const warnings: { color: string; text: string }[] = []
 
@@ -345,10 +354,11 @@ function EventsTab({ res, detail, driver, availability, logs }: {
               <span className="w-1.5 h-1.5 rounded-full bg-divoc-gold mt-1.5 shrink-0" />
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-divoc-ink">
-                  {ACTION_LABELS[log.action] ?? log.action}
-                  {log.user && <span className="font-normal text-slate-400"> · {log.user.name}</span>}
+                  {ACTION_LABELS[log.type] ?? log.type}
+                  {log.actorName && <span className="font-normal text-slate-400"> · {log.actorName}</span>}
                 </p>
-                <p className="text-xs text-slate-400">{fmt.datetime(log.timestamp)}</p>
+                {log.reason && <p className="text-xs text-amber-700">Motivo: {log.reason}</p>}
+                <p className="text-xs text-slate-400">{fmt.datetime(log.createdAt)}</p>
               </div>
             </li>
           ))}
@@ -369,7 +379,7 @@ export default function TripDetailPanel({ reservation }: Props) {
   const [detail, setDetail]           = useState<ReservationDetail | null>(null)
   const [driver, setDriver]           = useState<DriverDetail | null>(null)
   const [availability, setAvail]      = useState<DriverAvailability | null>(null)
-  const [logs, setLogs]               = useState<AuditLog[]>([])
+  const [logs, setLogs]               = useState<ReservationEvent[]>([])
   const [loading, setLoading]         = useState(true)
 
   const load = useCallback(async () => {
@@ -378,13 +388,13 @@ export default function TripDetailPanel({ reservation }: Props) {
 
     const [resResult, logsResult, driverResult, availResult] = await Promise.allSettled([
       api.reservations.get(reservation.id),
-      api.auditLogs.list({ resource: 'reservation', resourceId: reservation.id, limit: 30 }),
+      api.reservations.events(reservation.id),
       driverId ? api.drivers.get(driverId) : Promise.resolve(null),
       driverId ? api.drivers.availability(driverId) : Promise.resolve(null),
     ])
 
     if (resResult.status === 'fulfilled')    setDetail(resResult.value.reservation)
-    if (logsResult.status === 'fulfilled')   setLogs((logsResult.value as Paginated<AuditLog>).data)
+    if (logsResult.status === 'fulfilled')   setLogs(logsResult.value.events)
     if (driverResult.status === 'fulfilled' && driverResult.value) {
       setDriver((driverResult.value as { driver: DriverDetail }).driver)
     }

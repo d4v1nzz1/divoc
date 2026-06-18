@@ -1,6 +1,7 @@
 import type {
   AuthUser, KPIData, Paginated,
   ReservationSummary, ReservationDetail,
+  ReservationEvent, OperationalStatus,
   VehicleSummary, VehicleDetail,
   DriverSummary, DriverDetail, DriverAvailability,
   ClientSummary, ClientDetail, ClientStatement,
@@ -69,6 +70,8 @@ export const api = {
       req<Paginated<ReservationSummary>>(`/reservations${qs(params)}`),
     get: (id: string) =>
       req<{ reservation: ReservationDetail }>(`/reservations/${id}`),
+    events: (id: string) =>
+      req<{ events: ReservationEvent[] }>(`/reservations/${id}/events`),
     create: (data: unknown) =>
       req<{ reservation: ReservationDetail }>('/reservations', {
         method: 'POST',
@@ -88,6 +91,11 @@ export const api = {
       }),
     start: (id: string) =>
       req<{ reservation: ReservationDetail }>(`/reservations/${id}/start`, { method: 'POST', body: '{}' }),
+    operationalStatus: (id: string, status: OperationalStatus, reason?: string) =>
+      req<{ reservation: ReservationDetail }>(`/reservations/${id}/operational-status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status, reason }),
+      }),
     complete: (id: string, data: unknown) =>
       req<{ reservation: ReservationDetail }>(`/reservations/${id}/complete`, {
         method: 'POST',

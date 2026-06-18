@@ -34,6 +34,39 @@ enum ReservationStatus {
   no_show       // cliente no se presentó
 }
 
+enum OperationalStatus {
+  assigned
+  en_route_pickup
+  passenger_on_board
+  in_transit
+  waiting
+  finishing
+  completed
+  cancelled
+}
+
+enum ReservationEventType {
+  service_created
+  driver_assigned
+  driver_reassigned
+  vehicle_assigned
+  vehicle_reassigned
+  scheduled_at_changed
+  destination_changed
+  operational_status_changed
+  service_cancelled
+  service_no_show
+  financial_closed
+}
+
+enum ReservationEventSource {
+  ops
+  driver
+  public
+  client
+  system
+}
+
 enum ReservationChannel {
   web           // del formulario público
   whatsapp      // tomada por WhatsApp
@@ -140,6 +173,7 @@ model User {
   auditLogs     AuditLog[]
   createdReservations Reservation[] @relation("CreatedBy")
   recordedPayments Payment[] @relation("RecordedBy")
+  reservationEvents ReservationEvent[] @relation("ReservationEventActor")
 
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
@@ -331,6 +365,7 @@ model Reservation {
   vehicle           Vehicle?            @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
 
   status            ReservationStatus   @default(pending)
+  operationalStatus OperationalStatus?  @map("operational_status")
   channel           ReservationChannel
   createdById       String?             @map("created_by_id") @db.Uuid
   createdBy         User?               @relation("CreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
@@ -345,11 +380,13 @@ model Reservation {
   passengerTokenExpiresAt DateTime? @map("passenger_token_expires_at")
 
   service           Service?
+  events            ReservationEvent[]
 
   createdAt         DateTime            @default(now()) @map("created_at")
   updatedAt         DateTime            @updatedAt @map("updated_at")
 
   @@index([status])
+  @@index([operationalStatus])
   @@index([scheduledAt])
   @@index([clientId])
   @@index([driverId])
@@ -357,6 +394,27 @@ model Reservation {
   @@index([channel])
   @@index([folio])
   @@map("reservations")
+}
+
+model ReservationEvent {
+  id            String                 @id @default(uuid()) @db.Uuid
+  reservationId String                 @map("reservation_id") @db.Uuid
+  reservation   Reservation            @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  type          ReservationEventType
+  source        ReservationEventSource
+  actorUserId   String?                @map("actor_user_id") @db.Uuid
+  actorUser     User?                  @relation("ReservationEventActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  actorName     String?                @map("actor_name")
+  previousValue String?                @map("previous_value")
+  newValue      String?                @map("new_value")
+  reason        String?
+  metadata      Json?
+  createdAt     DateTime               @default(now()) @map("created_at")
+
+  @@index([reservationId, createdAt])
+  @@index([type])
+  @@index([actorUserId])
+  @@map("reservation_events")
 }
 
 // ============================================================

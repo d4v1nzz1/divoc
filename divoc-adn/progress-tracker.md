@@ -263,6 +263,17 @@ Todo el código técnico está listo. Lo que resta es infraestructura de producc
   - TripAssignedBanner: Socket.io live, banner gold auto-dismiss 8s
   - Bottom tab nav: Hoy / Próximos / Perfil
 - [x] Dockerfile + `docker-compose.prod.yml` + `Caddyfile.prod` para `drivoc.com` (2026-05-30)
+- [x] Flujo operativo ampliado solicitado por cliente, integrado como ajuste de Fase 2 (2026-06-18)
+  - Estado operativo separado del estado administrativo para conservar dashboard, reportes, pasajero y facturación
+  - Flujo: asignado → en camino → pasajero a bordo → en tránsito ↔ waiting → finalizando → completado
+  - Chofer avanza exclusivamente sus viajes; Ops puede avanzar o corregir un paso con motivo obligatorio
+  - Reasignación de chofer/unidad limitada a `assigned` y `en_route_pickup`
+  - Cancelación exclusiva de Ops con motivo; terminales sin corrección
+  - Bitácora inmutable `reservation_events` para creación, asignaciones, cambios y estados
+  - Cierre operativo separado del financiero; Ops ve “Completado · cobro pendiente”
+  - Eventos Socket.io para cambios operativos, reasignaciones y cierre financiero
+  - Migración aplicada sobre datos existentes y seed ejecutado dos veces de forma idempotente
+  - 53 pruebas, `pnpm typecheck`, `pnpm build` y smoke local de seis servicios verificados
 - [ ] Domain: confirmar registro de `drivoc.com` con Daniel/Janeth
 - [ ] `pnpm db:migrate` — aplicar migración `add_driver_user_link` a la DB (requiere Docker activo)
 

@@ -42,10 +42,15 @@ export type ReservationStatus =
   | 'pending' | 'confirmed' | 'assigned' | 'in_progress'
   | 'completed' | 'cancelled' | 'no_show'
 
+export type OperationalStatus =
+  | 'assigned' | 'en_route_pickup' | 'passenger_on_board' | 'in_transit'
+  | 'waiting' | 'finishing' | 'completed' | 'cancelled'
+
 export interface ReservationSummary {
   id: string
   folio: string
   status: ReservationStatus
+  operationalStatus: OperationalStatus | null
   channel: string
   passengerName: string
   passengerPhone: string | null
@@ -58,6 +63,7 @@ export interface ReservationSummary {
   driver: { id: string; name: string } | null
   vehicle: { id: string; plate: string; brand: string; model: string } | null
   client: { id: string; name: string } | null
+  service: { id: string } | null
 }
 
 export interface ReservationDetail extends ReservationSummary {
@@ -70,6 +76,19 @@ export interface ReservationDetail extends ReservationSummary {
   cancelledAt: string | null
   cancellationReason: string | null
   passengerToken: string | null
+}
+
+export interface ReservationEvent {
+  id: string
+  type: string
+  source: 'ops' | 'driver' | 'public' | 'client' | 'system'
+  actorUserId: string | null
+  actorName: string | null
+  previousValue: string | null
+  newValue: string | null
+  reason: string | null
+  metadata: unknown
+  createdAt: string
 }
 
 // Vehicles

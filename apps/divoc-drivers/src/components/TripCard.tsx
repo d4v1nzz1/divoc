@@ -1,6 +1,7 @@
 import { MapPin, Clock, Users, ChevronRight } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import type { Trip } from '@/types'
+import { OPERATIONAL_STATUS_LABELS } from '@divoc/shared-types'
 
 const STATUS_LABEL: Record<Trip['status'], string> = {
   pending: 'Pendiente',
@@ -47,7 +48,9 @@ export default function TripCard({ trip, highlight = false }: { trip: Trip; high
         </div>
         <div className="flex items-center gap-2">
           <span className={`text-xs font-medium px-2.5 py-1 rounded-lg ${STATUS_CLASS[trip.status]}`}>
-            {STATUS_LABEL[trip.status]}
+            {trip.operationalStatus
+              ? OPERATIONAL_STATUS_LABELS[trip.operationalStatus]
+              : STATUS_LABEL[trip.status]}
           </span>
           <ChevronRight className="w-4 h-4 text-white/30" />
         </div>
