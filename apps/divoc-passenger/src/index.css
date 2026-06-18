@@ -1,0 +1,17 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-divoc-sand text-divoc-navy font-sans antialiased;
+    min-height: 100dvh;
+  }
+  * {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* Leaflet overrides — prevent z-index conflicts with fixed headers */
+.leaflet-control-zoom { display: none !important; }
+.leaflet-top { top: 8px; }

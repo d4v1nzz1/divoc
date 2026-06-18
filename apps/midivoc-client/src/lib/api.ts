@@ -16,7 +16,9 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     },
   })
 
-  if (res.status === 401) {
+  const isLoginRequest = path === '/auth/login'
+
+  if (res.status === 401 && !isLoginRequest) {
     const refreshed = await tryRefresh()
     if (refreshed) {
       const retry = await fetch(`${BASE}${path}`, {
@@ -33,6 +35,13 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
   if (!res.ok) {
     const body = await res.json().catch(() => ({})) as { error?: string }
+    if (res.status === 401) {
+      clearToken()
+      throw new Error('Credenciales inválidas')
+    }
+    if (res.status === 429) {
+      throw new Error('Demasiados intentos. Espera un minuto e intenta de nuevo.')
+    }
     throw new Error(body.error ?? `HTTP ${res.status}`)
   }
   return res.json() as Promise<T>

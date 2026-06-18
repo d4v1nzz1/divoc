@@ -1,6 +1,7 @@
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
+import { api } from '@/lib/api'
 import { AlertCircle, Loader2 } from 'lucide-react'
 
 export default function Login() {
@@ -10,6 +11,10 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    api.clearToken()
+  }, [])
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()

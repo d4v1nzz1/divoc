@@ -29,6 +29,21 @@ services:
       - divoc-net
     # No ports exposed — only accessible inside divoc-net
 
+  divoc-migrate:
+    build:
+      context: .
+      dockerfile: apps/divoc-api/Dockerfile
+      target: production
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-divoc}
+    command: pnpm --filter @divoc/db exec prisma migrate deploy
+    networks:
+      - divoc-net
+
   divoc-api:
     build:
       context: .
@@ -37,8 +52,8 @@ services:
     container_name: divoc-api
     restart: always
     depends_on:
-      postgres:
-        condition: service_healthy
+      divoc-migrate:
+        condition: service_completed_successfully
     environment:
       NODE_ENV: production
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-divoc}
@@ -49,7 +64,7 @@ services:
       PORT: 3000
       HOST: 0.0.0.0
       LOG_LEVEL: ${LOG_LEVEL:-info}
-      CORS_ORIGINS: "https://cdivoc.com,https://www.cdivoc.com,https://divochub.com,https://midivoc.com"
+      CORS_ORIGINS: "https://cdivoc.com,https://www.cdivoc.com,https://divochub.com,https://midivoc.com,https://drivoc.com,https://pasajero.cdivoc.com"
       RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-100}
       RATE_LIMIT_WINDOW: ${RATE_LIMIT_WINDOW:-60000}
     networks:
@@ -91,6 +106,16 @@ services:
       dockerfile: apps/midivoc-client/Dockerfile
       target: production
     container_name: divoc-midivoc-client
+    restart: always
+    networks:
+      - divoc-net
+
+  divoc-passenger:
+    build:
+      context: .
+      dockerfile: apps/divoc-passenger/Dockerfile
+      target: production
+    container_name: divoc-passenger
     restart: always
     networks:
       - divoc-net
