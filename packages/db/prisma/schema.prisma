@@ -63,6 +63,35 @@ enum VehicleStatus {
   inactive
 }
 
+enum PatrimonialType {
+  preventive_maintenance
+  corrective_maintenance
+  interior_cleaning
+  exterior_cleaning
+  full_wash
+  detailing
+  mechanical_review
+  verification
+  other
+}
+
+enum PatrimonialStatus {
+  scheduled
+  in_maintenance
+  in_cleaning
+  in_review
+  ready_for_release
+  released
+  cancelled
+}
+
+enum PatrimonialPriority {
+  low
+  medium
+  high
+  urgent
+}
+
 enum PaymentMethod {
   cash
   card_zettle
@@ -228,7 +257,8 @@ model Vehicle {
   lastService   DateTime?     @map("last_service")
   nextService   DateTime?     @map("next_service")
 
-  reservations  Reservation[]
+  reservations       Reservation[]
+  patrimonialRecords PatrimonialRecord[]
 
   createdAt     DateTime      @default(now()) @map("created_at")
   updatedAt     DateTime      @updatedAt @map("updated_at")
@@ -236,6 +266,37 @@ model Vehicle {
   @@index([status])
   @@index([plate])
   @@map("vehicles")
+}
+
+// ============================================================
+// PATRIMONIAL RECORDS (mantenimiento, limpieza y revisiones)
+// ============================================================
+
+model PatrimonialRecord {
+  id              String              @id @default(uuid()) @db.Uuid
+  vehicleId       String              @map("vehicle_id") @db.Uuid
+  vehicle         Vehicle             @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+
+  type            PatrimonialType
+  status          PatrimonialStatus   @default(scheduled)
+  priority        PatrimonialPriority @default(medium)
+  startedAt       DateTime            @map("started_at")
+  estimatedEndAt  DateTime?           @map("estimated_end_at")
+  completedAt     DateTime?           @map("completed_at")
+  provider        String?
+  responsible     String?
+  estimatedCost   Decimal?            @map("estimated_cost") @db.Decimal(12, 2)
+  finalCost       Decimal?            @map("final_cost") @db.Decimal(12, 2)
+  notes           String?
+
+  createdAt       DateTime            @default(now()) @map("created_at")
+  updatedAt       DateTime            @updatedAt @map("updated_at")
+
+  @@index([vehicleId])
+  @@index([status])
+  @@index([type])
+  @@index([startedAt])
+  @@map("patrimonial_records")
 }
 
 // ============================================================

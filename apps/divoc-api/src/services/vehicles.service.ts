@@ -4,6 +4,7 @@ import type {
   UpdateVehiclePayload,
   VehicleFilters,
 } from '@divoc/shared-types'
+import { ACTIVE_PATRIMONIAL_STATUSES } from '@divoc/shared-types'
 
 async function writeAuditLog(
   action: 'CREATE' | 'UPDATE',
@@ -137,6 +138,22 @@ export async function updateVehicle(
 
   if (!existing) {
     throw Object.assign(new Error('Vehicle not found'), { statusCode: 404 })
+  }
+
+  if (data.status !== undefined && data.status !== 'maintenance') {
+    const activePatrimonialRecord = await prisma.patrimonialRecord.findFirst({
+      where: {
+        vehicleId: id,
+        status: { in: [...ACTIVE_PATRIMONIAL_STATUSES] as never[] },
+      },
+      select: { id: true },
+    })
+    if (activePatrimonialRecord) {
+      throw Object.assign(
+        new Error('Vehicle has an active patrimonial record'),
+        { statusCode: 409 },
+      )
+    }
   }
 
   try {

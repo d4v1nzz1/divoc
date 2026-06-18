@@ -259,6 +259,89 @@ export const vehicleFiltersSchema = z.object({
 export type VehicleFilters = z.infer<typeof vehicleFiltersSchema>
 
 // ============================================================
+// PATRIMONIAL
+// ============================================================
+
+export const PATRIMONIAL_TYPES = [
+  'preventive_maintenance',
+  'corrective_maintenance',
+  'interior_cleaning',
+  'exterior_cleaning',
+  'full_wash',
+  'detailing',
+  'mechanical_review',
+  'verification',
+  'other',
+] as const
+export type PatrimonialType = (typeof PATRIMONIAL_TYPES)[number]
+
+export const PATRIMONIAL_STATUSES = [
+  'scheduled',
+  'in_maintenance',
+  'in_cleaning',
+  'in_review',
+  'ready_for_release',
+  'released',
+  'cancelled',
+] as const
+export type PatrimonialStatus = (typeof PATRIMONIAL_STATUSES)[number]
+
+export const ACTIVE_PATRIMONIAL_STATUSES = [
+  'scheduled',
+  'in_maintenance',
+  'in_cleaning',
+  'in_review',
+  'ready_for_release',
+] as const
+
+export const PATRIMONIAL_PRIORITIES = ['low', 'medium', 'high', 'urgent'] as const
+export type PatrimonialPriority = (typeof PATRIMONIAL_PRIORITIES)[number]
+
+export const createPatrimonialRecordSchema = z.object({
+  vehicleId: z.string().uuid(),
+  type: z.enum(PATRIMONIAL_TYPES),
+  status: z.enum(ACTIVE_PATRIMONIAL_STATUSES).default('scheduled'),
+  priority: z.enum(PATRIMONIAL_PRIORITIES).default('medium'),
+  startedAt: z.string().datetime(),
+  estimatedEndAt: z.string().datetime().optional(),
+  provider: z.string().max(200).optional(),
+  responsible: z.string().max(200).optional(),
+  estimatedCost: z.number().min(0).optional(),
+  notes: z.string().max(3000).optional(),
+}).strict()
+export type CreatePatrimonialRecordPayload = z.infer<typeof createPatrimonialRecordSchema>
+
+export const updatePatrimonialRecordSchema = z.object({
+  type: z.enum(PATRIMONIAL_TYPES).optional(),
+  status: z.enum(PATRIMONIAL_STATUSES).optional(),
+  priority: z.enum(PATRIMONIAL_PRIORITIES).optional(),
+  startedAt: z.string().datetime().optional(),
+  estimatedEndAt: z.string().datetime().nullable().optional(),
+  provider: z.string().max(200).nullable().optional(),
+  responsible: z.string().max(200).nullable().optional(),
+  estimatedCost: z.number().min(0).nullable().optional(),
+  finalCost: z.number().min(0).nullable().optional(),
+  notes: z.string().max(3000).nullable().optional(),
+}).strict()
+export type UpdatePatrimonialRecordPayload = z.infer<typeof updatePatrimonialRecordSchema>
+
+export const releasePatrimonialRecordSchema = z.object({
+  finalCost: z.number().min(0).optional(),
+  notes: z.string().max(3000).optional(),
+}).strict()
+export type ReleasePatrimonialRecordPayload = z.infer<typeof releasePatrimonialRecordSchema>
+
+export const patrimonialRecordFiltersSchema = z.object({
+  status: z.enum(PATRIMONIAL_STATUSES).optional(),
+  type: z.enum(PATRIMONIAL_TYPES).optional(),
+  vehicleId: z.string().uuid().optional(),
+  active: z.enum(['true', 'false']).transform(value => value === 'true').optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+}).strict()
+export type PatrimonialRecordFilters = z.infer<typeof patrimonialRecordFiltersSchema>
+
+// ============================================================
 // PASSENGER PORTAL
 // ============================================================
 

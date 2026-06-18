@@ -69,6 +69,8 @@ client communication channels.
 - CRUD for vehicles with status: `available`, `in_service`, `maintenance`, `inactive`.
 - Unique plate validation.
 - Passenger capacity respected in assignment.
+- Patrimonial interventions reference the same vehicle record and automatically block or
+  release operational availability.
 
 ### Drivers
 - CRUD with status: `available`, `busy`, `off_duty`, `vacation`, `inactive`.

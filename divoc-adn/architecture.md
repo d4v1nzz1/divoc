@@ -105,6 +105,7 @@ divoc/
 | `clients` | Corporate accounts: RFC, credit terms, credit limit |
 | `drivers` | Fleet drivers: license, status, modality, commission |
 | `vehicles` | Fleet units: plate, capacity, status, insurance metadata |
+| `patrimonial_records` | Maintenance, cleaning and inspection history linked to fleet units |
 | `reservations` | Core entity: pickup, dropoff, schedule, assignment, status, channel, passenger token |
 | `services` | Completed trip data: odometer, photos, fare, tip, payment |
 | `invoices` | Invoice references (issued externally via Advans): amount, due date, status |
@@ -166,6 +167,12 @@ Full schema in `packages/db/prisma/schema.prisma`.
 - `POST  /api/vehicles` — create
 - `GET   /api/vehicles/:id` — detail
 - `PATCH /api/vehicles/:id` — update
+
+### Patrimonial (`ops`, `admin`)
+- `GET   /api/patrimonial-records` — paginated intervention list and history
+- `POST  /api/patrimonial-records` — create an intervention for an existing vehicle
+- `PATCH /api/patrimonial-records/:id` — update intervention details and state
+- `POST  /api/patrimonial-records/:id/release` — close intervention and release the vehicle
 
 ### Drivers (`ops`, `admin`)
 - `GET   /api/drivers` — list

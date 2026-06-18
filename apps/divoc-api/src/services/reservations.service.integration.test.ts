@@ -11,6 +11,7 @@ vi.mock('@divoc/db', () => ({
       findMany: vi.fn(),
     },
     service: { create: vi.fn() },
+    vehicle: { findUnique: vi.fn() },
     auditLog: { create: vi.fn() },
     user: { findFirst: vi.fn() },
     $transaction: vi.fn(),
@@ -41,6 +42,7 @@ vi.mock('../realtime/socket', () => ({
 import { prisma } from '@divoc/db'
 import { emitToOps, emitDashboardUpdate, emitToPassenger } from '../realtime/socket'
 import {
+  assignReservation,
   confirmReservation,
   cancelReservation,
 } from './reservations.service'
@@ -166,6 +168,26 @@ describe('reservations.service — status transitions integration', () => {
       vi.mocked(prisma.reservation.findUnique).mockResolvedValue(null)
       await expect(cancelReservation('no-existe', 'razón', 'user-admin', null))
         .rejects.toMatchObject({ statusCode: 404 })
+    })
+  })
+
+  describe('assignReservation', () => {
+    it('rejects a vehicle with an active patrimonial intervention', async () => {
+      vi.mocked(prisma.reservation.findUnique).mockResolvedValue({
+        ...mockReservation,
+        status: 'confirmed',
+      } as never)
+      vi.mocked(prisma.vehicle.findUnique).mockResolvedValue({
+        status: 'maintenance',
+        patrimonialRecords: [{ id: 'patrimonial-1' }],
+      } as never)
+
+      await expect(assignReservation('res-uuid-1', {
+        driverId: '4b4d5a68-069d-438c-9a62-79034d3fc3b0',
+        vehicleId: '4f416e5e-2669-4a17-b369-2244286efc95',
+      }, 'user-admin', null)).rejects.toMatchObject({ statusCode: 409 })
+
+      expect(prisma.reservation.update).not.toHaveBeenCalled()
     })
   })
 })

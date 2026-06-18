@@ -228,6 +228,22 @@ Todo el código técnico está listo. Lo que resta es infraestructura de producc
 - [x] Permisos de `/api/audit-logs` conservados como `admin only`
 - [x] README alineado nuevamente al contrato de $160,000 MXN y cinco hitos de $32,000 MXN
 
+### DIVOC Patrimonial — 2026-06-18
+
+- [x] Nueva ruta `/divoc-patrimonial` integrada al panel y al sidebar de `divoc-ops`
+- [x] Registro, consulta, edición, historial y liberación de intervenciones patrimoniales
+- [x] Nueva tabla `patrimonial_records`, relacionada por FK con la tabla existente `vehicles`
+- [x] Tipos cubiertos: mantenimientos, limpiezas, lavado, detallado, revisión y verificación
+- [x] Estados cubiertos: programado, mantenimiento, limpieza, revisión, listo, liberado y cancelado
+- [x] Una intervención activa cambia la unidad a `maintenance` dentro de la misma transacción
+- [x] Liberar/cancelar devuelve la unidad a `available` cuando no quedan bloqueos activos
+- [x] La asignación de reservaciones rechaza unidades con intervención patrimonial activa
+- [x] Índice único parcial evita dos intervenciones activas simultáneas para una unidad
+- [x] Migración aplicada en PostgreSQL local; smoke real `available → maintenance → available`
+- [x] `pnpm typecheck`, `pnpm build` y 40 pruebas pasan correctamente
+- [x] Flotilla muestra la intervención patrimonial activa por unidad y enlaza al detalle filtrado
+- [x] Alertas operativas para intervenciones vencidas y unidades listas para liberar
+
 ## Fase 2 — Plan (inicia tras cobro de Hito 3)
 
 ### `divoc-drivers` — Plataforma para choferes (`drivoc.com`)

@@ -10,6 +10,7 @@ import Choferes from '@/pages/Choferes'
 import Clientes from '@/pages/Clientes'
 import Facturacion from '@/pages/Facturacion'
 import Reportes from '@/pages/Reportes'
+import Patrimonial from '@/pages/Patrimonial'
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user } = useAuth()
@@ -32,6 +33,7 @@ function AppRoutes() {
         <Route path="/reservaciones" element={<Reservaciones />} />
         <Route path="/operaciones" element={<Operaciones />} />
         <Route path="/flotilla" element={<Flotilla />} />
+        <Route path="/divoc-patrimonial" element={<Patrimonial />} />
         <Route path="/choferes" element={<Choferes />} />
         <Route path="/clientes" element={<Clientes />} />
         <Route path="/facturacion" element={<Facturacion />} />

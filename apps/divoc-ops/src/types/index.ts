@@ -96,6 +96,44 @@ export interface VehicleDetail extends VehicleSummary {
   insurance: { policyNumber?: string; provider?: string; expiresAt?: string } | null
 }
 
+// Patrimonial
+export type PatrimonialType =
+  | 'preventive_maintenance' | 'corrective_maintenance'
+  | 'interior_cleaning' | 'exterior_cleaning' | 'full_wash'
+  | 'detailing' | 'mechanical_review' | 'verification' | 'other'
+
+export type PatrimonialStatus =
+  | 'scheduled' | 'in_maintenance' | 'in_cleaning' | 'in_review'
+  | 'ready_for_release' | 'released' | 'cancelled'
+
+export type PatrimonialPriority = 'low' | 'medium' | 'high' | 'urgent'
+
+export interface PatrimonialRecord {
+  id: string
+  type: PatrimonialType
+  status: PatrimonialStatus
+  priority: PatrimonialPriority
+  startedAt: string
+  estimatedEndAt: string | null
+  completedAt: string | null
+  provider: string | null
+  responsible: string | null
+  estimatedCost: string | null
+  finalCost: string | null
+  notes: string | null
+  createdAt: string
+  updatedAt: string
+  vehicle: {
+    id: string
+    plate: string
+    econNumber: string | null
+    brand: string
+    model: string
+    year: number
+    status: VehicleStatus
+  }
+}
+
 // Drivers
 export type DriverStatus = 'available' | 'busy' | 'off_duty' | 'vacation' | 'inactive'
 export type DriverModality = 'commission' | 'salary' | 'mixed'

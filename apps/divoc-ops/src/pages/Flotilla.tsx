@@ -1,5 +1,6 @@
-import { useEffect, useState, useCallback } from 'react'
-import { Plus, Loader2, AlertCircle } from 'lucide-react'
+import { useEffect, useState, useCallback, useMemo } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Plus, Loader2, AlertCircle, CalendarClock, CheckCircle2, Wrench } from 'lucide-react'
 import TopBar from '@/components/layout/TopBar'
 import StatusBadge from '@/components/ui/StatusBadge'
 import SkeletonRow from '@/components/ui/SkeletonRow'
@@ -7,7 +8,14 @@ import EmptyState from '@/components/ui/EmptyState'
 import Modal from '@/components/ui/Modal'
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
-import type { VehicleSummary, VehicleDetail, Paginated } from '@/types'
+import {
+  isPatrimonialOverdue,
+  PATRIMONIAL_STATUS_CLASSES,
+  PATRIMONIAL_STATUS_LABELS,
+  PATRIMONIAL_TYPE_LABELS,
+  patrimonialRecordUrl,
+} from '@/lib/patrimonial'
+import type { VehicleSummary, VehicleDetail, Paginated, PatrimonialRecord } from '@/types'
 
 const STATUSES = ['available','in_service','maintenance','inactive']
 const STATUS_LABELS: Record<string, string> = {
@@ -162,7 +170,9 @@ function VehicleModal({
 }
 
 export default function Flotilla() {
+  const navigate = useNavigate()
   const [result, setResult] = useState<Paginated<VehicleSummary> | null>(null)
+  const [activeRecords, setActiveRecords] = useState<PatrimonialRecord[]>([])
   const [status, setStatus] = useState('')
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
@@ -171,10 +181,17 @@ export default function Flotilla() {
 
   const load = useCallback(() => {
     setLoading(true)
+    setError('')
     const params: Record<string, string | number> = { page, limit: 20 }
     if (status) params.status = status
-    api.vehicles.list(params)
-      .then(setResult)
+    Promise.all([
+      api.vehicles.list(params),
+      api.patrimonial.list({ active: true, page: 1, limit: 100 }),
+    ])
+      .then(([vehicleResult, patrimonialResult]) => {
+        setResult(vehicleResult)
+        setActiveRecords(patrimonialResult.data)
+      })
       .catch(e => setError(e.message))
       .finally(() => setLoading(false))
   }, [status, page])
@@ -188,10 +205,79 @@ export default function Flotilla() {
     } catch { /* ignore */ }
   }
 
+  const activeByVehicle = useMemo(
+    () => new Map(activeRecords.map(record => [record.vehicle.id, record])),
+    [activeRecords],
+  )
+  const overdueRecords = useMemo(
+    () => activeRecords.filter(record => isPatrimonialOverdue(record)),
+    [activeRecords],
+  )
+  const readyRecords = useMemo(
+    () => activeRecords.filter(record => record.status === 'ready_for_release'),
+    [activeRecords],
+  )
+
+  function openPatrimonial(vehicleId: string) {
+    navigate(patrimonialRecordUrl(vehicleId))
+  }
+
   return (
     <>
       <TopBar title="Flotilla" subtitle="Gestión de vehículos" />
       <div className="p-8">
+        {(overdueRecords.length > 0 || readyRecords.length > 0) && (
+          <div className="mb-6 grid gap-4 lg:grid-cols-2">
+            {overdueRecords.length > 0 && (
+              <div className="rounded-2xl border border-red-200 bg-red-50 p-5">
+                <div className="mb-3 flex items-center gap-2 text-red-700">
+                  <AlertCircle className="h-5 w-5" />
+                  <h2 className="font-semibold">Intervenciones vencidas</h2>
+                  <span className="ml-auto rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-bold">
+                    {overdueRecords.length}
+                  </span>
+                </div>
+                <div className="space-y-2">
+                  {overdueRecords.map(record => (
+                    <button key={record.id} onClick={() => openPatrimonial(record.vehicle.id)}
+                      className="flex w-full items-center justify-between gap-3 rounded-xl bg-white/80 px-3 py-2 text-left hover:bg-white">
+                      <span>
+                        <span className="block font-mono text-sm font-semibold text-divoc-ink">{record.vehicle.plate}</span>
+                        <span className="block text-xs text-red-600">{PATRIMONIAL_TYPE_LABELS[record.type]}</span>
+                      </span>
+                      <span className="text-xs font-medium text-red-600">
+                        {record.estimatedEndAt ? fmt.date(record.estimatedEndAt) : 'Sin fecha'}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {readyRecords.length > 0 && (
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
+                <div className="mb-3 flex items-center gap-2 text-emerald-700">
+                  <CheckCircle2 className="h-5 w-5" />
+                  <h2 className="font-semibold">Unidades listas para liberar</h2>
+                  <span className="ml-auto rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold">
+                    {readyRecords.length}
+                  </span>
+                </div>
+                <div className="space-y-2">
+                  {readyRecords.map(record => (
+                    <button key={record.id} onClick={() => openPatrimonial(record.vehicle.id)}
+                      className="flex w-full items-center justify-between gap-3 rounded-xl bg-white/80 px-3 py-2 text-left hover:bg-white">
+                      <span>
+                        <span className="block font-mono text-sm font-semibold text-divoc-ink">{record.vehicle.plate}</span>
+                        <span className="block text-xs text-emerald-600">{PATRIMONIAL_TYPE_LABELS[record.type]}</span>
+                      </span>
+                      <span className="text-xs font-semibold text-emerald-700">Revisar y liberar</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-3 mb-6">
           <select value={status} onChange={e => { setStatus(e.target.value); setPage(1) }}
             className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-gold/40">
@@ -213,16 +299,22 @@ export default function Flotilla() {
                   {['Placa','Unidad','Año','Capacidad','Último serv.','Próx. serv.','Estado'].map(h => (
                     <th key={h} className="px-5 py-3.5 text-left text-xs font-semibold text-slate-400 uppercase tracking-wide whitespace-nowrap">{h}</th>
                   ))}
+                  <th className="px-5 py-3.5 text-left text-xs font-semibold text-slate-400 uppercase tracking-wide whitespace-nowrap">
+                    Intervención activa
+                  </th>
                 </tr>
               </thead>
               {loading
-                ? <SkeletonRow cols={7} />
+                ? <SkeletonRow cols={8} />
                 : error
-                ? <tbody><tr><td colSpan={7} className="p-8 text-center text-red-500 text-sm">{error}</td></tr></tbody>
+                ? <tbody><tr><td colSpan={8} className="p-8 text-center text-red-500 text-sm">{error}</td></tr></tbody>
                 : !result?.data.length
                 ? <EmptyState title="Sin vehículos registrados" subtitle="Agrega la primera unidad con el botón superior." />
                 : <tbody className="divide-y divide-slate-50">
-                    {result.data.map(v => (
+                    {result.data.map(v => {
+                      const activeRecord = activeByVehicle.get(v.id)
+                      const overdue = activeRecord ? isPatrimonialOverdue(activeRecord) : false
+                      return (
                       <tr key={v.id} onClick={() => openEdit(v.id)} className="hover:bg-slate-50 transition cursor-pointer">
                         <td className="px-5 py-4 font-mono font-medium text-divoc-ink">{v.plate}</td>
                         <td className="px-5 py-4">
@@ -234,8 +326,37 @@ export default function Flotilla() {
                         <td className="px-5 py-4 text-slate-400 text-xs">{v.lastService ? fmt.date(v.lastService) : '—'}</td>
                         <td className="px-5 py-4 text-slate-400 text-xs">{v.nextService ? fmt.date(v.nextService) : '—'}</td>
                         <td className="px-5 py-4"><StatusBadge status={v.status} variant="vehicle" /></td>
+                        <td className="px-5 py-4 min-w-56">
+                          {activeRecord ? (
+                            <button
+                              onClick={event => {
+                                event.stopPropagation()
+                                openPatrimonial(v.id)
+                              }}
+                              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-left hover:border-divoc-gold/50 hover:bg-divoc-sand/40"
+                            >
+                              <span className="flex items-center gap-2 text-xs font-semibold text-divoc-ink">
+                                <Wrench className="h-3.5 w-3.5 text-divoc-gold" />
+                                {PATRIMONIAL_TYPE_LABELS[activeRecord.type]}
+                              </span>
+                              <span className="mt-1 flex flex-wrap items-center gap-2">
+                                <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${PATRIMONIAL_STATUS_CLASSES[activeRecord.status]}`}>
+                                  {PATRIMONIAL_STATUS_LABELS[activeRecord.status]}
+                                </span>
+                                {activeRecord.estimatedEndAt && (
+                                  <span className={`inline-flex items-center gap-1 text-[11px] ${overdue ? 'font-semibold text-red-600' : 'text-slate-500'}`}>
+                                    <CalendarClock className="h-3 w-3" />
+                                    {fmt.date(activeRecord.estimatedEndAt)}
+                                  </span>
+                                )}
+                              </span>
+                            </button>
+                          ) : (
+                            <span className="text-xs text-slate-400">Sin intervención activa</span>
+                          )}
+                        </td>
                       </tr>
-                    ))}
+                    )})}
                   </tbody>
               }
             </table>

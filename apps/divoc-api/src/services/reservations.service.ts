@@ -1,6 +1,6 @@
 import crypto from 'crypto'
 import { prisma, Prisma } from '@divoc/db'
-import type { ReservationStatus } from '@divoc/shared-types'
+import { ACTIVE_PATRIMONIAL_STATUSES, type ReservationStatus } from '@divoc/shared-types'
 import { emitToOps, emitDashboardUpdate, emitToDriver, emitToPassenger } from '../realtime/socket'
 import { assertValidTransition } from '../lib/reservation-transitions'
 import type {
@@ -238,6 +238,22 @@ export async function assignReservation(
   if (!existing) throw Object.assign(new Error('Reservation not found'), { statusCode: 404 })
 
   assertValidTransition(existing.status as ReservationStatus, 'assigned')
+
+  const vehicle = await prisma.vehicle.findUnique({
+    where: { id: data.vehicleId },
+    select: {
+      status: true,
+      patrimonialRecords: {
+        where: { status: { in: [...ACTIVE_PATRIMONIAL_STATUSES] as never[] } },
+        select: { id: true },
+        take: 1,
+      },
+    },
+  })
+  if (!vehicle) throw Object.assign(new Error('Vehicle not found'), { statusCode: 404 })
+  if (vehicle.status !== 'available' || vehicle.patrimonialRecords.length > 0) {
+    throw Object.assign(new Error('Vehicle is not available for assignment'), { statusCode: 409 })
+  }
 
   const passengerToken = crypto.randomBytes(32).toString('hex')
   const passengerTokenExpiresAt = new Date(existing.scheduledAt.getTime() + 48 * 60 * 60 * 1000)

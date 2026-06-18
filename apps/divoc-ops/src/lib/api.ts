@@ -4,7 +4,7 @@ import type {
   VehicleSummary, VehicleDetail,
   DriverSummary, DriverDetail, DriverAvailability,
   ClientSummary, ClientDetail, ClientStatement,
-  AuditLog,
+  AuditLog, PatrimonialRecord,
 } from '@/types'
 
 class ApiError extends Error {
@@ -115,6 +115,26 @@ export const api = {
     update: (id: string, data: unknown) =>
       req<{ vehicle: VehicleDetail }>(`/vehicles/${id}`, {
         method: 'PATCH',
+        body: JSON.stringify(data),
+      }),
+  },
+
+  patrimonial: {
+    list: (params: Record<string, string | number | boolean> = {}) =>
+      req<Paginated<PatrimonialRecord>>(`/patrimonial-records${qs(params)}`),
+    create: (data: unknown) =>
+      req<{ record: PatrimonialRecord }>('/patrimonial-records', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    update: (id: string, data: unknown) =>
+      req<{ record: PatrimonialRecord }>(`/patrimonial-records/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(data),
+      }),
+    release: (id: string, data: unknown = {}) =>
+      req<{ record: PatrimonialRecord }>(`/patrimonial-records/${id}/release`, {
+        method: 'POST',
         body: JSON.stringify(data),
       }),
   },

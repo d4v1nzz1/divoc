@@ -23,6 +23,7 @@ import { clientPortalRoutes } from './routes/client-portal'
 import { reportRoutes } from './routes/reports'
 import { passengerPortalRoutes } from './routes/passenger-portal'
 import { geocodingRoutes } from './routes/geocoding'
+import { patrimonialRecordRoutes } from './routes/patrimonial-records'
 
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
@@ -121,6 +122,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(reportRoutes)
   await app.register(passengerPortalRoutes)
   await app.register(geocodingRoutes)
+  await app.register(patrimonialRecordRoutes)
 
   return app
 }
