@@ -223,6 +223,8 @@ Todo el código técnico está listo. Lo que resta es infraestructura de producc
 - [x] `pnpm build`: API y cinco frontends compilados
 - [x] Docker Compose de desarrollo y producción valida su configuración
 - [x] API configurada para esperar `prisma migrate deploy` antes de arrancar en Docker
+- [x] Siete imágenes de producción construidas desde un clon limpio
+- [x] Smoke tests Docker: health DB, login admin y cinco frontends respondiendo correctamente
 - [x] Permisos de `/api/audit-logs` conservados como `admin only`
 - [x] README alineado nuevamente al contrato de $160,000 MXN y cinco hitos de $32,000 MXN
 

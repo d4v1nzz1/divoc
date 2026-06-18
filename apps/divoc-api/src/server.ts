@@ -10,7 +10,7 @@ async function start() {
     const host = process.env.HOST ?? '0.0.0.0'
     await app.listen({ port, host })
     initSocketServer(app.server)
-    app.log.info('Socket.io listening on /ops and /driver')
+    app.log.info('Socket.io listening on /ops, /driver and /passenger')
   } catch (err) {
     app.log.error(err)
     process.exit(1)
