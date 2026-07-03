@@ -53,7 +53,7 @@ export default function Operaciones() {
   const selected = active.find(r => r.id === selectedId) ?? null
 
   return (
-    <div className="flex flex-col h-full overflow-hidden">
+    <div className="flex flex-col flex-1 overflow-hidden">
 
       {/* ── Mapa — ocupa todo el ancho, crece con flex-1 ── */}
       <div className="flex-1 relative min-h-0">

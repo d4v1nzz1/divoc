@@ -258,6 +258,14 @@ Si quieres arrancar todas las apps declaradas en `apps/*` con un solo comando:
 pnpm dev
 ```
 
+> **Importante:** el comando raíz usa `pnpm -r --parallel` con comportamiento
+> *fail-fast*. Si un workspace termina o falla, pnpm puede cerrar también los
+> demás procesos del grupo.
+>
+> Para diagnosticar una aplicación o mantener un entorno parcial estable,
+> inicia cada servicio con su comando `pnpm --filter ... dev` en una terminal
+> independiente. Así, el fallo o reinicio de una app no interrumpe las demás.
+
 Resultado esperado:
 
 - `divoc-api` corre en `http://127.0.0.1:3000`
@@ -266,6 +274,17 @@ Resultado esperado:
 - `divoc-drivers` corre en `http://localhost:5175`
 - `midivoc-client` corre en `http://localhost:5176`
 - `divoc-passenger` corre en `http://localhost:5177`
+
+Mapa oficial de desarrollo local:
+
+| Servicio | Workspace | URL |
+|---|---|---|
+| API | `@divoc/api` | `http://127.0.0.1:3000` |
+| Operaciones | `@divoc/ops` | `http://localhost:5173` |
+| Sitio público | `@divoc/cdivoc-web` | `http://localhost:5174` |
+| Conductores | `@divoc/drivers` | `http://localhost:5175` |
+| MiDIVOC | `@divoc/midivoc-client` | `http://localhost:5176` |
+| Pasajero | `@divoc/passenger` | `http://localhost:5177` |
 
 ## 🔐 Variables de Entorno
 

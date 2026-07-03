@@ -1,4 +1,4 @@
-import { Calendar, Users, Briefcase, Hash } from 'lucide-react'
+import { CalendarDays, Users, BriefcaseBusiness, Hash, StickyNote, CircleX } from 'lucide-react'
 import type { PassengerTrip } from '@divoc/shared-types'
 
 interface Props {
@@ -19,56 +19,56 @@ function fmt(iso: string) {
 
 export default function TripDetails({ trip }: Props) {
   return (
-    <div className="bg-white rounded-2xl shadow-lux p-5 space-y-4">
-      <h2 className="font-serif text-lg text-divoc-navy">Detalles del servicio</h2>
+    <section className="glass-card rounded-3xl p-5 sm:p-6">
+      <div className="mb-5">
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/35">Información</p>
+        <h2 className="mt-1 text-lg font-semibold text-white">Detalles del servicio</h2>
+      </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <div className="flex items-start gap-2">
-          <Calendar className="w-4 h-4 text-divoc-gold mt-0.5 shrink-0" />
-          <div>
-            <p className="text-xs text-slate-400 uppercase tracking-wide mb-0.5">Fecha y hora</p>
-            <p className="text-sm font-medium text-divoc-navy capitalize">{fmt(trip.scheduledAt)}</p>
-          </div>
-        </div>
-
-        <div className="flex items-start gap-2">
-          <Hash className="w-4 h-4 text-divoc-gold mt-0.5 shrink-0" />
-          <div>
-            <p className="text-xs text-slate-400 uppercase tracking-wide mb-0.5">Folio</p>
-            <p className="text-sm font-mono font-medium text-divoc-navy">{trip.folio}</p>
-          </div>
-        </div>
-
-        <div className="flex items-start gap-2">
-          <Users className="w-4 h-4 text-divoc-gold mt-0.5 shrink-0" />
-          <div>
-            <p className="text-xs text-slate-400 uppercase tracking-wide mb-0.5">Pasajeros</p>
-            <p className="text-sm font-medium text-divoc-navy">{trip.passengers}</p>
-          </div>
-        </div>
-
-        <div className="flex items-start gap-2">
-          <Briefcase className="w-4 h-4 text-divoc-gold mt-0.5 shrink-0" />
-          <div>
-            <p className="text-xs text-slate-400 uppercase tracking-wide mb-0.5">Equipaje</p>
-            <p className="text-sm font-medium text-divoc-navy">{trip.luggage} piezas</p>
-          </div>
-        </div>
+        <DataTile icon={CalendarDays} label="Fecha y hora" value={fmt(trip.scheduledAt)} wide />
+        <DataTile icon={Hash} label="Folio" value={trip.folio} mono />
+        <DataTile icon={Users} label="Pasajeros" value={String(trip.passengers)} />
+        <DataTile icon={BriefcaseBusiness} label="Equipaje" value={`${trip.luggage} piezas`} />
       </div>
 
       {trip.notes && (
-        <div className="pt-2 border-t border-slate-100">
-          <p className="text-xs text-slate-400 uppercase tracking-wide mb-1">Notas</p>
-          <p className="text-sm text-slate-600">{trip.notes}</p>
+        <div className="soft-panel mt-3 rounded-2xl p-4">
+          <div className="mb-2 flex items-center gap-2 text-divoc-gold">
+            <StickyNote className="h-4 w-4" aria-hidden="true" />
+            <p className="text-xs font-semibold uppercase tracking-[0.14em]">Notas</p>
+          </div>
+          <p className="whitespace-pre-line text-sm leading-6 text-white/55">{trip.notes}</p>
         </div>
       )}
 
       {trip.cancellationReason && (
-        <div className="pt-2 border-t border-red-100">
-          <p className="text-xs text-red-400 uppercase tracking-wide mb-1">Motivo de cancelación</p>
-          <p className="text-sm text-red-600">{trip.cancellationReason}</p>
+        <div className="mt-3 rounded-2xl border border-red-400/15 bg-red-400/5 p-4">
+          <div className="mb-2 flex items-center gap-2 text-red-300">
+            <CircleX className="h-4 w-4" aria-hidden="true" />
+            <p className="text-xs font-semibold uppercase tracking-[0.14em]">Motivo de cancelación</p>
+          </div>
+          <p className="text-sm leading-6 text-red-100/65">{trip.cancellationReason}</p>
         </div>
       )}
+    </section>
+  )
+}
+
+interface DataTileProps {
+  icon: typeof CalendarDays
+  label: string
+  value: string
+  mono?: boolean
+  wide?: boolean
+}
+
+function DataTile({ icon: Icon, label, value, mono, wide }: DataTileProps) {
+  return (
+    <div className={`soft-panel rounded-2xl p-4 ${wide ? 'col-span-2 sm:col-span-1' : ''}`}>
+      <Icon className="mb-5 h-4 w-4 text-divoc-blue" aria-hidden="true" />
+      <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/30">{label}</p>
+      <p className={`text-sm font-medium leading-5 text-white/85 ${mono ? 'font-mono' : ''}`}>{value}</p>
     </div>
   )
 }

@@ -1,8 +1,22 @@
 export default function LoadingScreen() {
   return (
-    <div className="min-h-dvh flex flex-col items-center justify-center gap-4 bg-divoc-navy">
-      <div className="font-serif text-2xl text-white tracking-wide">DIVOC</div>
-      <div className="w-8 h-8 border-2 border-white/20 border-t-divoc-gold rounded-full animate-spin" />
+    <div className="cockpit-bg min-h-dvh px-5 py-6">
+      <div className="mx-auto max-w-7xl">
+        <div className="mb-8 flex items-center justify-between">
+          <div className="h-7 w-24 animate-pulse rounded-lg bg-white/10" />
+          <div className="h-7 w-32 animate-pulse rounded-full bg-white/5" />
+        </div>
+        <div className="grid gap-4 lg:grid-cols-12 lg:gap-5">
+          <div className="space-y-4 lg:col-span-5">
+            <div className="glass-card h-72 animate-pulse rounded-3xl" />
+            <div className="glass-card h-52 animate-pulse rounded-3xl" />
+          </div>
+          <div className="space-y-4 lg:col-span-7">
+            <div className="glass-card h-[32rem] animate-pulse rounded-3xl" />
+            <div className="glass-card h-56 animate-pulse rounded-3xl" />
+          </div>
+        </div>
+      </div>
     </div>
   )
 }

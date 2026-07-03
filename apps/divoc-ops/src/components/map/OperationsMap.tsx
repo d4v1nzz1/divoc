@@ -1,4 +1,4 @@
-import { useMemo, useEffect } from 'react'
+import { Fragment, useMemo, useEffect, useState } from 'react'
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet'
 import L from 'leaflet'
 import type { ReservationSummary } from '@/types'
@@ -19,6 +19,27 @@ const ICON_SELECTED  = makeCircleIcon('#C9A961', 22, '#0B1B2B')
 const ICON_INACTIVE  = makeCircleIcon('#94a3b8', 14)
 
 const MTY: [number, number] = [25.6866, -100.3161]
+
+type TileProvider = {
+  id: string
+  url: string
+  attribution: string
+  subdomains?: string
+}
+
+const TILE_PROVIDERS: TileProvider[] = [
+  {
+    id: 'osm',
+    url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+  },
+  {
+    id: 'carto-light',
+    url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+    subdomains: 'abcd',
+  },
+]
 
 const LOCATIONS: Array<{ keys: string[]; coords: [number, number] }> = [
   { keys: ['aeropuerto', 'airport', 'terminal a', 'terminal b'], coords: [25.7785, -100.1068] },
@@ -64,6 +85,29 @@ function MapFlyTo({ position }: { position: [number, number] | null }) {
   return null
 }
 
+function MapResizeObserver() {
+  const map = useMap()
+
+  useEffect(() => {
+    const container = map.getContainer()
+    const invalidate = () => {
+      window.requestAnimationFrame(() => map.invalidateSize())
+    }
+
+    invalidate()
+    const timeout = window.setTimeout(invalidate, 250)
+    const observer = new ResizeObserver(invalidate)
+    observer.observe(container)
+
+    return () => {
+      window.clearTimeout(timeout)
+      observer.disconnect()
+    }
+  }, [map])
+
+  return null
+}
+
 interface Props {
   reservations: ReservationSummary[]
   selectedId: string | null
@@ -71,6 +115,9 @@ interface Props {
 }
 
 export default function OperationsMap({ reservations, selectedId, onSelect }: Props) {
+  const [tileProviderIndex, setTileProviderIndex] = useState(0)
+  const tileProvider = TILE_PROVIDERS[tileProviderIndex]
+
   const positions = useMemo(() => {
     return reservations.map(r => {
       const pickup  = resolveCoords(r.pickup)
@@ -88,16 +135,26 @@ export default function OperationsMap({ reservations, selectedId, onSelect }: Pr
       style={{ height: '100%', width: '100%' }}
     >
       <TileLayer
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+        key={tileProvider.id}
+        attribution={tileProvider.attribution}
+        url={tileProvider.url}
+        subdomains={tileProvider.subdomains ?? 'abc'}
+        eventHandlers={{
+          tileerror: () => {
+            setTileProviderIndex(current =>
+              Math.min(current + 1, TILE_PROVIDERS.length - 1),
+            )
+          },
+        }}
       />
 
+      <MapResizeObserver />
       <MapFlyTo position={selected?.vehicle ?? null} />
 
       {positions.map(({ r, pickup, dropoff, vehicle }) => {
         const isSelected = r.id === selectedId
         return (
-          <span key={r.id}>
+          <Fragment key={r.id}>
             {/* Route line — only for selected trip */}
             {isSelected && (
               <Polyline
@@ -139,7 +196,7 @@ export default function OperationsMap({ reservations, selectedId, onSelect }: Pr
                 <p className="text-xs text-slate-400 mt-1 truncate max-w-[180px]">{r.pickup} → {r.dropoff}</p>
               </Popup>
             </Marker>
-          </span>
+          </Fragment>
         )
       })}
 

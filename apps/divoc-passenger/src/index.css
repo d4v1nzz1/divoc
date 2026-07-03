@@ -1,17 +1,143 @@
+@config "../tailwind.config.ts";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
+  :root {
+    color-scheme: dark;
+    --surface-soft: rgba(255, 255, 255, 0.045);
+    --line: rgba(255, 255, 255, 0.09);
+  }
+
+  html {
+    background: #07111c;
+  }
+
   body {
-    @apply bg-divoc-sand text-divoc-navy font-sans antialiased;
+    @apply text-white font-sans antialiased;
+    background-color: #07111c;
     min-height: 100dvh;
   }
+
+  button,
+  input,
+  textarea {
+    font: inherit;
+  }
+
+  :focus-visible {
+    outline: 2px solid #c9a961;
+    outline-offset: 3px;
+  }
+
   * {
     -webkit-tap-highlight-color: transparent;
   }
 }
 
-/* Leaflet overrides — prevent z-index conflicts with fixed headers */
+@layer components {
+  .cockpit-bg {
+    background:
+      radial-gradient(circle at 14% 8%, rgba(64, 113, 183, 0.2), transparent 30rem),
+      radial-gradient(circle at 88% 20%, rgba(201, 169, 97, 0.11), transparent 24rem),
+      linear-gradient(145deg, #0c1a2a 0%, #07111c 52%, #091522 100%);
+  }
+
+  .cockpit-bg::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.22;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.018) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.018) 1px, transparent 1px);
+    background-size: 34px 34px;
+    mask-image: linear-gradient(to bottom, black, transparent 70%);
+  }
+
+  .glass-card {
+    background: linear-gradient(145deg, rgba(26, 42, 58, 0.9), rgba(12, 24, 36, 0.84));
+    border: 1px solid var(--line);
+    box-shadow: 0 24px 70px -36px rgba(0,0,0,0.9), inset 0 1px 0 rgba(255,255,255,0.04);
+    backdrop-filter: blur(18px);
+  }
+
+  .soft-panel {
+    background: var(--surface-soft);
+    border: 1px solid var(--line);
+  }
+
+  .trip-workspace {
+    display: grid;
+    grid-template-areas:
+      "overview"
+      "route"
+      "driver"
+      "details"
+      "request";
+    gap: 1rem;
+  }
+
+  .workspace-overview { grid-area: overview; }
+  .workspace-route { grid-area: route; }
+  .workspace-driver { grid-area: driver; }
+  .workspace-details { grid-area: details; }
+  .workspace-request { grid-area: request; }
+
+  @media (min-width: 1024px) {
+    .trip-workspace {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+      grid-template-areas:
+        "overview route"
+        "driver route"
+        "driver details"
+        "request details";
+      align-items: start;
+      gap: 1.25rem;
+    }
+
+    .trip-workspace.without-driver {
+      grid-template-areas:
+        "overview route"
+        "request route"
+        ". details";
+    }
+  }
+}
+
 .leaflet-control-zoom { display: none !important; }
 .leaflet-top { top: 8px; }
+.leaflet-container {
+  background: #0b1723;
+  font-family: Inter, sans-serif;
+}
+.leaflet-tile-pane {
+  filter: invert(92%) hue-rotate(178deg) brightness(58%) contrast(118%) saturate(65%);
+}
+.leaflet-control-attribution {
+  background: rgba(7, 17, 28, 0.78) !important;
+  color: rgba(255,255,255,0.45) !important;
+  font-size: 9px !important;
+}
+.leaflet-control-attribution a {
+  color: rgba(201,169,97,0.8) !important;
+}
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+  background: #172534;
+  color: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

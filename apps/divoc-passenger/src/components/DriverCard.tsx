@@ -1,4 +1,4 @@
-import { User, Car } from 'lucide-react'
+import { CarFront, ShieldCheck, UserRound } from 'lucide-react'
 import type { PassengerTrip } from '@divoc/shared-types'
 
 interface Props {
@@ -8,32 +8,42 @@ interface Props {
 
 export default function DriverCard({ driver, vehicle }: Props) {
   return (
-    <div className="bg-divoc-navy rounded-2xl shadow-gold p-5 text-white">
-      <h2 className="font-serif text-lg mb-4 text-divoc-gold">Su conductor</h2>
+    <section className="glass-card h-full rounded-3xl p-5 sm:p-6">
+      <div className="mb-5 flex items-center justify-between">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/35">Equipo asignado</p>
+          <h2 className="mt-1 text-lg font-semibold text-white">Conductor y unidad</h2>
+        </div>
+        <ShieldCheck className="h-5 w-5 text-divoc-gold" aria-hidden="true" />
+      </div>
 
-      <div className="flex items-center gap-4 mb-5">
-        <div className="w-12 h-12 rounded-full bg-white/10 flex items-center justify-center shrink-0">
-          <User className="w-6 h-6 text-divoc-gold" />
+      <div className="soft-panel mb-3 flex items-center gap-4 rounded-2xl p-4">
+        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-divoc-gold/10 ring-1 ring-divoc-gold/20">
+          <UserRound className="h-6 w-6 text-divoc-gold" aria-hidden="true" />
         </div>
         <div>
-          <p className="font-semibold text-white text-base">{driver.name}</p>
-          <p className="text-xs text-white/50 mt-0.5">Conductor asignado</p>
+          <p className="text-base font-semibold text-white">{driver.name}</p>
+          <p className="mt-0.5 text-xs text-white/40">Conductor asignado y verificado</p>
         </div>
       </div>
 
-      <div className="border-t border-white/10 pt-4">
-        <div className="flex items-start gap-3">
-          <Car className="w-4 h-4 text-divoc-gold mt-0.5 shrink-0" />
-          <div>
-            <p className="text-sm font-medium text-white">
-              {vehicle.brand} {vehicle.model}
-              {vehicle.color ? ` · ${vehicle.color}` : ''}
+      <div className="soft-panel rounded-2xl p-4">
+        <div className="mb-4 flex items-start gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-divoc-blue/10">
+            <CarFront className="h-5 w-5 text-divoc-blue" aria-hidden="true" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-white">{vehicle.brand} {vehicle.model}</p>
+            <p className="mt-1 text-xs text-white/40">
+              {[vehicle.color, `${vehicle.capacity} pasajeros`].filter(Boolean).join(' · ')}
             </p>
-            <p className="text-xs text-white/50 mt-0.5 font-mono tracking-wider">{vehicle.plate}</p>
-            <p className="text-xs text-white/40 mt-0.5">Capacidad: {vehicle.capacity} pasajeros</p>
           </div>
         </div>
+        <div className="flex items-center justify-between border-t border-white/10 pt-3">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/30">Matrícula</span>
+          <span className="font-mono text-sm font-semibold tracking-[0.12em] text-white">{vehicle.plate}</span>
+        </div>
       </div>
-    </div>
+    </section>
   )
 }

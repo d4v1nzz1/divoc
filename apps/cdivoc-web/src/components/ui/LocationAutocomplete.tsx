@@ -16,6 +16,14 @@ interface LocationAutocompleteProps {
   id?: string
 }
 
+const GEOCODING_SEARCH_URL = '/api/public/geocoding/search'
+
+function getSearchErrorMessage(status: number) {
+  if (status === 429) return 'Demasiadas busquedas. Intente de nuevo en unos segundos.'
+  if (status === 502 || status === 503) return 'El servicio de busqueda no esta disponible por el momento.'
+  return 'No se pudo completar la busqueda de direccion.'
+}
+
 export default function LocationAutocomplete({
   value,
   onChange,
@@ -67,13 +75,21 @@ export default function LocationAutocomplete({
     debounceRef.current = setTimeout(async () => {
       setLoading(true)
       try {
-        const res = await fetch(`/api/geocoding/search?q=${encodeURIComponent(val.trim())}`)
-        if (!res.ok) throw new Error('Error al buscar dirección')
+        const res = await fetch(`${GEOCODING_SEARCH_URL}?q=${encodeURIComponent(val.trim())}`)
+        if (!res.ok) {
+          setError(getSearchErrorMessage(res.status))
+          setSuggestions([])
+          setIsOpen(false)
+          return
+        }
         const data = (await res.json()) as { suggestions: GeocodingSuggestion[] }
         setSuggestions(data.suggestions)
         setIsOpen(data.suggestions.length > 0)
+        if (data.suggestions.length === 0) {
+          setError('Sin resultados para esta busqueda.')
+        }
       } catch {
-        setError('No se pudo conectar al servicio de búsqueda')
+        setError('No se pudo conectar al servicio de busqueda.')
         setSuggestions([])
         setIsOpen(false)
       } finally {
