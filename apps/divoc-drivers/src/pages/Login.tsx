@@ -3,10 +3,18 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
 import { AlertCircle, Loader2 } from 'lucide-react'
 
+// Drivers don't have email — they log in with their phone number. The account's
+// real identity (User.email) is a synthetic address derived from the digits,
+// invisible to the driver; see divoc-adn/progress-tracker.md for the rationale.
+function phoneToLoginEmail(phone: string): string {
+  const digits = phone.replace(/\D/g, '')
+  return `${digits}@drivers.cdivoc.mx`
+}
+
 export default function Login() {
   const { login } = useAuth()
   const navigate = useNavigate()
-  const [email, setEmail] = useState('')
+  const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -14,9 +22,14 @@ export default function Login() {
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     setError('')
+    const digits = phone.replace(/\D/g, '')
+    if (digits.length !== 10) {
+      setError('Ingresa tu número de teléfono a 10 dígitos.')
+      return
+    }
     setLoading(true)
     try {
-      await login(email, password)
+      await login(phoneToLoginEmail(phone), password)
       navigate('/', { replace: true })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error al iniciar sesión')
@@ -40,12 +53,14 @@ export default function Login() {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-sm text-white/60 mb-2">Correo electrónico</label>
+            <label className="block text-sm text-white/60 mb-2">Número de teléfono</label>
             <input
-              type="email"
-              value={email}
-              onChange={e => setEmail(e.target.value)}
-              placeholder="tu@correo.com"
+              type="tel"
+              inputMode="numeric"
+              autoComplete="tel"
+              value={phone}
+              onChange={e => setPhone(e.target.value)}
+              placeholder="657 101 5307"
               required
               className="w-full bg-divoc-surface border border-white/10 rounded-xl px-4 py-3.5
                          text-white placeholder-white/25 text-base
