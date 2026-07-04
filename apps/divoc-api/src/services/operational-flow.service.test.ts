@@ -22,6 +22,7 @@ vi.mock('../realtime/socket', () => ({
 
 vi.mock('./reservation-events.service', () => ({
   createReservationEvent: vi.fn(),
+  getOpenWaitingDurationSeconds: vi.fn().mockResolvedValue(null),
 }))
 
 import { prisma } from '@divoc/db'

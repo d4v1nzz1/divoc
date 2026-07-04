@@ -1,8 +1,16 @@
 import { useEffect, useState, useCallback } from 'react'
 import { MapPin, Flag, Phone, IdCard, Car, Clock, User, AlertTriangle, CheckCircle, Info, Calendar } from 'lucide-react'
+import { computeSeverity, type SeverityLevel } from '@divoc/shared-types'
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
 import type { ReservationSummary, ReservationDetail, DriverDetail, DriverAvailability, ReservationEvent } from '@/types'
+
+const SEVERITY_CONFIG: Record<SeverityLevel, { badge: string; label: string }> = {
+  verde: { badge: 'bg-emerald-50 text-emerald-700', label: 'A tiempo' },
+  amarillo: { badge: 'bg-amber-50 text-amber-700', label: 'Atención preventiva' },
+  naranja: { badge: 'bg-orange-50 text-orange-700', label: 'Posible retraso' },
+  rojo: { badge: 'bg-red-50 text-red-700', label: 'Retraso crítico' },
+}
 
 // ── helpers ─────────────────────────────────────────────────────────────────
 
@@ -252,15 +260,20 @@ function MetricsTab({ res, detail }: { res: ReservationSummary; detail: Reservat
     ? Math.round((new Date(detail.completedAt).getTime() - new Date(detail.startedAt).getTime()) / 60_000)
     : null
 
+  const severity = detail?.confirmedAt
+    ? computeSeverity(res.operationalStatus, res.scheduledAt, detail?.startedAt ?? null)
+    : null
+  const severityConfig = severity ? SEVERITY_CONFIG[severity] : null
+
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-3">
       {/* Puntualidad */}
-      {delayMin !== null && (
+      {severityConfig && (
         <div>
           <p className="text-xs text-slate-400 uppercase tracking-wide mb-1">Puntualidad</p>
-          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold ${delayMin <= 0 ? 'bg-emerald-50 text-emerald-700' : delayMin <= 15 ? 'bg-amber-50 text-amber-700' : 'bg-red-50 text-red-700'}`}>
-            {delayMin <= 0 ? <CheckCircle className="w-3 h-3" /> : <AlertTriangle className="w-3 h-3" />}
-            {delayMin <= 0 ? 'A tiempo' : `Demorado ${delayMin} min`}
+          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold ${severityConfig.badge}`}>
+            {severity === 'verde' ? <CheckCircle className="w-3 h-3" /> : <AlertTriangle className="w-3 h-3" />}
+            {delayMin !== null && delayMin > 0 ? `${severityConfig.label} · ${delayMin} min` : severityConfig.label}
           </span>
         </div>
       )}

@@ -14,6 +14,8 @@ export interface ReservationEventInput {
   newValue?: string | null
   reason?: string | null
   metadata?: Prisma.InputJsonValue
+  location?: { lat: number; lng: number } | null
+  durationSeconds?: number | null
 }
 
 export async function createReservationEvent(
@@ -40,8 +42,34 @@ export async function createReservationEvent(
       newValue: input.newValue ?? undefined,
       reason: input.reason?.trim() || undefined,
       metadata: input.metadata,
+      eventLat: input.location?.lat,
+      eventLng: input.location?.lng,
+      durationSeconds: input.durationSeconds ?? undefined,
     },
   })
+}
+
+/**
+ * Duration (seconds) of the most recent `waiting` window for a reservation —
+ * used when a driver leaves `waiting` so the exit event can record how long
+ * the stop lasted (section 4 of the client's operational notes).
+ */
+export async function getOpenWaitingDurationSeconds(
+  tx: Prisma.TransactionClient,
+  reservationId: string,
+  now: Date,
+): Promise<number | null> {
+  const enteredWaiting = await tx.reservationEvent.findFirst({
+    where: {
+      reservationId,
+      type: 'operational_status_changed',
+      newValue: 'waiting',
+    },
+    orderBy: { createdAt: 'desc' },
+    select: { createdAt: true },
+  })
+  if (!enteredWaiting) return null
+  return Math.max(0, Math.round((now.getTime() - enteredWaiting.createdAt.getTime()) / 1000))
 }
 
 export async function listReservationEvents(reservationId: string) {

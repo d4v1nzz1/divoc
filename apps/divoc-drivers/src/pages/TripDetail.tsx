@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { OPERATIONAL_STATUS_LABELS } from '@divoc/shared-types'
+import { OPERATIONAL_STATUS_LABELS, computeSeverity, type SeverityLevel } from '@divoc/shared-types'
 import {
   ArrowLeft,
   Car,
@@ -10,10 +10,24 @@ import {
   MapPin,
   Navigation,
   Phone,
+  UserCheck,
   Users,
 } from 'lucide-react'
-import { api } from '@/lib/api'
+import { api, getCurrentLocation } from '@/lib/api'
 import type { OperationalStatus, Trip } from '@/types'
+
+const SEVERITY_CLASSES: Record<SeverityLevel, string> = {
+  verde: 'bg-green-500/10 text-green-300',
+  amarillo: 'bg-amber-400/10 text-amber-300',
+  naranja: 'bg-orange-400/10 text-orange-300',
+  rojo: 'bg-red-500/10 text-red-300',
+}
+const SEVERITY_LABELS: Record<SeverityLevel, string> = {
+  verde: 'A tiempo',
+  amarillo: 'Atención',
+  naranja: 'Posible retraso',
+  rojo: 'Retraso crítico',
+}
 
 function InfoRow({ icon, label, value }: {
   icon: React.ReactNode
@@ -68,6 +82,8 @@ export default function TripDetail() {
   const [trip, setTrip] = useState<Trip | null>(null)
   const [loading, setLoading] = useState(true)
   const [actionLoading, setActionLoading] = useState(false)
+  const [contactLoading, setContactLoading] = useState(false)
+  const [contacted, setContacted] = useState(false)
 
   useEffect(() => {
     if (!id) return
@@ -81,10 +97,26 @@ export default function TripDetail() {
     if (!trip) return
     setActionLoading(true)
     try {
-      const { trip: updated } = await api.updateTripStatus(trip.id, status)
+      const location = await getCurrentLocation()
+      const { trip: updated } = await api.updateTripStatus(trip.id, status, location)
       setTrip(updated)
     } finally {
       setActionLoading(false)
+    }
+  }
+
+  async function handleContact() {
+    if (!trip) return
+    setContactLoading(true)
+    try {
+      const location = await getCurrentLocation()
+      await api.recordPassengerContact(trip.id, location)
+      setContacted(true)
+    } catch {
+      // Already recorded (409) or transient error — either way, don't block the driver.
+      setContacted(true)
+    } finally {
+      setContactLoading(false)
     }
   }
 
@@ -113,6 +145,8 @@ export default function TripDetail() {
     month: 'long',
   })
   const operationalStatus = trip.operationalStatus
+  const severity = operationalStatus ? computeSeverity(operationalStatus, trip.scheduledAt, trip.startedAt) : null
+  const canContact = !contacted && (operationalStatus === 'assigned' || operationalStatus === 'en_route_pickup')
 
   return (
     <div className="space-y-5 px-4 py-6 pb-28">
@@ -130,7 +164,23 @@ export default function TripDetail() {
             {OPERATIONAL_STATUS_LABELS[operationalStatus]}
           </span>
         )}
+        {severity && (
+          <span className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-medium ${SEVERITY_CLASSES[severity]}`}>
+            {SEVERITY_LABELS[severity]}
+          </span>
+        )}
       </div>
+
+      {canContact && (
+        <button
+          onClick={handleContact}
+          disabled={contactLoading}
+          className="flex w-full items-center justify-center gap-2 rounded-xl border border-divoc-gold/30 bg-divoc-gold/10 px-4 py-3 text-sm font-semibold text-divoc-gold transition active:scale-[0.98] disabled:opacity-50"
+        >
+          {contactLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserCheck className="h-4 w-4" />}
+          Registrar contacto con pasajero
+        </button>
+      )}
 
       <div className="rounded-2xl border border-white/8 bg-divoc-surface px-4 py-4">
         <p className="text-3xl font-bold tabular-nums text-divoc-gold">{time}</p>

@@ -95,14 +95,41 @@ export const api = {
     return request<{ trip: import('../types').Trip }>(`/driver/me/trips/${id}`)
   },
 
-  async updateTripStatus(id: string, status: import('../types').OperationalStatus) {
+  async updateTripStatus(
+    id: string,
+    status: import('../types').OperationalStatus,
+    location?: { lat: number; lng: number },
+  ) {
     return request<{ trip: import('../types').Trip }>(`/driver/me/trips/${id}/status`, {
       method: 'PATCH',
-      body: JSON.stringify({ status }),
+      body: JSON.stringify({ status, location }),
+    })
+  },
+
+  async recordPassengerContact(id: string, location?: { lat: number; lng: number }) {
+    return request<{ event: { id: string; createdAt: string } }>(`/driver/me/trips/${id}/contact`, {
+      method: 'POST',
+      body: JSON.stringify({ location }),
     })
   },
 
   async getMyProfile() {
     return request<{ profile: import('../types').DriverProfile }>('/driver/me/profile')
   },
+}
+
+/**
+ * Best-effort geolocation for waiting-time/first-contact events. Resolves to
+ * undefined (never rejects) when permission is denied or unavailable — the
+ * client's notes ask for location "when possible", not as a hard requirement.
+ */
+export function getCurrentLocation(): Promise<{ lat: number; lng: number } | undefined> {
+  return new Promise(resolve => {
+    if (!navigator.geolocation) return resolve(undefined)
+    navigator.geolocation.getCurrentPosition(
+      pos => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+      () => resolve(undefined),
+      { timeout: 5_000, maximumAge: 30_000 },
+    )
+  })
 }

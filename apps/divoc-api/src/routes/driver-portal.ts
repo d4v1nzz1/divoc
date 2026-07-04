@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify'
-import { operationalTransitionSchema } from '@divoc/shared-types'
+import { operationalTransitionSchema, passengerContactSchema } from '@divoc/shared-types'
 import { requireRole } from '../middleware/rbac'
 import * as svc from '../services/driver-portal.service'
 import { transitionOperationalStatus } from '../services/operational-flow.service'
@@ -48,8 +48,30 @@ export async function driverPortalRoutes(app: FastifyInstance): Promise<void> {
           source: 'driver',
           allowBackward: false,
           driverOwnedOnly: true,
+          location: parsed.data.location,
         })
         return reply.send({ trip })
+      } catch (err) {
+        if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+        throw err
+      }
+    },
+  )
+
+  // ---- First contact with passenger (start of real operation, section 3.1) ----
+  app.post(
+    '/api/driver/me/trips/:id/contact',
+    { preHandler: requireDriver },
+    async (request, reply) => {
+      const { id } = request.params as { id: string }
+      const parsed = passengerContactSchema.safeParse(request.body)
+      if (!parsed.success) {
+        return reply.status(400).send({ error: 'Invalid request', details: parsed.error.flatten() })
+      }
+
+      try {
+        const event = await svc.recordFirstPassengerContact(request.user.sub, id, parsed.data.location)
+        return reply.status(201).send({ event })
       } catch (err) {
         if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
         throw err

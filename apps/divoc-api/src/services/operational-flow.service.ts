@@ -14,7 +14,7 @@ import {
   emitToOps,
   emitToPassenger,
 } from '../realtime/socket'
-import { createReservationEvent } from './reservation-events.service'
+import { createReservationEvent, getOpenWaitingDurationSeconds } from './reservation-events.service'
 
 const operationalTripSelect = {
   id: true,
@@ -48,6 +48,7 @@ interface TransitionOptions {
   reason?: string
   allowBackward: boolean
   driverOwnedOnly: boolean
+  location?: { lat: number; lng: number } | null
 }
 
 export async function transitionOperationalStatus(options: TransitionOptions) {
@@ -112,6 +113,10 @@ export async function transitionOperationalStatus(options: TransitionOptions) {
       options.nextStatus,
     )
 
+    const durationSeconds = current === 'waiting'
+      ? await getOpenWaitingDurationSeconds(tx, options.reservationId, now)
+      : null
+
     await createReservationEvent(tx, {
       reservationId: options.reservationId,
       type: 'operational_status_changed',
@@ -121,6 +126,8 @@ export async function transitionOperationalStatus(options: TransitionOptions) {
       previousValue: current,
       newValue: options.nextStatus,
       reason: options.reason,
+      location: options.location,
+      durationSeconds,
     })
 
     await tx.auditLog.create({

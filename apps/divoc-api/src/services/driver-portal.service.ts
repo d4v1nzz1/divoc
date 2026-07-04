@@ -1,5 +1,7 @@
 import { prisma } from '@divoc/db'
 import type { Prisma } from '@divoc/db'
+import { createReservationEvent } from './reservation-events.service'
+import { emitToOps } from '../realtime/socket'
 
 interface DriverProfileResult {
   id: string
@@ -107,4 +109,51 @@ export async function getMyProfile(userId: string): Promise<DriverProfileResult 
   })
   if (!user?.driver) return null
   return { ...user.driver, email: user.email }
+}
+
+/**
+ * Marks the first contact with the passenger — the client's notes define this
+ * as the real start of the operation (section 3.1), distinct from the
+ * `assigned`/`en_route_pickup` operational states, and idempotent per trip.
+ */
+export async function recordFirstPassengerContact(
+  userId: string,
+  reservationId: string,
+  location?: { lat: number; lng: number },
+) {
+  const user = await getDriverContext(userId)
+  if (!user?.driverId) throw statusError('Driver profile not found', 404)
+
+  const trip = await prisma.reservation.findFirst({
+    where: { id: reservationId, driverId: user.driverId },
+    select: { id: true },
+  })
+  if (!trip) throw statusError('Trip not found or not yours', 404)
+
+  const alreadyContacted = await prisma.reservationEvent.findFirst({
+    where: { reservationId, type: 'first_passenger_contact' },
+    select: { id: true },
+  })
+  if (alreadyContacted) {
+    throw statusError('First contact was already recorded for this trip', 409)
+  }
+
+  const event = await prisma.$transaction(tx => createReservationEvent(tx, {
+    reservationId,
+    type: 'first_passenger_contact',
+    source: 'driver',
+    actorUserId: userId,
+    location,
+  }))
+
+  emitToOps('reservation:first_passenger_contact', {
+    reservationId,
+    timestamp: event.createdAt.toISOString(),
+  })
+
+  return event
+}
+
+function statusError(message: string, statusCode: number): Error & { statusCode: number } {
+  return Object.assign(new Error(message), { statusCode })
 }
