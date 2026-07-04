@@ -1,0 +1,290 @@
+import { prisma, Prisma } from '@divoc/db'
+import type {
+  CreateInvoicePayload,
+  CreateInvoiceReminderPayload,
+  UpdateInvoicePayload,
+  InvoiceFilters,
+} from '@divoc/shared-types'
+
+async function writeAuditLog(
+  action: 'CREATE' | 'UPDATE',
+  resourceId: string,
+  userId: string,
+  ip: string | null,
+  payload?: Prisma.InputJsonValue,
+): Promise<void> {
+  await prisma.auditLog.create({
+    data: {
+      action,
+      resource: 'invoice',
+      resourceId,
+      userId,
+      ip: ip ?? undefined,
+      payload,
+    },
+  })
+}
+
+const invoiceSummarySelect = {
+  id: true,
+  folio: true,
+  uuid: true,
+  clientId: true,
+  client: { select: { id: true, name: true, commercialName: true } },
+  amount: true,
+  amountPaid: true,
+  currency: true,
+  issuedAt: true,
+  dueAt: true,
+  status: true,
+  createdAt: true,
+} as const
+
+const invoiceDetailSelect = {
+  ...invoiceSummarySelect,
+  pdfUrl: true,
+  xmlUrl: true,
+  evidenceNotes: true,
+  reminderSentAt: true,
+  lastReminderChannel: true,
+  notes: true,
+  updatedAt: true,
+  services: {
+    select: {
+      id: true,
+      total: true,
+      fare: true,
+      tip: true,
+      reservation: { select: { id: true, folio: true, passengerName: true, scheduledAt: true } },
+    },
+  },
+  reminders: {
+    select: {
+      id: true,
+      channel: true,
+      sentAt: true,
+      notes: true,
+      sentBy: { select: { id: true, name: true } },
+    },
+    orderBy: { sentAt: 'desc' },
+  },
+} as const
+
+function withComputedStatus<T extends { status: string; dueAt: Date }>(invoice: T) {
+  const isOverdue = invoice.status === 'emitted' && invoice.dueAt < new Date()
+  return { ...invoice, isOverdue }
+}
+
+export async function listInvoices(filters: InvoiceFilters) {
+  const where: Prisma.InvoiceWhereInput = {
+    ...(filters.status && { status: filters.status as never }),
+    ...(filters.clientId && { clientId: filters.clientId }),
+    ...(filters.from || filters.to
+      ? {
+          issuedAt: {
+            ...(filters.from && { gte: new Date(filters.from) }),
+            ...(filters.to && { lte: new Date(filters.to) }),
+          },
+        }
+      : {}),
+  }
+
+  const [total, data] = await prisma.$transaction([
+    prisma.invoice.count({ where }),
+    prisma.invoice.findMany({
+      where,
+      select: invoiceSummarySelect,
+      orderBy: { issuedAt: 'desc' },
+      skip: (filters.page - 1) * filters.limit,
+      take: filters.limit,
+    }),
+  ])
+
+  return {
+    data: data.map(withComputedStatus),
+    meta: {
+      page: filters.page,
+      limit: filters.limit,
+      total,
+      totalPages: Math.ceil(total / filters.limit),
+    },
+  }
+}
+
+export async function getInvoice(id: string) {
+  const invoice = await prisma.invoice.findUnique({
+    where: { id },
+    select: invoiceDetailSelect,
+  })
+  if (!invoice) throw Object.assign(new Error('Invoice not found'), { statusCode: 404 })
+  return withComputedStatus(invoice)
+}
+
+// Completed, un-invoiced services for a client — the pool an invoice is built from.
+export async function listUninvoicedServices(clientId: string) {
+  return prisma.service.findMany({
+    where: {
+      invoiceId: null,
+      reservation: { clientId, status: 'completed' },
+    },
+    select: {
+      id: true,
+      total: true,
+      fare: true,
+      tip: true,
+      reservation: { select: { id: true, folio: true, passengerName: true, scheduledAt: true } },
+    },
+    orderBy: { createdAt: 'asc' },
+  })
+}
+
+export async function createInvoice(
+  data: CreateInvoicePayload,
+  userId: string,
+  ip: string | null,
+) {
+  const client = await prisma.client.findUnique({ where: { id: data.clientId }, select: { id: true } })
+  if (!client) throw Object.assign(new Error('Client not found'), { statusCode: 404 })
+
+  const services = await prisma.service.findMany({
+    where: {
+      id: { in: data.serviceIds },
+      invoiceId: null,
+      reservation: { clientId: data.clientId, status: 'completed' },
+    },
+    select: { id: true, total: true },
+  })
+  if (services.length !== data.serviceIds.length) {
+    throw Object.assign(
+      new Error('One or more services are not eligible for invoicing (already invoiced, not completed, or belong to another client)'),
+      { statusCode: 422 },
+    )
+  }
+
+  const amount = services.reduce((sum, s) => sum.add(s.total), new Prisma.Decimal(0))
+
+  const invoice = await prisma.$transaction(async tx => {
+    const created = await tx.invoice.create({
+      data: {
+        clientId: data.clientId,
+        folio: data.folio,
+        uuid: data.uuid,
+        amount,
+        issuedAt: new Date(data.issuedAt),
+        dueAt: new Date(data.dueAt),
+        pdfUrl: data.pdfUrl,
+        xmlUrl: data.xmlUrl,
+        notes: data.notes,
+      },
+      select: invoiceDetailSelect,
+    })
+
+    await tx.service.updateMany({
+      where: { id: { in: data.serviceIds } },
+      data: { invoiceId: created.id },
+    })
+
+    await tx.auditLog.create({
+      data: {
+        action: 'CREATE',
+        resource: 'invoice',
+        resourceId: created.id,
+        userId,
+        ip: ip ?? undefined,
+        payload: {
+          clientId: data.clientId,
+          serviceIds: data.serviceIds,
+          amount: amount.toString(),
+        } satisfies Prisma.InputJsonObject,
+      },
+    })
+
+    return created
+  })
+
+  return withComputedStatus(invoice)
+}
+
+export async function updateInvoice(
+  id: string,
+  data: UpdateInvoicePayload,
+  userId: string,
+  ip: string | null,
+) {
+  const existing = await prisma.invoice.findUnique({
+    where: { id },
+    select: { id: true, status: true, amount: true, amountPaid: true },
+  })
+  if (!existing) throw Object.assign(new Error('Invoice not found'), { statusCode: 404 })
+  if (existing.status === 'cancelled') {
+    throw Object.assign(new Error('Cancelled invoices cannot be modified'), { statusCode: 422 })
+  }
+
+  const markingPaid = data.status === 'paid' && existing.status !== 'paid'
+
+  const invoice = await prisma.invoice.update({
+    where: { id },
+    data: {
+      ...(data.status !== undefined && { status: data.status as never }),
+      ...(data.folio !== undefined && { folio: data.folio }),
+      ...(data.uuid !== undefined && { uuid: data.uuid }),
+      ...(data.dueAt !== undefined && { dueAt: new Date(data.dueAt) }),
+      ...(data.pdfUrl !== undefined && { pdfUrl: data.pdfUrl }),
+      ...(data.xmlUrl !== undefined && { xmlUrl: data.xmlUrl }),
+      ...(data.evidenceNotes !== undefined && { evidenceNotes: data.evidenceNotes }),
+      ...(data.notes !== undefined && { notes: data.notes }),
+      // Marking an invoice paid without a recorded partial-payment ledger simply
+      // settles the full amount — matches the MVP scope (no PAC/payment gateway yet).
+      ...(markingPaid && existing.amountPaid.equals(0) && { amountPaid: existing.amount }),
+    },
+    select: invoiceDetailSelect,
+  })
+
+  await writeAuditLog('UPDATE', id, userId, ip, {
+    fields: Object.keys(data),
+  } satisfies Prisma.InputJsonObject)
+
+  return withComputedStatus(invoice)
+}
+
+export async function addInvoiceReminder(
+  invoiceId: string,
+  data: CreateInvoiceReminderPayload,
+  userId: string,
+  ip: string | null,
+) {
+  const existing = await prisma.invoice.findUnique({ where: { id: invoiceId }, select: { id: true } })
+  if (!existing) throw Object.assign(new Error('Invoice not found'), { statusCode: 404 })
+
+  const reminder = await prisma.$transaction(async tx => {
+    const created = await tx.invoiceReminder.create({
+      data: {
+        invoiceId,
+        channel: data.channel,
+        sentAt: new Date(data.sentAt),
+        sentById: userId,
+        notes: data.notes,
+      },
+      select: {
+        id: true,
+        channel: true,
+        sentAt: true,
+        notes: true,
+        sentBy: { select: { id: true, name: true } },
+      },
+    })
+
+    await tx.invoice.update({
+      where: { id: invoiceId },
+      data: { reminderSentAt: new Date(data.sentAt), lastReminderChannel: data.channel },
+    })
+
+    return created
+  })
+
+  await writeAuditLog('UPDATE', invoiceId, userId, ip, {
+    reminderChannel: data.channel,
+  } satisfies Prisma.InputJsonObject)
+
+  return reminder
+}
