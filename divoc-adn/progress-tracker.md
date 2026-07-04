@@ -295,6 +295,153 @@ Todo el código técnico está listo. Lo que resta es infraestructura de producc
 - [x] `GET /api/reports/revenue` — ingresos con breakdown por método de pago y chofer + CSV (2026-05-30)
 - [x] UI en `divoc-ops`: sección Reportes con selector de tipo, rango de fechas, KPIs y descarga CSV (2026-05-30)
 
+### Notas DIVOC — Fase 2: cierre de base operativa — 2026-07-02
+
+Plan maestro para las notas de Janeth (categorías de viaje, patrimonial financiero,
+pasajeros, CFDI, reportes) escrito en `C:\Users\dangu\.claude\plans\notas-divoc-tidy-kurzweil.md`
+tras auditar el código existente — el flujo operativo del chofer y el módulo patrimonial
+(commits `5ac7e49`, `d8e7813`) ya cubrían gran parte de la "Fase 1" del documento del
+cliente. Este plan cubre solo los gaps reales, en 5 fases (2-6). Fase 2 completa:
+
+- [x] `TripCategory` enum (local, cruce, local_el_paso, disposicion, patrimonial,
+  cruce_express, especial_multidia) en `Reservation` + `ServiceCatalog.defaultCategory`
+- [x] Cobro directo (`Reservation.directPayment`) y tarifa multi-día
+  (`scheduledEndAt`, `isMultiDay`, `Service.dayCount/dailyRate`)
+- [x] Geo + duración en `ReservationEvent` (`eventLat/eventLng/durationSeconds`);
+  se captura al entrar/salir de `waiting`
+- [x] Evento `first_passenger_contact` — endpoint `POST /api/driver/me/trips/:id/contact`,
+  idempotente, geolocalización best-effort desde `divoc-drivers`
+- [x] Semáforo de 4 colores (verde/amarillo/naranja/rojo) — `computeSeverity()` en
+  `packages/shared-types/src/severity.ts`, fuente única para `divoc-ops` y `divoc-drivers`
+- [x] Multiasignación con alerta preventiva no bloqueante — `apps/divoc-api/src/lib/conflict-detection.ts`,
+  ventana de solape de ±75min (`AVERAGE_SERVICE_DURATION_MIN`), warnings devueltos en
+  `POST /reservations/:id/assign` sin bloquear la asignación
+- [x] Migración aditiva `20260703011312_extend_operational_base_fase2` aplicada
+  (más `20260703011956_restore_vehicle_sentri_index` — restauró un índice declarado en
+  la migración pendiente de flotilla que no estaba reflejado en el schema)
+- [x] 8 pruebas nuevas (2 assignReservation con/sin conflicto + 6 conflict-detection) —
+  61 pruebas totales pasando
+- [x] `pnpm typecheck` limpio en los 9 workspaces, `pnpm build` limpio en apps afectadas
+
+### Notas DIVOC — Fase 3: clientes (cuentas por pagar) + pasajeros — 2026-07-03
+
+- [x] `Client`: 10 campos nuevos de cuentas por pagar (contacto AP, proceso de
+  facturación: a quién se envía/quién autoriza/quién paga, días de recepción)
+- [x] Nuevo modelo `Passenger` (frecuente/único, relación opcional a `Client`,
+  historial de viajes vía `Reservation.passengerId`)
+- [x] `Reservation.passengerId` opcional — `passengerName/Phone/Email` se conservan
+  como snapshot inmutable al momento de la reservación aunque el pasajero esté vinculado
+- [x] Migración aditiva `20260703015947_add_client_ap_fields_and_passengers` aplicada limpio
+- [x] Backend: `passengers.service.ts` + `routes/passengers.ts` (CRUD, búsqueda,
+  historial de viajes con ingreso/gasto por servicio), registrado en `app.ts`
+- [x] `apps/divoc-ops/src/pages/Pasajeros.tsx` — nueva página (lista, alta/edición,
+  historial con KPIs de inversión), agregada a router y sidebar
+- [x] `apps/divoc-ops/src/pages/Clientes.tsx` — nuevo tab "Datos de cobranza"
+- [x] `apps/divoc-ops/src/pages/Reservaciones.tsx` — autocomplete de pasajero
+  (selecciona existente o crea uno nuevo al vuelo) en el formulario de alta
+- [x] 6 pruebas nuevas (4 passengers.service + 2 createReservation con passengerId) —
+  67 pruebas totales pasando
+- [x] `pnpm typecheck` limpio en los 9 workspaces, `pnpm build` limpio en apps afectadas
+
+### Notas DIVOC — Fase 4: patrimonial financiero — 2026-07-03
+
+- [x] `VehicleStatus`: 6 estados (agregados `cleaning`, `incident`); `VehicleExpenseCategory`
+  (estacionamiento, lavado, casetas, insumos, focos, ponchaduras, otro); nuevo modelo
+  `VehicleExpense`; `Vehicle.pettyCashBalance` (ajuste manual, MVP)
+- [x] Corrección de fondo en `patrimonial-records.service.ts`: antes, **cualquier**
+  intervención (incluida limpieza) ponía la unidad en `maintenance` sin distinción de
+  tipo — ahora `interior_cleaning/exterior_cleaning/full_wash/detailing` mandan la unidad
+  a `cleaning`, el resto a `maintenance`. Sin esta corrección el estado `cleaning` habría
+  quedado sin usarse en ningún flujo real
+  - `createPatrimonialRecord` y `updatePatrimonialRecord` derivan el estado del tipo de
+    intervención; `releaseVehicleIfUnblocked` no cambió (libera a `available`)
+- [x] `vehicles.service.ts`: guard de `updateVehicle` endurecido — con una intervención
+  patrimonial activa, se bloquea **cualquier** cambio manual de estado (antes solo
+  bloqueaba si el destino no era `maintenance`, lo cual dejaba escapar `cleaning → available`)
+  - `incident` queda disponible como estado manual directo (sin pasar por patrimonial)
+  - Nuevo `getVehicleBalance(id, {from,to})`: ingresos (`Service.total`) − costos
+    (`VehicleExpense` + `PatrimonialRecord.finalCost`) = utilidad; `GET /api/vehicles/:id/balance`
+- [x] Backend: `vehicle-expenses.service.ts` + `routes/vehicle-expenses.ts` (CRUD completo
+  incl. delete), registrado en `app.ts`
+- [x] Migración aditiva `20260703171713_add_vehicle_expenses_and_status` aplicada limpio
+- [x] Frontend: `Flotilla.tsx` — 6 estados en selector/badges (`STATUSES`/`STATUS_LABELS`
+  locales, no vienen de shared-types) + widget de balance operativo en ficha de unidad;
+  `StatusBadge` (`variant="vehicle"`) actualizado con `cleaning`/`incident`
+- [x] Frontend: `Patrimonial.tsx` — nueva sección "Gastos de unidad" (alta + lista,
+  filtrable por unidad); filtro de unidades elegibles para intervención ampliado para
+  incluir `cleaning`/`incident` (antes solo `available`/`maintenance`)
+- [x] 12 pruebas nuevas (2 derivación cleaning/maintenance + 4 vehicles.service +
+  4 vehicle-expenses + 2 assign previas) — 77 pruebas totales pasando
+- [x] `pnpm typecheck` limpio en los 9 workspaces, `pnpm build` limpio en apps afectadas
+
+### Notas DIVOC — Fase 5: CFDI (alcance realista) + recordatorios manuales — 2026-07-03
+
+Sin integración PAC/SAT real y sin envío de correo automatizado — ambos quedan
+señalados como candidatos a Change Order (ver plan maestro). Esta fase construye lo
+que sí es responsabilidad del sistema hoy: CRUD de facturas y bitácora de cobranza.
+
+- [x] `Invoice`: + `evidenceNotes`, `reminderSentAt`, `lastReminderChannel`; nuevo
+  modelo `InvoiceReminder` (bitácora de recordatorios, mismo patrón que `ReservationEvent`)
+- [x] Migración aditiva `20260703180319_add_invoice_reminders` aplicada limpio
+- [x] Backend: `invoices.service.ts` + `routes/invoices.ts` — crear factura a partir de
+  `Service` completados y sin facturar de un cliente (suma automática del monto,
+  vincula los servicios en la misma transacción), editar folio/UUID/PDF/XML/estado,
+  registrar recordatorios, `GET /api/invoices/uninvoiced-services?clientId=` para el
+  flujo "crear desde servicios"
+- [x] `isOverdue` computado en cada lectura (`status === 'emitted' && dueAt < ahora`) sin
+  mutar la base — no hay cron en el stack, así que "vencida" se calcula al vuelo en
+  vez de transicionar el estado automáticamente; ops puede fijar el estado real con
+  "Marcar vencida"
+- [x] Marcar como pagada liquida el monto completo si no había pagos parciales
+  registrados (`amountPaid = amount`) — no hay libro de pagos parciales en este MVP
+- [x] Frontend: reemplazado el placeholder `Facturacion.tsx` — lista con filtro por
+  estado y aviso de vencidas, flujo "nueva factura" (selección de cliente → servicios
+  pendientes con checkboxes → folio/UUID/fechas/PDF/XML manuales), detalle con
+  evidencia administrativa, bitácora de recordatorios y acciones marcar pagada/vencida
+- [x] `StatusBadge` — nueva variante `invoice` (draft/emitted/paid/overdue/cancelled)
+- [x] 7 pruebas nuevas (creación con validación de elegibilidad, suma de montos,
+  bloqueo de facturas canceladas, liquidación al marcar pagada, recordatorios) —
+  84 pruebas totales pasando
+- [x] `pnpm typecheck` limpio en los 9 workspaces, `pnpm build` limpio en apps afectadas
+
+### Notas DIVOC — Fase 6: reportes — 2026-07-03 — CIERRA EL PLAN MAESTRO (Fases 2-6)
+
+- [x] Nuevo modelo `FuelLog` (litros, costo, odómetro, relación opcional a
+  reservación/chofer) — combustible nunca se había registrado en el sistema
+- [x] Corrección de deuda técnica al tocar `routes/reports.ts`: el `parseFilters` manual
+  sin validación se reemplazó por `reportFiltersSchema` (Zod) — cumple la regla de
+  CLAUDE.md que antes no se cumplía en este archivo
+- [x] **Bug preexistente corregido**: `Reportes.tsx` leía `localStorage.getItem('divoc_ops_token')`
+  en vez de `divoc_token` (la llave real usada en toda la app) — los reportes corrían
+  sin autenticación efectiva. Se corrigió al migrar la página a `lib/api.ts`, que ya
+  usa la llave correcta
+- [x] `reports.service.ts`: `category` agregado a `getTripsReport` (filtro + desglose
+  `byCategory`), filtro `vehicleId` en viajes/ingresos, `getFuelReport` (por unidad),
+  `getVehicleReport` (reutiliza `getVehicleBalance` de Fase 4 + costo de combustible),
+  `getPassengerReport` (viajes + inversión total de un pasajero)
+- [x] Backend: `fuel-logs.service.ts` + `routes/fuel-logs.ts` (mismo patrón CRUD que
+  `vehicle-expenses.service.ts`), 3 endpoints nuevos en `routes/reports.ts`
+  (`/fuel`, `/vehicles/:id`, `/passengers/:id`)
+- [x] Migración aditiva `20260703183936_add_fuel_logs` aplicada limpio
+- [x] Frontend: `Reportes.tsx` reescrito por completo — tema claro consistente con el
+  resto del panel (antes tenía un tema oscuro huérfano), presets diario/semanal/mensual
+  además del rango libre, 5 tipos de reporte (viajes/ingresos/combustible/por unidad/por
+  pasajero), descarga CSV vía `lib/api.ts` (ya no query-param token hack)
+- [x] `Flotilla.tsx`: formulario de carga de combustible + historial reciente en la
+  ficha de cada unidad
+- [x] 9 pruebas nuevas (3 fuel-logs + 6 reports: categoría, filtros, combustible por
+  unidad, reporte de unidad con combustible, reporte de pasajero) — 93 pruebas totales
+- [x] `pnpm typecheck` limpio en los 9 workspaces, `pnpm build` limpio, `divoc-api`
+  reiniciado y verificado con smoke test (rutas nuevas responden 401 sin auth, no 404 —
+  confirma registro correcto)
+
+**Plan maestro completo.** Fases 2-6 de "Notas DIVOC" implementadas y verificadas.
+Solo queda la Fase 6-futura (arnés vehicular, tablets, Starlink), explícitamente fuera
+de alcance por decisión del propio documento del cliente. No afecta producción — Hito 3
+sigue bloqueado por Janeth (DNS/datos/capacitación); este trabajo completo es la
+"Fase 2 del proyecto" (post-Hito 3) y no toca el código ya validado para el deploy
+pendiente.
+
 ## Open Questions
 
 - **Brand palette:** Janeth has not delivered logo or definitive color palette.

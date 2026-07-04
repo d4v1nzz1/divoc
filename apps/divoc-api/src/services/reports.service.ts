@@ -1,8 +1,10 @@
 import { prisma } from '@divoc/db'
+import { getVehicleBalance } from './vehicles.service'
 
 interface TripRow {
   id: string; folio: string; passengerName: string; pickup: string; dropoff: string
   scheduledAt: Date; status: string; channel: string; passengers: number
+  category: string | null
   client: { id: string; name: string; commercialName: string | null } | null
   driver: { id: string; name: string } | null
   vehicle: { id: string; plate: string; brand: string; model: string } | null
@@ -21,6 +23,7 @@ interface ServiceRow {
 export interface TripsReport {
   reservations: TripRow[]
   summary: { total: number; completed: number; cancelled: number; revenue: number }
+  byCategory: Record<string, number>
 }
 
 export interface RevenueReport {
@@ -35,6 +38,8 @@ export interface ReportFilters {
   to: Date
   clientId?: string
   driverId?: string
+  vehicleId?: string
+  category?: string
   status?: string
 }
 
@@ -44,6 +49,8 @@ export async function getTripsReport(filters: ReportFilters): Promise<TripsRepor
       scheduledAt: { gte: filters.from, lte: filters.to },
       ...(filters.clientId ? { clientId: filters.clientId } : {}),
       ...(filters.driverId ? { driverId: filters.driverId } : {}),
+      ...(filters.vehicleId ? { vehicleId: filters.vehicleId } : {}),
+      ...(filters.category ? { category: filters.category as never } : {}),
       ...(filters.status ? { status: filters.status as never } : {}),
     },
     select: {
@@ -56,6 +63,7 @@ export async function getTripsReport(filters: ReportFilters): Promise<TripsRepor
       status: true,
       channel: true,
       passengers: true,
+      category: true,
       client: { select: { id: true, name: true, commercialName: true } },
       driver: { select: { id: true, name: true } },
       vehicle: { select: { id: true, plate: true, brand: true, model: true } },
@@ -68,8 +76,13 @@ export async function getTripsReport(filters: ReportFilters): Promise<TripsRepor
   const completed = reservations.filter(r => r.status === 'completed').length
   const cancelled = reservations.filter(r => r.status === 'cancelled').length
   const revenue = reservations.reduce((s, r) => s + (r.service ? Number(r.service.total) : 0), 0)
+  const byCategory = reservations.reduce<Record<string, number>>((acc, r) => {
+    const key = r.category ?? 'sin_categoria'
+    acc[key] = (acc[key] ?? 0) + 1
+    return acc
+  }, {})
 
-  return { reservations, summary: { total, completed, cancelled, revenue } }
+  return { reservations, summary: { total, completed, cancelled, revenue }, byCategory }
 }
 
 export async function getRevenueReport(filters: ReportFilters): Promise<RevenueReport> {
@@ -79,6 +92,7 @@ export async function getRevenueReport(filters: ReportFilters): Promise<RevenueR
         scheduledAt: { gte: filters.from, lte: filters.to },
         ...(filters.clientId ? { clientId: filters.clientId } : {}),
         ...(filters.driverId ? { driverId: filters.driverId } : {}),
+        ...(filters.vehicleId ? { vehicleId: filters.vehicleId } : {}),
         status: 'completed',
       },
     },
@@ -125,6 +139,132 @@ export async function getRevenueReport(filters: ReportFilters): Promise<RevenueR
     byPaymentMethod,
     byDriver: Object.values(byDriver).sort((a, b) => b.revenue - a.revenue),
   }
+}
+
+export interface FuelReport {
+  logs: {
+    id: string; liters: unknown; cost: unknown; odometer: number | null; filledAt: Date
+    vehicle: { id: string; plate: string; brand: string; model: string }
+    driver: { id: string; name: string } | null
+  }[]
+  summary: { totalLiters: number; totalCost: number; count: number }
+  byVehicle: { vehicleId: string; plate: string; liters: number; cost: number; count: number }[]
+}
+
+export async function getFuelReport(filters: ReportFilters): Promise<FuelReport> {
+  const logs = await prisma.fuelLog.findMany({
+    where: {
+      filledAt: { gte: filters.from, lte: filters.to },
+      ...(filters.vehicleId ? { vehicleId: filters.vehicleId } : {}),
+      ...(filters.driverId ? { driverId: filters.driverId } : {}),
+    },
+    select: {
+      id: true,
+      liters: true,
+      cost: true,
+      odometer: true,
+      filledAt: true,
+      vehicle: { select: { id: true, plate: true, brand: true, model: true } },
+      driver: { select: { id: true, name: true } },
+    },
+    orderBy: { filledAt: 'desc' },
+  })
+
+  const totalLiters = logs.reduce((s, l) => s + Number(l.liters), 0)
+  const totalCost = logs.reduce((s, l) => s + Number(l.cost), 0)
+
+  const byVehicle = logs.reduce<Record<string, { vehicleId: string; plate: string; liters: number; cost: number; count: number }>>(
+    (acc, l) => {
+      const { id, plate } = l.vehicle
+      if (!acc[id]) acc[id] = { vehicleId: id, plate, liters: 0, cost: 0, count: 0 }
+      acc[id].liters += Number(l.liters)
+      acc[id].cost += Number(l.cost)
+      acc[id].count += 1
+      return acc
+    },
+    {},
+  )
+
+  return {
+    logs,
+    summary: { totalLiters, totalCost, count: logs.length },
+    byVehicle: Object.values(byVehicle).sort((a, b) => b.cost - a.cost),
+  }
+}
+
+export interface VehicleReport {
+  vehicle: { id: string; plate: string }
+  revenue: number
+  costs: number
+  expensesCost: number
+  patrimonialCost: number
+  fuelCost: number
+  utility: number
+  tripCount: number
+  fuelLiters: number
+}
+
+export async function getVehicleReport(vehicleId: string, filters: ReportFilters): Promise<VehicleReport> {
+  const [balance, fuelLogs] = await Promise.all([
+    getVehicleBalance(vehicleId, { from: filters.from.toISOString(), to: filters.to.toISOString() }),
+    prisma.fuelLog.findMany({
+      where: { vehicleId, filledAt: { gte: filters.from, lte: filters.to } },
+      select: { cost: true, liters: true },
+    }),
+  ])
+
+  const fuelCost = fuelLogs.reduce((s, l) => s + Number(l.cost), 0)
+  const fuelLiters = fuelLogs.reduce((s, l) => s + Number(l.liters), 0)
+  const costs = balance.costs + fuelCost
+
+  return {
+    vehicle: balance.vehicle,
+    revenue: balance.revenue,
+    costs,
+    expensesCost: balance.expensesCost,
+    patrimonialCost: balance.patrimonialCost,
+    fuelCost,
+    utility: balance.revenue - costs,
+    tripCount: balance.tripCount,
+    fuelLiters,
+  }
+}
+
+export interface PassengerReport {
+  passenger: { id: string; name: string }
+  tripCount: number
+  totalSpent: number
+  trips: {
+    id: string; folio: string; scheduledAt: Date; status: string
+    service: { total: unknown } | null
+  }[]
+}
+
+export async function getPassengerReport(passengerId: string, filters: ReportFilters): Promise<PassengerReport> {
+  const passenger = await prisma.passenger.findUnique({
+    where: { id: passengerId },
+    select: { id: true, name: true },
+  })
+  if (!passenger) throw Object.assign(new Error('Passenger not found'), { statusCode: 404 })
+
+  const trips = await prisma.reservation.findMany({
+    where: {
+      passengerId,
+      scheduledAt: { gte: filters.from, lte: filters.to },
+    },
+    select: {
+      id: true,
+      folio: true,
+      scheduledAt: true,
+      status: true,
+      service: { select: { total: true } },
+    },
+    orderBy: { scheduledAt: 'desc' },
+  })
+
+  const totalSpent = trips.reduce((s, t) => s + (t.service ? Number(t.service.total) : 0), 0)
+
+  return { passenger, tripCount: trips.length, totalSpent, trips }
 }
 
 export function toCSV(rows: Record<string, unknown>[]): string {

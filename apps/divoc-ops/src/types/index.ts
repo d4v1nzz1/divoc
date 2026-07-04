@@ -1,3 +1,5 @@
+import type { TripCategory } from '@divoc/shared-types'
+
 // Auth
 export interface AuthUser {
   id: string
@@ -55,6 +57,10 @@ export interface ReservationSummary {
   passengerName: string
   passengerPhone: string | null
   scheduledAt: string
+  scheduledEndAt: string | null
+  isMultiDay: boolean
+  category: TripCategory | null
+  directPayment: boolean
   pickup: string
   dropoff: string
   passengers: number
@@ -63,6 +69,7 @@ export interface ReservationSummary {
   driver: { id: string; name: string } | null
   vehicle: { id: string; plate: string; brand: string; model: string } | null
   client: { id: string; name: string } | null
+  passenger: { id: string; name: string; frequent: boolean } | null
   service: { id: string } | null
 }
 
@@ -92,18 +99,24 @@ export interface ReservationEvent {
 }
 
 // Vehicles
-export type VehicleStatus = 'available' | 'in_service' | 'maintenance' | 'inactive'
+export type VehicleStatus = 'available' | 'in_service' | 'maintenance' | 'cleaning' | 'incident' | 'inactive'
+export type VehicleSentriStatus = 'pending' | 'registered' | 'not_registered' | 'expired'
 
 export interface VehicleSummary {
   id: string
   plate: string
   econNumber: string | null
+  ownerName: string | null
+  vehicleType: string | null
   brand: string
   model: string
   year: number
   color: string | null
   capacity: number
   status: VehicleStatus
+  oilType: string | null
+  aquacarClubAmount: string | null
+  sentriStatus: VehicleSentriStatus
   lastService: string | null
   nextService: string | null
   createdAt: string
@@ -113,6 +126,154 @@ export interface VehicleDetail extends VehicleSummary {
   vin: string | null
   notes: string | null
   insurance: { policyNumber?: string; provider?: string; expiresAt?: string } | null
+}
+
+// Vehicle expenses
+export type VehicleExpenseCategory =
+  | 'parking' | 'car_wash' | 'tolls' | 'supplies' | 'light_bulbs' | 'tire_repair' | 'other'
+
+export interface VehicleExpense {
+  id: string
+  vehicleId: string
+  vehicle: { id: string; plate: string; brand: string; model: string }
+  patrimonialRecordId: string | null
+  category: VehicleExpenseCategory
+  amount: string
+  incurredAt: string
+  description: string | null
+  receiptUrl: string | null
+  recordedById: string | null
+  recordedBy: { id: string; name: string } | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface VehicleBalance {
+  vehicle: { id: string; plate: string }
+  pettyCashBalance: string | null
+  revenue: number
+  costs: number
+  expensesCost: number
+  patrimonialCost: number
+  utility: number
+  tripCount: number
+  expensesByCategory: Record<string, number>
+}
+
+// Fuel logs
+export interface FuelLog {
+  id: string
+  vehicleId: string
+  vehicle: { id: string; plate: string; brand: string; model: string }
+  reservationId: string | null
+  driverId: string | null
+  driver: { id: string; name: string } | null
+  liters: string
+  cost: string
+  odometer: number | null
+  filledAt: string
+  receiptUrl: string | null
+  notes: string | null
+  createdAt: string
+}
+
+// Reports
+export interface ReportFilters {
+  from?: string
+  to?: string
+  clientId?: string
+  driverId?: string
+  vehicleId?: string
+  category?: string
+  status?: string
+}
+
+export interface TripsReport {
+  reservations: {
+    id: string; folio: string; passengerName: string; pickup: string; dropoff: string
+    scheduledAt: string; status: string; channel: string; passengers: number
+    category: string | null
+    client: { id: string; name: string; commercialName: string | null } | null
+    driver: { id: string; name: string } | null
+    vehicle: { id: string; plate: string; brand: string; model: string } | null
+    service: { fare: string; tip: string; total: string; paymentMethod: string | null } | null
+  }[]
+  summary: { total: number; completed: number; cancelled: number; revenue: number }
+  byCategory: Record<string, number>
+}
+
+export interface RevenueReport {
+  services: {
+    fare: string; tip: string; total: string; paymentMethod: string | null; paidAt: string | null
+    reservation: {
+      folio: string; scheduledAt: string
+      client: { id: string; name: string } | null
+      driver: { id: string; name: string } | null
+    }
+  }[]
+  summary: { totalRevenue: number; totalFares: number; totalTips: number; count: number }
+  byPaymentMethod: Record<string, number>
+  byDriver: { name: string; revenue: number; count: number }[]
+}
+
+export interface FuelReport {
+  logs: {
+    id: string; liters: string; cost: string; odometer: number | null; filledAt: string
+    vehicle: { id: string; plate: string; brand: string; model: string }
+    driver: { id: string; name: string } | null
+  }[]
+  summary: { totalLiters: number; totalCost: number; count: number }
+  byVehicle: { vehicleId: string; plate: string; liters: number; cost: number; count: number }[]
+}
+
+export interface VehicleReport {
+  vehicle: { id: string; plate: string }
+  revenue: number
+  costs: number
+  expensesCost: number
+  patrimonialCost: number
+  fuelCost: number
+  utility: number
+  tripCount: number
+  fuelLiters: number
+}
+
+export interface PassengerReport {
+  passenger: { id: string; name: string }
+  tripCount: number
+  totalSpent: number
+  trips: {
+    id: string; folio: string; scheduledAt: string; status: string
+    service: { total: string } | null
+  }[]
+}
+
+export interface FleetSummary {
+  generatedAt: string
+  fleet: {
+    total: number
+    active: number
+    available: number
+    inService: number
+    maintenance: number
+    inactive: number
+    availabilityPct: number
+  }
+  interventions: {
+    active: number
+    overdue: number
+  }
+  maintenance: {
+    upcoming30Days: number
+    overdue: number
+  }
+  economics: {
+    monthlyRevenue: number
+    completedTripsThisMonth: number
+    averageRevenuePerTrip: number
+    estimatedIdleOpportunity: number
+    aquacarMonthlyCost: number
+  }
 }
 
 // Patrimonial
@@ -200,6 +361,47 @@ export interface ClientDetail extends ClientSummary {
   address: string | null
   contactRole: string | null
   paymentTerms: string | null
+  apContactName: string | null
+  apContactPhone: string | null
+  apContactEmail: string | null
+  apContactRole: string | null
+  apContactArea: string | null
+  apNotes: string | null
+  invoiceRecipient: string | null
+  invoiceAuthorizer: string | null
+  invoicePayer: string | null
+  receptionDays: number | null
+}
+
+// Passengers
+export interface PassengerSummary {
+  id: string
+  name: string
+  phone: string | null
+  email: string | null
+  frequent: boolean
+  clientId: string | null
+  client: { id: string; name: string } | null
+  createdAt: string
+}
+
+export interface PassengerDetail extends PassengerSummary {
+  notes: string | null
+  updatedAt: string
+}
+
+export interface PassengerTrip {
+  id: string
+  folio: string
+  status: ReservationStatus
+  operationalStatus: OperationalStatus | null
+  category: string | null
+  scheduledAt: string
+  pickup: string
+  dropoff: string
+  driver: { id: string; name: string } | null
+  vehicle: { id: string; plate: string } | null
+  service: { fare: string; tip: string; total: string } | null
 }
 
 export interface ClientStatement {
@@ -208,6 +410,54 @@ export interface ClientStatement {
   totalPaid: string
   overdueCount: number
   reservationCount: number
+}
+
+// Invoices
+export type InvoiceStatus = 'draft' | 'emitted' | 'paid' | 'overdue' | 'cancelled'
+export type ReminderChannel = 'email' | 'whatsapp' | 'phone' | 'in_person'
+
+export interface InvoiceServiceLine {
+  id: string
+  total: string
+  fare: string
+  tip: string
+  reservation: { id: string; folio: string; passengerName: string; scheduledAt: string }
+}
+
+export interface InvoiceSummary {
+  id: string
+  folio: string | null
+  uuid: string | null
+  clientId: string
+  client: { id: string; name: string; commercialName: string | null }
+  amount: string
+  amountPaid: string
+  currency: string
+  issuedAt: string
+  dueAt: string
+  status: InvoiceStatus
+  isOverdue: boolean
+  createdAt: string
+}
+
+export interface InvoiceReminder {
+  id: string
+  channel: ReminderChannel
+  sentAt: string
+  notes: string | null
+  sentBy: { id: string; name: string } | null
+}
+
+export interface InvoiceDetail extends InvoiceSummary {
+  pdfUrl: string | null
+  xmlUrl: string | null
+  evidenceNotes: string | null
+  reminderSentAt: string | null
+  lastReminderChannel: string | null
+  notes: string | null
+  updatedAt: string
+  services: InvoiceServiceLine[]
+  reminders: InvoiceReminder[]
 }
 
 // Audit logs
