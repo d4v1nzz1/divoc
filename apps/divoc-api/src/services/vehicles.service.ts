@@ -3,6 +3,7 @@ import type {
   CreateVehiclePayload,
   UpdateVehiclePayload,
   VehicleFilters,
+  VehicleBalanceFilters,
 } from '@divoc/shared-types'
 import { ACTIVE_PATRIMONIAL_STATUSES } from '@divoc/shared-types'
 
@@ -29,12 +30,17 @@ const vehicleSummarySelect = {
   id: true,
   plate: true,
   econNumber: true,
+  ownerName: true,
+  vehicleType: true,
   brand: true,
   model: true,
   year: true,
   color: true,
   capacity: true,
   status: true,
+  oilType: true,
+  aquacarClubAmount: true,
+  sentriStatus: true,
   lastService: true,
   nextService: true,
   createdAt: true,
@@ -88,6 +94,151 @@ export async function getVehicle(id: string) {
   return vehicle
 }
 
+export async function getVehicleBalance(id: string, filters: VehicleBalanceFilters) {
+  const vehicle = await prisma.vehicle.findUnique({
+    where: { id },
+    select: { id: true, plate: true, pettyCashBalance: true },
+  })
+  if (!vehicle) {
+    throw Object.assign(new Error('Vehicle not found'), { statusCode: 404 })
+  }
+
+  const from = filters.from ? new Date(filters.from) : undefined
+  const to = filters.to ? new Date(filters.to) : undefined
+  const dateRange = (from || to) ? { ...(from && { gte: from }), ...(to && { lte: to }) } : undefined
+
+  const [services, expenses, patrimonialRecords] = await prisma.$transaction([
+    prisma.service.findMany({
+      where: {
+        reservation: {
+          vehicleId: id,
+          status: 'completed',
+          ...(dateRange && { completedAt: dateRange }),
+        },
+      },
+      select: { total: true },
+    }),
+    prisma.vehicleExpense.findMany({
+      where: {
+        vehicleId: id,
+        ...(dateRange && { incurredAt: dateRange }),
+      },
+      select: { amount: true, category: true },
+    }),
+    prisma.patrimonialRecord.findMany({
+      where: {
+        vehicleId: id,
+        finalCost: { not: null },
+        ...(dateRange && { completedAt: dateRange }),
+      },
+      select: { finalCost: true },
+    }),
+  ])
+
+  const revenue = services.reduce((sum, s) => sum + Number(s.total), 0)
+  const expensesCost = expenses.reduce((sum, e) => sum + Number(e.amount), 0)
+  const patrimonialCost = patrimonialRecords.reduce((sum, r) => sum + Number(r.finalCost ?? 0), 0)
+  const costs = expensesCost + patrimonialCost
+
+  return {
+    vehicle: { id: vehicle.id, plate: vehicle.plate },
+    pettyCashBalance: vehicle.pettyCashBalance,
+    revenue,
+    costs,
+    expensesCost,
+    patrimonialCost,
+    utility: revenue - costs,
+    tripCount: services.length,
+    expensesByCategory: expenses.reduce<Record<string, number>>((acc, e) => {
+      acc[e.category] = (acc[e.category] ?? 0) + Number(e.amount)
+      return acc
+    }, {}),
+  }
+}
+
+export async function getFleetSummary() {
+  const now = new Date()
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
+  const next30 = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000)
+
+  const [vehicles, activeRecords, monthlyServices] = await prisma.$transaction([
+    prisma.vehicle.findMany({
+      select: {
+        id: true,
+        status: true,
+        nextService: true,
+        aquacarClubAmount: true,
+      },
+    }),
+    prisma.patrimonialRecord.findMany({
+      where: { status: { in: [...ACTIVE_PATRIMONIAL_STATUSES] as never[] } },
+      select: { id: true, estimatedEndAt: true },
+    }),
+    prisma.service.findMany({
+      where: {
+        reservation: {
+          status: 'completed',
+          completedAt: { gte: monthStart },
+        },
+      },
+      select: { total: true },
+    }),
+  ])
+
+  const total = vehicles.length
+  const available = vehicles.filter(vehicle => vehicle.status === 'available').length
+  const inService = vehicles.filter(vehicle => vehicle.status === 'in_service').length
+  const maintenance = vehicles.filter(vehicle => vehicle.status === 'maintenance').length
+  const inactive = vehicles.filter(vehicle => vehicle.status === 'inactive').length
+  const activeVehicles = total - inactive
+  const upcomingMaintenance = vehicles.filter(vehicle =>
+    vehicle.nextService && vehicle.nextService >= now && vehicle.nextService <= next30,
+  ).length
+  const overdueMaintenance = vehicles.filter(vehicle =>
+    vehicle.nextService && vehicle.nextService < now,
+  ).length
+  const overdueInterventions = activeRecords.filter(record =>
+    record.estimatedEndAt && record.estimatedEndAt < now,
+  ).length
+  const monthlyRevenue = monthlyServices.reduce((sum, service) => sum + Number(service.total), 0)
+  const averageRevenuePerTrip = monthlyServices.length > 0
+    ? monthlyRevenue / monthlyServices.length
+    : 0
+  const estimatedIdleOpportunity = available * averageRevenuePerTrip * 4
+  const aquacarMonthlyCost = vehicles.reduce(
+    (sum, vehicle) => sum + Number(vehicle.aquacarClubAmount ?? 0),
+    0,
+  )
+
+  return {
+    generatedAt: now.toISOString(),
+    fleet: {
+      total,
+      active: activeVehicles,
+      available,
+      inService,
+      maintenance,
+      inactive,
+      availabilityPct: activeVehicles > 0 ? Math.round((available / activeVehicles) * 100) : 0,
+    },
+    interventions: {
+      active: activeRecords.length,
+      overdue: overdueInterventions,
+    },
+    maintenance: {
+      upcoming30Days: upcomingMaintenance,
+      overdue: overdueMaintenance,
+    },
+    economics: {
+      monthlyRevenue,
+      completedTripsThisMonth: monthlyServices.length,
+      averageRevenuePerTrip,
+      estimatedIdleOpportunity,
+      aquacarMonthlyCost,
+    },
+  }
+}
+
 export async function createVehicle(
   data: CreateVehiclePayload,
   userId: string,
@@ -98,6 +249,8 @@ export async function createVehicle(
       data: {
         plate: data.plate.trim().toUpperCase(),
         econNumber: data.econNumber?.trim(),
+        ownerName: data.ownerName?.trim(),
+        vehicleType: data.vehicleType?.trim(),
         brand: data.brand.trim(),
         model: data.model.trim(),
         year: data.year,
@@ -105,6 +258,9 @@ export async function createVehicle(
         capacity: data.capacity,
         vin: data.vin?.trim().toUpperCase(),
         insurance: data.insurance,
+        oilType: data.oilType?.trim(),
+        aquacarClubAmount: data.aquacarClubAmount,
+        sentriStatus: (data.sentriStatus ?? 'pending') as never,
         status: (data.status ?? 'available') as never,
         notes: data.notes?.trim(),
         lastService: data.lastService ? new Date(data.lastService) : undefined,
@@ -140,7 +296,10 @@ export async function updateVehicle(
     throw Object.assign(new Error('Vehicle not found'), { statusCode: 404 })
   }
 
-  if (data.status !== undefined && data.status !== 'maintenance') {
+  if (data.status !== undefined) {
+    // While a patrimonial intervention is active, it owns the vehicle status
+    // (maintenance/cleaning) — the only way out is releasing/cancelling the
+    // record, not a manual status edit here.
     const activePatrimonialRecord = await prisma.patrimonialRecord.findFirst({
       where: {
         vehicleId: id,
@@ -162,6 +321,8 @@ export async function updateVehicle(
       data: {
         ...(data.plate !== undefined && { plate: data.plate.trim().toUpperCase() }),
         ...(data.econNumber !== undefined && { econNumber: data.econNumber?.trim() || null }),
+        ...(data.ownerName !== undefined && { ownerName: data.ownerName?.trim() || null }),
+        ...(data.vehicleType !== undefined && { vehicleType: data.vehicleType?.trim() || null }),
         ...(data.brand !== undefined && { brand: data.brand.trim() }),
         ...(data.model !== undefined && { model: data.model.trim() }),
         ...(data.year !== undefined && { year: data.year }),
@@ -169,6 +330,9 @@ export async function updateVehicle(
         ...(data.capacity !== undefined && { capacity: data.capacity }),
         ...(data.vin !== undefined && { vin: data.vin?.trim().toUpperCase() || null }),
         ...(data.insurance !== undefined && { insurance: data.insurance ?? Prisma.JsonNull }),
+        ...(data.oilType !== undefined && { oilType: data.oilType?.trim() || null }),
+        ...(data.aquacarClubAmount !== undefined && { aquacarClubAmount: data.aquacarClubAmount ?? null }),
+        ...(data.sentriStatus !== undefined && { sentriStatus: data.sentriStatus as never }),
         ...(data.status !== undefined && { status: data.status as never }),
         ...(data.notes !== undefined && { notes: data.notes?.trim() || null }),
         ...(data.lastService !== undefined && {

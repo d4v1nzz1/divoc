@@ -4,6 +4,7 @@ import {
   AlertCircle,
   CalendarClock,
   CheckCircle2,
+  DollarSign,
   Loader2,
   Plus,
   ShieldCheck,
@@ -16,6 +17,7 @@ import SkeletonRow from '@/components/ui/SkeletonRow'
 import EmptyState from '@/components/ui/EmptyState'
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
+import { VEHICLE_EXPENSE_CATEGORIES, VEHICLE_EXPENSE_CATEGORY_LABELS } from '@divoc/shared-types'
 import {
   ACTIVE_PATRIMONIAL_STATUSES,
   isPatrimonialOverdue,
@@ -32,6 +34,7 @@ import type {
   PatrimonialRecord,
   PatrimonialStatus,
   PatrimonialType,
+  VehicleExpense,
   VehicleSummary,
 } from '@/types'
 
@@ -324,18 +327,161 @@ function InterventionModal({
   )
 }
 
+// ---------- Vehicle expenses ----------
+
+function ExpenseModal({
+  vehicles,
+  defaultVehicleId,
+  onClose,
+  onSaved,
+}: {
+  vehicles: VehicleSummary[]
+  defaultVehicleId: string
+  onClose: () => void
+  onSaved: () => void
+}) {
+  const [vehicleId, setVehicleId] = useState(defaultVehicleId)
+  const [category, setCategory] = useState<typeof VEHICLE_EXPENSE_CATEGORIES[number]>('parking')
+  const [amount, setAmount] = useState('')
+  const [incurredAt, setIncurredAt] = useState(localDate())
+  const [description, setDescription] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function submit() {
+    if (!vehicleId || !amount) {
+      setError('Unidad y monto son requeridos.')
+      return
+    }
+    setBusy(true); setError('')
+    try {
+      await api.vehicleExpenses.create({
+        vehicleId,
+        category,
+        amount: parseFloat(amount),
+        incurredAt: toIso(incurredAt),
+        description: description.trim() || undefined,
+      })
+      onSaved(); onClose()
+    } catch (requestError) {
+      setError((requestError as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const input = 'w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-gold/40 text-divoc-ink'
+  const label = 'block text-xs font-medium text-slate-500 mb-1'
+
+  return (
+    <Modal title="Nuevo gasto de unidad" onClose={onClose} size="lg">
+      {error && <p className="mb-4 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-500">{error}</p>}
+      <div className="grid grid-cols-2 gap-4">
+        <div className="col-span-2">
+          <label className={label}>Unidad *</label>
+          <select className={input} value={vehicleId} onChange={event => setVehicleId(event.target.value)}>
+            <option value="">— Seleccionar —</option>
+            {vehicles.map(v => <option key={v.id} value={v.id}>{v.plate} — {v.brand} {v.model}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className={label}>Categoría *</label>
+          <select className={input} value={category} onChange={event => setCategory(event.target.value as typeof category)}>
+            {VEHICLE_EXPENSE_CATEGORIES.map(c => <option key={c} value={c}>{VEHICLE_EXPENSE_CATEGORY_LABELS[c]}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className={label}>Monto (MXN) *</label>
+          <input type="number" min="0" step="0.01" className={input} value={amount} onChange={event => setAmount(event.target.value)} placeholder="0.00" />
+        </div>
+        <div>
+          <label className={label}>Fecha *</label>
+          <input type="date" className={input} value={incurredAt} onChange={event => setIncurredAt(event.target.value)} />
+        </div>
+        <div className="col-span-2">
+          <label className={label}>Descripción</label>
+          <input className={input} value={description} onChange={event => setDescription(event.target.value)} placeholder="Detalle del gasto" />
+        </div>
+      </div>
+      <div className="mt-6 flex justify-end gap-3 border-t border-slate-100 pt-4">
+        <button onClick={onClose} className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm text-slate-600 hover:border-slate-300">
+          Cancelar
+        </button>
+        <button onClick={submit} disabled={busy}
+          className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-divoc-gold to-divoc-gold-2 px-5 py-2.5 text-sm font-semibold text-divoc-navy disabled:opacity-50">
+          {busy && <Loader2 className="h-4 w-4 animate-spin" />}
+          Registrar gasto
+        </button>
+      </div>
+    </Modal>
+  )
+}
+
+function ExpensesSection({ vehicleId, refreshKey }: { vehicleId: string; refreshKey: number }) {
+  const [result, setResult] = useState<Paginated<VehicleExpense> | null>(null)
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    setLoading(true)
+    const params: Record<string, string | number> = { page: 1, limit: 10 }
+    if (vehicleId) params.vehicleId = vehicleId
+    api.vehicleExpenses.list(params)
+      .then(setResult)
+      .catch(() => {})
+      .finally(() => setLoading(false))
+  }, [vehicleId, refreshKey])
+
+  if (loading) return <SkeletonRow cols={5} />
+  if (!result?.data.length) {
+    return <EmptyState title="Sin gastos registrados" subtitle="Estacionamientos, lavados, casetas e insumos aparecerán aquí." />
+  }
+
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="border-b border-slate-100">
+            {['Unidad', 'Categoría', 'Fecha', 'Descripción', 'Monto'].map(header => (
+              <th key={header} className="whitespace-nowrap px-5 py-3.5 text-left text-xs font-semibold uppercase tracking-wide text-slate-400">
+                {header}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-50">
+          {result.data.map(expense => (
+            <tr key={expense.id}>
+              <td className="px-5 py-4">
+                <p className="font-mono font-medium text-divoc-ink">{expense.vehicle.plate}</p>
+                <p className="text-xs text-slate-400">{expense.vehicle.brand} {expense.vehicle.model}</p>
+              </td>
+              <td className="px-5 py-4 text-divoc-ink">{VEHICLE_EXPENSE_CATEGORY_LABELS[expense.category]}</td>
+              <td className="px-5 py-4 text-xs text-slate-500">{fmt.date(expense.incurredAt)}</td>
+              <td className="px-5 py-4 text-slate-600">{expense.description || '—'}</td>
+              <td className="px-5 py-4 font-semibold text-divoc-ink">{fmt.currencyDecimal(expense.amount)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 export default function Patrimonial() {
   const [searchParams, setSearchParams] = useSearchParams()
   const vehicleId = searchParams.get('vehicleId') ?? ''
   const [result, setResult] = useState<Paginated<PatrimonialRecord> | null>(null)
   const [activeRecords, setActiveRecords] = useState<PatrimonialRecord[]>([])
   const [vehicles, setVehicles] = useState<VehicleSummary[]>([])
+  const [allVehicles, setAllVehicles] = useState<VehicleSummary[]>([])
   const [view, setView] = useState<ViewFilter>('active')
   const [type, setType] = useState('')
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [editing, setEditing] = useState<PatrimonialRecord | null | 'new'>(null)
+  const [showExpenseModal, setShowExpenseModal] = useState(false)
+  const [expensesRefreshKey, setExpensesRefreshKey] = useState(0)
 
   const load = useCallback(() => {
     setLoading(true)
@@ -355,8 +501,9 @@ export default function Patrimonial() {
         const blockedVehicleIds = new Set(activeResult.data.map(record => record.vehicle.id))
         setResult(records)
         setActiveRecords(activeResult.data)
+        setAllVehicles(vehicleResult.data)
         setVehicles(vehicleResult.data.filter(vehicle =>
-          (vehicle.status === 'available' || vehicle.status === 'maintenance')
+          !['in_service', 'inactive'].includes(vehicle.status)
           && !blockedVehicleIds.has(vehicle.id)))
       })
       .catch(requestError => setError(requestError.message))
@@ -562,6 +709,22 @@ export default function Patrimonial() {
             </button>
           </div>
         )}
+
+        <div className="mt-8 mb-4 flex flex-wrap items-center gap-3">
+          <h2 className="flex items-center gap-2 text-lg font-semibold text-divoc-ink">
+            <DollarSign className="h-5 w-5 text-divoc-gold" /> Gastos de unidad
+          </h2>
+          {vehicleId && filteredVehicle && (
+            <span className="text-xs text-slate-400">Filtrado por {filteredVehicle.plate}</span>
+          )}
+          <button onClick={() => setShowExpenseModal(true)}
+            className="ml-auto flex items-center gap-2 rounded-xl bg-gradient-to-r from-divoc-gold to-divoc-gold-2 px-5 py-2 text-sm font-semibold text-divoc-navy shadow-gold hover:opacity-90">
+            <Plus className="h-4 w-4" /> Nuevo gasto
+          </button>
+        </div>
+        <div className="overflow-hidden rounded-2xl bg-white shadow-lux">
+          <ExpensesSection vehicleId={vehicleId} refreshKey={expensesRefreshKey} />
+        </div>
       </div>
 
       {editing !== null && (
@@ -570,6 +733,15 @@ export default function Patrimonial() {
           vehicles={vehicles}
           onClose={() => setEditing(null)}
           onSaved={load}
+        />
+      )}
+
+      {showExpenseModal && (
+        <ExpenseModal
+          vehicles={allVehicles}
+          defaultVehicleId={vehicleId}
+          onClose={() => setShowExpenseModal(false)}
+          onSaved={() => setExpensesRefreshKey(key => key + 1)}
         />
       )}
     </>

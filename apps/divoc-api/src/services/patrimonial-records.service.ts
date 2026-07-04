@@ -3,11 +3,23 @@ import {
   ACTIVE_PATRIMONIAL_STATUSES,
   type CreatePatrimonialRecordPayload,
   type PatrimonialRecordFilters,
+  type PatrimonialType,
   type ReleasePatrimonialRecordPayload,
   type UpdatePatrimonialRecordPayload,
 } from '@divoc/shared-types'
 
 const activeStatuses = [...ACTIVE_PATRIMONIAL_STATUSES]
+
+const CLEANING_TYPES: readonly PatrimonialType[] = [
+  'interior_cleaning', 'exterior_cleaning', 'full_wash', 'detailing',
+]
+
+// Cleaning-type interventions block the unit as `cleaning`, everything else as
+// `maintenance` — keeps the client's requested 6-state vehicle status meaningful
+// instead of collapsing every intervention into a single "maintenance" bucket.
+function vehicleStatusForPatrimonialType(type: PatrimonialType): 'maintenance' | 'cleaning' {
+  return CLEANING_TYPES.includes(type) ? 'cleaning' : 'maintenance'
+}
 
 const recordSelect = {
   id: true,
@@ -113,7 +125,7 @@ export async function createPatrimonialRecord(
 
       await tx.vehicle.update({
         where: { id: data.vehicleId },
-        data: { status: 'maintenance' },
+        data: { status: vehicleStatusForPatrimonialType(data.type) },
       })
       await tx.auditLog.create({
         data: {
@@ -147,7 +159,7 @@ export async function updatePatrimonialRecord(
     return await prisma.$transaction(async tx => {
       const existing = await tx.patrimonialRecord.findUnique({
         where: { id },
-        select: { id: true, vehicleId: true, status: true },
+        select: { id: true, vehicleId: true, status: true, type: true },
       })
       if (!existing) throw statusError('Patrimonial record not found', 404)
       if (existing.status === 'released' || existing.status === 'cancelled') {
@@ -184,7 +196,7 @@ export async function updatePatrimonialRecord(
       } else {
         await tx.vehicle.update({
           where: { id: existing.vehicleId },
-          data: { status: 'maintenance' },
+          data: { status: vehicleStatusForPatrimonialType((data.type ?? existing.type) as PatrimonialType) },
         })
       }
 

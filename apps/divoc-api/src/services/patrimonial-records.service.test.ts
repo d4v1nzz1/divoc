@@ -35,6 +35,7 @@ import { prisma } from '@divoc/db'
 import {
   createPatrimonialRecord,
   releasePatrimonialRecord,
+  updatePatrimonialRecord,
 } from './patrimonial-records.service'
 
 const record = {
@@ -100,6 +101,47 @@ describe('patrimonial-records.service', () => {
         }),
       }),
     )
+  })
+
+  it('puts the vehicle in cleaning status for a cleaning-type intervention', async () => {
+    vi.mocked(prisma.vehicle.findUnique).mockResolvedValue({
+      id: record.vehicle.id,
+      status: 'available',
+    } as never)
+    vi.mocked(prisma.patrimonialRecord.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.patrimonialRecord.create).mockResolvedValue({
+      ...record, type: 'full_wash',
+    } as never)
+
+    await createPatrimonialRecord({
+      vehicleId: record.vehicle.id,
+      type: 'full_wash',
+      status: 'scheduled',
+      priority: 'medium',
+      startedAt: '2026-06-18T12:00:00.000Z',
+    }, 'user-1', null)
+
+    expect(prisma.vehicle.update).toHaveBeenCalledWith({
+      where: { id: record.vehicle.id },
+      data: { status: 'cleaning' },
+    })
+  })
+
+  it('re-derives maintenance/cleaning on update when the intervention stays active', async () => {
+    vi.mocked(prisma.patrimonialRecord.findUnique).mockResolvedValue({
+      id: record.id,
+      vehicleId: record.vehicle.id,
+      status: 'in_cleaning',
+      type: 'interior_cleaning',
+    } as never)
+    vi.mocked(prisma.patrimonialRecord.update).mockResolvedValue(record as never)
+
+    await updatePatrimonialRecord(record.id, { priority: 'high' }, 'user-1', null)
+
+    expect(prisma.vehicle.update).toHaveBeenCalledWith({
+      where: { id: record.vehicle.id },
+      data: { status: 'cleaning' },
+    })
   })
 
   it('releases the vehicle when no active intervention remains', async () => {
