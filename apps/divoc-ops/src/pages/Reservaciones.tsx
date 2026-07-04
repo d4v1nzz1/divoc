@@ -8,6 +8,7 @@ import SkeletonRow from '@/components/ui/SkeletonRow'
 import EmptyState from '@/components/ui/EmptyState'
 import Modal from '@/components/ui/Modal'
 import LocationAutocomplete from '@/components/ui/LocationAutocomplete'
+import { TRIP_CATEGORIES, TRIP_CATEGORY_LABELS } from '@divoc/shared-types'
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
 import {
@@ -25,6 +26,7 @@ import type {
   VehicleSummary,
   Paginated,
   OperationalStatus,
+  PassengerSummary,
 } from '@/types'
 
 const STATUSES = ['pending','confirmed','assigned','in_progress','completed','cancelled','no_show']
@@ -104,6 +106,7 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
   const [paymentMethod, setPaymentMethod] = useState('cash')
   const [events, setEvents] = useState<ReservationEvent[]>([])
   const [correctionReason, setCorrectionReason] = useState('')
+  const [assignWarnings, setAssignWarnings] = useState<string[]>([])
 
   useEffect(() => {
     api.reservations.get(id).then(r => {
@@ -141,6 +144,21 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
       {error && (
         <div className="mb-4 flex items-center gap-2 bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-red-600 text-sm">
           <AlertCircle className="w-4 h-4 shrink-0" /> {error}
+        </div>
+      )}
+
+      {/* Non-blocking scheduling-conflict warnings — client wants multi-assignment
+          to stay possible, just flagged before ops confirms it */}
+      {assignWarnings.length > 0 && (
+        <div className="mb-4 space-y-1.5 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
+          {assignWarnings.map((w, i) => (
+            <div key={i} className="flex items-start gap-2 text-amber-700 text-sm">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" /> {w}
+            </div>
+          ))}
+          <button onClick={() => setAssignWarnings([])} className="text-xs text-amber-600 underline">
+            Descartar aviso
+          </button>
         </div>
       )}
 
@@ -184,6 +202,25 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-0.5">Pasajeros / Equipaje</p>
           <p className="text-divoc-ink">{res.passengers} pax · {res.luggage} maletas</p>
         </div>
+        {(res.category || res.directPayment || res.isMultiDay) && (
+          <div className="md:col-span-2 flex flex-wrap gap-2">
+            {res.category && (
+              <span className="text-xs px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-medium">
+                {TRIP_CATEGORY_LABELS[res.category]}
+              </span>
+            )}
+            {res.directPayment && (
+              <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-medium">
+                Cobro directo
+              </span>
+            )}
+            {res.isMultiDay && (
+              <span className="text-xs px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 font-medium">
+                Multi-día{res.scheduledEndAt ? ` · hasta ${fmt.date(res.scheduledEndAt)}` : ''}
+              </span>
+            )}
+          </div>
+        )}
         {res.client && (
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-0.5">Cliente</p>
@@ -273,7 +310,22 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
             </div>
           </div>
           <div className="flex gap-2">
-            <button onClick={() => action(() => api.reservations.assign(res.id, assignDriverId, assignVehicleId))}
+            <button
+              onClick={async () => {
+                setBusy(true); setError('')
+                try {
+                  const r = await api.reservations.assign(res.id, assignDriverId, assignVehicleId)
+                  setRes(r.reservation)
+                  setAssignWarnings(r.warnings ?? [])
+                  api.reservations.events(id).then(result => setEvents(result.events)).catch(() => {})
+                  onUpdated()
+                  setShowAssign(false)
+                } catch (e) {
+                  setError((e as Error).message)
+                } finally {
+                  setBusy(false)
+                }
+              }}
               disabled={!assignDriverId || !assignVehicleId || busy}
               className="px-4 py-2 rounded-xl bg-divoc-gold text-divoc-navy text-sm font-semibold hover:opacity-90 transition disabled:opacity-40">
               {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Confirmar asignación'}
@@ -422,30 +474,67 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
 
 function NewReservationModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
   const [form, setForm] = useState({
-    passengerName: '', passengerPhone: '', passengerEmail: '',
+    passengerName: '', passengerPhone: '', passengerEmail: '', passengerId: '',
     pickup: '', dropoff: '', fecha: '', hora: '',
     passengers: '1', luggage: '0', channel: 'phone',
     notes: '', internalNotes: '',
+    category: '', directPayment: false, isMultiDay: false, fechaFin: '',
   })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [passengerSuggestions, setPassengerSuggestions] = useState<PassengerSummary[]>([])
+  const [showSuggestions, setShowSuggestions] = useState(false)
 
-  function set(k: string, v: string) { setForm(f => ({ ...f, [k]: v })) }
+  function set(k: string, v: string | boolean) { setForm(f => ({ ...f, [k]: v })) }
+
+  // Passenger autocomplete — select an existing passenger or keep typing to create a one-off
+  useEffect(() => {
+    if (form.passengerId || form.passengerName.trim().length < 2) {
+      setPassengerSuggestions([])
+      return
+    }
+    const timer = setTimeout(() => {
+      api.passengers.list({ search: form.passengerName.trim(), limit: 5 })
+        .then(r => { setPassengerSuggestions(r.data); setShowSuggestions(true) })
+        .catch(() => {})
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [form.passengerName, form.passengerId])
+
+  function selectPassenger(p: PassengerSummary) {
+    setForm(f => ({
+      ...f,
+      passengerId: p.id,
+      passengerName: p.name,
+      passengerPhone: p.phone ?? f.passengerPhone,
+      passengerEmail: p.email ?? f.passengerEmail,
+    }))
+    setShowSuggestions(false)
+  }
 
   async function submit() {
     if (!form.passengerName || !form.pickup || !form.dropoff || !form.fecha || !form.hora) {
       setError('Nombre, origen, destino, fecha y hora son requeridos.')
       return
     }
+    if (form.isMultiDay && !form.fechaFin) {
+      setError('La fecha de término es requerida para viajes multi-día.')
+      return
+    }
     setBusy(true); setError('')
     try {
       await api.reservations.create({
+        passengerId: form.passengerId || undefined,
         passengerName: form.passengerName.trim(),
         passengerPhone: form.passengerPhone.trim() || undefined,
         passengerEmail: form.passengerEmail.trim() || undefined,
         pickup: form.pickup.trim(),
         dropoff: form.dropoff.trim(),
         scheduledAt: new Date(`${form.fecha}T${form.hora}:00`).toISOString(),
+        scheduledEndAt: form.isMultiDay ? new Date(`${form.fechaFin}T23:59:59`).toISOString() : undefined,
+        isMultiDay: form.isMultiDay,
+        category: form.category || undefined,
+        directPayment: form.directPayment,
         passengers: parseInt(form.passengers) || 1,
         luggage: parseInt(form.luggage) || 0,
         channel: form.channel,
@@ -469,9 +558,37 @@ function NewReservationModal({ onClose, onCreated }: { onClose: () => void; onCr
       {error && <p className="mb-4 text-sm text-red-500 bg-red-50 border border-red-100 rounded-xl px-4 py-3">{error}</p>}
       <div className="space-y-4">
         <div className="grid grid-cols-2 gap-4">
-          <div className="col-span-2">
+          <div className="col-span-2 relative">
             <label className={labelClass}>Nombre del pasajero *</label>
-            <input className={inputClass} value={form.passengerName} onChange={e => set('passengerName', e.target.value)} placeholder="Nombre completo" />
+            <input
+              className={inputClass}
+              value={form.passengerName}
+              onChange={e => {
+                set('passengerName', e.target.value)
+                if (form.passengerId) set('passengerId', '')
+              }}
+              onFocus={() => passengerSuggestions.length > 0 && setShowSuggestions(true)}
+              onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
+              placeholder="Nombre completo — escribe para buscar pasajeros existentes"
+            />
+            {form.passengerId && (
+              <span className="absolute right-3 top-8 text-[11px] font-medium text-emerald-600">Pasajero vinculado</span>
+            )}
+            {showSuggestions && passengerSuggestions.length > 0 && (
+              <div className="absolute z-10 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-lux overflow-hidden">
+                {passengerSuggestions.map(p => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => selectPassenger(p)}
+                    className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 transition flex items-center justify-between gap-2"
+                  >
+                    <span className="text-divoc-ink">{p.name}</span>
+                    <span className="text-xs text-slate-400">{p.phone ?? p.email ?? ''}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           <div>
             <label className={labelClass}>Teléfono</label>
@@ -519,6 +636,29 @@ function NewReservationModal({ onClose, onCreated }: { onClose: () => void; onCr
               {CHANNELS.map(c => <option key={c} value={c}>{c}</option>)}
             </select>
           </div>
+          <div>
+            <label className={labelClass}>Categoría de viaje</label>
+            <select className={inputClass} value={form.category} onChange={e => set('category', e.target.value)}>
+              <option value="">— Sin categoría —</option>
+              {TRIP_CATEGORIES.map(c => <option key={c} value={c}>{TRIP_CATEGORY_LABELS[c]}</option>)}
+            </select>
+          </div>
+          <div className="flex items-end pb-2 gap-4">
+            <label className="flex items-center gap-2 text-sm text-slate-600">
+              <input type="checkbox" checked={form.directPayment} onChange={e => set('directPayment', e.target.checked)} />
+              Cobro directo
+            </label>
+            <label className="flex items-center gap-2 text-sm text-slate-600">
+              <input type="checkbox" checked={form.isMultiDay} onChange={e => set('isMultiDay', e.target.checked)} />
+              Viaje multi-día
+            </label>
+          </div>
+          {form.isMultiDay && (
+            <div>
+              <label className={labelClass}>Fecha de término *</label>
+              <input type="date" className={inputClass} value={form.fechaFin} onChange={e => set('fechaFin', e.target.value)} min={form.fecha || undefined} />
+            </div>
+          )}
           <div className="col-span-2">
             <label className={labelClass}>Notas del pasajero</label>
             <textarea rows={2} className={`${inputClass} resize-none`} value={form.notes} onChange={e => set('notes', e.target.value)} placeholder="Instrucciones, preferencias…" />

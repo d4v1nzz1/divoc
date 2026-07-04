@@ -13,12 +13,20 @@ type FormData = {
   rfc: string; name: string; commercialName: string; address: string;
   phone: string; email: string; contactName: string; contactRole: string;
   creditDays: string; creditLimit: string; paymentTerms: string; active: string;
+  apContactName: string; apContactPhone: string; apContactEmail: string;
+  apContactRole: string; apContactArea: string; apNotes: string;
+  invoiceRecipient: string; invoiceAuthorizer: string; invoicePayer: string;
+  receptionDays: string;
 }
 
 const emptyForm: FormData = {
   rfc: '', name: '', commercialName: '', address: '',
   phone: '', email: '', contactName: '', contactRole: '',
   creditDays: '0', creditLimit: '', paymentTerms: '', active: 'true',
+  apContactName: '', apContactPhone: '', apContactEmail: '',
+  apContactRole: '', apContactArea: '', apNotes: '',
+  invoiceRecipient: '', invoiceAuthorizer: '', invoicePayer: '',
+  receptionDays: '',
 }
 
 // ---------- Client Modal (form + statement tabs) ----------
@@ -31,7 +39,7 @@ function ClientModal({
   onSaved: () => void
 }) {
   const isEdit = !!client
-  const [tab, setTab] = useState<'info' | 'statement'>('info')
+  const [tab, setTab] = useState<'info' | 'billing' | 'statement'>('info')
   const [form, setForm] = useState<FormData>(client ? {
     rfc: client.rfc,
     name: client.name,
@@ -45,6 +53,16 @@ function ClientModal({
     creditLimit: client.creditLimit ? parseFloat(client.creditLimit).toString() : '',
     paymentTerms: client.paymentTerms ?? '',
     active: String(client.active),
+    apContactName: client.apContactName ?? '',
+    apContactPhone: client.apContactPhone ?? '',
+    apContactEmail: client.apContactEmail ?? '',
+    apContactRole: client.apContactRole ?? '',
+    apContactArea: client.apContactArea ?? '',
+    apNotes: client.apNotes ?? '',
+    invoiceRecipient: client.invoiceRecipient ?? '',
+    invoiceAuthorizer: client.invoiceAuthorizer ?? '',
+    invoicePayer: client.invoicePayer ?? '',
+    receptionDays: client.receptionDays !== null ? String(client.receptionDays) : '',
   } : emptyForm)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -81,6 +99,16 @@ function ClientModal({
       creditDays: parseInt(form.creditDays) || 0,
       creditLimit: form.creditLimit ? parseFloat(form.creditLimit) : undefined,
       paymentTerms: form.paymentTerms.trim() || undefined,
+      apContactName: form.apContactName.trim() || undefined,
+      apContactPhone: form.apContactPhone.trim() || undefined,
+      apContactEmail: form.apContactEmail.trim() || undefined,
+      apContactRole: form.apContactRole.trim() || undefined,
+      apContactArea: form.apContactArea.trim() || undefined,
+      apNotes: form.apNotes.trim() || undefined,
+      invoiceRecipient: form.invoiceRecipient.trim() || undefined,
+      invoiceAuthorizer: form.invoiceAuthorizer.trim() || undefined,
+      invoicePayer: form.invoicePayer.trim() || undefined,
+      receptionDays: form.receptionDays ? parseInt(form.receptionDays) : undefined,
       ...(isEdit ? { active: form.active === 'true' } : {}),
     }
     try {
@@ -104,10 +132,10 @@ function ClientModal({
     <Modal title={isEdit ? client!.name : 'Nuevo cliente'} onClose={onClose} size="xl">
       {isEdit && (
         <div className="flex border-b border-slate-100 mb-6 -mt-2">
-          {(['info', 'statement'] as const).map(t => (
+          {(['info', 'billing', 'statement'] as const).map(t => (
             <button key={t} onClick={() => setTab(t)}
               className={`px-5 py-2.5 text-sm font-medium border-b-2 transition -mb-px ${tab === t ? 'border-divoc-gold text-divoc-ink' : 'border-transparent text-slate-400 hover:text-divoc-ink'}`}>
-              {t === 'info' ? 'Información' : 'Estado de cuenta'}
+              {t === 'info' ? 'Información' : t === 'billing' ? 'Datos de cobranza' : 'Estado de cuenta'}
             </button>
           ))}
         </div>
@@ -181,6 +209,68 @@ function ClientModal({
               className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-divoc-gold to-divoc-gold-2 text-divoc-navy font-semibold text-sm hover:opacity-90 transition disabled:opacity-50">
               {busy && <Loader2 className="w-4 h-4 animate-spin" />}
               {isEdit ? 'Guardar cambios' : 'Crear cliente'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Billing (accounts payable) tab */}
+      {tab === 'billing' && (
+        <div className="grid grid-cols-2 gap-4">
+          <div className="col-span-2">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-1">Contacto de cuentas por pagar</p>
+          </div>
+          <div>
+            <label className={label}>Nombre</label>
+            <input className={input} value={form.apContactName} onChange={e => set('apContactName', e.target.value)} placeholder="Nombre del responsable de pagos" />
+          </div>
+          <div>
+            <label className={label}>Puesto</label>
+            <input className={input} value={form.apContactRole} onChange={e => set('apContactRole', e.target.value)} placeholder="Ej. Analista de cuentas por pagar" />
+          </div>
+          <div>
+            <label className={label}>Teléfono</label>
+            <input className={input} value={form.apContactPhone} onChange={e => set('apContactPhone', e.target.value)} placeholder="(656) 000 0000" />
+          </div>
+          <div>
+            <label className={label}>Correo</label>
+            <input type="email" className={input} value={form.apContactEmail} onChange={e => set('apContactEmail', e.target.value)} placeholder="cxp@empresa.com" />
+          </div>
+          <div>
+            <label className={label}>Área</label>
+            <input className={input} value={form.apContactArea} onChange={e => set('apContactArea', e.target.value)} placeholder="Ej. Finanzas / Contraloría" />
+          </div>
+          <div>
+            <label className={label}>Días de recepción de facturas</label>
+            <input type="number" min="0" max="365" className={input} value={form.receptionDays} onChange={e => set('receptionDays', e.target.value)} placeholder="Ej. 5" />
+          </div>
+          <div className="col-span-2">
+            <label className={label}>Observaciones / organigrama de pagos</label>
+            <textarea rows={2} className={`${input} resize-none`} value={form.apNotes} onChange={e => set('apNotes', e.target.value)} placeholder="Notas administrativas sobre el proceso de cobranza" />
+          </div>
+
+          <div className="col-span-2 pt-2 border-t border-slate-100">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-1 mt-3">Proceso interno de pago del cliente</p>
+          </div>
+          <div>
+            <label className={label}>A quién se envía la factura</label>
+            <input className={input} value={form.invoiceRecipient} onChange={e => set('invoiceRecipient', e.target.value)} />
+          </div>
+          <div>
+            <label className={label}>Quién la autoriza</label>
+            <input className={input} value={form.invoiceAuthorizer} onChange={e => set('invoiceAuthorizer', e.target.value)} />
+          </div>
+          <div>
+            <label className={label}>Quién la paga</label>
+            <input className={input} value={form.invoicePayer} onChange={e => set('invoicePayer', e.target.value)} />
+          </div>
+
+          <div className="col-span-2 flex justify-end gap-3 pt-4 mt-2 border-t border-slate-100">
+            <button onClick={onClose} className="px-5 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-600 hover:border-slate-300 transition">Cancelar</button>
+            <button onClick={submit} disabled={busy}
+              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-divoc-gold to-divoc-gold-2 text-divoc-navy font-semibold text-sm hover:opacity-90 transition disabled:opacity-50">
+              {busy && <Loader2 className="w-4 h-4 animate-spin" />}
+              Guardar cambios
             </button>
           </div>
         </div>

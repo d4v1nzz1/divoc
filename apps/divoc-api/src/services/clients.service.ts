@@ -44,6 +44,16 @@ const clientDetailSelect = {
   address: true,
   contactRole: true,
   paymentTerms: true,
+  apContactName: true,
+  apContactPhone: true,
+  apContactEmail: true,
+  apContactRole: true,
+  apContactArea: true,
+  apNotes: true,
+  invoiceRecipient: true,
+  invoiceAuthorizer: true,
+  invoicePayer: true,
+  receptionDays: true,
 } as const
 
 export async function listClients(filters: ClientFilters) {
@@ -109,6 +119,16 @@ export async function createClient(
         email: data.email?.trim().toLowerCase(),
         contactName: data.contactName?.trim(),
         contactRole: data.contactRole?.trim(),
+        apContactName: data.apContactName?.trim(),
+        apContactPhone: data.apContactPhone?.trim(),
+        apContactEmail: data.apContactEmail?.trim().toLowerCase(),
+        apContactRole: data.apContactRole?.trim(),
+        apContactArea: data.apContactArea?.trim(),
+        apNotes: data.apNotes?.trim(),
+        invoiceRecipient: data.invoiceRecipient?.trim(),
+        invoiceAuthorizer: data.invoiceAuthorizer?.trim(),
+        invoicePayer: data.invoicePayer?.trim(),
+        receptionDays: data.receptionDays,
         creditDays: data.creditDays ?? 0,
         creditLimit: data.creditLimit !== undefined
           ? new Prisma.Decimal(data.creditLimit)
@@ -165,6 +185,32 @@ export async function updateClient(
         ...(data.contactRole !== undefined && {
           contactRole: data.contactRole?.trim() || null,
         }),
+        ...(data.apContactName !== undefined && {
+          apContactName: data.apContactName?.trim() || null,
+        }),
+        ...(data.apContactPhone !== undefined && {
+          apContactPhone: data.apContactPhone?.trim() || null,
+        }),
+        ...(data.apContactEmail !== undefined && {
+          apContactEmail: data.apContactEmail?.trim().toLowerCase() || null,
+        }),
+        ...(data.apContactRole !== undefined && {
+          apContactRole: data.apContactRole?.trim() || null,
+        }),
+        ...(data.apContactArea !== undefined && {
+          apContactArea: data.apContactArea?.trim() || null,
+        }),
+        ...(data.apNotes !== undefined && { apNotes: data.apNotes?.trim() || null }),
+        ...(data.invoiceRecipient !== undefined && {
+          invoiceRecipient: data.invoiceRecipient?.trim() || null,
+        }),
+        ...(data.invoiceAuthorizer !== undefined && {
+          invoiceAuthorizer: data.invoiceAuthorizer?.trim() || null,
+        }),
+        ...(data.invoicePayer !== undefined && {
+          invoicePayer: data.invoicePayer?.trim() || null,
+        }),
+        ...(data.receptionDays !== undefined && { receptionDays: data.receptionDays }),
         ...(data.creditDays !== undefined && { creditDays: data.creditDays }),
         ...(data.creditLimit !== undefined && {
           creditLimit: data.creditLimit !== null

@@ -8,6 +8,7 @@ import Operaciones from '@/pages/Operaciones'
 import Flotilla from '@/pages/Flotilla'
 import Choferes from '@/pages/Choferes'
 import Clientes from '@/pages/Clientes'
+import Pasajeros from '@/pages/Pasajeros'
 import Facturacion from '@/pages/Facturacion'
 import Reportes from '@/pages/Reportes'
 import Patrimonial from '@/pages/Patrimonial'
@@ -36,6 +37,7 @@ function AppRoutes() {
         <Route path="/divoc-patrimonial" element={<Patrimonial />} />
         <Route path="/choferes" element={<Choferes />} />
         <Route path="/clientes" element={<Clientes />} />
+        <Route path="/pasajeros" element={<Pasajeros />} />
         <Route path="/facturacion" element={<Facturacion />} />
         <Route path="/reportes" element={<Reportes />} />
       </Route>

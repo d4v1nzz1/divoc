@@ -7,6 +7,7 @@ import {
 } from '@divoc/shared-types'
 import { emitToOps, emitDashboardUpdate, emitToDriver, emitToPassenger } from '../realtime/socket'
 import { assertValidTransition } from '../lib/reservation-transitions'
+import { findSchedulingConflicts, buildConflictWarnings } from '../lib/conflict-detection'
 import { transitionOperationalStatus } from './operational-flow.service'
 import { createReservationEvent } from './reservation-events.service'
 import type {
@@ -56,6 +57,10 @@ const reservationSummarySelect = {
   passengerName: true,
   passengerPhone: true,
   scheduledAt: true,
+  scheduledEndAt: true,
+  isMultiDay: true,
+  category: true,
+  directPayment: true,
   pickup: true,
   dropoff: true,
   passengers: true,
@@ -64,6 +69,7 @@ const reservationSummarySelect = {
   driver: { select: { id: true, name: true } },
   vehicle: { select: { id: true, plate: true, brand: true, model: true } },
   client: { select: { id: true, name: true } },
+  passenger: { select: { id: true, name: true, frequent: true } },
   service: { select: { id: true } },
 } as const
 
@@ -89,11 +95,23 @@ const reservationDetailSelect = {
 // ---- Service functions ----
 
 export async function createReservation(
-  data: Omit<CreateReservationPayload, 'channel'> & { channel: string },
+  data: Omit<CreateReservationPayload, 'channel' | 'directPayment' | 'isMultiDay'> & {
+    channel: string
+    directPayment?: boolean
+    isMultiDay?: boolean
+  },
   createdById: string | null,
   ip: string | null,
   source: ReservationEventSource = createdById ? 'ops' : 'public',
 ) {
+  if (data.passengerId) {
+    const passenger = await prisma.passenger.findUnique({
+      where: { id: data.passengerId },
+      select: { id: true },
+    })
+    if (!passenger) throw Object.assign(new Error('Passenger not found'), { statusCode: 404 })
+  }
+
   let folio = await generateFolio()
 
   // Retry on folio collision (extremely rare but handle it)
@@ -104,12 +122,17 @@ export async function createReservation(
         const created = await tx.reservation.create({
           data: {
             folio,
+            passengerId: data.passengerId,
             passengerName: data.passengerName,
             passengerPhone: data.passengerPhone,
             passengerEmail: data.passengerEmail,
             pickup: data.pickup,
             dropoff: data.dropoff,
             scheduledAt: new Date(data.scheduledAt),
+            scheduledEndAt: data.scheduledEndAt ? new Date(data.scheduledEndAt) : undefined,
+            isMultiDay: data.isMultiDay ?? false,
+            category: data.category as never,
+            directPayment: data.directPayment ?? false,
             passengers: data.passengers,
             luggage: data.luggage,
             notes: data.notes,
@@ -253,6 +276,10 @@ export async function updateReservation(
         ...(data.notes !== undefined && { notes: data.notes }),
         ...(data.internalNotes !== undefined && { internalNotes: data.internalNotes }),
         ...(data.clientId !== undefined && { clientId: data.clientId }),
+        ...(data.category !== undefined && { category: data.category as never }),
+        ...(data.directPayment !== undefined && { directPayment: data.directPayment }),
+        ...(data.scheduledEndAt !== undefined && { scheduledEndAt: new Date(data.scheduledEndAt) }),
+        ...(data.isMultiDay !== undefined && { isMultiDay: data.isMultiDay }),
       },
       select: reservationDetailSelect,
     })
@@ -307,6 +334,7 @@ export async function assignReservation(
       status: true,
       operationalStatus: true,
       scheduledAt: true,
+      scheduledEndAt: true,
       driverId: true,
       vehicleId: true,
       driver: { select: { name: true } },
@@ -355,6 +383,17 @@ export async function assignReservation(
   ) {
     throw Object.assign(new Error('Vehicle is not available for assignment'), { statusCode: 409 })
   }
+
+  // Non-blocking: warn (don't crash) on driver/vehicle schedule overlap — client
+  // explicitly wants multi-assignment to remain possible with a preventive alert.
+  const conflicts = await findSchedulingConflicts({
+    driverId: data.driverId,
+    vehicleId: data.vehicleId,
+    scheduledAt: existing.scheduledAt,
+    scheduledEndAt: existing.scheduledEndAt,
+    excludeReservationId: id,
+  })
+  const warnings = buildConflictWarnings(conflicts, data.driverId, data.vehicleId)
 
   const passengerToken = existing.passengerToken ?? crypto.randomBytes(32).toString('hex')
   const passengerTokenExpiresAt = existing.passengerTokenExpiresAt
@@ -497,7 +536,7 @@ export async function assignReservation(
     })
   }
 
-  return updated
+  return { ...updated, warnings }
 }
 
 export async function startReservation(id: string, userId: string, ip: string | null) {
