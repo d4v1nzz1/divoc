@@ -412,6 +412,7 @@ model PatrimonialRecord {
   @@index([status])
   @@index([type])
   @@index([startedAt])
+  @@index([completedAt])
   @@map("patrimonial_records")
 }
 
@@ -547,6 +548,7 @@ model Reservation {
   @@index([channel])
   @@index([folio])
   @@index([category])
+  @@index([completedAt])
   @@map("reservations")
 }
 
