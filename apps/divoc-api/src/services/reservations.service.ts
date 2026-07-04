@@ -418,10 +418,23 @@ export async function assignReservation(
     if (existing.driverId && existing.driverId !== data.driverId) {
       await tx.driver.update({ where: { id: existing.driverId }, data: { status: 'available' } })
     }
-    await tx.driver.update({
-      where: { id: data.driverId },
-      data: { status: resourcesActive ? 'busy' : 'available' },
-    })
+    if (existing.driverId !== data.driverId) {
+      // Atomic compare-and-swap: only claims the driver if it's still available at
+      // commit time. Closes the TOCTOU gap from the findUnique check above — two
+      // concurrent assignments targeting the same driver can no longer both succeed.
+      const claimedDriver = await tx.driver.updateMany({
+        where: { id: data.driverId, status: 'available' },
+        data: { status: resourcesActive ? 'busy' : 'available' },
+      })
+      if (claimedDriver.count === 0) {
+        throw Object.assign(new Error('Driver is not available for assignment'), { statusCode: 409 })
+      }
+    } else {
+      await tx.driver.update({
+        where: { id: data.driverId },
+        data: { status: resourcesActive ? 'busy' : 'available' },
+      })
+    }
 
     if (existing.vehicleId && existing.vehicleId !== data.vehicleId) {
       const oldPatrimonialBlock = await tx.patrimonialRecord.findFirst({
@@ -436,10 +449,31 @@ export async function assignReservation(
         data: { status: oldPatrimonialBlock ? 'maintenance' : 'available' },
       })
     }
-    await tx.vehicle.update({
-      where: { id: data.vehicleId },
-      data: { status: resourcesActive ? 'in_service' : 'available' },
-    })
+    if (existing.vehicleId !== data.vehicleId) {
+      const newVehiclePatrimonialBlock = await tx.patrimonialRecord.findFirst({
+        where: {
+          vehicleId: data.vehicleId,
+          status: { in: [...ACTIVE_PATRIMONIAL_STATUSES] as never[] },
+        },
+        select: { id: true },
+      })
+      if (newVehiclePatrimonialBlock) {
+        throw Object.assign(new Error('Vehicle is not available for assignment'), { statusCode: 409 })
+      }
+      // Same atomic compare-and-swap as the driver claim above.
+      const claimedVehicle = await tx.vehicle.updateMany({
+        where: { id: data.vehicleId, status: 'available' },
+        data: { status: resourcesActive ? 'in_service' : 'available' },
+      })
+      if (claimedVehicle.count === 0) {
+        throw Object.assign(new Error('Vehicle is not available for assignment'), { statusCode: 409 })
+      }
+    } else {
+      await tx.vehicle.update({
+        where: { id: data.vehicleId },
+        data: { status: resourcesActive ? 'in_service' : 'available' },
+      })
+    }
 
     if (existing.driverId !== data.driverId) {
       await createReservationEvent(tx, {

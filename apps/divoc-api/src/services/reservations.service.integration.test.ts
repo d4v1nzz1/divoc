@@ -12,8 +12,8 @@ vi.mock('@divoc/db', () => ({
     },
     passenger: { findUnique: vi.fn() },
     service: { create: vi.fn() },
-    vehicle: { findUnique: vi.fn(), update: vi.fn() },
-    driver: { findUnique: vi.fn(), update: vi.fn() },
+    vehicle: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
+    driver: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     patrimonialRecord: { findFirst: vi.fn() },
     reservationEvent: { create: vi.fn() },
     auditLog: { create: vi.fn() },
@@ -222,6 +222,9 @@ describe('reservations.service — status transitions integration', () => {
         status: 'available', plate: 'ABC-123', patrimonialRecords: [],
       } as never)
       vi.mocked(prisma.vehicle.update).mockResolvedValue({} as never)
+      vi.mocked(prisma.driver.updateMany).mockResolvedValue({ count: 1 } as never)
+      vi.mocked(prisma.vehicle.updateMany).mockResolvedValue({ count: 1 } as never)
+      vi.mocked(prisma.patrimonialRecord.findFirst).mockResolvedValue(null)
       vi.mocked(prisma.reservation.update).mockResolvedValue({
         ...mockReservation, status: 'assigned', operationalStatus: 'assigned', driverId, vehicleId,
       } as never)
@@ -253,6 +256,26 @@ describe('reservations.service — status transitions integration', () => {
       const result = await assignReservation('res-uuid-1', { driverId, vehicleId }, 'user-admin', null)
 
       expect(result.warnings).toEqual([])
+    })
+
+    it('rejects with 409 when a concurrent request already claimed the driver (race condition)', async () => {
+      stubHappyPathAssignment()
+      vi.mocked(prisma.reservation.findMany).mockResolvedValue([] as never)
+      // Simulates a concurrent transaction having already flipped the driver away
+      // from 'available' between our pre-check findUnique and this commit.
+      vi.mocked(prisma.driver.updateMany).mockResolvedValue({ count: 0 } as never)
+
+      await expect(assignReservation('res-uuid-1', { driverId, vehicleId }, 'user-admin', null))
+        .rejects.toMatchObject({ statusCode: 409 })
+    })
+
+    it('rejects with 409 when a concurrent request already claimed the vehicle (race condition)', async () => {
+      stubHappyPathAssignment()
+      vi.mocked(prisma.reservation.findMany).mockResolvedValue([] as never)
+      vi.mocked(prisma.vehicle.updateMany).mockResolvedValue({ count: 0 } as never)
+
+      await expect(assignReservation('res-uuid-1', { driverId, vehicleId }, 'user-admin', null))
+        .rejects.toMatchObject({ statusCode: 409 })
     })
   })
 
