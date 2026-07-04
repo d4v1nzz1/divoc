@@ -7,6 +7,7 @@ import {
 } from '@divoc/shared-types'
 import { requireRole } from '../middleware/rbac'
 import * as svc from '../services/invoices.service'
+import { isStatusError } from '../lib/errors'
 
 const opsAdmin = requireRole('admin', 'ops')
 
@@ -112,8 +113,4 @@ export async function invoiceRoutes(app: FastifyInstance): Promise<void> {
       }
     },
   )
-}
-
-function isStatusError(err: unknown): err is Error & { statusCode: number } {
-  return err instanceof Error && 'statusCode' in err
 }

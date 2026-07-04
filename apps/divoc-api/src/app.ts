@@ -28,6 +28,7 @@ import { passengerRoutes } from './routes/passengers'
 import { vehicleExpenseRoutes } from './routes/vehicle-expenses'
 import { invoiceRoutes } from './routes/invoices'
 import { fuelLogRoutes } from './routes/fuel-logs'
+import { isStatusError } from './lib/errors'
 
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
@@ -89,6 +90,17 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(jwt, {
     secret: process.env.JWT_SECRET!,
     sign: { expiresIn: process.env.JWT_ACCESS_EXPIRY ?? '15m' },
+  })
+
+  // Safety net for routes that don't wrap their service calls in try/catch —
+  // Fastify's own default handler would otherwise reply with the HTTP status
+  // phrase (e.g. "Conflict") instead of the actual error message.
+  app.setErrorHandler((error, _request, reply) => {
+    if (isStatusError(error)) {
+      return reply.status(error.statusCode).send({ error: error.message })
+    }
+    app.log.error(error)
+    return reply.status(500).send({ error: 'Internal server error' })
   })
 
   // ---- Routes ----

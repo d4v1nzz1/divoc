@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import { reportFiltersSchema } from '@divoc/shared-types'
 import { requireRole } from '../middleware/rbac'
+import { isStatusError } from '../lib/errors'
 import {
   getTripsReport,
   getRevenueReport,
@@ -25,10 +26,6 @@ function toReportFilters(query: { from?: string; to?: string; clientId?: string;
     category: query.category,
     status: query.status,
   }
-}
-
-function isStatusError(err: unknown): err is Error & { statusCode: number } {
-  return err instanceof Error && 'statusCode' in err
 }
 
 export async function reportRoutes(app: FastifyInstance): Promise<void> {

@@ -6,6 +6,7 @@ import {
 } from '@divoc/shared-types'
 import { requireRole } from '../middleware/rbac'
 import * as svc from '../services/drivers.service'
+import { isStatusError } from '../lib/errors'
 
 const opsAdmin = requireRole('admin', 'ops')
 const anyAuth = requireRole('admin', 'ops', 'driver')
@@ -92,8 +93,4 @@ export async function driverRoutes(app: FastifyInstance): Promise<void> {
       }
     },
   )
-}
-
-function isStatusError(err: unknown): err is Error & { statusCode: number } {
-  return err instanceof Error && 'statusCode' in err
 }

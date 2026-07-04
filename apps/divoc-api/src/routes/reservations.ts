@@ -13,6 +13,7 @@ import { requireRole } from '../middleware/rbac'
 import * as svc from '../services/reservations.service'
 import { transitionOperationalStatus } from '../services/operational-flow.service'
 import { listReservationEvents } from '../services/reservation-events.service'
+import { isStatusError } from '../lib/errors'
 
 const opsAdmin = requireRole('admin', 'ops')
 
@@ -239,8 +240,4 @@ export async function reservationRoutes(app: FastifyInstance): Promise<void> {
       throw err
     }
   })
-}
-
-function isStatusError(err: unknown): err is Error & { statusCode: number } {
-  return err instanceof Error && 'statusCode' in err
 }

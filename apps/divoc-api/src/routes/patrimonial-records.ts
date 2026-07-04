@@ -7,6 +7,7 @@ import {
 } from '@divoc/shared-types'
 import { requireRole } from '../middleware/rbac'
 import * as svc from '../services/patrimonial-records.service'
+import { isStatusError } from '../lib/errors'
 
 const opsAdmin = requireRole('admin', 'ops')
 
@@ -80,8 +81,4 @@ export async function patrimonialRecordRoutes(app: FastifyInstance): Promise<voi
       }
     },
   )
-}
-
-function isStatusError(error: unknown): error is Error & { statusCode: number } {
-  return error instanceof Error && 'statusCode' in error
 }

@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify'
 import { loginSchema } from '@divoc/shared-types'
 import * as authService from '../services/auth.service'
+import { isStatusError } from '../lib/errors'
 
 const COOKIE_NAME = 'rt'
 const COOKIE_OPTIONS = {
@@ -101,8 +102,4 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       }
     },
   )
-}
-
-function isStatusError(err: unknown): err is Error & { statusCode: number } {
-  return err instanceof Error && 'statusCode' in err
 }

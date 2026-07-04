@@ -3,6 +3,7 @@ import { operationalTransitionSchema, passengerContactSchema } from '@divoc/shar
 import { requireRole } from '../middleware/rbac'
 import * as svc from '../services/driver-portal.service'
 import { transitionOperationalStatus } from '../services/operational-flow.service'
+import { isStatusError } from '../lib/errors'
 
 const requireDriver = requireRole('driver')
 
@@ -89,8 +90,4 @@ export async function driverPortalRoutes(app: FastifyInstance): Promise<void> {
       return reply.send({ profile })
     },
   )
-}
-
-function isStatusError(err: unknown): err is Error & { statusCode: number } {
-  return err instanceof Error && 'statusCode' in err
 }

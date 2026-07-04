@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { createFuelLogSchema, fuelLogFiltersSchema } from '@divoc/shared-types'
 import { requireRole } from '../middleware/rbac'
 import * as svc from '../services/fuel-logs.service'
+import { isStatusError } from '../lib/errors'
 
 const opsAdmin = requireRole('admin', 'ops')
 
@@ -53,8 +54,4 @@ export async function fuelLogRoutes(app: FastifyInstance): Promise<void> {
       }
     },
   )
-}
-
-function isStatusError(err: unknown): err is Error & { statusCode: number } {
-  return err instanceof Error && 'statusCode' in err
 }
