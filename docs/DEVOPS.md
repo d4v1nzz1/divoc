@@ -115,13 +115,16 @@ Variables críticas para producción:
 
 | Variable | Valor de prod |
 |---------|--------------|
-| `NODE_ENV` | `production` |
 | `LOG_LEVEL` | `warn` |
-| `POSTGRES_PASSWORD` | Password fuerte generado |
+| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | Usuario y password fuertes generados, nunca reusar los de desarrollo |
 | `JWT_SECRET` | 64 bytes base64 |
 | `JWT_REFRESH_SECRET` | 64 bytes base64 (diferente al anterior) |
-| `CORS_ORIGINS` | `https://cdivoc.com,https://www.cdivoc.com,https://divochub.com` |
-| `DATABASE_URL` | Usar hostname interno `postgres` (no localhost) |
+
+⚠️ `NODE_ENV`, `DATABASE_URL` y `CORS_ORIGINS` **no se leen de `.env` en producción** — están
+fijos directamente en `docker-compose.prod.yml` (`NODE_ENV=production`, `DATABASE_URL` se arma
+desde `POSTGRES_USER`/`POSTGRES_PASSWORD`/`POSTGRES_DB`, y `CORS_ORIGINS` lista los 6 dominios
+de forma literal). Ponerlos en `.env` no tiene efecto. Si cambia un dominio, editar
+`docker-compose.prod.yml` directamente.
 
 ---
 

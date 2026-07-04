@@ -6,9 +6,12 @@
 
 set -euo pipefail
 
-# Cargar variables de entorno
+# Cargar variables de entorno (tolera BOM UTF-8 y valores con espacios/comillas)
 if [ -f .env ]; then
-  export $(cat .env | grep -v '^#' | xargs)
+  set -a
+  # shellcheck disable=SC1091
+  source <(sed '1s/^\xEF\xBB\xBF//' .env)
+  set +a
 fi
 
 # Configuración
