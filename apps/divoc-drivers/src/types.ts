@@ -1,9 +1,11 @@
-export type DriverStatus = 'available' | 'busy' | 'off_duty' | 'vacation' | 'inactive'
-export type TripStatus = 'pending' | 'confirmed' | 'assigned' | 'in_progress' | 'completed' | 'cancelled' | 'no_show'
-export type OperationalStatus =
-  | 'assigned' | 'en_route_pickup' | 'passenger_on_board' | 'in_transit'
-  | 'waiting' | 'finishing' | 'completed' | 'cancelled'
-export type TripChannel = 'web' | 'whatsapp' | 'phone' | 'email' | 'in_person'
+import type {
+  DriverStatus,
+  OperationalStatus,
+  ReservationStatus as TripStatus,
+  ReservationChannel as TripChannel,
+} from '@divoc/shared-types'
+
+export type { DriverStatus, OperationalStatus, TripStatus, TripChannel }
 
 export interface AuthUser {
   id: string

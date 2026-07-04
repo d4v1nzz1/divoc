@@ -1,4 +1,33 @@
-import type { TripCategory } from '@divoc/shared-types'
+import type {
+  TripCategory,
+  ReservationStatus,
+  OperationalStatus,
+  DriverStatus,
+  DriverModality,
+  VehicleStatus,
+  VehicleSentriStatus,
+  VehicleExpenseCategory,
+  PatrimonialType,
+  PatrimonialStatus,
+  PatrimonialPriority,
+  InvoiceStatus,
+  ReminderChannel,
+} from '@divoc/shared-types'
+
+export type {
+  ReservationStatus,
+  OperationalStatus,
+  DriverStatus,
+  DriverModality,
+  VehicleStatus,
+  VehicleSentriStatus,
+  VehicleExpenseCategory,
+  PatrimonialType,
+  PatrimonialStatus,
+  PatrimonialPriority,
+  InvoiceStatus,
+  ReminderChannel,
+}
 
 // Auth
 export interface AuthUser {
@@ -40,13 +69,6 @@ export interface UpcomingReservation {
 }
 
 // Reservations
-export type ReservationStatus =
-  | 'pending' | 'confirmed' | 'assigned' | 'in_progress'
-  | 'completed' | 'cancelled' | 'no_show'
-
-export type OperationalStatus =
-  | 'assigned' | 'en_route_pickup' | 'passenger_on_board' | 'in_transit'
-  | 'waiting' | 'finishing' | 'completed' | 'cancelled'
 
 export interface ReservationSummary {
   id: string
@@ -99,8 +121,6 @@ export interface ReservationEvent {
 }
 
 // Vehicles
-export type VehicleStatus = 'available' | 'in_service' | 'maintenance' | 'cleaning' | 'incident' | 'inactive'
-export type VehicleSentriStatus = 'pending' | 'registered' | 'not_registered' | 'expired'
 
 export interface VehicleSummary {
   id: string
@@ -129,8 +149,6 @@ export interface VehicleDetail extends VehicleSummary {
 }
 
 // Vehicle expenses
-export type VehicleExpenseCategory =
-  | 'parking' | 'car_wash' | 'tolls' | 'supplies' | 'light_bulbs' | 'tire_repair' | 'other'
 
 export interface VehicleExpense {
   id: string
@@ -277,17 +295,6 @@ export interface FleetSummary {
 }
 
 // Patrimonial
-export type PatrimonialType =
-  | 'preventive_maintenance' | 'corrective_maintenance'
-  | 'interior_cleaning' | 'exterior_cleaning' | 'full_wash'
-  | 'detailing' | 'mechanical_review' | 'verification' | 'other'
-
-export type PatrimonialStatus =
-  | 'scheduled' | 'in_maintenance' | 'in_cleaning' | 'in_review'
-  | 'ready_for_release' | 'released' | 'cancelled'
-
-export type PatrimonialPriority = 'low' | 'medium' | 'high' | 'urgent'
-
 export interface PatrimonialRecord {
   id: string
   type: PatrimonialType
@@ -315,8 +322,6 @@ export interface PatrimonialRecord {
 }
 
 // Drivers
-export type DriverStatus = 'available' | 'busy' | 'off_duty' | 'vacation' | 'inactive'
-export type DriverModality = 'commission' | 'salary' | 'mixed'
 
 export interface DriverSummary {
   id: string
@@ -413,8 +418,6 @@ export interface ClientStatement {
 }
 
 // Invoices
-export type InvoiceStatus = 'draft' | 'emitted' | 'paid' | 'overdue' | 'cancelled'
-export type ReminderChannel = 'email' | 'whatsapp' | 'phone' | 'in_person'
 
 export interface InvoiceServiceLine {
   id: string
