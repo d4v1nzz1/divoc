@@ -12,6 +12,7 @@ import Pasajeros from '@/pages/Pasajeros'
 import Facturacion from '@/pages/Facturacion'
 import Reportes from '@/pages/Reportes'
 import Patrimonial from '@/pages/Patrimonial'
+import Auditoria from '@/pages/Auditoria'
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user } = useAuth()
@@ -40,6 +41,7 @@ function AppRoutes() {
         <Route path="/pasajeros" element={<Pasajeros />} />
         <Route path="/facturacion" element={<Facturacion />} />
         <Route path="/reportes" element={<Reportes />} />
+        <Route path="/auditoria" element={<Auditoria />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

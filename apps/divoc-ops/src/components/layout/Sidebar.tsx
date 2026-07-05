@@ -1,7 +1,7 @@
 import { NavLink, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, CalendarCheck, Radio, Car, Users, Building2, Receipt,
-  LogOut, Plus, BarChart2, Wrench, UserRound,
+  LogOut, Plus, BarChart2, Wrench, UserRound, ShieldCheck,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { fmt } from '@/lib/format'
@@ -17,6 +17,7 @@ const NAV = [
   { to: '/pasajeros',     label: 'Pasajeros',      icon: UserRound },
   { to: '/facturacion',   label: 'Facturación',    icon: Receipt },
   { to: '/reportes',      label: 'Reportes',       icon: BarChart2 },
+  { to: '/auditoria',     label: 'Auditoría',      icon: ShieldCheck, adminOnly: true },
 ]
 
 export default function Sidebar() {
@@ -52,7 +53,7 @@ export default function Sidebar() {
 
       {/* Nav */}
       <nav className="flex-1 px-3 mt-5 space-y-0.5 overflow-y-auto">
-        {NAV.map(({ to, label, icon: Icon, live }) => (
+        {NAV.filter(item => !item.adminOnly || user?.role === 'admin').map(({ to, label, icon: Icon, live }) => (
           <NavLink
             key={to}
             to={to}

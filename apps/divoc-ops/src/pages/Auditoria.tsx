@@ -1,0 +1,179 @@
+import { useCallback, useEffect, useState } from 'react'
+import { ShieldCheck } from 'lucide-react'
+import TopBar from '@/components/layout/TopBar'
+import Modal from '@/components/ui/Modal'
+import SkeletonRow from '@/components/ui/SkeletonRow'
+import EmptyState from '@/components/ui/EmptyState'
+import { api } from '@/lib/api'
+import { fmt } from '@/lib/format'
+import { AUDIT_ACTIONS } from '@divoc/shared-types'
+import type { AuditLog, Paginated } from '@/types'
+
+const ACTION_LABELS: Record<string, string> = {
+  LOGIN: 'Inicio de sesión',
+  LOGIN_FAILED: 'Intento fallido',
+  LOGOUT: 'Cierre de sesión',
+  CREATE: 'Creación',
+  UPDATE: 'Modificación',
+  DELETE: 'Eliminación',
+  ACCESS: 'Acceso',
+  EXPORT: 'Exportación',
+}
+
+const ACTION_BADGE: Record<string, string> = {
+  LOGIN: 'bg-emerald-50 text-emerald-600',
+  LOGIN_FAILED: 'bg-red-50 text-red-600',
+  LOGOUT: 'bg-slate-100 text-slate-500',
+  CREATE: 'bg-emerald-50 text-emerald-600',
+  UPDATE: 'bg-amber-50 text-amber-600',
+  DELETE: 'bg-red-50 text-red-600',
+  ACCESS: 'bg-slate-100 text-slate-500',
+  EXPORT: 'bg-sky-50 text-sky-600',
+}
+
+function toIso(date: string, endOfDay = false): string {
+  return new Date(`${date}T${endOfDay ? '23:59:59' : '00:00:00'}`).toISOString()
+}
+
+export default function Auditoria() {
+  const [result, setResult] = useState<Paginated<AuditLog> | null>(null)
+  const [action, setAction] = useState('')
+  const [resource, setResource] = useState('')
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const [page, setPage] = useState(1)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [selected, setSelected] = useState<AuditLog | null>(null)
+
+  const load = useCallback(() => {
+    setLoading(true); setError('')
+    const params: Record<string, string | number> = { page, limit: 20 }
+    if (action) params.action = action
+    if (resource) params.resource = resource
+    if (from) params.from = toIso(from)
+    if (to) params.to = toIso(to, true)
+    api.auditLogs.list(params)
+      .then(setResult)
+      .catch(e => setError(e.message))
+      .finally(() => setLoading(false))
+  }, [action, resource, from, to, page])
+
+  useEffect(() => { load() }, [load])
+
+  const input = 'rounded-xl border border-black/10 bg-white px-4 py-2 text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-gold/40'
+
+  return (
+    <>
+      <TopBar title="Auditoría" subtitle="Bitácora de accesos y cambios en el sistema" />
+      <div className="p-8">
+        <div className="mb-6 flex flex-wrap items-end gap-3">
+          <div>
+            <label className="mb-1 block text-xs text-slate-500">Acción</label>
+            <select className={input} value={action} onChange={e => { setAction(e.target.value); setPage(1) }}>
+              <option value="">Todas</option>
+              {AUDIT_ACTIONS.map(a => <option key={a} value={a}>{ACTION_LABELS[a] ?? a}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-slate-500">Recurso</label>
+            <input className={input} placeholder="ej. reservation, vehicle"
+              value={resource} onChange={e => { setResource(e.target.value); setPage(1) }} />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-slate-500">Desde</label>
+            <input type="date" className={input} value={from} onChange={e => { setFrom(e.target.value); setPage(1) }} />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-slate-500">Hasta</label>
+            <input type="date" className={input} value={to} onChange={e => { setTo(e.target.value); setPage(1) }} />
+          </div>
+          {result && <span className="ml-auto text-xs text-slate-400">{result.meta.total} registros</span>}
+        </div>
+
+        <div className="overflow-hidden rounded-2xl bg-white shadow-lux">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-100">
+                  {['Fecha', 'Usuario', 'Acción', 'Recurso', 'IP'].map(h => (
+                    <th key={h} className="whitespace-nowrap px-5 py-3.5 text-left text-xs font-semibold uppercase tracking-wide text-slate-400">{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              {loading
+                ? <SkeletonRow cols={5} />
+                : error
+                ? <tbody><tr><td colSpan={5} className="p-8 text-center text-sm text-red-500">{error}</td></tr></tbody>
+                : !result?.data.length
+                ? <EmptyState title="Sin registros" subtitle="No hay actividad para los filtros seleccionados." />
+                : <tbody className="divide-y divide-slate-50">
+                    {result.data.map(log => (
+                      <tr key={log.id} onClick={() => setSelected(log)} className="cursor-pointer transition hover:bg-slate-50">
+                        <td className="whitespace-nowrap px-5 py-4 text-xs text-slate-500">{fmt.datetime(log.timestamp)}</td>
+                        <td className="px-5 py-4">
+                          <p className="font-medium text-divoc-ink">{log.user?.name ?? log.userEmail ?? 'Sistema'}</p>
+                          {log.user?.role && <p className="text-xs capitalize text-slate-400">{log.user.role}</p>}
+                        </td>
+                        <td className="px-5 py-4">
+                          <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${ACTION_BADGE[log.action] ?? 'bg-slate-100 text-slate-500'}`}>
+                            {ACTION_LABELS[log.action] ?? log.action}
+                          </span>
+                        </td>
+                        <td className="px-5 py-4 text-xs text-slate-500">
+                          {log.resource}{log.resourceId && <span className="ml-1 font-mono text-slate-400">#{log.resourceId.slice(0, 8)}</span>}
+                        </td>
+                        <td className="px-5 py-4 font-mono text-xs text-slate-400">{log.ip ?? '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+              }
+            </table>
+          </div>
+        </div>
+
+        {result && result.meta.totalPages > 1 && (
+          <div className="mt-6 flex items-center justify-center gap-3">
+            <button disabled={page === 1} onClick={() => setPage(p => p - 1)}
+              className="rounded-xl border border-black/10 bg-white px-4 py-2 text-sm disabled:opacity-40 hover:border-divoc-gold">Anterior</button>
+            <span className="text-sm text-slate-400">Página {page} de {result.meta.totalPages}</span>
+            <button disabled={page === result.meta.totalPages} onClick={() => setPage(p => p + 1)}
+              className="rounded-xl border border-black/10 bg-white px-4 py-2 text-sm disabled:opacity-40 hover:border-divoc-gold">Siguiente</button>
+          </div>
+        )}
+
+        {!result?.data.length && !loading && !error && (
+          <div className="mt-6 flex items-center justify-center gap-2 text-xs text-slate-300">
+            <ShieldCheck className="h-4 w-4" /> Los registros de auditoría son de solo lectura.
+          </div>
+        )}
+      </div>
+
+      {selected && (
+        <Modal title="Detalle del evento" onClose={() => setSelected(null)}>
+          <div className="space-y-3 text-sm">
+            <div className="flex justify-between"><span className="text-slate-400">Fecha</span><span className="text-divoc-ink">{fmt.datetime(selected.timestamp)}</span></div>
+            <div className="flex justify-between"><span className="text-slate-400">Usuario</span><span className="text-divoc-ink">{selected.user?.name ?? selected.userEmail ?? 'Sistema'}</span></div>
+            <div className="flex justify-between"><span className="text-slate-400">Acción</span><span className="text-divoc-ink">{ACTION_LABELS[selected.action] ?? selected.action}</span></div>
+            <div className="flex justify-between"><span className="text-slate-400">Recurso</span><span className="text-divoc-ink">{selected.resource}</span></div>
+            {selected.resourceId && (
+              <div className="flex justify-between"><span className="text-slate-400">ID de recurso</span><span className="font-mono text-xs text-divoc-ink">{selected.resourceId}</span></div>
+            )}
+            <div className="flex justify-between"><span className="text-slate-400">IP</span><span className="font-mono text-xs text-divoc-ink">{selected.ip ?? '—'}</span></div>
+            {selected.userAgent && (
+              <div className="flex justify-between gap-4"><span className="shrink-0 text-slate-400">Navegador</span><span className="truncate text-right text-xs text-divoc-ink">{selected.userAgent}</span></div>
+            )}
+            {selected.payload != null && (
+              <div>
+                <p className="mb-1 text-slate-400">Detalle</p>
+                <pre className="max-h-64 overflow-auto rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
+                  {JSON.stringify(selected.payload, null, 2)}
+                </pre>
+              </div>
+            )}
+          </div>
+        </Modal>
+      )}
+    </>
+  )
+}
