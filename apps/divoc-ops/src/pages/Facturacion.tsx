@@ -119,8 +119,8 @@ function NewInvoiceModal({
       {error && <p className="mb-4 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-500">{error}</p>}
       <div className="space-y-4">
         <div>
-          <label className={label}>Cliente *</label>
-          <select className={input} value={clientId} onChange={e => setClientId(e.target.value)}>
+          <label className={label} htmlFor="invoice-client">Cliente *</label>
+          <select id="invoice-client" className={input} value={clientId} onChange={e => setClientId(e.target.value)}>
             <option value="">— Seleccionar —</option>
             {clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
@@ -161,32 +161,32 @@ function NewInvoiceModal({
 
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <label className={label}>Folio (opcional)</label>
-            <input className={input} value={folio} onChange={e => setFolio(e.target.value)} placeholder="Folio fiscal manual" />
+            <label className={label} htmlFor="invoice-folio">Folio (opcional)</label>
+            <input id="invoice-folio" className={input} value={folio} onChange={e => setFolio(e.target.value)} placeholder="Folio fiscal manual" />
           </div>
           <div>
-            <label className={label}>UUID CFDI (opcional)</label>
-            <input className={input} value={uuid} onChange={e => setUuid(e.target.value)} placeholder="UUID de timbrado" />
+            <label className={label} htmlFor="invoice-uuid">UUID CFDI (opcional)</label>
+            <input id="invoice-uuid" className={input} value={uuid} onChange={e => setUuid(e.target.value)} placeholder="UUID de timbrado" />
           </div>
           <div>
-            <label className={label}>Fecha de emisión *</label>
-            <input type="date" className={input} value={issuedAt} onChange={e => setIssuedAt(e.target.value)} />
+            <label className={label} htmlFor="invoice-issued-at">Fecha de emisión *</label>
+            <input id="invoice-issued-at" type="date" className={input} value={issuedAt} onChange={e => setIssuedAt(e.target.value)} />
           </div>
           <div>
-            <label className={label}>Fecha límite de pago *</label>
-            <input type="date" className={input} value={dueAt} onChange={e => setDueAt(e.target.value)} />
+            <label className={label} htmlFor="invoice-due-at">Fecha límite de pago *</label>
+            <input id="invoice-due-at" type="date" className={input} value={dueAt} onChange={e => setDueAt(e.target.value)} />
           </div>
           <div>
-            <label className={label}>URL del PDF (opcional)</label>
-            <input className={input} value={pdfUrl} onChange={e => setPdfUrl(e.target.value)} placeholder="https://…" />
+            <label className={label} htmlFor="invoice-pdf-url">URL del PDF (opcional)</label>
+            <input id="invoice-pdf-url" className={input} value={pdfUrl} onChange={e => setPdfUrl(e.target.value)} placeholder="https://…" />
           </div>
           <div>
-            <label className={label}>URL del XML (opcional)</label>
-            <input className={input} value={xmlUrl} onChange={e => setXmlUrl(e.target.value)} placeholder="https://…" />
+            <label className={label} htmlFor="invoice-xml-url">URL del XML (opcional)</label>
+            <input id="invoice-xml-url" className={input} value={xmlUrl} onChange={e => setXmlUrl(e.target.value)} placeholder="https://…" />
           </div>
           <div className="col-span-2">
-            <label className={label}>Notas</label>
-            <textarea rows={2} className={`${input} resize-none`} value={notes} onChange={e => setNotes(e.target.value)} />
+            <label className={label} htmlFor="invoice-notes">Notas</label>
+            <textarea id="invoice-notes" rows={2} className={`${input} resize-none`} value={notes} onChange={e => setNotes(e.target.value)} />
           </div>
         </div>
 
@@ -334,7 +334,7 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
 
       <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
         <p className="mb-3 text-sm font-semibold text-divoc-ink">Evidencia / comentarios administrativos</p>
-        <textarea rows={2} className={`${input} resize-none`} value={evidenceNotes} onChange={e => setEvidenceNotes(e.target.value)} placeholder="Comprobantes, seguimiento, acuerdos con el cliente…" />
+        <textarea rows={2} className={`${input} resize-none`} value={evidenceNotes} onChange={e => setEvidenceNotes(e.target.value)} placeholder="Comprobantes, seguimiento, acuerdos con el cliente…" aria-label="Evidencia / comentarios administrativos" />
         <button onClick={saveEvidence} disabled={busy}
           className="mt-2 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:border-divoc-gold disabled:opacity-50">
           Guardar
@@ -353,10 +353,10 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
         {showReminder && (
           <div className="mb-3 space-y-2 rounded-lg border border-divoc-gold/30 bg-white p-3">
             <div className="grid grid-cols-2 gap-2">
-              <select className={input} value={reminderChannel} onChange={e => setReminderChannel(e.target.value as typeof reminderChannel)}>
+              <select className={input} value={reminderChannel} onChange={e => setReminderChannel(e.target.value as typeof reminderChannel)} aria-label="Canal del recordatorio">
                 {REMINDER_CHANNELS.map(c => <option key={c} value={c}>{REMINDER_CHANNEL_LABELS[c]}</option>)}
               </select>
-              <input className={input} value={reminderNotes} onChange={e => setReminderNotes(e.target.value)} placeholder="Notas (opcional)" />
+              <input className={input} value={reminderNotes} onChange={e => setReminderNotes(e.target.value)} placeholder="Notas (opcional)" aria-label="Notas del recordatorio" />
             </div>
             <button onClick={submitReminder} disabled={busy}
               className="rounded-lg bg-divoc-gold px-4 py-2 text-sm font-semibold text-divoc-navy disabled:opacity-50">

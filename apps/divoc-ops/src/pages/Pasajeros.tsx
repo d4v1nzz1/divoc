@@ -114,20 +114,20 @@ function PassengerModal({
       {tab === 'info' && (
         <div className="grid grid-cols-2 gap-4">
           <div className="col-span-2">
-            <label className={label}>Nombre completo *</label>
-            <input className={input} value={form.name} onChange={e => set('name', e.target.value)} placeholder="Nombre del pasajero" />
+            <label className={label} htmlFor="passenger-name">Nombre completo *</label>
+            <input id="passenger-name" className={input} value={form.name} onChange={e => set('name', e.target.value)} placeholder="Nombre del pasajero" />
           </div>
           <div>
-            <label className={label}>Teléfono</label>
-            <input className={input} value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="(656) 000 0000" />
+            <label className={label} htmlFor="passenger-phone">Teléfono</label>
+            <input id="passenger-phone" className={input} value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="(656) 000 0000" />
           </div>
           <div>
-            <label className={label}>Correo</label>
-            <input type="email" className={input} value={form.email} onChange={e => set('email', e.target.value)} placeholder="correo@empresa.com" />
+            <label className={label} htmlFor="passenger-email">Correo</label>
+            <input id="passenger-email" type="email" className={input} value={form.email} onChange={e => set('email', e.target.value)} placeholder="correo@empresa.com" />
           </div>
           <div>
-            <label className={label}>Cliente / empresa</label>
-            <select className={input} value={form.clientId} onChange={e => set('clientId', e.target.value)}>
+            <label className={label} htmlFor="passenger-client">Cliente / empresa</label>
+            <select id="passenger-client" className={input} value={form.clientId} onChange={e => set('clientId', e.target.value)}>
               <option value="">— Sin relacionar —</option>
               {clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
@@ -139,8 +139,8 @@ function PassengerModal({
             </label>
           </div>
           <div className="col-span-2">
-            <label className={label}>Notas</label>
-            <textarea rows={2} className={`${input} resize-none`} value={form.notes} onChange={e => set('notes', e.target.value)} placeholder="Preferencias, observaciones…" />
+            <label className={label} htmlFor="passenger-notes">Notas</label>
+            <textarea id="passenger-notes" rows={2} className={`${input} resize-none`} value={form.notes} onChange={e => set('notes', e.target.value)} placeholder="Preferencias, observaciones…" />
           </div>
           <div className="col-span-2 flex justify-end gap-3 pt-4 mt-2 border-t border-slate-100">
             <button onClick={onClose} className="px-5 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-600 hover:border-slate-300 transition">Cancelar</button>
@@ -228,7 +228,7 @@ export default function Pasajeros() {
       <TopBar title="Pasajeros" subtitle="Pasajeros frecuentes y únicos" />
       <div className="p-8">
         <div className="flex flex-wrap items-center gap-3 mb-6">
-          <input type="search" placeholder="Buscar por nombre, teléfono o correo…"
+          <input type="search" placeholder="Buscar por nombre, teléfono o correo…" aria-label="Buscar pasajeros"
             value={search} onChange={e => { setSearch(e.target.value); setPage(1) }}
             className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm text-divoc-ink placeholder-slate-300 focus:outline-none focus:ring-2 focus:ring-divoc-gold/40 w-72" />
           <select value={frequent} onChange={e => { setFrequent(e.target.value as '' | 'true' | 'false'); setPage(1) }}

@@ -213,8 +213,9 @@ function InterventionModal({
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="sm:col-span-2">
-          <label className={label}>Unidad *</label>
+          <label className={label} htmlFor="patrimonial-vehicle">Unidad *</label>
           <select
+            id="patrimonial-vehicle"
             className={input}
             value={form.vehicleId}
             disabled={isEdit}
@@ -234,15 +235,15 @@ function InterventionModal({
           </select>
         </div>
         <div>
-          <label className={label}>Tipo *</label>
-          <select className={input} value={form.type} disabled={finalized}
+          <label className={label} htmlFor="patrimonial-type">Tipo *</label>
+          <select id="patrimonial-type" className={input} value={form.type} disabled={finalized}
             onChange={event => set('type', event.target.value as PatrimonialType)}>
             {PATRIMONIAL_TYPES.map(type => <option key={type} value={type}>{PATRIMONIAL_TYPE_LABELS[type]}</option>)}
           </select>
         </div>
         <div>
-          <label className={label}>Estado</label>
-          <select className={input} value={form.status} disabled={finalized}
+          <label className={label} htmlFor="patrimonial-status">Estado</label>
+          <select id="patrimonial-status" className={input} value={form.status} disabled={finalized}
             onChange={event => set('status', event.target.value as PatrimonialStatus)}>
             {(finalized ? [form.status] : ACTIVE_PATRIMONIAL_STATUSES).map(status => (
               <option key={status} value={status}>{PATRIMONIAL_STATUS_LABELS[status]}</option>
@@ -250,8 +251,8 @@ function InterventionModal({
           </select>
         </div>
         <div>
-          <label className={label}>Prioridad</label>
-          <select className={input} value={form.priority} disabled={finalized}
+          <label className={label} htmlFor="patrimonial-priority">Prioridad</label>
+          <select id="patrimonial-priority" className={input} value={form.priority} disabled={finalized}
             onChange={event => set('priority', event.target.value as PatrimonialPriority)}>
             {(Object.keys(PATRIMONIAL_PRIORITY_LABELS) as PatrimonialPriority[]).map(priority => (
               <option key={priority} value={priority}>{PATRIMONIAL_PRIORITY_LABELS[priority]}</option>
@@ -259,40 +260,40 @@ function InterventionModal({
           </select>
         </div>
         <div>
-          <label className={label}>Fecha de ingreso *</label>
-          <input type="date" className={input} value={form.startedAt} disabled={finalized}
+          <label className={label} htmlFor="patrimonial-started-at">Fecha de ingreso *</label>
+          <input id="patrimonial-started-at" type="date" className={input} value={form.startedAt} disabled={finalized}
             onChange={event => set('startedAt', event.target.value)} />
         </div>
         <div>
-          <label className={label}>Salida estimada</label>
-          <input type="date" className={input} value={form.estimatedEndAt} disabled={finalized}
+          <label className={label} htmlFor="patrimonial-estimated-end">Salida estimada</label>
+          <input id="patrimonial-estimated-end" type="date" className={input} value={form.estimatedEndAt} disabled={finalized}
             onChange={event => set('estimatedEndAt', event.target.value)} />
         </div>
         <div>
-          <label className={label}>Proveedor</label>
-          <input className={input} value={form.provider} disabled={finalized}
+          <label className={label} htmlFor="patrimonial-provider">Proveedor</label>
+          <input id="patrimonial-provider" className={input} value={form.provider} disabled={finalized}
             onChange={event => set('provider', event.target.value)} placeholder="Taller o proveedor" />
         </div>
         <div>
-          <label className={label}>Responsable</label>
-          <input className={input} value={form.responsible} disabled={finalized}
+          <label className={label} htmlFor="patrimonial-responsible">Responsable</label>
+          <input id="patrimonial-responsible" className={input} value={form.responsible} disabled={finalized}
             onChange={event => set('responsible', event.target.value)} placeholder="Persona responsable" />
         </div>
         <div>
-          <label className={label}>Costo estimado</label>
-          <input type="number" min="0" step="0.01" className={input} value={form.estimatedCost}
+          <label className={label} htmlFor="patrimonial-estimated-cost">Costo estimado</label>
+          <input id="patrimonial-estimated-cost" type="number" min="0" step="0.01" className={input} value={form.estimatedCost}
             disabled={finalized} onChange={event => set('estimatedCost', event.target.value)} />
         </div>
         {isEdit && (
           <div>
-            <label className={label}>Costo final</label>
-            <input type="number" min="0" step="0.01" className={input} value={form.finalCost}
+            <label className={label} htmlFor="patrimonial-final-cost">Costo final</label>
+            <input id="patrimonial-final-cost" type="number" min="0" step="0.01" className={input} value={form.finalCost}
               disabled={finalized} onChange={event => set('finalCost', event.target.value)} />
           </div>
         )}
         <div className="sm:col-span-2">
-          <label className={label}>Observaciones</label>
-          <textarea rows={3} className={`${input} resize-none`} value={form.notes}
+          <label className={label} htmlFor="patrimonial-notes">Observaciones</label>
+          <textarea id="patrimonial-notes" rows={3} className={`${input} resize-none`} value={form.notes}
             disabled={finalized} onChange={event => set('notes', event.target.value)}
             placeholder="Trabajo requerido, hallazgos o indicaciones…" />
         </div>
@@ -378,29 +379,29 @@ function ExpenseModal({
       {error && <p className="mb-4 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-500">{error}</p>}
       <div className="grid grid-cols-2 gap-4">
         <div className="col-span-2">
-          <label className={label}>Unidad *</label>
-          <select className={input} value={vehicleId} onChange={event => setVehicleId(event.target.value)}>
+          <label className={label} htmlFor="expense-vehicle">Unidad *</label>
+          <select id="expense-vehicle" className={input} value={vehicleId} onChange={event => setVehicleId(event.target.value)}>
             <option value="">— Seleccionar —</option>
             {vehicles.map(v => <option key={v.id} value={v.id}>{v.plate} — {v.brand} {v.model}</option>)}
           </select>
         </div>
         <div>
-          <label className={label}>Categoría *</label>
-          <select className={input} value={category} onChange={event => setCategory(event.target.value as typeof category)}>
+          <label className={label} htmlFor="expense-category">Categoría *</label>
+          <select id="expense-category" className={input} value={category} onChange={event => setCategory(event.target.value as typeof category)}>
             {VEHICLE_EXPENSE_CATEGORIES.map(c => <option key={c} value={c}>{VEHICLE_EXPENSE_CATEGORY_LABELS[c]}</option>)}
           </select>
         </div>
         <div>
-          <label className={label}>Monto (MXN) *</label>
-          <input type="number" min="0" step="0.01" className={input} value={amount} onChange={event => setAmount(event.target.value)} placeholder="0.00" />
+          <label className={label} htmlFor="expense-amount">Monto (MXN) *</label>
+          <input id="expense-amount" type="number" min="0" step="0.01" className={input} value={amount} onChange={event => setAmount(event.target.value)} placeholder="0.00" />
         </div>
         <div>
-          <label className={label}>Fecha *</label>
-          <input type="date" className={input} value={incurredAt} onChange={event => setIncurredAt(event.target.value)} />
+          <label className={label} htmlFor="expense-incurred-at">Fecha *</label>
+          <input id="expense-incurred-at" type="date" className={input} value={incurredAt} onChange={event => setIncurredAt(event.target.value)} />
         </div>
         <div className="col-span-2">
-          <label className={label}>Descripción</label>
-          <input className={input} value={description} onChange={event => setDescription(event.target.value)} placeholder="Detalle del gasto" />
+          <label className={label} htmlFor="expense-description">Descripción</label>
+          <input id="expense-description" className={input} value={description} onChange={event => setDescription(event.target.value)} placeholder="Detalle del gasto" />
         </div>
       </div>
       <div className="mt-6 flex justify-end gap-3 border-t border-slate-100 pt-4">
