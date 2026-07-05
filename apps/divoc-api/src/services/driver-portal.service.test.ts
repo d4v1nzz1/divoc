@@ -1,0 +1,92 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('@divoc/db', () => ({
+  prisma: {
+    user: { findUnique: vi.fn() },
+    reservation: { findMany: vi.fn(), findFirst: vi.fn() },
+    reservationEvent: { findFirst: vi.fn() },
+    $transaction: vi.fn(),
+  },
+}))
+
+vi.mock('./reservation-events.service', () => ({
+  createReservationEvent: vi.fn().mockResolvedValue({ id: 'event-1', createdAt: new Date() }),
+}))
+
+vi.mock('../realtime/socket', () => ({
+  emitToOps: vi.fn(),
+}))
+
+import { prisma } from '@divoc/db'
+import { emitToOps } from '../realtime/socket'
+import {
+  getMyProfile,
+  getMyTrip,
+  getMyTrips,
+  recordFirstPassengerContact,
+} from './driver-portal.service'
+
+describe('driver-portal.service', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.$transaction).mockImplementation(async callback => callback(prisma as never))
+  })
+
+  it('returns an empty trip list when the user has no linked driver', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ driverId: null, email: 'x@x.com' } as never)
+
+    const trips = await getMyTrips('user-1')
+
+    expect(trips).toEqual([])
+    expect(prisma.reservation.findMany).not.toHaveBeenCalled()
+  })
+
+  it('scopes getMyTrip to the caller\'s own driverId', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ driverId: 'driver-1', email: 'x@x.com' } as never)
+    vi.mocked(prisma.reservation.findFirst).mockResolvedValue({ id: 'res-1' } as never)
+
+    await getMyTrip('user-1', 'res-1')
+
+    expect(prisma.reservation.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'res-1', driverId: 'driver-1' } }),
+    )
+  })
+
+  it('returns null profile when the user has no linked driver', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ id: 'user-1', name: 'X', email: 'x@x.com', driver: null } as never)
+
+    expect(await getMyProfile('user-1')).toBeNull()
+  })
+
+  it('throws 404 recording first contact for a trip that is not the driver\'s', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ driverId: 'driver-1', email: 'x@x.com' } as never)
+    vi.mocked(prisma.reservation.findFirst).mockResolvedValue(null)
+
+    await expect(
+      recordFirstPassengerContact('user-1', 'res-1'),
+    ).rejects.toMatchObject({ statusCode: 404 })
+  })
+
+  it('throws 409 when first contact was already recorded', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ driverId: 'driver-1', email: 'x@x.com' } as never)
+    vi.mocked(prisma.reservation.findFirst).mockResolvedValue({ id: 'res-1' } as never)
+    vi.mocked(prisma.reservationEvent.findFirst).mockResolvedValue({ id: 'existing-event' } as never)
+
+    await expect(
+      recordFirstPassengerContact('user-1', 'res-1'),
+    ).rejects.toMatchObject({ statusCode: 409 })
+  })
+
+  it('emits an ops event once first contact is recorded', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ driverId: 'driver-1', email: 'x@x.com' } as never)
+    vi.mocked(prisma.reservation.findFirst).mockResolvedValue({ id: 'res-1' } as never)
+    vi.mocked(prisma.reservationEvent.findFirst).mockResolvedValue(null)
+
+    await recordFirstPassengerContact('user-1', 'res-1')
+
+    expect(emitToOps).toHaveBeenCalledWith(
+      'reservation:first_passenger_contact',
+      expect.objectContaining({ reservationId: 'res-1' }),
+    )
+  })
+})
