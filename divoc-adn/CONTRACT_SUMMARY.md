@@ -13,18 +13,17 @@
 | **Prestador** | Daniel Eduardo Gutiérrez Fernández (freelance, persona física) |
 | **Fecha de inicio** | Lunes 11 de mayo de 2026 |
 | **Duración estimada** | 2 meses (Fase 1: 4 semanas, Fase 2: 4 semanas) |
-| **Monto total** | $160,000.00 MXN + IVA |
+| **Monto total** | $100,000.00 MXN + IVA |
 | **Jurisdicción** | Tribunales de Ciudad Juárez, Chihuahua |
 
-## Cronograma de pagos (5 hitos)
+## Cronograma de pagos (4 hitos)
 
 | Hito | Concepto | Monto | Estado |
 |------|----------|-------|--------|
-| 1 | Anticipo · Firma de contrato | $32,000 | ✅ Cobrado |
-| 2 | Avance funcional Fase 1 | $32,000 | ⏳ Por entregar |
-| 3 | **Fase 1 completa** (← OBJETIVO ACTUAL) | $32,000 | 🎯 En curso |
-| 4 | Avance funcional Fase 2 | $32,000 | Pendiente |
-| 5 | Entrega final | $32,000 | Pendiente |
+| 1 | Anticipo · Firma de contrato | $25,000 ($23,833.32 netos) | ✅ Cobrado |
+| 2 | Avance funcional Fase 1 | $25,000 ($23,833.32 netos) | ⏳ Por entregar |
+| 3 | **Fase 1 completa** (← OBJETIVO ACTUAL) | $25,000 ($23,833.32 netos) | 🎯 En curso |
+| 4 | Entrega final | $25,000 ($23,833.32 netos) | Pendiente |
 
 **Mecánica de cobro:** Acta de Aceptación firmada → CFDI en 2 días hábiles → cliente paga a 5 días naturales.
 
@@ -86,7 +85,7 @@ Para considerar Fase 1 completa según contrato, **TODO esto debe estar funciona
 ## Propiedad Intelectual (Cláusula Octava)
 
 - Cesión total, exclusiva, definitiva e irrevocable al cliente
-- **Surte efectos al recibir el ÚLTIMO pago** (Hito 5)
+- **Surte efectos al recibir el ÚLTIMO pago** (Hito 4)
 - Daniel conserva derechos morales (paternidad, inalienables)
 - **Cláusula de NO REUTILIZACIÓN:** arquitectura específica DIVOC no se usa para terceros (vigencia indefinida)
 
@@ -111,6 +110,7 @@ Para considerar Fase 1 completa según contrato, **TODO esto debe estar funciona
 | # | Concepto | Fecha | Costo | Impacto |
 |---|----------|-------|-------|---------|
 | **CO-001** | Adopción de Stack Soberano (TypeScript + Docker + monorepo) | Mayo 2026 | $0 MXN | Sin cambio en alcance ni cronograma |
+| **CO-002** | Ajuste de monto total y reestructuración de cronograma de pagos (5→4 hitos) | Fecha pendiente | -$60,000 MXN | Acuerdo verbal con Janeth; folio formal pendiente de emitir |
 
 ---
 

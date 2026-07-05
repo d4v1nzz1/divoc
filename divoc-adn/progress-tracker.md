@@ -7,7 +7,7 @@ Update this file after every meaningful implementation change.
 ## Current Phase
 
 **Fase 1 - Fundamentos** · Código completo — en espera de producción
-Objective: Hito 3 ($32,000 MXN) - Deploy en Hetzner + demo a Janeth + firma del Acta de Aceptación.
+Objective: Hito 3 ($25,000 MXN / $23,833.32 MXN netos) - Deploy en Hetzner + demo a Janeth + firma del Acta de Aceptación.
 
 ## Current Goal
 
@@ -23,7 +23,7 @@ Objective: Hito 3 ($32,000 MXN) - Deploy en Hetzner + demo a Janeth + firma del 
 3. Datos reales: catálogo de servicios, clientes, choferes, flotilla
 4. Fecha de capacitación (4 hrs contractuales)
 
-Cuando estén listos → deploy Hetzner (2-4 hrs) → smoke tests → demo → firma Acta → cobro $32,000 MXN
+Cuando estén listos → deploy Hetzner (2-4 hrs) → smoke tests → demo → firma Acta → cobro $25,000 MXN ($23,833.32 MXN netos)
 
 ## Completed
 
@@ -150,7 +150,7 @@ Todo el código técnico está listo. Lo que resta es infraestructura de producc
 3. Cron job de backups activo en servidor
 4. Prueba de restore validada
 5. Capacitación inicial (4 hrs contractuales)
-6. Firma Acta de Aceptación → cobro $32,000 MXN
+6. Firma Acta de Aceptación → cobro $25,000 MXN ($23,833.32 MXN netos)
 
 ### Sesión 2026-06-03 / 2026-06-05
 
@@ -441,6 +441,21 @@ de alcance por decisión del propio documento del cliente. No afecta producción
 sigue bloqueado por Janeth (DNS/datos/capacitación); este trabajo completo es la
 "Fase 2 del proyecto" (post-Hito 3) y no toca el código ya validado para el deploy
 pendiente.
+
+### Ajuste de presupuesto y cierre de deuda técnica — 2026-07-05
+
+- [x] **Corrección de presupuesto**: el monto del contrato se había actualizado con
+  Janeth desde el inicio del proyecto pero nunca se reflejó en la documentación.
+  Monto total ahora $100,000 MXN + IVA (antes $160,000), 4 hitos de $25,000 MXN
+  ($23,833.32 MXN netos c/u, antes 5 hitos de $32,000). El Hito 3 (objetivo actual)
+  conserva su número y criterios de aceptación, solo cambia el monto. Sin folio de
+  Change Order formal todavía — pendiente de emitir CO-002.
+- [x] Vínculo de `Driver` para los 7 choferes con nombre (licencia real + modalidad
+  `mixed` para todos) — cierra Track 2.2, quedaba pendiente desde la creación de
+  credenciales de operadores.
+- [x] Track 2.5 (deuda técnica menor) cerrado: cobertura de tests para los 9 servicios
+  sin `.test.ts`, code-splitting en los 5 `vite.config.ts`, y accesibilidad
+  (`htmlFor`/`aria-label`) en Pasajeros/Patrimonial/Facturación.
 
 ## Open Questions
 

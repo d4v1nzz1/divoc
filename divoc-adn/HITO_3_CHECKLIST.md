@@ -1,6 +1,6 @@
 # HITO 3 · CHECKLIST DE ENTREGA
 
-> **Objetivo:** Liberar el cobro de $32,000 MXN del Hito 3 demostrando que la Fase 1 está completa según los criterios objetivos del contrato.
+> **Objetivo:** Liberar el cobro de $25,000 MXN ($23,833.32 MXN netos) del Hito 3 demostrando que la Fase 1 está completa según los criterios objetivos del contrato.
 
 ---
 
@@ -232,7 +232,7 @@
 - [ ] Resolver observaciones (si las hay) ⏳
 - [ ] Recibir firma del Acta ⏳
 - [ ] Emitir CFDI dentro de 2 días hábiles ⏳
-- [ ] Cobrar $32,000 MXN dentro de 5 días naturales ⏳
+- [ ] Cobrar $25,000 MXN ($23,833.32 MXN netos) dentro de 5 días naturales ⏳
 
 ---
 

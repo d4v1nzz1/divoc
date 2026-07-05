@@ -5,7 +5,7 @@
 > Prestador: Daniel Eduardo Gutiérrez Fernández (freelance)
 > Inicio: lunes 11 de mayo de 2026
 > Duración estimada: 2 meses
-> Monto contrato: $160,000 MXN (5 hitos de $32,000)
+> Monto contrato: $100,000 MXN (4 hitos de $25,000)
 
 ---
 
@@ -89,7 +89,7 @@ divoc/
 
 ## 🎯 Estado Actual del Proyecto
 
-**FASE 1 EN CURSO** — entregable: Hito 3 ($32,000 MXN)
+**FASE 1 EN CURSO** — entregable: Hito 3 ($25,000 MXN)
 
 Para considerar Fase 1 completa según el contrato, debes entregar:
 
