@@ -5,8 +5,6 @@ import {
   ReservationEventType,
   ReservationEventSource,
   ReservationChannel,
-  DriverStatus,
-  DriverModality,
   VehicleStatus,
   PaymentMethod,
   InvoiceStatus,
@@ -185,92 +183,6 @@ async function main() {
       role: UserRole.client,
       active: true,
       clientId: clientNorteno.id,
-    },
-  })
-
-  // ---- DRIVERS ----
-  console.log('  Drivers...')
-  const driverCarlos = await prisma.driver.upsert({
-    where: { license: 'NL-2019-CMD-001' },
-    update: {},
-    create: {
-      name: 'Carlos Mendoza Reyes',
-      phone: '+52 81 9911 2233',
-      email: 'c.mendoza@divoc.mx',
-      license: 'NL-2019-CMD-001',
-      licenseExpiry: new Date('2027-06-30'),
-      status: DriverStatus.available,
-      modality: DriverModality.commission,
-      commissionPct: 25,
-      rating: 4.8,
-      notes: 'Especialidad: traslados VIP y aeropuerto.',
-    },
-  })
-  const driverRoberto = await prisma.driver.upsert({
-    where: { license: 'NL-2018-RGS-002' },
-    update: {},
-    create: {
-      name: 'Roberto García Salinas',
-      phone: '+52 81 8855 6677',
-      email: 'r.garcia@divoc.mx',
-      license: 'NL-2018-RGS-002',
-      licenseExpiry: new Date('2026-12-15'),
-      status: DriverStatus.busy,
-      modality: DriverModality.salary,
-      baseSalary: 18000,
-      rating: 4.6,
-    },
-  })
-  const driverLuis = await prisma.driver.upsert({
-    where: { license: 'NL-2021-LHM-003' },
-    update: {},
-    create: {
-      name: 'Luis Hernández Mora',
-      phone: '+52 81 7744 9900',
-      email: 'l.hernandez@divoc.mx',
-      license: 'NL-2021-LHM-003',
-      licenseExpiry: new Date('2028-03-20'),
-      status: DriverStatus.off_duty,
-      modality: DriverModality.commission,
-      commissionPct: 22,
-      rating: 4.9,
-      notes: 'Especialidad: grupos y tours corporativos.',
-    },
-  })
-  const driverMiguel = await prisma.driver.upsert({
-    where: { license: 'NL-2020-MAT-004' },
-    update: {},
-    create: {
-      name: 'Miguel Ángel Torres Vega',
-      phone: '+52 81 6633 8811',
-      email: 'm.torres@divoc.mx',
-      license: 'NL-2020-MAT-004',
-      licenseExpiry: new Date('2027-09-10'),
-      status: DriverStatus.available,
-      modality: DriverModality.mixed,
-      baseSalary: 10000,
-      commissionPct: 12,
-      rating: 4.7,
-    },
-  })
-
-  await prisma.user.upsert({
-    where: { email: 'carlos@divoc.mx' },
-    update: {
-      passwordHash: DEMO_PASSWORD_HASH,
-      name: 'Carlos Mendoza',
-      role: UserRole.driver,
-      active: true,
-      clientId: null,
-      driverId: driverCarlos.id,
-    },
-    create: {
-      email: 'carlos@divoc.mx',
-      passwordHash: DEMO_PASSWORD_HASH,
-      name: 'Carlos Mendoza',
-      role: UserRole.driver,
-      active: true,
-      driverId: driverCarlos.id,
     },
   })
 
@@ -491,7 +403,6 @@ async function main() {
       channel: ReservationChannel.in_person,
       createdById: adminId,
       confirmedAt: h(-3),
-      driverId: driverMiguel.id,
       vehicleId: vehLincoln.id,
     },
     {
@@ -508,7 +419,6 @@ async function main() {
       channel: ReservationChannel.web,
       createdById: adminId,
       confirmedAt: h(-4),
-      driverId: driverCarlos.id,
       vehicleId: vehBMW.id,
     },
     // in_progress x1
@@ -526,7 +436,6 @@ async function main() {
       channel: ReservationChannel.phone,
       createdById: adminId,
       confirmedAt: h(-5),
-      driverId: driverRoberto.id,
       vehicleId: vehSuburban.id,
       startedAt: h(-0.4),
     },
@@ -545,7 +454,6 @@ async function main() {
       channel: ReservationChannel.phone,
       createdById: adminId,
       confirmedAt: new Date(d(-2).getTime() - 3 * 60 * 60 * 1000),
-      driverId: driverCarlos.id,
       vehicleId: vehLincoln.id,
       startedAt: new Date(d(-2).getTime() + 10 * 60 * 1000),
       completedAt: new Date(d(-2).getTime() + 55 * 60 * 1000),
@@ -564,7 +472,6 @@ async function main() {
       channel: ReservationChannel.whatsapp,
       createdById: adminId,
       confirmedAt: new Date(d(-3).getTime() - 2 * 60 * 60 * 1000),
-      driverId: driverLuis.id,
       vehicleId: vehSprinter.id,
       startedAt: new Date(d(-3).getTime() + 5 * 60 * 1000),
       completedAt: new Date(d(-3).getTime() + 40 * 60 * 1000),
@@ -583,7 +490,6 @@ async function main() {
       channel: ReservationChannel.email,
       createdById: adminId,
       confirmedAt: new Date(d(-5).getTime() - 4 * 60 * 60 * 1000),
-      driverId: driverMiguel.id,
       vehicleId: vehBMW.id,
       startedAt: new Date(d(-5).getTime() + 5 * 60 * 1000),
       completedAt: new Date(d(-5).getTime() + 50 * 60 * 1000),
@@ -602,7 +508,6 @@ async function main() {
       channel: ReservationChannel.web,
       createdById: adminId,
       confirmedAt: new Date(d(-7).getTime() - 5 * 60 * 60 * 1000),
-      driverId: driverCarlos.id,
       vehicleId: vehSuburban.id,
       startedAt: new Date(d(-7).getTime() + 8 * 60 * 1000),
       completedAt: new Date(d(-7).getTime() + 45 * 60 * 1000),
@@ -653,7 +558,6 @@ async function main() {
       channel: ReservationChannel.phone,
       createdById: adminId,
       confirmedAt: new Date(d(-6).getTime() - 3 * 60 * 60 * 1000),
-      driverId: driverMiguel.id,
       vehicleId: vehLincoln.id,
       cancelledAt: new Date(d(-6).getTime() + 30 * 60 * 1000),
       cancellationReason: 'Pasajero no se presentó después de 30 minutos de espera.',
