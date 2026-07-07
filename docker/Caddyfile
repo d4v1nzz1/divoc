@@ -2,6 +2,11 @@
 # Reverse proxy con HTTPS automático (Let's Encrypt)
 # NOTA: preload NO incluido en HSTS — agregar solo después de 6 meses estable en producción.
 
+# Contacto ACME — mismo TODO que Caddyfile.prod: reemplazar por correo @divoc.
+{
+    email d4v1nzz1@gmail.com
+}
+
 # Sitio público
 cdivoc.com, www.cdivoc.com {
     encode gzip zstd

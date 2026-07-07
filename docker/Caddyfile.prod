@@ -1,6 +1,13 @@
 # Caddyfile.prod · DIVOC Ecosystem — Producción
 # Los frontends son contenedores separados; Caddy hace proxy a ellos.
 
+# Contacto ACME para avisos de renovación/expiración de certificados Let's Encrypt.
+# TODO: reemplazar por un correo corporativo @divoc cuando Janeth lo confirme
+# (ver "Open Questions" en divoc-adn/progress-tracker.md).
+{
+    email d4v1nzz1@gmail.com
+}
+
 # Portal temporal del pasajero (subdominio de cdivoc.com)
 pasajero.cdivoc.com {
     encode gzip zstd
