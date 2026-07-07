@@ -11,6 +11,8 @@ import type {
   PassengerSummary, PassengerDetail, PassengerTrip,
   InvoiceSummary, InvoiceDetail, InvoiceServiceLine, InvoiceReminder,
   FuelLog, TripsReport, RevenueReport, FuelReport, VehicleReport, PassengerReport,
+  RateGroupSummary, RateGroupDetail, TariffRate,
+  TodaySummary, OperationalAlert,
 } from '@/types'
 
 class ApiError extends Error {
@@ -233,6 +235,33 @@ export const api = {
       }),
     statement: (id: string) =>
       req<ClientStatement>(`/clients/${id}/statement`),
+  },
+
+  rateGroups: {
+    list: () =>
+      req<{ data: RateGroupSummary[] }>('/rate-groups'),
+    get: (id: string) =>
+      req<{ group: RateGroupDetail }>(`/rate-groups/${id}`),
+    updateRate: (id: string, amount: number) =>
+      req<{ rate: TariffRate }>(`/tariff-rates/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ amount }),
+      }),
+  },
+
+  dashboardToday: {
+    get: () => req<TodaySummary>('/dashboard/today'),
+  },
+
+  operationalNotes: {
+    list: () => req<{ data: OperationalAlert[] }>('/operational-notes'),
+    create: (data: { message: string; severity: string; reservationId?: string }) =>
+      req<{ note: OperationalAlert }>('/operational-notes', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    resolve: (id: string) =>
+      req<{ note: OperationalAlert }>(`/operational-notes/${id}/resolve`, { method: 'PATCH' }),
   },
 
   passengers: {

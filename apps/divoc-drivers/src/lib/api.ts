@@ -116,6 +116,13 @@ export const api = {
   async getMyProfile() {
     return request<{ profile: import('../types').DriverProfile }>('/driver/me/profile')
   },
+
+  async updateMyLocation(lat: number, lng: number) {
+    await request<void>('/driver/me/location', {
+      method: 'PATCH',
+      body: JSON.stringify({ lat, lng }),
+    })
+  },
 }
 
 /**
@@ -132,4 +139,31 @@ export function getCurrentLocation(): Promise<{ lat: number; lng: number } | und
       { timeout: 5_000, maximumAge: 30_000 },
     )
   })
+}
+
+const LOCATION_UPDATE_INTERVAL_MS = 15_000
+
+/**
+ * Streams the driver's position to the ops map while a trip is actively
+ * underway. `watchPosition` can fire far more often than we want to hit the
+ * API, so updates are throttled client-side. Best-effort: a denied/unavailable
+ * permission just means no live marker, same posture as `getCurrentLocation`.
+ * Returns a cleanup function to stop watching (call on trip end / unmount).
+ */
+export function watchMyLocation(): () => void {
+  if (!navigator.geolocation) return () => {}
+
+  let lastSentAt = 0
+  const watchId = navigator.geolocation.watchPosition(
+    pos => {
+      const now = Date.now()
+      if (now - lastSentAt < LOCATION_UPDATE_INTERVAL_MS) return
+      lastSentAt = now
+      api.updateMyLocation(pos.coords.latitude, pos.coords.longitude).catch(() => {})
+    },
+    () => {},
+    { enableHighAccuracy: false, maximumAge: 10_000 },
+  )
+
+  return () => navigator.geolocation.clearWatch(watchId)
 }

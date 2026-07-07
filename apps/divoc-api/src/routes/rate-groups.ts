@@ -1,0 +1,53 @@
+import type { FastifyInstance } from 'fastify'
+import { updateTariffRateSchema } from '@divoc/shared-types'
+import { requireRole } from '../middleware/rbac'
+import * as svc from '../services/rate-groups.service'
+import { isStatusError } from '../lib/errors'
+
+const opsAdmin = requireRole('admin', 'ops')
+
+export async function rateGroupRoutes(app: FastifyInstance): Promise<void> {
+  app.get(
+    '/api/rate-groups',
+    { preHandler: opsAdmin },
+    async (_request, reply) => {
+      const groups = await svc.listRateGroups()
+      return reply.send({ data: groups })
+    },
+  )
+
+  app.get(
+    '/api/rate-groups/:id',
+    { preHandler: opsAdmin },
+    async (request, reply) => {
+      const { id } = request.params as { id: string }
+      try {
+        const group = await svc.getRateGroup(id)
+        return reply.send({ group })
+      } catch (err) {
+        if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+        throw err
+      }
+    },
+  )
+
+  app.patch(
+    '/api/tariff-rates/:id',
+    { preHandler: opsAdmin },
+    async (request, reply) => {
+      const { id } = request.params as { id: string }
+      const parsed = updateTariffRateSchema.safeParse(request.body)
+      if (!parsed.success) {
+        return reply.status(400).send({ error: 'Invalid request', details: parsed.error.flatten() })
+      }
+
+      try {
+        const rate = await svc.updateTariffRate(id, parsed.data, request.user.sub, request.ip ?? null)
+        return reply.send({ rate })
+      } catch (err) {
+        if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+        throw err
+      }
+    },
+  )
+}

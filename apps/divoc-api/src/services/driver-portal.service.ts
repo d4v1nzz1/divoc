@@ -112,6 +112,26 @@ export async function getMyProfile(userId: string): Promise<DriverProfileResult 
 }
 
 /**
+ * Live position update while the driver is en route — throttled client-side
+ * (see divoc-drivers). Broadcast to /ops so the operations map can show a
+ * real marker instead of the pickup/dropoff midpoint approximation.
+ */
+export async function updateMyLocation(
+  userId: string,
+  location: { lat: number; lng: number },
+): Promise<void> {
+  const user = await getDriverContext(userId)
+  if (!user?.driverId) throw statusError('Driver profile not found', 404)
+
+  await prisma.driver.update({
+    where: { id: user.driverId },
+    data: { lastLat: location.lat, lastLng: location.lng, lastLocationAt: new Date() },
+  })
+
+  emitToOps('driver:location', { driverId: user.driverId, lat: location.lat, lng: location.lng })
+}
+
+/**
  * Marks the first contact with the passenger — the client's notes define this
  * as the real start of the operation (section 3.1), distinct from the
  * `assigned`/`en_route_pickup` operational states, and idempotent per trip.

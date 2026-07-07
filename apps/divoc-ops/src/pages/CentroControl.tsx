@@ -1,0 +1,354 @@
+import { useEffect, useState, useCallback } from 'react'
+import {
+  CalendarDays, Clock, RefreshCw, AlertTriangle, CheckCircle2, Info, Plus, Loader2, X,
+} from 'lucide-react'
+import {
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
+  PieChart, Pie, Cell, Legend,
+} from 'recharts'
+import TopBar from '@/components/layout/TopBar'
+import Spinner from '@/components/ui/Spinner'
+import { api } from '@/lib/api'
+import { fmt } from '@/lib/format'
+import type { TodaySummary, TodayTripRow, OperationalAlert } from '@/types'
+
+const CATEGORY_LABELS: Record<string, string> = {
+  local: 'Local', local_el_paso: 'Local ELP', cruce: 'Cruce', cruce_express: 'Express',
+  disposicion: 'Disposición', patrimonial: 'Patrimonial', especial_multidia: 'Multi-día',
+}
+const PIE_COLORS = ['#C9A961', '#1565C0', '#10B981', '#6366F1']
+
+const STATUS_LABELS: Record<string, string> = {
+  pending: 'Pendiente', confirmed: 'Confirmada', assigned: 'Asignado', in_progress: 'En servicio',
+  completed: 'Finalizado', cancelled: 'Cancelado', no_show: 'No-show',
+}
+const STATUS_CLASSES: Record<string, string> = {
+  pending: 'bg-slate-100 text-slate-500', confirmed: 'bg-blue-50 text-blue-600',
+  assigned: 'bg-indigo-50 text-indigo-600', in_progress: 'bg-amber-50 text-amber-600',
+  completed: 'bg-emerald-50 text-emerald-700', cancelled: 'bg-red-50 text-red-600',
+  no_show: 'bg-red-50 text-red-600',
+}
+const PAYMENT_CLASSES: Record<string, string> = {
+  'CXC': 'bg-slate-100 text-slate-500',
+  'PAGO DIRECTO': 'bg-emerald-50 text-emerald-700',
+  'COBRAR': 'bg-amber-50 text-amber-700',
+}
+
+function KpiTile({ label, value, sublabel }: { label: string; value: string | number; sublabel?: string }) {
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 shadow-sm">
+      <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">{label}</p>
+      <p className="mt-1 text-xl font-bold text-divoc-ink font-display">{value}</p>
+      {sublabel && <p className="mt-0.5 text-[11px] text-slate-400">{sublabel}</p>}
+    </div>
+  )
+}
+
+function TripTable({ title, rows }: { title: string; rows: TodayTripRow[] }) {
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+      <div className="px-4 py-2.5 border-b border-slate-100">
+        <p className="text-xs font-bold uppercase tracking-widest text-divoc-gold">{title}</p>
+      </div>
+      <div className="overflow-x-auto">
+        {rows.length === 0 ? (
+          <p className="px-4 py-6 text-center text-sm text-slate-300">Sin servicios</p>
+        ) : (
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="bg-slate-50 text-slate-400 uppercase tracking-wide">
+                {['Hora', 'Tipo', 'Cliente', 'Ruta', 'Chofer', 'Unidad', 'Pax', 'Estatus', 'Tarifa', 'Pago', 'Comentarios'].map(h => (
+                  <th key={h} className="px-2.5 py-2 text-left font-semibold whitespace-nowrap">{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-50">
+              {rows.map(r => (
+                <tr key={r.id} className="hover:bg-slate-50/60">
+                  <td className="px-2.5 py-2 font-mono text-divoc-ink whitespace-nowrap">{fmt.time(r.scheduledAt)}</td>
+                  <td className="px-2.5 py-2 whitespace-nowrap">{r.category ? CATEGORY_LABELS[r.category] ?? r.category : '—'}</td>
+                  <td className="px-2.5 py-2 max-w-[9rem] truncate">{r.client?.name ?? '—'}</td>
+                  <td className="px-2.5 py-2 max-w-[14rem] truncate text-slate-500" title={`${r.pickup} → ${r.dropoff}`}>
+                    {r.pickup} → {r.dropoff}
+                  </td>
+                  <td className="px-2.5 py-2 whitespace-nowrap">{r.driver?.name ?? '—'}</td>
+                  <td className="px-2.5 py-2 whitespace-nowrap">{r.vehicle ? `${r.vehicle.brand} ${r.vehicle.model}` : '—'}</td>
+                  <td className="px-2.5 py-2 text-center">{r.passengers}</td>
+                  <td className="px-2.5 py-2">
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium whitespace-nowrap ${STATUS_CLASSES[r.status] ?? 'bg-slate-100 text-slate-500'}`}>
+                      {STATUS_LABELS[r.status] ?? r.status}
+                    </span>
+                  </td>
+                  <td className="px-2.5 py-2 text-right font-medium text-divoc-ink whitespace-nowrap">
+                    {r.fare ? fmt.currency(r.fare) : '—'}
+                  </td>
+                  <td className="px-2.5 py-2">
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium whitespace-nowrap ${PAYMENT_CLASSES[r.payment]}`}>
+                      {r.payment}
+                    </span>
+                  </td>
+                  <td className="px-2.5 py-2 max-w-[10rem] truncate text-slate-400">{r.comments ?? '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function AlertRow({ alert, onResolve }: { alert: OperationalAlert; onResolve?: (id: string) => void }) {
+  const styles: Record<string, { border: string; bg: string; text: string; Icon: typeof Info }> = {
+    info: { border: 'border-emerald-200', bg: 'bg-emerald-50', text: 'text-emerald-700', Icon: CheckCircle2 },
+    warning: { border: 'border-amber-300', bg: 'bg-amber-50', text: 'text-amber-700', Icon: AlertTriangle },
+    urgent: { border: 'border-red-300', bg: 'bg-red-50', text: 'text-red-700', Icon: AlertTriangle },
+  }
+  const s = styles[alert.severity] ?? styles.info
+  const Icon = s.Icon
+  return (
+    <div className={`flex items-start gap-2 rounded-lg border ${s.border} ${s.bg} px-3 py-2`}>
+      <Icon className={`w-3.5 h-3.5 mt-0.5 shrink-0 ${s.text}`} />
+      <p className={`flex-1 text-xs font-medium ${s.text}`}>{alert.message}</p>
+      {onResolve && (
+        <button onClick={() => onResolve(alert.id)} title="Resolver" className={`shrink-0 ${s.text} hover:opacity-60`}>
+          <X className="w-3.5 h-3.5" />
+        </button>
+      )}
+    </div>
+  )
+}
+
+function AlertsPanel({ summary, onChanged }: { summary: TodaySummary; onChanged: () => void }) {
+  const [adding, setAdding] = useState(false)
+  const [message, setMessage] = useState('')
+  const [severity, setSeverity] = useState<'info' | 'warning' | 'urgent'>('warning')
+  const [busy, setBusy] = useState(false)
+
+  async function submit() {
+    if (!message.trim()) return
+    setBusy(true)
+    try {
+      await api.operationalNotes.create({ message: message.trim(), severity })
+      setMessage(''); setAdding(false)
+      onChanged()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function resolve(id: string) {
+    await api.operationalNotes.resolve(id)
+    onChanged()
+  }
+
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
+      <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-100">
+        <p className="text-xs font-bold uppercase tracking-widest text-divoc-gold">Alertas operativas</p>
+        <button onClick={() => setAdding(a => !a)} className="text-slate-400 hover:text-divoc-gold">
+          <Plus className="w-4 h-4" />
+        </button>
+      </div>
+      <div className="p-3 space-y-2">
+        {adding && (
+          <div className="mb-2 space-y-2 rounded-lg border border-slate-100 p-2.5">
+            <textarea
+              rows={2} value={message} onChange={e => setMessage(e.target.value)}
+              placeholder="Ej. Vuelo WN1795 requiere gestión INM"
+              className="w-full resize-none rounded-md border border-slate-200 px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-divoc-gold/40"
+            />
+            <div className="flex items-center gap-2">
+              <select value={severity} onChange={e => setSeverity(e.target.value as typeof severity)}
+                className="rounded-md border border-slate-200 px-2 py-1 text-xs">
+                <option value="info">Info</option>
+                <option value="warning">Atención</option>
+                <option value="urgent">Urgente</option>
+              </select>
+              <button onClick={submit} disabled={busy}
+                className="ml-auto flex items-center gap-1 rounded-md bg-divoc-gold px-3 py-1 text-xs font-semibold text-divoc-navy disabled:opacity-50">
+                {busy && <Loader2 className="w-3 h-3 animate-spin" />}
+                Agregar
+              </button>
+            </div>
+          </div>
+        )}
+        {summary.alerts.manual.map(a => <AlertRow key={a.id} alert={a} onResolve={resolve} />)}
+        {summary.alerts.auto.map(a => <AlertRow key={a.id} alert={a} />)}
+      </div>
+    </div>
+  )
+}
+
+export default function CentroControl() {
+  const [summary, setSummary] = useState<TodaySummary | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  const load = useCallback(() => {
+    api.dashboardToday.get()
+      .then(setSummary)
+      .catch(e => setError(e.message))
+      .finally(() => setLoading(false))
+  }, [])
+
+  useEffect(() => { load() }, [load])
+  useEffect(() => {
+    const interval = setInterval(load, 60_000)
+    return () => clearInterval(interval)
+  }, [load])
+
+  if (loading) return (
+    <>
+      <TopBar title="Centro de Control Operativo" subtitle="Resumen operativo del día" />
+      <Spinner className="mt-24" />
+    </>
+  )
+  if (error || !summary) return (
+    <>
+      <TopBar title="Centro de Control Operativo" subtitle="Resumen operativo del día" />
+      <div className="p-8 text-red-500 text-sm">{error || 'Sin datos'}</div>
+    </>
+  )
+
+  const { kpis, financial } = summary
+  const categoryData = summary.revenueByCategory
+    .filter(c => parseFloat(c.revenue) > 0)
+    .map(c => ({ name: CATEGORY_LABELS[c.category] ?? c.category, value: parseFloat(c.revenue) }))
+  const vehicleData = summary.revenueByVehicle.slice(0, 10).map(v => ({ name: v.plate, value: parseFloat(v.revenue) }))
+
+  return (
+    <>
+      <TopBar title="Centro de Control Operativo" subtitle="Resumen operativo del día">
+        <div className="flex items-center gap-3 text-xs text-slate-400">
+          <span className="flex items-center gap-1"><CalendarDays className="w-3.5 h-3.5" /> {fmt.date(summary.generatedAt)}</span>
+          <span className="flex items-center gap-1"><Clock className="w-3.5 h-3.5" /> {fmt.time(summary.generatedAt)}</span>
+          <button onClick={load} className="text-slate-400 hover:text-divoc-gold"><RefreshCw className="w-3.5 h-3.5" /></button>
+        </div>
+      </TopBar>
+
+      <div className="bg-slate-50 min-h-full p-5 space-y-4">
+
+        {/* KPI strip */}
+        <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2">
+          <KpiTile label="Servicios totales" value={kpis.totalServices} />
+          <KpiTile label="Matutinos" value={kpis.morning} />
+          <KpiTile label="Vespertinos" value={kpis.afternoon} />
+          <KpiTile label="Cruces" value={kpis.cruce} sublabel={`+${kpis.cruceExpress} express`} />
+          <KpiTile label="Locales" value={kpis.local} sublabel={`+${kpis.localElPaso} ELP`} />
+          <KpiTile label="Pasajeros" value={kpis.passengers} />
+          <KpiTile label="Finalizados" value={kpis.completed} />
+          <KpiTile label="Activos" value={kpis.active} />
+        </div>
+
+        {/* Tables + alerts/financial */}
+        <div className="grid grid-cols-1 xl:grid-cols-[1fr_320px] gap-4">
+          <div className="space-y-4 min-w-0">
+            <TripTable title="Servicios matutinos" rows={summary.morningTrips} />
+            <TripTable title="Servicios vespertinos" rows={summary.afternoonTrips} />
+          </div>
+          <div className="space-y-4">
+            <AlertsPanel summary={summary} onChanged={load} />
+            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+              <p className="mb-3 text-xs font-bold uppercase tracking-widest text-divoc-gold">Resumen financiero</p>
+              <div className="space-y-2 text-sm">
+                <div className="flex justify-between"><span className="text-slate-400">Total ingresos</span><span className="font-semibold text-divoc-ink">{fmt.currency(financial.totalRevenue)}</span></div>
+                <div className="flex justify-between"><span className="text-slate-400">Cobros directos</span><span className="font-semibold text-divoc-ink">{fmt.currency(financial.directPaymentRevenue)}</span></div>
+                <div className="flex justify-between"><span className="text-slate-400">CxC</span><span className="font-semibold text-divoc-ink">{fmt.currency(financial.cxcRevenue)}</span></div>
+                <div className="flex justify-between"><span className="text-slate-400">Cobro pendiente</span><span className="font-semibold text-amber-600">{financial.pendingCollectionCount}</span></div>
+                <div className="flex justify-between border-t border-slate-100 pt-2"><span className="text-slate-400">Prom. por viaje</span><span className="font-semibold text-divoc-ink">{fmt.currency(financial.avgPerTrip)}</span></div>
+                <div className="flex justify-between"><span className="text-slate-400">Prom. por pasajero</span><span className="font-semibold text-divoc-ink">{fmt.currency(financial.avgPerPassenger)}</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Charts + top clients */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <p className="mb-3 text-xs font-bold uppercase tracking-widest text-divoc-gold">Ingresos por tipo de servicio</p>
+            {categoryData.length > 0 ? (
+              <ResponsiveContainer width="100%" height={180}>
+                <PieChart>
+                  <Pie data={categoryData} cx="50%" cy="50%" innerRadius={44} outerRadius={68} dataKey="value" paddingAngle={3}>
+                    {categoryData.map((_, i) => <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}
+                  </Pie>
+                  <Legend iconType="circle" iconSize={7} formatter={v => <span style={{ color: '#94a3b8', fontSize: 11 }}>{v}</span>} />
+                  <Tooltip formatter={v => fmt.currency(v as number)} contentStyle={{ borderRadius: 10, border: '1px solid #e2e8f0', fontSize: 12 }} />
+                </PieChart>
+              </ResponsiveContainer>
+            ) : <p className="py-10 text-center text-xs text-slate-300">Sin ingresos hoy</p>}
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <p className="mb-3 text-xs font-bold uppercase tracking-widest text-divoc-gold">Ingresos por vehículo</p>
+            {vehicleData.length > 0 ? (
+              <ResponsiveContainer width="100%" height={180}>
+                <BarChart data={vehicleData} layout="vertical" margin={{ left: 10 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" horizontal={false} />
+                  <XAxis type="number" tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
+                  <YAxis type="category" dataKey="name" tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} width={70} />
+                  <Tooltip formatter={v => fmt.currency(v as number)} contentStyle={{ borderRadius: 10, border: '1px solid #e2e8f0', fontSize: 12 }} />
+                  <Bar dataKey="value" fill="#C9A961" radius={[0, 4, 4, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            ) : <p className="py-10 text-center text-xs text-slate-300">Sin ingresos hoy</p>}
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <p className="mb-3 text-xs font-bold uppercase tracking-widest text-divoc-gold">Top clientes por ingresos</p>
+            {summary.topClients.length > 0 ? (
+              <div className="space-y-2">
+                {summary.topClients.map(c => (
+                  <div key={c.clientId} className="flex items-center justify-between text-sm">
+                    <span className="truncate text-divoc-ink">{c.name}</span>
+                    <span className="font-semibold text-divoc-ink whitespace-nowrap ml-2">{fmt.currency(c.revenue)}</span>
+                  </div>
+                ))}
+              </div>
+            ) : <p className="py-10 text-center text-xs text-slate-300">Sin ingresos hoy</p>}
+          </div>
+        </div>
+
+        {/* Cobros pendientes */}
+        <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+          <div className="px-4 py-2.5 border-b border-slate-100">
+            <p className="text-xs font-bold uppercase tracking-widest text-divoc-gold">Cobros pendientes</p>
+          </div>
+          {summary.pendingInvoices.length === 0 ? (
+            <p className="px-4 py-6 text-center text-sm text-slate-300">Sin facturas pendientes</p>
+          ) : (
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="bg-slate-50 text-xs text-slate-400 uppercase tracking-wide">
+                  <th className="px-4 py-2 text-left">Cliente</th>
+                  <th className="px-4 py-2 text-left">Vence</th>
+                  <th className="px-4 py-2 text-right">Monto</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-50">
+                {summary.pendingInvoices.map(inv => (
+                  <tr key={inv.id}>
+                    <td className="px-4 py-2.5 text-divoc-ink">{inv.client}</td>
+                    <td className="px-4 py-2.5 text-slate-500">{fmt.date(inv.dueAt)}</td>
+                    <td className="px-4 py-2.5 text-right font-semibold text-divoc-ink">{fmt.currency(inv.balance)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+
+        {/* Footer summary */}
+        <div className="grid grid-cols-2 md:grid-cols-6 gap-2">
+          <KpiTile label="Finalizados" value={kpis.completed} />
+          <KpiTile label="Activos" value={kpis.active} />
+          <KpiTile label="Unidades operando" value={kpis.unitsInService} />
+          <KpiTile label="Cobro directo" value={kpis.directPaymentCount} />
+          <KpiTile label="CxC" value={kpis.cxcCount} />
+          <KpiTile label="Incidencias" value={kpis.incidents} />
+        </div>
+      </div>
+    </>
+  )
+}

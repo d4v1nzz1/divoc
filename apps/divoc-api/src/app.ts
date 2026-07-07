@@ -26,6 +26,9 @@ import { geocodingRoutes } from './routes/geocoding'
 import { patrimonialRecordRoutes } from './routes/patrimonial-records'
 import { passengerRoutes } from './routes/passengers'
 import { vehicleExpenseRoutes } from './routes/vehicle-expenses'
+import { rateGroupRoutes } from './routes/rate-groups'
+import { operationalNoteRoutes } from './routes/operational-notes'
+import { dashboardTodayRoutes } from './routes/dashboard-today'
 import { invoiceRoutes } from './routes/invoices'
 import { fuelLogRoutes } from './routes/fuel-logs'
 import { isStatusError } from './lib/errors'
@@ -141,6 +144,9 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(patrimonialRecordRoutes)
   await app.register(passengerRoutes)
   await app.register(vehicleExpenseRoutes)
+  await app.register(rateGroupRoutes)
+  await app.register(operationalNoteRoutes)
+  await app.register(dashboardTodayRoutes)
   await app.register(invoiceRoutes)
   await app.register(fuelLogRoutes)
 

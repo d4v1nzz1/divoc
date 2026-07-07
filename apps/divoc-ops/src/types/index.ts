@@ -84,7 +84,11 @@ export interface ReservationSummary {
   category: TripCategory | null
   directPayment: boolean
   pickup: string
+  pickupLat: string | null
+  pickupLng: string | null
   dropoff: string
+  dropoffLat: string | null
+  dropoffLng: string | null
   passengers: number
   luggage: number
   createdAt: string
@@ -142,10 +146,16 @@ export interface VehicleSummary {
   createdAt: string
 }
 
+export interface VehiclePolicy {
+  policyNumber?: string
+  provider?: string
+  expiresAt?: string
+}
+
 export interface VehicleDetail extends VehicleSummary {
   vin: string | null
   notes: string | null
-  insurance: { policyNumber?: string; provider?: string; expiresAt?: string } | null
+  insurance: { mx?: VehiclePolicy; us?: VehiclePolicy } | null
 }
 
 // Vehicle expenses
@@ -376,6 +386,105 @@ export interface ClientDetail extends ClientSummary {
   invoiceAuthorizer: string | null
   invoicePayer: string | null
   receptionDays: number | null
+  rateGroupId: string | null
+  rateGroup: { id: string; name: string } | null
+}
+
+// Rate groups / tarifario
+
+export type RateVehicleClass = 'sedan' | 'suv_compact' | 'suv' | 'suv_premium' | 'van_11' | 'van_14' | 'van_20'
+export type RateServiceType =
+  | 'local_cd_juarez' | 'local_el_paso' | 'cruce_regular' | 'cruce_express'
+  | 'waiting_hour' | 'disposicion_8h' | 'disposicion_12h' | 'disposicion_waiting_hour'
+
+export interface TariffRate {
+  id: string
+  vehicleClass: RateVehicleClass
+  serviceType: RateServiceType
+  currency: string
+  amount: string
+}
+
+export interface RateGroupSummary {
+  id: string
+  name: string
+  notes: string | null
+  _count: { clients: number }
+}
+
+export interface RateGroupDetail {
+  id: string
+  name: string
+  notes: string | null
+  rates: TariffRate[]
+}
+
+// Centro de Control Operativo (dashboard del día)
+
+export interface TodayTripRow {
+  id: string
+  folio: string
+  scheduledAt: string
+  category: string | null
+  passengerName: string
+  passengers: number
+  pickup: string
+  dropoff: string
+  status: string
+  operationalStatus: OperationalStatus | null
+  client: { id: string; name: string } | null
+  driver: { id: string; name: string } | null
+  vehicle: { id: string; plate: string; brand: string; model: string } | null
+  fare: string | null
+  payment: 'CXC' | 'PAGO DIRECTO' | 'COBRAR'
+  comments: string | null
+}
+
+export interface OperationalAlert {
+  id: string
+  message: string
+  severity: 'info' | 'warning' | 'urgent'
+  createdAt?: string
+  reservation?: { id: string; folio: string } | null
+}
+
+export interface TodaySummary {
+  generatedAt: string
+  kpis: {
+    totalServices: number
+    morning: number
+    afternoon: number
+    cruce: number
+    cruceExpress: number
+    local: number
+    localElPaso: number
+    passengers: number
+    directPaymentCount: number
+    cxcCount: number
+    completed: number
+    active: number
+    unitsInService: number
+    incidents: number
+    pendingCollectionCount: number
+  }
+  financial: {
+    totalRevenue: string
+    directPaymentRevenue: string
+    cxcRevenue: string
+    pendingCollectionCount: number
+    avgPerTrip: string
+    avgPerPassenger: string
+  }
+  morningTrips: TodayTripRow[]
+  afternoonTrips: TodayTripRow[]
+  revenueByCategory: { category: string; revenue: string }[]
+  revenueByVehicle: { vehicleId: string; plate: string; label: string; revenue: string }[]
+  topClients: { clientId: string; name: string; revenue: string; count: number }[]
+  pendingInvoices: { id: string; client: string; balance: string; dueAt: string; status: string }[]
+  alerts: {
+    auto: OperationalAlert[]
+    manual: OperationalAlert[]
+  }
 }
 
 // Passengers

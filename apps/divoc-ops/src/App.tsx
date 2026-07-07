@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from '@/contexts/AuthContext'
 import AppLayout from '@/components/layout/AppLayout'
 import Login from '@/pages/Login'
 import Dashboard from '@/pages/Dashboard'
+import CentroControl from '@/pages/CentroControl'
 import Reservaciones from '@/pages/Reservaciones'
 import Operaciones from '@/pages/Operaciones'
 import Flotilla from '@/pages/Flotilla'
@@ -32,6 +33,7 @@ function AppRoutes() {
         }
       >
         <Route path="/" element={<Dashboard />} />
+        <Route path="/centro-control" element={<CentroControl />} />
         <Route path="/reservaciones" element={<Reservaciones />} />
         <Route path="/operaciones" element={<Operaciones />} />
         <Route path="/flotilla" element={<Flotilla />} />

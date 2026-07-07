@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react'
-import { Plus, Loader2, AlertCircle, TrendingDown, FileText, Calendar } from 'lucide-react'
+import { Plus, Loader2, AlertCircle, TrendingDown, FileText, Calendar, Check, Pencil } from 'lucide-react'
 import TopBar from '@/components/layout/TopBar'
 import Spinner from '@/components/ui/Spinner'
 import SkeletonRow from '@/components/ui/SkeletonRow'
@@ -7,7 +7,31 @@ import EmptyState from '@/components/ui/EmptyState'
 import Modal from '@/components/ui/Modal'
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
-import type { ClientSummary, ClientDetail, ClientStatement, Paginated } from '@/types'
+import type {
+  ClientSummary, ClientDetail, ClientStatement, Paginated,
+  RateGroupDetail, RateVehicleClass, RateServiceType,
+} from '@/types'
+
+const VEHICLE_CLASS_LABELS: Record<RateVehicleClass, string> = {
+  sedan: 'Sedán (1-3 pax)',
+  suv_compact: 'SUV compacta (1-4 pax)',
+  suv: 'SUV (3-6 pax)',
+  suv_premium: 'SUV Premium (1-6 pax)',
+  van_11: 'Van / Hiace (1-11 pax)',
+  van_14: 'Van / Sprinter (14 pax)',
+  van_20: 'Sprinter (20 pax)',
+}
+
+const SERVICE_TYPE_LABELS: Record<RateServiceType, string> = {
+  local_cd_juarez: 'Local Cd. Juárez',
+  local_el_paso: 'Local El Paso, TX',
+  cruce_regular: 'Cruce fronterizo regular',
+  cruce_express: 'Cruce fronterizo Sentry/Global Entry',
+  waiting_hour: 'Tiempo de espera / hora',
+  disposicion_8h: 'Disposición 8 hrs',
+  disposicion_12h: 'Disposición 12 hrs',
+  disposicion_waiting_hour: 'Disposición / espera x hora',
+}
 
 type FormData = {
   rfc: string; name: string; commercialName: string; address: string;
@@ -39,7 +63,7 @@ function ClientModal({
   onSaved: () => void
 }) {
   const isEdit = !!client
-  const [tab, setTab] = useState<'info' | 'billing' | 'statement'>('info')
+  const [tab, setTab] = useState<'info' | 'billing' | 'tariff' | 'statement'>('info')
   const [form, setForm] = useState<FormData>(client ? {
     rfc: client.rfc,
     name: client.name,
@@ -132,10 +156,10 @@ function ClientModal({
     <Modal title={isEdit ? client!.name : 'Nuevo cliente'} onClose={onClose} size="xl">
       {isEdit && (
         <div className="flex border-b border-slate-100 mb-6 -mt-2">
-          {(['info', 'billing', 'statement'] as const).map(t => (
+          {(['info', 'billing', 'tariff', 'statement'] as const).map(t => (
             <button key={t} onClick={() => setTab(t)}
               className={`px-5 py-2.5 text-sm font-medium border-b-2 transition -mb-px ${tab === t ? 'border-divoc-gold text-divoc-ink' : 'border-transparent text-slate-400 hover:text-divoc-ink'}`}>
-              {t === 'info' ? 'Información' : t === 'billing' ? 'Datos de cobranza' : 'Estado de cuenta'}
+              {t === 'info' ? 'Información' : t === 'billing' ? 'Datos de cobranza' : t === 'tariff' ? 'Tarifario' : 'Estado de cuenta'}
             </button>
           ))}
         </div>
@@ -276,6 +300,11 @@ function ClientModal({
         </div>
       )}
 
+      {/* Tariff tab */}
+      {tab === 'tariff' && client && (
+        <TariffTab client={client} />
+      )}
+
       {/* Statement tab */}
       {tab === 'statement' && (
         <div>
@@ -338,6 +367,137 @@ function ClientModal({
         </div>
       )}
     </Modal>
+  )
+}
+
+// ---------- Tariff tab (rate group breakdown, editable) ----------
+
+function TariffCell({ rate, onSaved }: { rate: import('@/types').TariffRate; onSaved: (id: string, amount: string) => void }) {
+  const [editing, setEditing] = useState(false)
+  const [value, setValue] = useState(rate.amount)
+  const [busy, setBusy] = useState(false)
+
+  async function save() {
+    const amount = parseFloat(value)
+    if (Number.isNaN(amount) || amount < 0) return
+    setBusy(true)
+    try {
+      await api.rateGroups.updateRate(rate.id, amount)
+      onSaved(rate.id, amount.toFixed(2))
+      setEditing(false)
+    } catch {
+      setValue(rate.amount)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (editing) {
+    return (
+      <div className="flex items-center gap-1">
+        <input
+          type="number" min="0" step="0.01" autoFocus
+          value={value} onChange={e => setValue(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setEditing(false) }}
+          className="w-20 rounded-md border border-divoc-gold/40 px-1.5 py-0.5 text-xs text-right focus:outline-none focus:ring-1 focus:ring-divoc-gold"
+        />
+        <button onClick={save} disabled={busy} className="text-emerald-600 disabled:opacity-40">
+          {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+        </button>
+      </div>
+    )
+  }
+
+  return (
+    <button
+      onClick={() => setEditing(true)}
+      className="group flex w-full items-center justify-end gap-1 rounded-md px-1.5 py-0.5 text-right text-xs text-divoc-ink hover:bg-divoc-gold/10"
+    >
+      {fmt.currencyDecimal(rate.amount)}
+      <Pencil className="w-3 h-3 text-slate-300 opacity-0 group-hover:opacity-100" />
+    </button>
+  )
+}
+
+function TariffTab({ client }: { client: ClientDetail }) {
+  const [group, setGroup] = useState<RateGroupDetail | null>(null)
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    if (!client.rateGroup) { setLoading(false); return }
+    setLoading(true)
+    api.rateGroups.get(client.rateGroup.id)
+      .then(({ group }) => setGroup(group))
+      .catch(() => {})
+      .finally(() => setLoading(false))
+  }, [client.rateGroup])
+
+  function handleSaved(rateId: string, amount: string) {
+    setGroup(g => g ? { ...g, rates: g.rates.map(r => r.id === rateId ? { ...r, amount } : r) } : g)
+  }
+
+  if (loading) return <Spinner className="py-12" />
+  if (!client.rateGroup) {
+    return (
+      <div className="py-10 text-center text-sm text-slate-400">
+        Este cliente no tiene un grupo de tarifa asignado.
+      </div>
+    )
+  }
+  if (!group) {
+    return <p className="py-8 text-center text-sm text-red-500">No se pudo cargar el tarifario.</p>
+  }
+
+  const currencies = Array.from(new Set(group.rates.map(r => r.currency))).sort()
+  const vehicleClasses = Array.from(new Set(group.rates.map(r => r.vehicleClass))) as RateVehicleClass[]
+  const serviceTypes = (Object.keys(SERVICE_TYPE_LABELS) as RateServiceType[])
+    .filter(st => group.rates.some(r => r.serviceType === st))
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <p className="text-sm font-semibold text-divoc-ink">{group.name}</p>
+        {group.notes && <p className="mt-0.5 text-xs text-slate-400">{group.notes}</p>}
+      </div>
+
+      {currencies.map(currency => (
+        <div key={currency} className="overflow-x-auto rounded-xl border border-slate-100">
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="bg-slate-50">
+                <th className="px-3 py-2 text-left font-semibold text-slate-400 uppercase tracking-wide">
+                  Unidad · {currency}
+                </th>
+                {serviceTypes.map(st => (
+                  <th key={st} className="px-3 py-2 text-right font-semibold text-slate-400 uppercase tracking-wide whitespace-nowrap">
+                    {SERVICE_TYPE_LABELS[st]}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-50">
+              {vehicleClasses.map(vc => {
+                const rowRates = group.rates.filter(r => r.vehicleClass === vc && r.currency === currency)
+                if (rowRates.length === 0) return null
+                return (
+                  <tr key={vc}>
+                    <td className="px-3 py-2 font-medium text-divoc-ink whitespace-nowrap">{VEHICLE_CLASS_LABELS[vc]}</td>
+                    {serviceTypes.map(st => {
+                      const rate = rowRates.find(r => r.serviceType === st)
+                      return (
+                        <td key={st} className="px-1 py-1 text-right">
+                          {rate ? <TariffCell rate={rate} onSaved={handleSaved} /> : <span className="text-slate-300">—</span>}
+                        </td>
+                      )
+                    })}
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      ))}
+    </div>
   )
 }
 

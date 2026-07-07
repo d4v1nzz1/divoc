@@ -207,6 +207,9 @@ export const passengerContactSchema = z.object({
 }).strict()
 export type PassengerContactPayload = z.infer<typeof passengerContactSchema>
 
+export const driverLocationSchema = eventLocationSchema
+export type DriverLocationPayload = z.infer<typeof driverLocationSchema>
+
 // Cancel
 export const cancelSchema = z.object({
   reason: z.string().min(3).max(500),
@@ -252,6 +255,7 @@ export const createClientSchema = z.object({
   creditDays: z.number().int().min(0).max(365).default(0),
   creditLimit: z.number().min(0).optional(),
   paymentTerms: z.string().max(500).optional(),
+  rateGroupId: z.string().uuid().nullable().optional(),
 }).strict()
 export type CreateClientPayload = z.infer<typeof createClientSchema>
 
@@ -267,6 +271,36 @@ export const clientFiltersSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
 }).strict()
 export type ClientFilters = z.infer<typeof clientFiltersSchema>
+
+// ============================================================
+// RATE GROUPS / TARIFARIO
+// ============================================================
+
+export const RATE_VEHICLE_CLASSES = [
+  'sedan', 'suv_compact', 'suv', 'suv_premium', 'van_11', 'van_14', 'van_20',
+] as const
+export type RateVehicleClass = (typeof RATE_VEHICLE_CLASSES)[number]
+
+export const RATE_SERVICE_TYPES = [
+  'local_cd_juarez', 'local_el_paso', 'cruce_regular', 'cruce_express',
+  'waiting_hour', 'disposicion_8h', 'disposicion_12h', 'disposicion_waiting_hour',
+] as const
+export type RateServiceType = (typeof RATE_SERVICE_TYPES)[number]
+
+export const updateTariffRateSchema = z.object({
+  amount: z.number().min(0),
+}).strict()
+export type UpdateTariffRatePayload = z.infer<typeof updateTariffRateSchema>
+
+export const OPERATIONAL_NOTE_SEVERITIES = ['info', 'warning', 'urgent'] as const
+export type OperationalNoteSeverity = (typeof OPERATIONAL_NOTE_SEVERITIES)[number]
+
+export const createOperationalNoteSchema = z.object({
+  message: z.string().min(3).max(500),
+  severity: z.enum(OPERATIONAL_NOTE_SEVERITIES).default('info'),
+  reservationId: z.string().uuid().optional(),
+}).strict()
+export type CreateOperationalNotePayload = z.infer<typeof createOperationalNoteSchema>
 
 // ============================================================
 // PASSENGERS
@@ -383,10 +417,16 @@ export const VEHICLE_SENTRI_STATUSES = [
 ] as const
 export type VehicleSentriStatus = (typeof VEHICLE_SENTRI_STATUSES)[number]
 
-export const vehicleInsuranceSchema = z.object({
+export const vehiclePolicySchema = z.object({
   policyNumber: z.string().min(1).max(100).optional(),
   provider: z.string().min(1).max(100).optional(),
   expiresAt: z.string().datetime().optional(),
+}).strict()
+export type VehiclePolicy = z.infer<typeof vehiclePolicySchema>
+
+export const vehicleInsuranceSchema = z.object({
+  mx: vehiclePolicySchema.optional(),
+  us: vehiclePolicySchema.optional(),
 }).strict()
 export type VehicleInsurance = z.infer<typeof vehicleInsuranceSchema>
 

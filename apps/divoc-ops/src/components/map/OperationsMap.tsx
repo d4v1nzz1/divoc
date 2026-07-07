@@ -62,7 +62,10 @@ const LOCATIONS: Array<{ keys: string[]; coords: [number, number] }> = [
   { keys: ['hotel camino real'],                                  coords: [25.6752, -100.3189] },
 ]
 
-function resolveCoords(address: string): [number, number] {
+// Fallback only for reservations created before geocoding was wired up (no
+// pickupLat/Lng saved) — approximates from known landmarks or, failing that,
+// a deterministic offset near Monterrey so the pin is at least stable.
+function guessCoords(address: string): [number, number] {
   const lower = address.toLowerCase()
   for (const loc of LOCATIONS) {
     if (loc.keys.some(k => lower.includes(k))) return loc.coords
@@ -70,6 +73,15 @@ function resolveCoords(address: string): [number, number] {
   let h = 0
   for (let i = 0; i < address.length; i++) h = (h * 31 + address.charCodeAt(i)) & 0xfffffff
   return [MTY[0] + ((h % 100) - 50) * 0.001, MTY[1] + (((h >> 4) % 100) - 50) * 0.001]
+}
+
+function resolveCoords(address: string, lat: string | null, lng: string | null): [number, number] {
+  if (lat && lng) {
+    const parsedLat = parseFloat(lat)
+    const parsedLng = parseFloat(lng)
+    if (!Number.isNaN(parsedLat) && !Number.isNaN(parsedLng)) return [parsedLat, parsedLng]
+  }
+  return guessCoords(address)
 }
 
 function midpoint(a: [number, number], b: [number, number]): [number, number] {
@@ -112,19 +124,21 @@ interface Props {
   reservations: ReservationSummary[]
   selectedId: string | null
   onSelect: (id: string) => void
+  driverLocations: Record<string, [number, number]>
 }
 
-export default function OperationsMap({ reservations, selectedId, onSelect }: Props) {
+export default function OperationsMap({ reservations, selectedId, onSelect, driverLocations }: Props) {
   const [tileProviderIndex, setTileProviderIndex] = useState(0)
   const tileProvider = TILE_PROVIDERS[tileProviderIndex]
 
   const positions = useMemo(() => {
     return reservations.map(r => {
-      const pickup  = resolveCoords(r.pickup)
-      const dropoff = resolveCoords(r.dropoff)
-      return { r, pickup, dropoff, vehicle: midpoint(pickup, dropoff) }
+      const pickup  = resolveCoords(r.pickup, r.pickupLat, r.pickupLng)
+      const dropoff = resolveCoords(r.dropoff, r.dropoffLat, r.dropoffLng)
+      const live = r.driver?.id ? driverLocations[r.driver.id] : undefined
+      return { r, pickup, dropoff, vehicle: live ?? midpoint(pickup, dropoff), isLive: !!live }
     })
-  }, [reservations])
+  }, [reservations, driverLocations])
 
   const selected = positions.find(p => p.r.id === selectedId) ?? null
 
@@ -151,7 +165,7 @@ export default function OperationsMap({ reservations, selectedId, onSelect }: Pr
       <MapResizeObserver />
       <MapFlyTo position={selected?.vehicle ?? null} />
 
-      {positions.map(({ r, pickup, dropoff, vehicle }) => {
+      {positions.map(({ r, pickup, dropoff, vehicle, isLive }) => {
         const isSelected = r.id === selectedId
         return (
           <Fragment key={r.id}>
@@ -194,6 +208,9 @@ export default function OperationsMap({ reservations, selectedId, onSelect }: Pr
                   <p className="text-xs text-slate-500">{r.vehicle.brand} {r.vehicle.model} · {r.vehicle.plate}</p>
                 )}
                 <p className="text-xs text-slate-400 mt-1 truncate max-w-[180px]">{r.pickup} → {r.dropoff}</p>
+                <p className={`text-[10px] mt-1 font-medium ${isLive ? 'text-emerald-600' : 'text-slate-400'}`}>
+                  {isLive ? '● GPS en vivo' : '○ Posición aproximada'}
+                </p>
               </Popup>
             </Marker>
           </Fragment>

@@ -38,6 +38,7 @@ import type {
   PatrimonialRecord,
   VehicleBalance,
   VehicleDetail,
+  VehiclePolicy,
   VehicleSentriStatus,
   VehicleSummary,
 } from '@/types'
@@ -91,6 +92,12 @@ type FormData = {
   notes: string
   lastService: string
   nextService: string
+  mxProvider: string
+  mxPolicyNumber: string
+  mxExpiresAt: string
+  usProvider: string
+  usPolicyNumber: string
+  usExpiresAt: string
 }
 
 const emptyForm: FormData = {
@@ -111,6 +118,12 @@ const emptyForm: FormData = {
   notes: '',
   lastService: '',
   nextService: '',
+  mxProvider: '',
+  mxPolicyNumber: '',
+  mxExpiresAt: '',
+  usProvider: '',
+  usPolicyNumber: '',
+  usExpiresAt: '',
 }
 
 function VehicleModal({
@@ -141,6 +154,12 @@ function VehicleModal({
     notes: vehicle.notes ?? '',
     lastService: vehicle.lastService ? vehicle.lastService.slice(0, 10) : '',
     nextService: vehicle.nextService ? vehicle.nextService.slice(0, 10) : '',
+    mxProvider: vehicle.insurance?.mx?.provider ?? '',
+    mxPolicyNumber: vehicle.insurance?.mx?.policyNumber ?? '',
+    mxExpiresAt: vehicle.insurance?.mx?.expiresAt ? vehicle.insurance.mx.expiresAt.slice(0, 10) : '',
+    usProvider: vehicle.insurance?.us?.provider ?? '',
+    usPolicyNumber: vehicle.insurance?.us?.policyNumber ?? '',
+    usExpiresAt: vehicle.insurance?.us?.expiresAt ? vehicle.insurance.us.expiresAt.slice(0, 10) : '',
   } : emptyForm)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -156,6 +175,20 @@ function VehicleModal({
     }
     setBusy(true)
     setError('')
+    const mxPolicy = form.mxProvider.trim() || form.mxPolicyNumber.trim() || form.mxExpiresAt
+      ? {
+          provider: form.mxProvider.trim() || undefined,
+          policyNumber: form.mxPolicyNumber.trim() || undefined,
+          expiresAt: form.mxExpiresAt ? toIso(form.mxExpiresAt) : undefined,
+        }
+      : undefined
+    const usPolicy = form.usProvider.trim() || form.usPolicyNumber.trim() || form.usExpiresAt
+      ? {
+          provider: form.usProvider.trim() || undefined,
+          policyNumber: form.usPolicyNumber.trim() || undefined,
+          expiresAt: form.usExpiresAt ? toIso(form.usExpiresAt) : undefined,
+        }
+      : undefined
     const payload = {
       plate: form.plate.trim().toUpperCase(),
       econNumber: form.econNumber.trim() || undefined,
@@ -167,6 +200,7 @@ function VehicleModal({
       color: form.color.trim() || undefined,
       capacity: parseInt(form.capacity),
       vin: form.vin.trim() || undefined,
+      insurance: mxPolicy || usPolicy ? { mx: mxPolicy, us: usPolicy } : undefined,
       oilType: form.oilType.trim() || undefined,
       aquacarClubAmount: form.aquacarClubAmount ? Number(form.aquacarClubAmount) : undefined,
       sentriStatus: form.sentriStatus,
@@ -254,11 +288,43 @@ function VehicleModal({
             {STATUSES.map(s => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
           </select>
         </Field>
-        <div className="md:col-span-2">
-          <Field label="Notas" className={label}>
-            <textarea rows={2} className={`${input} resize-none`} value={form.notes} onChange={e => set('notes', e.target.value)} placeholder="Observaciones" />
-          </Field>
+      </div>
+
+      <div className="mt-4 grid gap-4 border-t border-slate-100 pt-4 md:grid-cols-2">
+        <div className="space-y-3 rounded-lg border border-slate-100 p-3">
+          <p className="text-xs font-semibold uppercase tracking-widest text-slate-400">Seguro México</p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="Aseguradora" className={label}>
+              <input className={input} value={form.mxProvider} onChange={e => set('mxProvider', e.target.value)} placeholder="GNP" />
+            </Field>
+            <Field label="Póliza" className={label}>
+              <input className={input} value={form.mxPolicyNumber} onChange={e => set('mxPolicyNumber', e.target.value)} placeholder="150205233503" />
+            </Field>
+            <Field label="Vencimiento" className={label}>
+              <input type="date" className={input} value={form.mxExpiresAt} onChange={e => set('mxExpiresAt', e.target.value)} />
+            </Field>
+          </div>
         </div>
+        <div className="space-y-3 rounded-lg border border-slate-100 p-3">
+          <p className="text-xs font-semibold uppercase tracking-widest text-slate-400">Seguro EUA</p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="Aseguradora" className={label}>
+              <input className={input} value={form.usProvider} onChange={e => set('usProvider', e.target.value)} placeholder="National Unity" />
+            </Field>
+            <Field label="Póliza" className={label}>
+              <input className={input} value={form.usPolicyNumber} onChange={e => set('usPolicyNumber', e.target.value)} placeholder="GNP-527467930" />
+            </Field>
+            <Field label="Vencimiento" className={label}>
+              <input type="date" className={input} value={form.usExpiresAt} onChange={e => set('usExpiresAt', e.target.value)} />
+            </Field>
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-4">
+        <Field label="Notas" className={label}>
+          <textarea rows={2} className={`${input} resize-none`} value={form.notes} onChange={e => set('notes', e.target.value)} placeholder="Observaciones" />
+        </Field>
       </div>
       <div className="mt-6 flex justify-end gap-3 border-t border-slate-100 pt-4">
         <button onClick={onClose} className="rounded-lg border border-slate-200 px-5 py-2.5 text-sm text-slate-600 transition hover:border-slate-300">
@@ -653,6 +719,7 @@ function VehicleProfile({
   if (!vehicle) return null
   const vin = 'vin' in vehicle ? vehicle.vin : null
   const notes = 'notes' in vehicle ? vehicle.notes : null
+  const insurance = 'insurance' in vehicle ? vehicle.insurance : null
   const rows = [
     ['PROPIETARIO', vehicle.ownerName],
     ['TIPO', vehicle.vehicleType],
@@ -704,6 +771,11 @@ function VehicleProfile({
           <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">Notas</p>
           <p className="mt-2 line-clamp-2 min-h-5 text-sm leading-5 text-slate-600">{valueOrPending(notes)}</p>
         </div>
+      </div>
+
+      <div className="mt-2 grid gap-2 md:grid-cols-2">
+        <InsurancePolicyCard title="Seguro México" policy={insurance?.mx} />
+        <InsurancePolicyCard title="Seguro EUA" policy={insurance?.us} />
       </div>
 
       <VehicleBalanceCard vehicleId={vehicle.id} />
@@ -810,6 +882,23 @@ function FuelLogCard({ vehicleId }: { vehicleId: string }) {
             </div>
           ))}
         </div>
+      )}
+    </div>
+  )
+}
+
+function InsurancePolicyCard({ title, policy }: { title: string; policy?: VehiclePolicy }) {
+  return (
+    <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">{title}</p>
+      {policy && (policy.provider || policy.policyNumber || policy.expiresAt) ? (
+        <div className="mt-2 space-y-0.5 text-xs text-slate-600">
+          <p className="font-semibold text-divoc-ink">{valueOrPending(policy.provider)}</p>
+          <p>Póliza: {valueOrPending(policy.policyNumber)}</p>
+          <p>Vence: {policy.expiresAt ? fmt.date(policy.expiresAt) : 'Pendiente'}</p>
+        </div>
+      ) : (
+        <p className="mt-2 text-xs text-slate-400">Sin datos</p>
       )}
     </div>
   )

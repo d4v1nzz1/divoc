@@ -14,6 +14,7 @@ export default function Operaciones() {
   const [loading, setLoading]       = useState(true)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [live, setLive]             = useState(false)
+  const [driverLocations, setDriverLocations] = useState<Record<string, [number, number]>>({})
   const socketRef                   = useRef<ReturnType<typeof socketIO> | null>(null)
 
   const load = useCallback(() => {
@@ -46,6 +47,9 @@ export default function Operaciones() {
     socket.on('reservation:status_changed', load)
     socket.on('reservation:operational_status_changed', load)
     socket.on('reservation:created',        load)
+    socket.on('driver:location', (payload: { driverId: string; lat: number; lng: number }) => {
+      setDriverLocations(prev => ({ ...prev, [payload.driverId]: [payload.lat, payload.lng] }))
+    })
     return () => { socket.disconnect(); socketRef.current = null }
   }, [load])
 
@@ -61,10 +65,13 @@ export default function Operaciones() {
           reservations={active}
           selectedId={selectedId}
           onSelect={setSelectedId}
+          driverLocations={driverLocations}
         />
         <div className="absolute bottom-4 right-4 z-[1000] bg-white/90 backdrop-blur-sm rounded-xl px-3 py-2 shadow-lux text-xs text-slate-500 flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-slate-300" />
-          Posición simulada · GPS real disponible en Fase 2
+          <span className={`w-2 h-2 rounded-full ${Object.keys(driverLocations).length > 0 ? 'bg-emerald-400' : 'bg-slate-300'}`} />
+          {Object.keys(driverLocations).length > 0
+            ? 'Posición GPS en vivo del chofer'
+            : 'Posición aproximada (origen/destino) · GPS en vivo cuando el chofer comparta ubicación'}
         </div>
       </div>
 

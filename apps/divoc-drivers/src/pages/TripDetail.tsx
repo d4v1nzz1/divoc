@@ -13,7 +13,7 @@ import {
   UserCheck,
   Users,
 } from 'lucide-react'
-import { api, getCurrentLocation } from '@/lib/api'
+import { api, getCurrentLocation, watchMyLocation } from '@/lib/api'
 import type { OperationalStatus, Trip } from '@/types'
 
 const SEVERITY_CLASSES: Record<SeverityLevel, string> = {
@@ -92,6 +92,18 @@ export default function TripDetail() {
       .catch(() => navigate('/', { replace: true }))
       .finally(() => setLoading(false))
   }, [id, navigate])
+
+  // Stream live GPS to the ops map only while actually en route with the trip —
+  // off in terminal/waiting states to avoid draining battery for no reason.
+  const operationalStatusForWatch = trip?.operationalStatus
+  useEffect(() => {
+    const active = operationalStatusForWatch
+      ? ['en_route_pickup', 'passenger_on_board', 'in_transit'].includes(operationalStatusForWatch)
+      : false
+    if (!active) return
+    const stop = watchMyLocation()
+    return stop
+  }, [operationalStatusForWatch])
 
   async function handleAction(status: OperationalStatus) {
     if (!trip) return

@@ -44,6 +44,8 @@ const clientDetailSelect = {
   address: true,
   contactRole: true,
   paymentTerms: true,
+  rateGroupId: true,
+  rateGroup: { select: { id: true, name: true } },
   apContactName: true,
   apContactPhone: true,
   apContactEmail: true,
@@ -134,6 +136,7 @@ export async function createClient(
           ? new Prisma.Decimal(data.creditLimit)
           : undefined,
         paymentTerms: data.paymentTerms?.trim(),
+        rateGroupId: data.rateGroupId,
       },
       select: clientDetailSelect,
     })
@@ -221,6 +224,7 @@ export async function updateClient(
           paymentTerms: data.paymentTerms?.trim() || null,
         }),
         ...(data.active !== undefined && { active: data.active }),
+        ...(data.rateGroupId !== undefined && { rateGroupId: data.rateGroupId }),
       },
       select: clientDetailSelect,
     })
