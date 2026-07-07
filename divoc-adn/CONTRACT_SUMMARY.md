@@ -54,10 +54,14 @@ Para considerar Fase 1 completa según contrato, **TODO esto debe estar funciona
 - **Sistema de logs y auditoría** de acciones críticas (login, modificaciones de reservaciones, cambios de cobranza, accesos admin)
 - **Garantía Extendida** de 6 meses post-entrega
 
-### Servicios adicionales (negociados, incluidos en los $160K)
-- **Documentación DevOps profesional completa** (+$15K incluidos)
-- **Paquete de Seguridad Avanzada** (+$25K incluidos): respaldos automatizados, cifrado en reposo, plan de recuperación
-- **Garantía extendida** de 6 meses (+$20K incluidos)
+### Servicios adicionales (negociados, incluidos en el alcance base tras CO-002)
+- **Documentación DevOps profesional completa**
+- **Paquete de Seguridad Avanzada**: respaldos automatizados, cifrado en reposo, plan de recuperación
+- **Garantía extendida** de 6 meses
+
+> Estos tres servicios se cotizaron originalmente como adicionales dentro del monto
+> total de $160K. Tras el ajuste de CO-002 a $100K, se mantienen incluidos en el
+> alcance sin costo adicional — el ajuste de monto ya los absorbe.
 
 ### Servicios NO incluidos (cotización separada)
 - Costos de infraestructura cloud (los paga DIVOC directamente)
@@ -110,7 +114,7 @@ Para considerar Fase 1 completa según contrato, **TODO esto debe estar funciona
 | # | Concepto | Fecha | Costo | Impacto |
 |---|----------|-------|-------|---------|
 | **CO-001** | Adopción de Stack Soberano (TypeScript + Docker + monorepo) | Mayo 2026 | $0 MXN | Sin cambio en alcance ni cronograma |
-| **CO-002** | Ajuste de monto total y reestructuración de cronograma de pagos (5→4 hitos) | Fecha pendiente | -$60,000 MXN | Acuerdo verbal con Janeth; folio formal pendiente de emitir |
+| **CO-002** | Ajuste de monto total y reestructuración de cronograma de pagos (5→4 hitos) | Fecha pendiente | -$60,000 MXN | Acuerdo verbal con Janeth; borrador listo en `CO-002.md`, folio formal pendiente de firma |
 
 ---
 

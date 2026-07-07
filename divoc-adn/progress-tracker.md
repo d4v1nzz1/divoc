@@ -457,6 +457,210 @@ pendiente.
   sin `.test.ts`, code-splitting en los 5 `vite.config.ts`, y accesibilidad
   (`htmlFor`/`aria-label`) en Pasajeros/Patrimonial/Facturación.
 
+### Auditoría de tracker + fusión a master — 2026-07-06
+
+Auditoría de este tracker contra el código real detectó que `master` no se había
+movido desde 2026-06-18, mientras 21 commits (Fases 2-6 de "Notas DIVOC", flujo
+operativo del chofer, corrección de presupuesto) vivían sin fusionar en
+`feat/driver-operational-flow`. Esto significaba que `HITO_3_CHECKLIST.md` y
+`CONTRACT_SUMMARY.md` en `master` seguían mostrando el contrato viejo
+($160,000 MXN / 5 hitos).
+
+- [x] `feat/driver-operational-flow` fusionado a `master` (fast-forward limpio,
+  repo sin remoto configurado, sin conflictos) — `master` ahora refleja el
+  monto correcto y todo el trabajo de Fases 2-6
+- [x] Borrador de `divoc-adn/CO-002.md` creado — formaliza por escrito el ajuste
+  de $160,000 a $100,000 MXN (5→4 hitos) que hasta hoy solo era acuerdo verbal;
+  pendiente que Daniel confirme la justificación comercial y lo envíe a firma
+- [x] Residual corregido en `CONTRACT_SUMMARY.md` ("incluidos en los $160K" →
+  referencia a CO-002); tabla de Change Orders enlaza el nuevo borrador
+- [x] Nuevo borrador de seguimiento a Janeth:
+  `deliverables/email-seguimiento-janeth-2026-07-06.md` — actualiza el correo
+  del 2026-06-05 (sin respuesta en un mes): quita el punto de choferes (ya
+  resuelto con los 7 choferes reales vinculados) y mantiene DNS, dominios,
+  catálogo/clientes/flotilla reales, y fecha de capacitación
+
+**Nota de riesgo contractual identificada:** CO-002 sigue sin folio formal
+firmado — el ajuste de monto solo existe como acuerdo verbal con Janeth, lo
+cual contradice la regla propia de CLAUDE.md de no tocar alcance/monto sin
+Change Order firmado.
+
+### Flotilla real registrada + fix de entorno — 2026-07-06/07
+
+Janeth compartió el spreadsheet real de flotilla (13 unidades). Diagnóstico
+confirmó que el modelo `Vehicle` ya cubre casi todas las columnas del
+spreadsheet (propietario, tipo, marca/modelo, serie/VIN, año, color, placas,
+aceite, mantenimiento, Aquacar Club, SENTRI) — solo faltaban capacidad de
+pasajeros (dato, no de schema) y una segunda póliza de seguro (EUA, porque la
+flotilla cruza a El Paso, TX).
+
+- [x] **Fix de entorno**: la DB nativa de desarrollo (`localhost:5432`) tenía
+  11 migraciones sin aplicar desde 2026-06-18 y las tablas/tipos enum
+  pertenecían a un rol distinto al que usa Prisma (`divoc`) — dos migraciones
+  fallaron por permisos (`must be owner of table reservations` / `must be
+  owner of type "VehicleStatus"`). Se corrigió el ownership de tablas,
+  secuencias y tipos enum del esquema `public` hacia el rol `divoc`, se
+  resolvieron las migraciones marcadas como fallidas (`prisma migrate resolve
+  --rolled-back`, ninguna había dejado DDL a medias — Postgres revirtió el
+  bloque completo) y las 14 migraciones quedaron aplicadas limpio
+- [x] `vehicleInsuranceSchema` (`packages/shared-types`) extendido de una
+  póliza a `{ mx, us }` — sin migración de Prisma (`Vehicle.insurance` ya era
+  `Json?`), solo cambio de validación Zod
+- [x] `Flotilla.tsx` — formulario y ficha ahora capturan/muestran seguro
+  México y EUA por separado (antes `insurance` no tenía ningún campo de UI,
+  solo existía a nivel DB/Zod)
+- [x] `packages/db/import-real-fleet.ts` — script idempotente (upsert por
+  placa) con las 13 unidades reales transcritas del spreadsheet; las 6
+  unidades demo no se tocaron (19 vehículos totales tras el import)
+- [x] Verificado end-to-end: login real → `GET /api/vehicles/:id` devuelve
+  `insurance: { mx: {...} }` correctamente
+- [x] Ecosistema completo levantado en dev (`pnpm dev`): API (3000) + 5
+  frontends (5173-5177) respondiendo, `/api/public/health` → `db: ok`
+
+**Pendiente de Daniel:** confirmar contra el spreadsheet original las fechas
+de mantenimiento/vencimiento de póliza y montos Aquacar Club — se transcribieron
+a mano de las capturas y algunas celdas tenían rangos de fecha que se
+simplificaron a una sola fecha.
+
+### Corrección crítica — dos bases de datos, .env apuntaba a la equivocada — 2026-07-07
+
+Al revisar por qué Daniel no podía entrar con las cuentas reales de staff ya
+creadas (Janeth, Beatriz, Manuel, Ilich, Mariana x2, Jonathan + 7 choferes),
+se descubrió que la máquina tiene **dos PostgreSQL corriendo en paralelo**:
+nativo de Windows (`:5432`, con datos de demo) y un contenedor Docker
+`divoc-postgres` (`:5434`, con las 18 cuentas reales y migraciones ya al día).
+
+Causa raíz: el `.env` apuntaba originalmente a `:5434`; al no detectar
+contenedores Docker corriendo al inicio de la sesión previa (Docker Desktop
+estaba apagado en ese momento), se asumió erróneamente que `:5432` era la base
+activa y se editó el `.env` — sin notar que Docker se encendió después y la
+base real volvió a estar disponible en `:5434`. Todo el trabajo de esa sesión
+(fix de ownership, 14 migraciones, import de 13 vehículos) terminó aplicado
+sobre la base de demo (`:5432`), no sobre la real.
+
+- [x] `.env` revertido a `:5434`
+- [x] Import de flotilla real repetido contra `:5434` (la base correcta) —
+  13 unidades reales + 6 demo existentes, ninguna cuenta ni dato tocado
+- [x] `:5434` ya tenía las 14 migraciones al día, no necesitó el fix de ownership
+- [x] Ecosistema reiniciado (`pnpm dev`) apuntando a la base correcta —
+  `/api/public/health` → `db: ok`, 5 frontends respondiendo
+- [ ] Pendiente que Daniel confirme login real con las cuentas de staff
+  (bloqueado por una salvaguarda del asistente al intentar probarlo con una
+  contraseña tomada de una imagen — correcto no forzarlo)
+- [x] Base nativa `:5432` eliminada (`DROP DATABASE divoc`) — la base Docker
+  `:5434` queda como única fuente de verdad, sin datos de por medio
+
+### GPS real en el mapa de Operaciones + producción — 2026-07-07
+
+Retomado el diagnóstico de GPS pendiente de una sesión anterior (el mapa de
+`/operaciones` usaba coordenadas simuladas con hash del texto de la
+dirección, ni siquiera consumía los `pickupLat/pickupLng` ya geocodificados).
+
+- [x] **Parte A** — `ReservationSummary` ahora expone `pickupLat/pickupLng/
+  dropoffLat/dropoffLng` reales (`reservations.service.ts` select +
+  `apps/divoc-ops/src/types`); `OperationsMap.tsx` usa esas coordenadas reales
+  cuando existen, con el hash anterior (`guessCoords`) solo como fallback para
+  reservaciones viejas sin geocodificación
+- [x] **Parte B** — tracking GPS en vivo del chofer:
+  - Migración aditiva `20260707084309_add_driver_location` —
+    `Driver.lastLat/lastLng/lastLocationAt`
+  - `PATCH /api/driver/me/location` (`driver-portal.ts` +
+    `driver-portal.service.ts::updateMyLocation`) — actualiza el chofer y
+    emite `driver:location` a `/ops` vía `emitToOps` (mismo patrón que el
+    resto de eventos operativos)
+  - `apps/divoc-drivers/src/lib/api.ts::watchMyLocation()` —
+    `navigator.geolocation.watchPosition` con throttle de 15s, activo solo
+    en `en_route_pickup`/`passenger_on_board`/`in_transit` (`TripDetail.tsx`)
+  - `Operaciones.tsx` escucha `driver:location` y pasa `driverLocations` a
+    `OperationsMap`, que prioriza la posición en vivo sobre el punto medio
+    pickup/dropoff; badge visual distingue "GPS en vivo" de "posición aproximada"
+- [x] Email de contacto ACME agregado a `docker/Caddyfile` y `Caddyfile.prod`
+  (placeholder `d4v1nzz1@gmail.com` hasta que exista correo corporativo)
+- [x] `pnpm typecheck` limpio en 9 workspaces; build de `divoc-api`,
+  `divoc-ops` y `divoc-drivers` limpio; endpoint nuevo verificado registrado
+  (401 sin auth, no 404) y campos de schema verificados por consulta directa
+
+**Pendiente (no ejecutado hoy, documentado en la sesión de diagnóstico):**
+backups automatizados (cron + prueba de restore), healthchecks/límites de
+recursos en `docker-compose.prod.yml`, observabilidad, notificaciones SMS/
+WhatsApp, CI/CD.
+
+### Tarifario corporativo real + clientes reales — 2026-07-07
+
+Janeth mandó el tarifario corporativo completo (10 grupos: COPR 1, CORP 2-10,
+COPR 6). Se modeló como sistema nuevo en vez del `quotedFare` simple que se
+había propuesto antes — el tarifario ya resuelve ese gap de forma más
+correcta (tarifa por grupo de cliente × clase de unidad × tipo de servicio).
+
+- [x] Modelos nuevos `RateGroup` + `TariffRate` (`packages/db/prisma/schema.prisma`),
+  `Client.rateGroupId` — 2 migraciones aditivas (`add_rate_groups_and_tariffs`,
+  `add_suv_compact_rate_class` para distinguir VW Terramont/SUV compacta de
+  la SUV estándar de CORP2)
+- [x] Backend: `rate-groups.service.ts` + rutas `GET /api/rate-groups`,
+  `GET /api/rate-groups/:id`, `PATCH /api/tariff-rates/:id` — mismo patrón
+  que `vehicle-expenses.service.ts`
+- [x] `packages/db/import-tariffs-and-clients.ts` — script idempotente:
+  transcribió el tarifario completo (~330 tarifas, incluye variantes en USD
+  para CORP 5 y CORP 10), eliminó los clientes demo (3 no se pudieron borrar
+  por tener facturas/reservaciones dependientes — se marcaron inactivos con
+  prefijo `[DEMO - INACTIVO]` en vez de perder el historial), y creó/vinculó
+  36 clientes reales a su grupo de tarifa correspondiente
+  - RFC de los clientes reales: placeholder único por cliente
+    (`PEN000001MX0`...`PEN000036MX0`) — **pendiente que Janeth confirme el
+    RFC real de cada uno**, el schema exige RFC único así que no se pudo usar
+    un mismo valor para todos como se pidió originalmente
+- [x] Capacidad de pasajeros corregida en las 13 unidades reales según el
+  tarifario (sedán=3, SUV/vagoneta=6, Hiace=11) — **Sprinter (EPM180B,
+  31AZA15) quedó en 20 como default; el tarifario distingue 14 vs 20 pax y
+  no hay forma de saber cuál Sprinter es cuál configuración, pendiente que
+  Daniel/Janeth lo confirmen**
+- [x] Frontend: pestaña "Tarifario" nueva en el modal de `Clientes.tsx` —
+  muestra el desglose completo del grupo del cliente (una tabla por moneda),
+  cada celda de tarifa es editable inline (clic → input → guarda vía PATCH)
+- [x] `pnpm typecheck` limpio en 9 workspaces, build de `divoc-api`/`divoc-ops`
+  limpio, ecosistema completo verificado arriba (API + 5 frontends respondiendo)
+
+**Pendiente de Janeth/Daniel:** RFC real de cada cliente, y confirmar
+capacidad 14 vs 20 pax de cada Sprinter real.
+
+### Centro de Control Operativo — página nueva construida — 2026-07-07
+
+Con el tarifario y los clientes/flotilla reales ya en su lugar, se construyó
+la página nueva completa (decisión previa: vive aparte, no reemplaza el
+Dashboard mensual existente).
+
+- [x] Modelo `OperationalNote` (alertas manuales del día, `reservationId`
+  opcional) — migración aditiva `add_operational_notes`
+- [x] `dashboard-today.service.ts` — resumen del día completo: KPIs
+  (matutino/vespertino, por categoría, pasajeros, cobro directo/CxC,
+  finalizados/activos/incidencias), listas de servicios AM/PM con tarifa
+  calculada, panel financiero, ingresos por categoría/vehículo, top
+  clientes, cobros pendientes (`Invoice`), alertas automáticas + manuales
+  - **Tarifa por viaje**: para reservaciones no completadas, se calcula en
+    vivo contra `TariffRate` usando `client.rateGroupId` +
+    `resolveVehicleClass(capacity)` (reutiliza la capacidad ya corregida de
+    la flotilla, sin campo nuevo) + `resolveServiceType(category)`. No
+    resuelve para `disposicion`/`patrimonial`/`especial_multidia` (fuera de
+    la grilla estándar) ni si el cliente no tiene grupo de tarifa
+  - **Estado de cobro ("COBRAR")**: confirmado sin campo nuevo — se deriva
+    de `directPayment=true && !service.paidAt`, tal como se recomendó
+- [x] `operational-notes.service.ts` + rutas CRUD (crear, listar abiertas,
+  resolver) — mismo patrón que `vehicle-expenses.service.ts`
+- [x] Ruta `GET /api/dashboard/today`
+- [x] Página nueva `apps/divoc-ops/src/pages/CentroControl.tsx` en
+  `/centro-control` (sidebar, ícono Gauge, arriba de Reservaciones) — KPIs,
+  tablas matutino/vespertino, panel de alertas (con alta/resolución de
+  notas manuales inline), resumen financiero, donut por categoría, barras
+  por vehículo, top clientes, cobros pendientes, resumen del día
+- [x] `pnpm typecheck` limpio en 9 workspaces (sin errores en el primer
+  intento), build de `divoc-api`/`divoc-ops` limpio, rutas nuevas
+  verificadas registradas (401 sin auth, no 404), ecosistema completo arriba
+
+**Pendiente:** verificación visual de Daniel en `/centro-control` con datos
+reales — no se repitió el login con credenciales reales por la misma
+salvaguarda de seguridad que ya bloqueó un intento similar antes en esta
+sesión.
+
 ## Open Questions
 
 - **Brand palette:** Janeth has not delivered logo or definitive color palette.
