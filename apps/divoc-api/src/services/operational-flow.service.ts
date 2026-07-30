@@ -15,6 +15,7 @@ import {
   emitToPassenger,
 } from '../realtime/socket'
 import { createReservationEvent, getOpenWaitingDurationSeconds } from './reservation-events.service'
+import { attachWaitingTimeState } from './waiting-time.service'
 
 const operationalTripSelect = {
   id: true,
@@ -32,13 +33,35 @@ const operationalTripSelect = {
   channel: true,
   startedAt: true,
   completedAt: true,
+  paymentType: true,
+  authorizedAmount: true,
+  driverConfirmedAt: true,
+  budgetAmount: true,
+  itinerarySequence: true,
+  itinerary: { select: { id: true, folio: true, _count: { select: { reservations: true } } } },
   vehicle: {
     select: { id: true, plate: true, brand: true, model: true, year: true, color: true, capacity: true },
   },
   client: {
-    select: { id: true, name: true, commercialName: true, phone: true },
+    select: { id: true, name: true, commercialName: true, phone: true, tipAllowed: true },
+  },
+  service: {
+    select: { id: true, fare: true, tip: true, total: true, paymentMethod: true, paidAt: true },
   },
 } as const
+
+// Same flattening as reservations.service.ts::withItinerary — kept as a local
+// copy rather than a shared import since this file uses its own narrower
+// select shape, not reservationDetailSelect.
+function withItinerary<T extends { itinerary: { id: string; folio: string; _count: { reservations: number } } }>(
+  row: T,
+): Omit<T, 'itinerary'> & { itinerary: { id: string; folio: string; segmentCount: number } } {
+  const { itinerary, ...rest } = row
+  return {
+    ...rest,
+    itinerary: { id: itinerary.id, folio: itinerary.folio, segmentCount: itinerary._count.reservations },
+  }
+}
 
 interface TransitionOptions {
   reservationId: string
@@ -68,6 +91,8 @@ export async function transitionOperationalStatus(options: TransitionOptions) {
       driverId: true,
       vehicleId: true,
       startedAt: true,
+      paymentType: true,
+      service: { select: { id: true } },
     },
   })
   if (!existing) throw statusError('Reservation not found', 404)
@@ -79,6 +104,9 @@ export async function transitionOperationalStatus(options: TransitionOptions) {
   }
   if (options.nextStatus === 'cancelled') {
     throw statusError('Cancellation is only available through the operations cancellation flow', 403)
+  }
+  if (options.nextStatus === 'completed' && existing.paymentType === 'direct' && !existing.service) {
+    throw statusError('Debe registrar el cobro antes de completar el servicio (cobro directo)', 422)
   }
 
   const current = existing.operationalStatus as OperationalStatus
@@ -146,7 +174,7 @@ export async function transitionOperationalStatus(options: TransitionOptions) {
       },
     })
 
-    return reservation
+    return withItinerary(reservation)
   })
 
   const payload = {
@@ -182,7 +210,7 @@ export async function transitionOperationalStatus(options: TransitionOptions) {
     })
   }
 
-  return updated
+  return attachWaitingTimeState(updated)
 }
 
 async function synchronizeResources(

@@ -7,7 +7,8 @@ export const FORWARD_OPERATIONAL_TRANSITIONS = OPERATIONAL_FORWARD_TRANSITIONS
 
 const BACKWARD_OPERATIONAL_TRANSITIONS: Partial<Record<OperationalStatus, OperationalStatus>> = {
   en_route_pickup: 'assigned',
-  passenger_on_board: 'en_route_pickup',
+  at_point: 'en_route_pickup',
+  passenger_on_board: 'at_point',
   in_transit: 'passenger_on_board',
   waiting: 'in_transit',
   finishing: 'in_transit',

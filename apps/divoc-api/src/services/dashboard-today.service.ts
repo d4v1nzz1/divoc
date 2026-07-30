@@ -1,5 +1,5 @@
 import { prisma, Prisma } from '@divoc/db'
-import type { RateVehicleClass, RateServiceType } from '@divoc/shared-types'
+import { resolveVehicleClass, resolveServiceType, resolveWaitingServiceType } from '@divoc/shared-types'
 
 function startOfDay(d: Date): Date {
   const r = new Date(d)
@@ -13,37 +13,20 @@ function endOfDay(d: Date): Date {
   return r
 }
 
-function resolveVehicleClass(capacity: number | null | undefined): RateVehicleClass | null {
-  if (!capacity) return null
-  if (capacity <= 3) return 'sedan'
-  if (capacity <= 6) return 'suv'
-  if (capacity <= 11) return 'van_11'
-  if (capacity <= 14) return 'van_14'
-  return 'van_20'
-}
-
-function resolveServiceType(category: string | null): RateServiceType | null {
-  switch (category) {
-    case 'local': return 'local_cd_juarez'
-    case 'local_el_paso': return 'local_el_paso'
-    case 'cruce': return 'cruce_regular'
-    case 'cruce_express': return 'cruce_express'
-    default: return null // disposicion/patrimonial/especial_multidia — no lookup en la grilla estándar
-  }
-}
-
 interface TripRow {
   id: string
   folio: string
   scheduledAt: Date
   category: string | null
+  dispositionHours: number | null
+  waitingHours: Prisma.Decimal | null
   passengerName: string
   passengers: number
   pickup: string
   dropoff: string
   status: string
   operationalStatus: string | null
-  directPayment: boolean
+  paymentType: string
   notes: string | null
   internalNotes: string | null
   client: { id: string; rateGroupId: string | null; name: string; commercialName: string | null } | null
@@ -56,21 +39,67 @@ function computeFare(row: TripRow, tariffIndex: Map<string, Prisma.Decimal>): Pr
   if (row.service) return row.service.total
   if (!row.client?.rateGroupId || !row.vehicle) return null
   const vehicleClass = resolveVehicleClass(row.vehicle.capacity)
-  const serviceType = resolveServiceType(row.category)
+  const serviceType = resolveServiceType(row.category, row.dispositionHours)
   if (!vehicleClass || !serviceType) return null
   const key = `${row.client.rateGroupId}:${vehicleClass}:${serviceType}:MXN`
-  return tariffIndex.get(key) ?? null
+  const base = tariffIndex.get(key)
+  if (base === undefined) return null
+  const waitingHours = row.waitingHours ? Number(row.waitingHours) : 0
+  if (waitingHours <= 0) return base
+  const waitingType = resolveWaitingServiceType(row.category)
+  const waitingKey = `${row.client.rateGroupId}:${vehicleClass}:${waitingType}:MXN`
+  const waitingRate = tariffIndex.get(waitingKey)
+  return waitingRate ? base.add(waitingRate.mul(waitingHours)) : base
 }
 
 function paymentLabel(row: TripRow): string {
-  if (!row.directPayment) return 'CXC'
-  return row.service?.paidAt ? 'PAGO DIRECTO' : 'COBRAR'
+  if (row.paymentType === 'direct') return row.service?.paidAt ? 'PAGO DIRECTO' : 'COBRAR'
+  if (row.paymentType === 'courtesy') return 'CORTESÍA'
+  return 'CXC'
+}
+
+const SCHEDULED_COLLECTION_SELECT = {
+  id: true, total: true, scheduledCollectionAt: true,
+  reservation: { select: { id: true, folio: true, client: { select: { name: true, commercialName: true } } } },
+} as const
+
+function mapScheduledCollection(svc: {
+  id: string
+  total: Prisma.Decimal
+  scheduledCollectionAt: Date | null
+  reservation: { id: string; folio: string; client: { name: string; commercialName: string | null } | null }
+}) {
+  return {
+    id: svc.reservation.id,
+    serviceId: svc.id,
+    folio: svc.reservation.folio,
+    client: svc.reservation.client
+      ? (svc.reservation.client.commercialName ?? svc.reservation.client.name)
+      : '—',
+    total: svc.total.toFixed(2),
+    scheduledCollectionAt: svc.scheduledCollectionAt,
+  }
+}
+
+// Date-ranged, uncapped — feeds the CxC due-date calendar's month/week navigation.
+// Separate from getTodaySummary()'s upcomingCollectionServices (take:20, no range,
+// tied to the fixed "Cobros CxC programados" table) by design — same shape, different
+// purpose. No invoiceId filter: a service can already be invoiced and still show here,
+// matching the existing table's behavior.
+export async function getScheduledCollections(from: Date, to: Date) {
+  const services = await prisma.service.findMany({
+    where: { scheduledCollectionAt: { gte: from, lte: to }, paidAt: null },
+    select: SCHEDULED_COLLECTION_SELECT,
+    orderBy: { scheduledCollectionAt: 'asc' },
+  })
+  return services.map(mapScheduledCollection)
 }
 
 const TRIP_SELECT = {
   id: true, folio: true, scheduledAt: true, category: true,
+  dispositionHours: true, waitingHours: true,
   passengerName: true, passengers: true, pickup: true, dropoff: true,
-  status: true, operationalStatus: true, directPayment: true,
+  status: true, operationalStatus: true, paymentType: true,
   notes: true, internalNotes: true,
   client: { select: { id: true, rateGroupId: true, name: true, commercialName: true } },
   driver: { select: { id: true, name: true } },
@@ -83,7 +112,7 @@ export async function getTodaySummary() {
   const todayStart = startOfDay(now)
   const todayEnd = endOfDay(now)
 
-  const [trips, tariffRates, unassignedCount, incidentVehicles, inServiceCount, overdueInvoices, openNotes] = await Promise.all([
+  const [trips, tariffRates, unassignedCount, incidentVehicles, inServiceCount, overdueInvoices, currentInvoices, pastDueInvoices, openNotes, upcomingCollectionServices] = await Promise.all([
     prisma.reservation.findMany({
       where: { scheduledAt: { gte: todayStart, lte: todayEnd } },
       select: TRIP_SELECT,
@@ -97,7 +126,7 @@ export async function getTodaySummary() {
       where: {
         scheduledAt: { gte: todayStart, lte: todayEnd },
         vehicleId: null,
-        status: { notIn: ['cancelled', 'no_show', 'completed'] },
+        status: { notIn: ['cancelled', 'no_show', 'completed', 'merged'] },
       },
     }),
     prisma.vehicle.count({ where: { status: 'incident' } }),
@@ -108,6 +137,15 @@ export async function getTodaySummary() {
       orderBy: { dueAt: 'asc' },
       take: 20,
     }),
+    // Uncapped, minimal — feeds the Alertas amounts (the table above is capped at 20).
+    prisma.invoice.findMany({
+      where: { status: 'emitted', dueAt: { gte: now } },
+      select: { amount: true, amountPaid: true },
+    }),
+    prisma.invoice.findMany({
+      where: { OR: [{ status: 'overdue' }, { status: 'emitted', dueAt: { lt: now } }] },
+      select: { amount: true, amountPaid: true },
+    }),
     prisma.operationalNote.findMany({
       where: { resolvedAt: null },
       select: {
@@ -115,6 +153,12 @@ export async function getTodaySummary() {
         reservation: { select: { id: true, folio: true } },
       },
       orderBy: { createdAt: 'desc' },
+    }),
+    prisma.service.findMany({
+      where: { scheduledCollectionAt: { not: null }, paidAt: null },
+      select: SCHEDULED_COLLECTION_SELECT,
+      orderBy: { scheduledCollectionAt: 'asc' },
+      take: 20,
     }),
   ])
 
@@ -150,14 +194,15 @@ export async function getTodaySummary() {
 
   const countByCategory = (cat: string) => trips.filter(t => t.category === cat).length
   const totalRevenue = rowsWithFare.reduce((sum, r) => sum.add(r.fare ?? zero), zero)
-  const directPaymentTrips = trips.filter(t => t.directPayment)
-  const cxcTrips = trips.filter(t => !t.directPayment)
-  const directPaymentRevenue = rowsWithFare
-    .filter(r => r.trip.directPayment)
+  const directPaymentTrips = trips.filter(t => t.paymentType === 'direct')
+  const cxcTrips = trips.filter(t => t.paymentType === 'cxc')
+  const courtesyTrips = trips.filter(t => t.paymentType === 'courtesy')
+  const revenueByPaymentType = (type: string) => rowsWithFare
+    .filter(r => r.trip.paymentType === type)
     .reduce((sum, r) => sum.add(r.fare ?? zero), zero)
-  const cxcRevenue = rowsWithFare
-    .filter(r => !r.trip.directPayment)
-    .reduce((sum, r) => sum.add(r.fare ?? zero), zero)
+  const directPaymentRevenue = revenueByPaymentType('direct')
+  const cxcRevenue = revenueByPaymentType('cxc')
+  const courtesyRevenue = revenueByPaymentType('courtesy')
   const pendingCollection = directPaymentTrips.filter(t => !t.service?.paidAt).length
   const completed = trips.filter(t => t.status === 'completed')
   const active = trips.filter(t =>
@@ -219,6 +264,8 @@ export async function getTodaySummary() {
     status: inv.status,
   }))
 
+  const upcomingCollections = upcomingCollectionServices.map(mapScheduledCollection)
+
   const autoAlerts: { id: string; message: string; severity: 'info' | 'warning' | 'urgent' }[] = []
   if (unassignedCount > 0) {
     autoAlerts.push({ id: 'auto-unassigned', message: `${unassignedCount} reservación(es) de hoy sin unidad asignada`, severity: 'warning' })
@@ -231,8 +278,21 @@ export async function getTodaySummary() {
   if (unassignedCount === 0) {
     autoAlerts.push({ id: 'auto-all-assigned', message: 'Todas las unidades del día están asignadas', severity: 'info' })
   }
-  if (pendingInvoices.length > 0) {
-    autoAlerts.push({ id: 'auto-overdue', message: `${pendingInvoices.length} factura(s) con cobro pendiente`, severity: 'warning' })
+  const currentBalance = currentInvoices.reduce((sum, inv) => sum.add(inv.amount.sub(inv.amountPaid)), zero)
+  const pastDueBalance = pastDueInvoices.reduce((sum, inv) => sum.add(inv.amount.sub(inv.amountPaid)), zero)
+  if (currentInvoices.length > 0) {
+    autoAlerts.push({
+      id: 'auto-invoices-current',
+      message: `${currentInvoices.length} factura(s) pendientes de pago ($${currentBalance.toFixed(2)} MXN)`,
+      severity: 'warning',
+    })
+  }
+  if (pastDueInvoices.length > 0) {
+    autoAlerts.push({
+      id: 'auto-invoices-overdue',
+      message: `${pastDueInvoices.length} factura(s) plazo vencido ($${pastDueBalance.toFixed(2)} MXN)`,
+      severity: 'urgent',
+    })
   }
 
   return {
@@ -248,6 +308,7 @@ export async function getTodaySummary() {
       passengers: totalPassengers,
       directPaymentCount: directPaymentTrips.length,
       cxcCount: cxcTrips.length,
+      courtesyCount: courtesyTrips.length,
       completed: completed.length,
       active: active.length,
       unitsInService: inServiceCount,
@@ -258,6 +319,7 @@ export async function getTodaySummary() {
       totalRevenue: totalRevenue.toFixed(2),
       directPaymentRevenue: directPaymentRevenue.toFixed(2),
       cxcRevenue: cxcRevenue.toFixed(2),
+      courtesyRevenue: courtesyRevenue.toFixed(2),
       pendingCollectionCount: pendingCollection,
       avgPerTrip: trips.length > 0 ? totalRevenue.div(trips.length).toFixed(2) : '0.00',
       avgPerPassenger: totalPassengers > 0 ? totalRevenue.div(totalPassengers).toFixed(2) : '0.00',
@@ -268,6 +330,7 @@ export async function getTodaySummary() {
     revenueByVehicle,
     topClients,
     pendingInvoices,
+    upcomingCollections,
     alerts: {
       auto: autoAlerts,
       manual: openNotes.map(n => ({

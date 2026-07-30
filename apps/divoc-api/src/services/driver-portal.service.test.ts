@@ -5,6 +5,8 @@ vi.mock('@divoc/db', () => ({
     user: { findUnique: vi.fn() },
     reservation: { findMany: vi.fn(), findFirst: vi.fn() },
     reservationEvent: { findFirst: vi.fn() },
+    reservationStop: { findFirst: vi.fn(), update: vi.fn() },
+    auditLog: { create: vi.fn() },
     $transaction: vi.fn(),
   },
 }))
@@ -15,6 +17,7 @@ vi.mock('./reservation-events.service', () => ({
 
 vi.mock('../realtime/socket', () => ({
   emitToOps: vi.fn(),
+  emitDashboardUpdate: vi.fn(),
 }))
 
 import { prisma } from '@divoc/db'
@@ -24,12 +27,16 @@ import {
   getMyTrip,
   getMyTrips,
   recordFirstPassengerContact,
+  updateMyTripStop,
 } from './driver-portal.service'
 
 describe('driver-portal.service', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.mocked(prisma.$transaction).mockImplementation(async callback => callback(prisma as never))
+    vi.mocked(prisma.$transaction).mockImplementation(async value => {
+      if (typeof value === 'function') return value(prisma as never)
+      return Promise.all(value as never)
+    })
   })
 
   it('returns an empty trip list when the user has no linked driver', async () => {
@@ -88,5 +95,52 @@ describe('driver-portal.service', () => {
       'reservation:first_passenger_contact',
       expect.objectContaining({ reservationId: 'res-1' }),
     )
+  })
+
+  it('enforces stop order on a multi-stop trip', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ driverId: 'driver-1', email: 'x@x.com' } as never)
+    vi.mocked(prisma.reservationStop.findFirst).mockResolvedValue({
+      id: 'stop-2',
+      sequence: 2,
+      status: 'planned',
+      reservation: {
+        status: 'in_progress',
+        operationalStatus: 'in_transit',
+        stops: [
+          { id: 'stop-1', sequence: 1, status: 'arrived' },
+          { id: 'stop-2', sequence: 2, status: 'planned' },
+        ],
+      },
+    } as never)
+
+    await expect(updateMyTripStop('user-1', 'res-1', 'stop-2', 'arrived'))
+      .rejects.toMatchObject({ statusCode: 409 })
+  })
+
+  it('records arrival at the next pending stop', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ driverId: 'driver-1', email: 'x@x.com' } as never)
+    vi.mocked(prisma.reservationStop.findFirst).mockResolvedValue({
+      id: 'stop-2',
+      sequence: 2,
+      status: 'planned',
+      reservation: {
+        status: 'in_progress',
+        operationalStatus: 'in_transit',
+        stops: [
+          { id: 'stop-1', sequence: 1, status: 'completed' },
+          { id: 'stop-2', sequence: 2, status: 'planned' },
+        ],
+      },
+    } as never)
+    vi.mocked(prisma.reservationStop.update).mockResolvedValue({} as never)
+    vi.mocked(prisma.auditLog.create).mockResolvedValue({} as never)
+    vi.mocked(prisma.reservation.findFirst).mockResolvedValue({ id: 'res-1' } as never)
+
+    await updateMyTripStop('user-1', 'res-1', 'stop-2', 'arrived')
+
+    expect(prisma.reservationStop.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'stop-2' },
+      data: expect.objectContaining({ status: 'arrived' }),
+    }))
   })
 })

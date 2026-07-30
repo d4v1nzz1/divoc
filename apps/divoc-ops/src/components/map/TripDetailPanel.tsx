@@ -3,6 +3,7 @@ import { MapPin, Flag, Phone, IdCard, Car, Clock, User, AlertTriangle, CheckCirc
 import { computeSeverity, type SeverityLevel } from '@divoc/shared-types'
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
+import AuthorizedAmountEditor from '@/components/ui/AuthorizedAmountEditor'
 import type { ReservationSummary, ReservationDetail, DriverDetail, DriverAvailability, ReservationEvent } from '@/types'
 
 const SEVERITY_CONFIG: Record<SeverityLevel, { badge: string; label: string }> = {
@@ -35,6 +36,9 @@ const ACTION_LABELS: Record<string, string> = {
   service_cancelled: 'Servicio cancelado',
   service_no_show: 'Pasajero no se presentó',
   financial_closed: 'Cierre financiero registrado',
+  waiting_time_registered: 'Tiempo de espera registrado',
+  driver_trip_confirmed: 'Viaje confirmado por el chofer',
+  authorized_amount_set: 'Monto autorizado',
 }
 
 function daysUntil(dateStr: string | null): number | null {
@@ -76,7 +80,11 @@ function TabBar({ active, onChange }: { active: number; onChange: (i: number) =>
 
 // ── tab: detalles del viaje ──────────────────────────────────────────────────
 
-function TripDetailsTab({ res, detail }: { res: ReservationSummary; detail: ReservationDetail | null }) {
+function TripDetailsTab({ res, detail, onAuthorized }: {
+  res: ReservationSummary
+  detail: ReservationDetail | null
+  onAuthorized: (amount: string, at: string, by: { id: string; name: string } | null) => void
+}) {
   const points = [
     { label: 'Punto de partida', address: res.pickup,  icon: <MapPin className="w-3.5 h-3.5 text-emerald-600" />, dot: 'bg-emerald-500' },
     { label: 'Destino final',    address: res.dropoff, icon: <Flag   className="w-3.5 h-3.5 text-red-500" />,       dot: 'bg-red-500'    },
@@ -141,6 +149,20 @@ function TripDetailsTab({ res, detail }: { res: ReservationSummary; detail: Rese
           <p className="text-sm font-semibold text-divoc-ink">{CHANNEL_LABELS[res.channel] ?? res.channel}</p>
         </div>
       </div>
+
+      {/* Authorized amount (cobro directo) */}
+      {res.paymentType === 'direct' && detail && !detail.service && (
+        <div className="pt-1 border-t border-slate-100">
+          <AuthorizedAmountEditor
+            reservationId={res.id}
+            authorizedAmount={detail.authorizedAmount}
+            authorizedAt={detail.authorizedAt}
+            authorizedBy={detail.authorizedBy}
+            hasService={!!detail.service}
+            onAuthorized={onAuthorized}
+          />
+        </div>
+      )}
 
       {/* Notes */}
       {(detail?.notes || detail?.internalNotes) && (
@@ -242,6 +264,7 @@ function DriverTab({ res, driver, availability }: {
 
 function MetricsTab({ res, detail }: { res: ReservationSummary; detail: ReservationDetail | null }) {
   const [elapsed, setElapsed] = useState('')
+  const [wtElapsed, setWtElapsed] = useState('')
 
   useEffect(() => {
     const startedAt = detail?.startedAt
@@ -251,6 +274,15 @@ function MetricsTab({ res, detail }: { res: ReservationSummary; detail: Reservat
     const id = setInterval(tick, 1_000)
     return () => clearInterval(id)
   }, [res.status, detail?.startedAt])
+
+  useEffect(() => {
+    const sessionStartedAt = res.waitingTimeSessionStartedAt
+    if (!sessionStartedAt) { setWtElapsed(''); return }
+    const tick = () => setWtElapsed(elapsedLabel(sessionStartedAt))
+    tick()
+    const id = setInterval(tick, 1_000)
+    return () => clearInterval(id)
+  }, [res.waitingTimeSessionStartedAt])
 
   const delayMin = detail?.startedAt && detail?.confirmedAt
     ? Math.round((new Date(detail.startedAt).getTime() - new Date(res.scheduledAt).getTime()) / 60_000)
@@ -307,6 +339,20 @@ function MetricsTab({ res, detail }: { res: ReservationSummary; detail: Reservat
         <div>
           <p className="text-xs text-slate-400 uppercase tracking-wide mb-1">Inició</p>
           <p className="text-sm font-semibold text-divoc-ink">{fmt.time(detail.startedAt)}</p>
+        </div>
+      )}
+
+      {/* Tiempo de espera en vivo — distinto de "espera cotizada" (waitingHours) */}
+      {res.waitingTimeSessionType && wtElapsed && (
+        <div>
+          <p className="text-xs text-amber-600 uppercase tracking-wide mb-1 flex items-center gap-1">
+            <Clock className="w-3 h-3" />
+            {res.waitingTimeSessionType === 'pre_transit' ? 'Espera antes de iniciar' : 'Tiempo de espera'}
+          </p>
+          <p className="text-sm font-bold text-amber-700 tabular-nums">{wtElapsed}</p>
+          {res.waitingTimeMarksCount > 0 && (
+            <p className="text-xs text-amber-600">{res.waitingTimeMarksCount} marca{res.waitingTimeMarksCount !== 1 ? 's' : ''} registrada{res.waitingTimeMarksCount !== 1 ? 's' : ''}</p>
+          )}
         </div>
       )}
     </div>
@@ -370,6 +416,15 @@ function EventsTab({ res, detail, driver, availability, logs }: {
                   {ACTION_LABELS[log.type] ?? log.type}
                   {log.actorName && <span className="font-normal text-slate-400"> · {log.actorName}</span>}
                 </p>
+                {log.type === 'waiting_time_registered' && (
+                  <p className="text-xs text-slate-500">
+                    {(() => {
+                      const meta = log.metadata as { markNumber?: number; thresholdMinutes?: number; sessionType?: string } | null
+                      const sessionLabel = meta?.sessionType === 'pre_transit' ? 'espera previa al tránsito' : 'parada en tránsito'
+                      return `Marca #${meta?.markNumber ?? '?'} · ${meta?.thresholdMinutes ?? '?'} min acumulados · ${sessionLabel}`
+                    })()}
+                  </p>
+                )}
                 {log.reason && <p className="text-xs text-amber-700">Motivo: {log.reason}</p>}
                 <p className="text-xs text-slate-400">{fmt.datetime(log.createdAt)}</p>
               </div>
@@ -435,7 +490,13 @@ export default function TripDetailPanel({ reservation }: Props) {
           </div>
         ) : (
           <>
-            {tab === 0 && <TripDetailsTab res={reservation} detail={detail} />}
+            {tab === 0 && (
+              <TripDetailsTab
+                res={reservation}
+                detail={detail}
+                onAuthorized={(amount, at, by) => setDetail(d => d ? { ...d, authorizedAmount: amount, authorizedAt: at, authorizedBy: by } : d)}
+              />
+            )}
             {tab === 1 && <DriverTab res={reservation} driver={driver} availability={availability} />}
             {tab === 2 && <MetricsTab res={reservation} detail={detail} />}
             {tab === 3 && <EventsTab res={reservation} detail={detail} driver={driver} availability={availability} logs={logs} />}

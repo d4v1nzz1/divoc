@@ -5,17 +5,23 @@ vi.mock('@divoc/db', () => ({
     reservation: {
       create: vi.fn(),
       findUnique: vi.fn(),
+      findUniqueOrThrow: vi.fn(),
       findFirst: vi.fn(),
       update: vi.fn(),
       count: vi.fn(),
       findMany: vi.fn(),
     },
+    itinerary: { create: vi.fn() },
+    itineraryPassenger: { create: vi.fn() },
+    reservationPassenger: { create: vi.fn() },
+    reservationStop: { create: vi.fn() },
     passenger: { findUnique: vi.fn() },
-    service: { create: vi.fn() },
+    service: { create: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
     vehicle: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     driver: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     patrimonialRecord: { findFirst: vi.fn() },
-    reservationEvent: { create: vi.fn() },
+    tariffRate: { findFirst: vi.fn() },
+    reservationEvent: { create: vi.fn(), count: vi.fn() },
     auditLog: { create: vi.fn() },
     user: { findFirst: vi.fn(), findUnique: vi.fn() },
     $transaction: vi.fn(),
@@ -29,7 +35,10 @@ vi.mock('@divoc/db', () => ({
       }
     },
     Decimal: class Decimal {
-      constructor(public val: number) {}
+      val: number
+      constructor(v: number | string | Decimal) { this.val = v instanceof Decimal ? v.val : Number(v) }
+      add(o: number | string | Decimal) { return new Decimal(this.val + (o instanceof Decimal ? o.val : Number(o))) }
+      mul(o: number | string | Decimal) { return new Decimal(this.val * (o instanceof Decimal ? o.val : Number(o))) }
       toString() { return String(this.val) }
     },
     InputJsonObject: {},
@@ -43,13 +52,17 @@ vi.mock('../realtime/socket', () => ({
   emitToPassenger: vi.fn(),
 }))
 
-import { prisma } from '@divoc/db'
+import { Prisma, prisma } from '@divoc/db'
 import { emitToOps, emitDashboardUpdate, emitToPassenger } from '../realtime/socket'
 import {
   assignReservation,
   confirmReservation,
   cancelReservation,
   createReservation,
+  completeReservation,
+  markServiceCollected,
+  getReservation,
+  updateReservation,
 } from './reservations.service'
 import { isValidTransition } from '../lib/reservation-transitions'
 import type { ReservationStatus } from '@divoc/shared-types'
@@ -82,9 +95,12 @@ const mockReservation = {
   updatedAt: new Date(),
   driver: null,
   vehicle: null,
+  stops: [],
+  passengerAssignments: [],
   client: null,
   createdBy: null,
   service: null,
+  itinerary: { id: 'itin-uuid-1', folio: 'ITN-20260530-AAABBB', _count: { reservations: 1 } },
 }
 
 describe('reservations.service — status transitions integration', () => {
@@ -96,7 +112,20 @@ describe('reservations.service — status transitions integration', () => {
       return Promise.all(value as never)
     })
     vi.mocked(prisma.reservationEvent.create).mockResolvedValue({} as never)
+    vi.mocked(prisma.reservationEvent.count).mockResolvedValue(0)
     vi.mocked(prisma.driver.update).mockResolvedValue({} as never)
+    vi.mocked(prisma.reservation.findUniqueOrThrow).mockResolvedValue(mockReservation as never)
+    vi.mocked(prisma.itinerary.create).mockResolvedValue({ id: 'itin-uuid-1', folio: 'ITN-20260530-AAABBB' } as never)
+    vi.mocked(prisma.itineraryPassenger.create).mockResolvedValue({
+      id: 'ip-1', itineraryId: 'itin-uuid-1', passengerId: null, name: 'Juan Garcia',
+      phone: null, email: null, sequence: 1,
+    } as never)
+    vi.mocked(prisma.reservationPassenger.create).mockResolvedValue({} as never)
+    let stopCounter = 0
+    vi.mocked(prisma.reservationStop.create).mockImplementation((async () => ({
+      id: `stop-${++stopCounter}`,
+    })) as never)
+    vi.mocked(prisma.tariffRate.findFirst).mockResolvedValue(null)
   })
 
   describe('state machine — isValidTransition', () => {
@@ -148,6 +177,112 @@ describe('reservations.service — status transitions integration', () => {
 
       await expect(confirmReservation('res-uuid-1', 'user-admin', null))
         .rejects.toMatchObject({ statusCode: 422 })
+    })
+  })
+
+  describe('updateReservation', () => {
+    const editableReservation = {
+      id: 'res-uuid-1',
+      status: 'pending',
+      operationalStatus: null,
+      scheduledAt: new Date('2026-08-01T15:00:00.000Z'),
+      scheduledEndAt: null,
+      isMultiDay: false,
+      category: 'local',
+      dispositionHours: null,
+      dropoff: 'Destino anterior',
+    }
+
+    it.each(['pending', 'confirmed'])('allows editing a %s reservation', async status => {
+      vi.mocked(prisma.reservation.findUnique).mockResolvedValue({
+        ...editableReservation,
+        status,
+      } as never)
+      vi.mocked(prisma.reservation.update).mockResolvedValue(mockReservation as never)
+
+      await updateReservation('res-uuid-1', { passengerName: 'Nombre actualizado' }, 'user-admin', null)
+
+      expect(prisma.reservation.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ passengerName: 'Nombre actualizado' }),
+        }),
+      )
+      expect(emitToOps).toHaveBeenCalledWith(
+        'reservation:updated',
+        expect.objectContaining({ id: 'res-uuid-1', fields: ['passengerName'] }),
+      )
+    })
+
+    it.each(['assigned', 'in_progress', 'completed', 'cancelled', 'no_show'])(
+      'rejects editing a %s reservation',
+      async status => {
+        vi.mocked(prisma.reservation.findUnique).mockResolvedValue({
+          ...editableReservation,
+          status,
+        } as never)
+
+        await expect(updateReservation(
+          'res-uuid-1',
+          { passengerName: 'Nombre actualizado' },
+          'user-admin',
+          null,
+        )).rejects.toMatchObject({ statusCode: 422 })
+
+        expect(prisma.reservation.update).not.toHaveBeenCalled()
+      },
+    )
+
+    it('clears nullable fields and invalidates coordinates when addresses change', async () => {
+      vi.mocked(prisma.reservation.findUnique).mockResolvedValue(editableReservation as never)
+      vi.mocked(prisma.reservation.update).mockResolvedValue(mockReservation as never)
+
+      await updateReservation('res-uuid-1', {
+        passengerPhone: null,
+        passengerEmail: null,
+        clientId: null,
+        category: null,
+        notes: null,
+        internalNotes: null,
+        pickup: 'Nuevo origen',
+        dropoff: 'Nuevo destino',
+      }, 'user-admin', null)
+
+      expect(prisma.reservation.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            passengerPhone: null,
+            passengerEmail: null,
+            clientId: null,
+            category: null,
+            notes: null,
+            internalNotes: null,
+            pickup: 'Nuevo origen',
+            pickupLat: null,
+            pickupLng: null,
+            dropoff: 'Nuevo destino',
+            dropoffLat: null,
+            dropoffLng: null,
+          }),
+        }),
+      )
+    })
+
+    it('validates multi-day and disposition dependencies against the final state', async () => {
+      vi.mocked(prisma.reservation.findUnique).mockResolvedValue(editableReservation as never)
+
+      await expect(updateReservation(
+        'res-uuid-1',
+        { isMultiDay: true },
+        'user-admin',
+        null,
+      )).rejects.toMatchObject({ statusCode: 422 })
+
+      await expect(updateReservation(
+        'res-uuid-1',
+        { category: 'disposicion' },
+        'user-admin',
+        null,
+      )).rejects.toMatchObject({ statusCode: 422 })
     })
   })
 
@@ -317,6 +452,164 @@ describe('reservations.service — status transitions integration', () => {
       expect(prisma.reservation.create).toHaveBeenCalledWith(
         expect.objectContaining({ data: expect.objectContaining({ passengerId: 'passenger-1' }) }),
       )
+    })
+  })
+
+  describe('completeReservation', () => {
+    const closable = {
+      status: 'completed', operationalStatus: 'completed',
+      paymentType: 'cxc', service: null, client: { creditDays: 15 },
+    }
+
+    it('marks a direct-payment trip as paid immediately, with no scheduled collection', async () => {
+      vi.mocked(prisma.reservation.findUnique).mockResolvedValue({
+        ...closable, paymentType: 'direct', client: null,
+      } as never)
+
+      await completeReservation('res-uuid-1', {
+        fare: 500, tip: 50, paymentMethod: 'cash',
+      }, 'user-admin', null)
+
+      expect(prisma.service.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            paidAt: expect.any(Date),
+            scheduledCollectionAt: null,
+          }),
+        }),
+      )
+    })
+
+    it('schedules a CxC collection date based on the client credit days, leaving paidAt null', async () => {
+      vi.mocked(prisma.reservation.findUnique).mockResolvedValue(closable as never)
+
+      const before = Date.now()
+      await completeReservation('res-uuid-1', {
+        fare: 500, tip: 0, paymentMethod: 'credit',
+      }, 'user-admin', null)
+
+      expect(prisma.service.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ paidAt: null }),
+        }),
+      )
+      const call = vi.mocked(prisma.service.create).mock.calls[0]![0] as { data: { scheduledCollectionAt: Date } }
+      const expectedMs = before + 15 * 86_400_000
+      expect(call.data.scheduledCollectionAt.getTime()).toBeGreaterThanOrEqual(expectedMs - 5000)
+      expect(call.data.scheduledCollectionAt.getTime()).toBeLessThanOrEqual(expectedMs + 5000)
+    })
+
+    it('rejects closing a reservation that is not operationally completed', async () => {
+      vi.mocked(prisma.reservation.findUnique).mockResolvedValue({
+        ...closable, operationalStatus: 'in_progress',
+      } as never)
+
+      await expect(completeReservation('res-uuid-1', {
+        fare: 500, tip: 0, paymentMethod: 'cash',
+      }, 'user-admin', null)).rejects.toMatchObject({ statusCode: 422 })
+    })
+
+    it('rejects closing a reservation that already has a financial close', async () => {
+      vi.mocked(prisma.reservation.findUnique).mockResolvedValue({
+        ...closable, service: { id: 'service-1' },
+      } as never)
+
+      await expect(completeReservation('res-uuid-1', {
+        fare: 500, tip: 0, paymentMethod: 'cash',
+      }, 'user-admin', null)).rejects.toMatchObject({ statusCode: 409 })
+    })
+
+    it('snapshots presupuesto and WT cost accumulated at close time — includes marks from a session already closed', async () => {
+      vi.mocked(prisma.reservation.findUnique).mockResolvedValue({
+        ...closable,
+        budgetAmount: new Prisma.Decimal(1000),
+        category: 'local',
+        client: { creditDays: 15, rateGroupId: 'rg-1' },
+        vehicle: { capacity: 4 },
+      } as never)
+      // Total accumulated across the whole lifetime, not just a currently open
+      // session — this is the exact gap getTotalWaitingMarksCount closes.
+      vi.mocked(prisma.reservationEvent.count).mockResolvedValue(2 as never)
+      vi.mocked(prisma.tariffRate.findFirst).mockResolvedValue({ amount: new Prisma.Decimal(100) } as never)
+
+      await completeReservation('res-uuid-1', { fare: 1200, tip: 0, paymentMethod: 'cash' }, 'user-admin', null)
+
+      expect(prisma.reservationEvent.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            type: 'financial_closed',
+            metadata: expect.objectContaining({
+              budgetAmountAtClose: '1000',
+              waitingCostAtClose: '200',
+              waitingMarksAtClose: 2,
+            }),
+          }),
+        }),
+      )
+    })
+  })
+
+  describe('markServiceCollected', () => {
+    it('marks the service as paid and emits realtime updates', async () => {
+      vi.mocked(prisma.service.findUnique).mockResolvedValue({ id: 'service-1', paidAt: null } as never)
+      vi.mocked(prisma.service.update).mockResolvedValue({} as never)
+
+      await markServiceCollected('res-uuid-1', 'user-admin', null)
+
+      expect(prisma.service.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ paidAt: expect.any(Date) }) }),
+      )
+      expect(emitToOps).toHaveBeenCalledWith('reservation:payment_collected', expect.objectContaining({ id: 'res-uuid-1' }))
+    })
+
+    it('rejects marking collected when no financial close exists', async () => {
+      vi.mocked(prisma.service.findUnique).mockResolvedValue(null)
+
+      await expect(markServiceCollected('res-uuid-1', 'user-admin', null))
+        .rejects.toMatchObject({ statusCode: 404 })
+    })
+
+    it('rejects marking collected when it was already paid', async () => {
+      vi.mocked(prisma.service.findUnique).mockResolvedValue({ id: 'service-1', paidAt: new Date() } as never)
+
+      await expect(markServiceCollected('res-uuid-1', 'user-admin', null))
+        .rejects.toMatchObject({ statusCode: 409 })
+    })
+  })
+
+  describe('getReservation', () => {
+    it('suggests no fare when the tramo has no budgetAmount captured', async () => {
+      vi.mocked(prisma.reservation.findFirst).mockResolvedValue({
+        ...mockReservation,
+        operationalStatus: 'completed',
+        budgetAmount: null,
+        category: 'local',
+        client: { creditDays: 15, rateGroupId: 'rg-1' },
+        vehicle: { capacity: 4 },
+      } as never)
+      vi.mocked(prisma.reservationEvent.count).mockResolvedValue(0 as never)
+
+      const result = await getReservation('res-uuid-1')
+
+      expect(result.suggestedFare).toBeNull()
+    })
+
+    it('suggests presupuesto + accumulated WT cost as the default fare', async () => {
+      vi.mocked(prisma.reservation.findFirst).mockResolvedValue({
+        ...mockReservation,
+        operationalStatus: 'completed',
+        budgetAmount: new Prisma.Decimal(1000),
+        category: 'local',
+        client: { creditDays: 15, rateGroupId: 'rg-1' },
+        vehicle: { capacity: 4 },
+      } as never)
+      vi.mocked(prisma.reservationEvent.count).mockResolvedValue(2 as never)
+      vi.mocked(prisma.tariffRate.findFirst).mockResolvedValue({ amount: new Prisma.Decimal(100) } as never)
+
+      const result = await getReservation('res-uuid-1')
+
+      expect(result.waitingTimeTotalMarksCount).toBe(2)
+      expect(result.suggestedFare?.toString()).toBe('1200')
     })
   })
 })

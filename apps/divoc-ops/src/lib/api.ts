@@ -9,11 +9,24 @@ import type {
   ClientSummary, ClientDetail, ClientStatement,
   AuditLog, PatrimonialRecord,
   PassengerSummary, PassengerDetail, PassengerTrip,
-  InvoiceSummary, InvoiceDetail, InvoiceServiceLine, InvoiceReminder,
+  InvoiceSummary, InvoiceDetail, InvoiceServiceLine, InvoiceNoteLine, InvoiceReminder,
   FuelLog, TripsReport, RevenueReport, FuelReport, VehicleReport, PassengerReport,
   RateGroupSummary, RateGroupDetail, TariffRate,
-  TodaySummary, OperationalAlert,
+  TodaySummary, OperationalAlert, UpcomingCollection,
+  AccountingEntry, PendingTip, IncomeStatement, BalanceSheet, CashFlowStatement,
+  ItineraryView,
+  ServiceNoteView,
+  GlobalSearchResult,
+  MergePreviewView,
 } from '@/types'
+import type {
+  BackupFileDto,
+  ExportCatalogItem,
+  ExportFormat,
+  ExportReportKey,
+  OpsNotification,
+  ChangeRequestResolution,
+} from '@divoc/shared-types'
 
 class ApiError extends Error {
   constructor(public status: number, message: string) { super(message) }
@@ -67,6 +80,37 @@ async function downloadCSV(path: string, filename: string): Promise<void> {
   URL.revokeObjectURL(url)
 }
 
+async function downloadFile(path: string, fallbackFilename: string): Promise<void> {
+  const token = localStorage.getItem('divoc_token')
+  const res = await fetch(`/api${path}`, {
+    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    credentials: 'include',
+  })
+  if (res.status === 401 || res.status === 403) {
+    if (res.status === 401) {
+      localStorage.removeItem('divoc_token')
+      localStorage.removeItem('divoc_user')
+      window.location.href = '/login'
+    }
+    throw new ApiError(res.status, res.status === 403 ? 'No tienes permiso para exportar este reporte' : 'No autorizado')
+  }
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({})) as { error?: string }
+    throw new ApiError(res.status, body.error ?? 'No se pudo descargar el archivo')
+  }
+  const disposition = res.headers.get('content-disposition')
+  const filename = disposition?.match(/filename="([^"]+)"/)?.[1] ?? fallbackFilename
+  const blob = await res.blob()
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = filename
+  document.body.appendChild(anchor)
+  anchor.click()
+  anchor.remove()
+  URL.revokeObjectURL(url)
+}
+
 function qs(params: Record<string, string | number | boolean>): string {
   const s = new URLSearchParams(
     Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)])),
@@ -91,6 +135,34 @@ export const api = {
     kpis: () => req<KPIData>('/dashboard/kpis'),
   },
 
+  search: {
+    global: (q: string) =>
+      req<{ results: GlobalSearchResult[] }>(`/search${qs({ q })}`),
+  },
+
+  notifications: {
+    list: (params: Record<string, string | number> = {}) =>
+      req<{
+        data: OpsNotification[]
+        meta: { page: number; limit: number; total: number; totalPages: number; openCount: number }
+      }>(`/notifications${qs(params)}`),
+    claim: (id: string) =>
+      req<{ notification: OpsNotification }>(`/notifications/${id}/claim`, {
+        method: 'PATCH',
+        body: '{}',
+      }),
+    release: (id: string) =>
+      req<{ notification: OpsNotification }>(`/notifications/${id}/release`, {
+        method: 'PATCH',
+        body: '{}',
+      }),
+    resolve: (id: string, note: string, outcome?: ChangeRequestResolution) =>
+      req<{ notification: OpsNotification }>(`/notifications/${id}/resolve`, {
+        method: 'PATCH',
+        body: JSON.stringify({ note, ...(outcome && { outcome }) }),
+      }),
+  },
+
   reservations: {
     list: (params: Record<string, string | number> = {}) =>
       req<Paginated<ReservationSummary>>(`/reservations${qs(params)}`),
@@ -98,10 +170,48 @@ export const api = {
       req<{ reservation: ReservationDetail }>(`/reservations/${id}`),
     events: (id: string) =>
       req<{ events: ReservationEvent[] }>(`/reservations/${id}/events`),
+    getItinerary: (id: string) =>
+      req<{ itinerary: ItineraryView }>(`/reservations/${id}/itinerary`),
+    previewNote: (itineraryId: string) =>
+      req<{ preview: unknown }>(`/itineraries/${itineraryId}/note-preview`),
+    issueNote: (itineraryId: string) =>
+      req<{ note: ServiceNoteView }>(`/itineraries/${itineraryId}/notes`, { method: 'POST', body: '{}' }),
+    cancelNote: (noteId: string, reason: string) =>
+      req<{ note: ServiceNoteView }>(`/service-notes/${noteId}/cancel`, {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      }),
     create: (data: unknown) =>
       req<{ reservation: ReservationDetail }>('/reservations', {
         method: 'POST',
         body: JSON.stringify(data),
+      }),
+    createBulk: (data: { passengers: unknown[]; reservations: unknown[] }) =>
+      req<{ reservations: ReservationDetail[] }>('/reservations/bulk', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    updateManifest: (itineraryId: string, data: unknown) =>
+      req<{ itinerary: ItineraryView }>(`/itineraries/${itineraryId}/passenger-manifest`, {
+        method: 'PATCH',
+        body: JSON.stringify(data),
+      }),
+    mergeCandidates: (itineraryId: string) =>
+      req<{ candidates: unknown[] }>(`/itineraries/${itineraryId}/merge-candidates`),
+    previewMerge: (data: unknown) =>
+      req<{ preview: MergePreviewView }>('/merges/preview', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    executeMerge: (data: unknown) =>
+      req<{ operationId: string; preview: MergePreviewView; itinerary: ItineraryView }>('/merges', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    reverseMerge: (operationId: string) =>
+      req<{ operationId: string; itinerary: ItineraryView }>(`/merges/${operationId}/reverse`, {
+        method: 'POST',
+        body: '{}',
       }),
     update: (id: string, data: unknown) =>
       req<{ reservation: ReservationDetail }>(`/reservations/${id}`, {
@@ -126,6 +236,13 @@ export const api = {
       req<{ reservation: ReservationDetail }>(`/reservations/${id}/complete`, {
         method: 'POST',
         body: JSON.stringify(data),
+      }),
+    markCollected: (id: string) =>
+      req<{ reservation: ReservationDetail }>(`/reservations/${id}/mark-collected`, { method: 'POST', body: '{}' }),
+    authorizeAmount: (id: string, amount: number) =>
+      req<{ reservation: ReservationDetail }>(`/reservations/${id}/authorized-amount`, {
+        method: 'PATCH',
+        body: JSON.stringify({ amount }),
       }),
     noShow: (id: string) =>
       req<{ reservation: ReservationDetail }>(`/reservations/${id}/no_show`, { method: 'POST', body: '{}' }),
@@ -172,6 +289,35 @@ export const api = {
       }),
     delete: (id: string) =>
       req<void>(`/vehicle-expenses/${id}`, { method: 'DELETE' }),
+  },
+
+  accounting: {
+    list: (params: Record<string, string | number> = {}) =>
+      req<Paginated<AccountingEntry>>(`/accounting/entries${qs(params)}`),
+    create: (data: unknown) =>
+      req<{ entry: AccountingEntry }>('/accounting/entries', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    update: (id: string, data: unknown) =>
+      req<{ entry: AccountingEntry }>(`/accounting/entries/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(data),
+      }),
+    delete: (id: string) =>
+      req<void>(`/accounting/entries/${id}`, { method: 'DELETE' }),
+    incomeStatement: (params: Record<string, string>) =>
+      req<IncomeStatement>(`/accounting/income-statement${qs(params)}`),
+    balanceSheet: (params: Record<string, string> = {}) =>
+      req<BalanceSheet>(`/accounting/balance-sheet${qs(params)}`),
+    cashFlow: (params: Record<string, string>) =>
+      req<CashFlowStatement>(`/accounting/cash-flow${qs(params)}`),
+    pendingTips: () => req<{ tips: PendingTip[] }>('/accounting/tips/pending'),
+    settleTip: (serviceId: string, notes?: string) =>
+      req<{ settlement: unknown }>('/accounting/tips/settlements', {
+        method: 'POST',
+        body: JSON.stringify({ serviceId, settledAt: new Date().toISOString(), notes }),
+      }),
   },
 
   patrimonial: {
@@ -251,6 +397,8 @@ export const api = {
 
   dashboardToday: {
     get: () => req<TodaySummary>('/dashboard/today'),
+    collections: (from: string, to: string) =>
+      req<{ collections: UpcomingCollection[] }>(`/dashboard/collections${qs({ from, to })}`),
   },
 
   operationalNotes: {
@@ -290,6 +438,8 @@ export const api = {
       req<{ invoice: InvoiceDetail }>(`/invoices/${id}`),
     uninvoicedServices: (clientId: string) =>
       req<{ services: InvoiceServiceLine[] }>(`/invoices/uninvoiced-services${qs({ clientId })}`),
+    uninvoicedNotes: (clientId: string) =>
+      req<{ notes: InvoiceNoteLine[] }>(`/invoices/uninvoiced-notes${qs({ clientId })}`),
     create: (data: unknown) =>
       req<{ invoice: InvoiceDetail }>('/invoices', {
         method: 'POST',
@@ -334,5 +484,23 @@ export const api = {
       downloadCSV(`/reports/trips${qs({ ...params, format: 'csv' })}`, filename),
     downloadRevenueCSV: (params: Record<string, string>, filename: string) =>
       downloadCSV(`/reports/revenue${qs({ ...params, format: 'csv' })}`, filename),
+  },
+
+  exports: {
+    catalog: () => req<{ data: ExportCatalogItem[] }>('/exports/catalog'),
+    download: (reportKey: ExportReportKey, format: ExportFormat, params: Record<string, string> = {}) =>
+      downloadFile(`/exports/${reportKey}${qs({ ...params, format })}`, `${reportKey}.${format}`),
+    reservationLog: (reservationId: string, format: ExportFormat) =>
+      downloadFile(`/exports/reservation-log/${reservationId}${qs({ format })}`, `bitacora.${format}`),
+    itineraryLog: (itineraryId: string, format: ExportFormat) =>
+      downloadFile(`/exports/itinerary-log/${itineraryId}${qs({ format })}`, `bitacora-servicio.${format}`),
+    serviceNote: (noteId: string, format: ExportFormat = 'pdf') =>
+      downloadFile(`/exports/service-note/${noteId}${qs({ format })}`, `nota-servicio.${format}`),
+  },
+
+  backups: {
+    list: () => req<{ data: BackupFileDto[] }>('/backups'),
+    download: (filename: string) =>
+      downloadFile(`/backups/${encodeURIComponent(filename)}/download`, filename),
   },
 }

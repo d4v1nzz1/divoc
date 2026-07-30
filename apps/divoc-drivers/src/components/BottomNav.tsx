@@ -7,7 +7,7 @@ const TABS = [
   { to: '/perfil',   label: 'Perfil',   Icon: User },
 ]
 
-export default function BottomNav() {
+export default function BottomNav({ pendingCount = 0 }: { pendingCount?: number }) {
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-50 bg-divoc-surface border-t border-white/8 pb-safe">
       <div className="max-w-md mx-auto flex">
@@ -17,13 +17,20 @@ export default function BottomNav() {
             to={to}
             end={to === '/'}
             className={({ isActive }) =>
-              `flex-1 flex flex-col items-center gap-1 py-3 text-xs font-medium transition
+              `relative flex-1 flex flex-col items-center gap-1 py-3 text-xs font-medium transition
                ${isActive ? 'text-divoc-gold' : 'text-white/30 hover:text-white/60'}`
             }
           >
             {({ isActive }) => (
               <>
-                <Icon className={`w-5 h-5 ${isActive ? 'stroke-[2.5]' : ''}`} />
+                <span className="relative">
+                  <Icon className={`w-5 h-5 ${isActive ? 'stroke-[2.5]' : ''}`} />
+                  {to === '/proximos' && pendingCount > 0 && (
+                    <span className="absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
+                      {pendingCount}
+                    </span>
+                  )}
+                </span>
                 <span>{label}</span>
               </>
             )}

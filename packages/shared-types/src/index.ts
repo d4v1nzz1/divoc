@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 export * from './severity'
+export * from './waiting-time'
 
 // ============================================================
 // AUTH
@@ -31,13 +32,14 @@ export type JwtPayload = {
 // ============================================================
 
 export const RESERVATION_STATUSES = [
-  'pending', 'confirmed', 'assigned', 'in_progress', 'completed', 'cancelled', 'no_show',
+  'pending', 'confirmed', 'assigned', 'in_progress', 'completed', 'cancelled', 'no_show', 'merged',
 ] as const
 export type ReservationStatus = (typeof RESERVATION_STATUSES)[number]
 
 export const OPERATIONAL_STATUSES = [
   'assigned',
   'en_route_pickup',
+  'at_point',
   'passenger_on_board',
   'in_transit',
   'waiting',
@@ -50,6 +52,7 @@ export type OperationalStatus = (typeof OPERATIONAL_STATUSES)[number]
 export const OPERATIONAL_STATUS_LABELS: Record<OperationalStatus, string> = {
   assigned: 'Asignado',
   en_route_pickup: 'En camino al punto',
+  at_point: 'En punto',
   passenger_on_board: 'Pasajero a bordo',
   in_transit: 'En tránsito',
   waiting: 'Parada / Waiting Time',
@@ -60,7 +63,8 @@ export const OPERATIONAL_STATUS_LABELS: Record<OperationalStatus, string> = {
 
 export const OPERATIONAL_FORWARD_TRANSITIONS: Record<OperationalStatus, OperationalStatus[]> = {
   assigned: ['en_route_pickup'],
-  en_route_pickup: ['passenger_on_board'],
+  en_route_pickup: ['at_point'],
+  at_point: ['passenger_on_board'],
   passenger_on_board: ['in_transit'],
   in_transit: ['waiting', 'finishing'],
   waiting: ['in_transit'],
@@ -82,6 +86,13 @@ export const RESERVATION_EVENT_TYPES = [
   'service_no_show',
   'financial_closed',
   'first_passenger_contact',
+  'payment_collected',
+  'waiting_time_registered',
+  'driver_trip_confirmed',
+  'authorized_amount_set',
+  'segment_merged',
+  'service_merged',
+  'merge_reversed',
 ] as const
 export type ReservationEventType = (typeof RESERVATION_EVENT_TYPES)[number]
 
@@ -121,6 +132,29 @@ export const PAYMENT_METHODS = [
 ] as const
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number]
 
+export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
+  cash: 'Efectivo',
+  card_zettle: 'Tarjeta (Zettle)',
+  transfer: 'Transferencia',
+  check: 'Cheque',
+  credit: 'Crédito',
+}
+
+// How a reservation gets paid — selected at booking time (mutually exclusive).
+// 'courtesy' follows the same cxc collection mechanics as 'cxc'; it only changes
+// the default billed amount (pre-filled $0, editable) and how it's labeled/reported.
+export const PAYMENT_TYPES = ['cxc', 'direct', 'courtesy'] as const
+export type PaymentType = (typeof PAYMENT_TYPES)[number]
+
+export const PAYMENT_TYPE_LABELS: Record<PaymentType, string> = {
+  cxc: 'CxC (cuenta por cobrar)',
+  direct: 'Cobro directo',
+  courtesy: 'Cortesía',
+}
+
+export const DISPOSITION_HOURS_OPTIONS = [8, 12] as const
+export type DispositionHours = (typeof DISPOSITION_HOURS_OPTIONS)[number]
+
 // Booking form public (cdivoc.com) — channel always 'web'
 export const publicBookingSchema = z.object({
   passengerName: z.string().min(2).max(100),
@@ -142,31 +176,190 @@ export const createReservationSchema = publicBookingSchema.extend({
   passengerId: z.string().uuid().optional(),
   internalNotes: z.string().max(2000).optional(),
   category: z.enum(TRIP_CATEGORIES).optional(),
-  directPayment: z.boolean().default(false),
+  dispositionHours: z.union([z.literal(8), z.literal(12)]).nullable().optional(),
+  waitingHours: z.number().min(0).max(48).nullable().optional(),
+  paymentType: z.enum(PAYMENT_TYPES).default('cxc'),
   scheduledEndAt: z.string().datetime().optional(),
   isMultiDay: z.boolean().default(false),
+  // Estimated fare for this tramo against the tariff, captured at creation
+  // (itinerary builder) or entered manually by ops. Never set by the public
+  // booking form — publicBookingSchema doesn't include it.
+  budgetAmount: z.number().min(0).max(999999.99).optional(),
 }).refine(
   (data) => !data.isMultiDay || !!data.scheduledEndAt,
   { message: 'scheduledEndAt es requerido cuando isMultiDay es true', path: ['scheduledEndAt'] },
+).refine(
+  (data) => data.category !== 'disposicion' || !!data.dispositionHours,
+  { message: 'dispositionHours (8 o 12) es requerido cuando category es disposicion', path: ['dispositionHours'] },
 )
 export type CreateReservationPayload = z.infer<typeof createReservationSchema>
+
+// Bulk creation — used by the itinerary builder to confirm N segments (tramos)
+// as N reservations in a single atomic transaction.
+export const itineraryPassengerInputSchema = z.object({
+  key: z.string().min(1).max(100),
+  passengerId: z.string().uuid().optional(),
+  name: z.string().min(2).max(100),
+  phone: z.string().min(7).max(20).optional(),
+  email: z.string().email().optional(),
+}).strict()
+export type ItineraryPassengerInput = z.infer<typeof itineraryPassengerInputSchema>
+
+const bulkReservationSchema = createReservationSchema.and(z.object({
+  passengerKeys: z.array(z.string().min(1).max(100)).min(1).max(20),
+}))
+
+export const createReservationsBulkSchema = z.object({
+  passengers: z.array(itineraryPassengerInputSchema).min(1).max(20),
+  reservations: z.array(bulkReservationSchema).min(1).max(20),
+}).strict().superRefine((data, ctx) => {
+  const keys = new Set(data.passengers.map(passenger => passenger.key))
+  if (keys.size !== data.passengers.length) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['passengers'], message: 'Las claves de pasajeros deben ser únicas' })
+  }
+  data.reservations.forEach((reservation, index) => {
+    if (new Set(reservation.passengerKeys).size !== reservation.passengerKeys.length
+      || reservation.passengerKeys.some(key => !keys.has(key))) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['reservations', index, 'passengerKeys'], message: 'La asignación contiene pasajeros inválidos o duplicados' })
+    }
+  })
+})
+export type CreateReservationsBulkPayload = z.infer<typeof createReservationsBulkSchema>
+
+export const updateItineraryManifestSchema = z.object({
+  passengers: z.array(itineraryPassengerInputSchema).min(1).max(20),
+  segments: z.array(z.object({
+    reservationId: z.string().uuid(),
+    passengerKeys: z.array(z.string().min(1).max(100)).min(1).max(20),
+  }).strict()).min(1).max(20),
+}).strict().superRefine((data, ctx) => {
+  const keys = new Set(data.passengers.map(passenger => passenger.key))
+  if (keys.size !== data.passengers.length) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['passengers'], message: 'Las claves de pasajeros deben ser únicas' })
+  }
+  data.segments.forEach((segment, index) => {
+    if (new Set(segment.passengerKeys).size !== segment.passengerKeys.length
+      || segment.passengerKeys.some(key => !keys.has(key))) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['segments', index, 'passengerKeys'], message: 'La asignación contiene pasajeros inválidos o duplicados' })
+    }
+  })
+})
+export type UpdateItineraryManifestPayload = z.infer<typeof updateItineraryManifestSchema>
+
+export const mergeStopInputSchema = z.object({
+  key: z.string().min(1).max(100),
+  address: z.string().min(3).max(500),
+  plannedAt: z.string().datetime(),
+  lat: z.number().min(-90).max(90).nullable().optional(),
+  lng: z.number().min(-180).max(180).nullable().optional(),
+}).strict()
+
+export const mergePassengerJourneySchema = z.object({
+  reservationId: z.string().uuid(),
+  itineraryPassengerId: z.string().uuid(),
+  pickupStopKey: z.string().min(1).max(100),
+  dropoffStopKey: z.string().min(1).max(100),
+}).strict()
+
+export const mergePairInputSchema = z.object({
+  targetReservationId: z.string().uuid(),
+  sourceReservationId: z.string().uuid(),
+  vehicleId: z.string().uuid(),
+  driverId: z.string().uuid().nullable().optional(),
+  budgetAmount: z.number().min(0).max(999999.99),
+  category: z.enum(TRIP_CATEGORIES).nullable().optional(),
+  stops: z.array(mergeStopInputSchema).min(2).max(40),
+  journeys: z.array(mergePassengerJourneySchema).min(2).max(40),
+}).strict().superRefine((pair, ctx) => {
+  const stopKeys = new Set(pair.stops.map(stop => stop.key))
+  if (stopKeys.size !== pair.stops.length) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['stops'], message: 'Las claves de paradas deben ser únicas' })
+  }
+  pair.journeys.forEach((journey, index) => {
+    if (!stopKeys.has(journey.pickupStopKey) || !stopKeys.has(journey.dropoffStopKey)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['journeys', index], message: 'El ascenso o descenso no pertenece a la ruta' })
+    }
+    const pickup = pair.stops.findIndex(stop => stop.key === journey.pickupStopKey)
+    const dropoff = pair.stops.findIndex(stop => stop.key === journey.dropoffStopKey)
+    if (pickup >= dropoff) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['journeys', index], message: 'El descenso debe ocurrir después del ascenso' })
+    }
+  })
+  for (let index = 1; index < pair.stops.length; index += 1) {
+    if (new Date(pair.stops[index]!.plannedAt) < new Date(pair.stops[index - 1]!.plannedAt)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['stops', index, 'plannedAt'], message: 'Los horarios deben ser cronológicos' })
+    }
+  }
+})
+
+export const mergePreviewSchema = z.object({
+  kind: z.enum(['segment', 'service']),
+  primaryItineraryId: z.string().uuid(),
+  secondaryItineraryId: z.string().uuid(),
+  pairs: z.array(mergePairInputSchema).min(1).max(20),
+  unpairedSourceReservationIds: z.array(z.string().uuid()).max(20).default([]),
+}).strict()
+export type MergePreviewPayload = z.infer<typeof mergePreviewSchema>
+
+export const executeMergeSchema = mergePreviewSchema.extend({
+  idempotencyKey: z.string().uuid(),
+}).strict()
+export type ExecuteMergePayload = z.infer<typeof executeMergeSchema>
+
+export interface MergeStopView {
+  key: string
+  address: string
+  plannedAt: string
+  pickups: string[]
+  dropoffs: string[]
+  onboardAfter: number
+}
+
+export interface MergePairPreview {
+  targetReservationId: string
+  sourceReservationId: string
+  targetFolio: string
+  sourceFolio: string
+  passengerCount: number
+  peakOccupancy: number
+  luggage: number
+  vehicle: { id: string; plate: string; capacity: number }
+  originalBudgetTotal: string | null
+  suggestedBudget: string | null
+  configuredBudget: string
+  stops: MergeStopView[]
+  warnings: string[]
+}
+
+export interface MergePreviewView {
+  valid: boolean
+  kind: 'segment' | 'service'
+  primaryItinerary: { id: string; folio: string }
+  secondaryItinerary: { id: string; folio: string }
+  pairs: MergePairPreview[]
+  unpairedSourceReservationIds: string[]
+  warnings: string[]
+}
 
 // General data update (no status changes)
 export const updateReservationSchema = z.object({
   passengerName: z.string().min(2).max(100).optional(),
-  passengerPhone: z.string().min(7).max(20).optional(),
-  passengerEmail: z.string().email().optional(),
+  passengerPhone: z.string().min(7).max(20).nullable().optional(),
+  passengerEmail: z.string().email().nullable().optional(),
   pickup: z.string().min(3).max(500).optional(),
   dropoff: z.string().min(3).max(500).optional(),
   scheduledAt: z.string().datetime().optional(),
   passengers: z.number().int().min(1).max(20).optional(),
   luggage: z.number().int().min(0).max(20).optional(),
-  notes: z.string().max(1000).optional(),
-  internalNotes: z.string().max(2000).optional(),
-  clientId: z.string().uuid().optional(),
-  category: z.enum(TRIP_CATEGORIES).optional(),
-  directPayment: z.boolean().optional(),
-  scheduledEndAt: z.string().datetime().optional(),
+  notes: z.string().max(1000).nullable().optional(),
+  internalNotes: z.string().max(2000).nullable().optional(),
+  clientId: z.string().uuid().nullable().optional(),
+  category: z.enum(TRIP_CATEGORIES).nullable().optional(),
+  dispositionHours: z.union([z.literal(8), z.literal(12)]).nullable().optional(),
+  waitingHours: z.number().min(0).max(48).nullable().optional(),
+  paymentType: z.enum(PAYMENT_TYPES).optional(),
+  budgetAmount: z.number().min(0).max(999999.99).nullable().optional(),
+  scheduledEndAt: z.string().datetime().nullable().optional(),
   isMultiDay: z.boolean().optional(),
 }).strict()
 export type UpdateReservationPayload = z.infer<typeof updateReservationSchema>
@@ -179,8 +372,9 @@ export const assignSchema = z.object({
 export type AssignPayload = z.infer<typeof assignSchema>
 
 // Complete trip (creates Service record)
+// fare allows 0 — a courtesy trip's default billed amount, editable by ops.
 export const completeReservationSchema = z.object({
-  fare: z.number().positive(),
+  fare: z.number().min(0),
   tip: z.number().min(0).default(0),
   paymentMethod: z.enum(PAYMENT_METHODS),
   startOdometer: z.number().int().positive().optional(),
@@ -188,6 +382,23 @@ export const completeReservationSchema = z.object({
   notes: z.string().max(1000).optional(),
 })
 export type CompleteReservationPayload = z.infer<typeof completeReservationSchema>
+
+// Ops authorizes the final amount a direct-payment trip's driver is allowed to collect —
+// reviewed against the pre-quote + any surcharges incurred during the trip.
+export const authorizeAmountSchema = z.object({
+  amount: z.number().min(0),
+}).strict()
+export type AuthorizeAmountPayload = z.infer<typeof authorizeAmountSchema>
+
+// Driver closes the financial record for a 'direct' trip — fare is NOT part of this
+// payload, it's fixed server-side to Reservation.authorizedAmount so the driver can't
+// invent a different number than what ops authorized.
+export const driverCollectPaymentSchema = z.object({
+  tip: z.number().min(0).default(0),
+  paymentMethod: z.enum(PAYMENT_METHODS),
+  notes: z.string().max(1000).optional(),
+}).strict()
+export type DriverCollectPaymentPayload = z.infer<typeof driverCollectPaymentSchema>
 
 export const eventLocationSchema = z.object({
   lat: z.number().min(-90).max(90),
@@ -201,6 +412,11 @@ export const operationalTransitionSchema = z.object({
   location: eventLocationSchema.optional(),
 }).strict()
 export type OperationalTransitionPayload = z.infer<typeof operationalTransitionSchema>
+
+export const reservationStopTransitionSchema = z.object({
+  status: z.enum(['arrived', 'completed']),
+}).strict()
+export type ReservationStopTransitionPayload = z.infer<typeof reservationStopTransitionSchema>
 
 export const passengerContactSchema = z.object({
   location: eventLocationSchema.optional(),
@@ -230,6 +446,174 @@ export const reservationFiltersSchema = z.object({
 export type ReservationFilters = z.infer<typeof reservationFiltersSchema>
 
 // ============================================================
+// ITINERARIES (Servicios) — groups the tramos (Reservation rows) that make
+// up one client-facing service, single-day or multi-day alike. Read-only
+// response shapes, not input schemas — no Zod validation needed here, same
+// pattern as WaitingTimeState in waiting-time.ts.
+// ============================================================
+
+export interface ItinerarySegmentView {
+  id: string
+  folio: string
+  sequence: number
+  scheduledAt: string
+  status: ReservationStatus
+  operationalStatus: OperationalStatus | null
+  pickup: string
+  dropoff: string
+  passengers: number
+  luggage: number
+  category: TripCategory | null
+  budgetAmount: string | null
+  waitingCost: string | null
+  adjustment: string | null
+  /** budgetAmount + waitingCost — null when budgetAmount is unset. Estimated
+   * for open tramos, the official closed amount (service.fare) once cerrado. */
+  finalAmount: string | null
+  isClosed: boolean
+  service: { fare: string; tip: string; total: string; paidAt: string | null } | null
+  manifestComplete: boolean
+  passengerAllocations: PassengerAllocationView[]
+  stops: ReservationStopView[]
+  mergedInto: { id: string; folio: string } | null
+  driver: { id: string; name: string } | null
+  vehicle: { id: string; plate: string; capacity: number } | null
+}
+
+export interface ReservationStopView {
+  id: string
+  sequence: number
+  address: string
+  lat: string | null
+  lng: string | null
+  plannedAt: string
+  status: 'planned' | 'arrived' | 'completed'
+  pickups: string[]
+  dropoffs: string[]
+  onboardAfter: number
+}
+
+export interface ItineraryPassengerView {
+  id: string
+  passengerId: string | null
+  name: string
+  phone: string | null
+  email: string | null
+  sequence: number
+}
+
+export interface PassengerAllocationView {
+  itineraryPassengerId: string
+  name: string
+  budgetAmount: string | null
+  finalAmount: string | null
+  pickupStopId: string | null
+  dropoffStopId: string | null
+}
+
+export interface PassengerServiceTotalView {
+  itineraryPassengerId: string
+  name: string
+  segmentCount: number
+  budgetTotal: string | null
+  finalTotal: string
+}
+
+export interface ItineraryView {
+  id: string
+  folio: string
+  createdAt: string
+  segmentCount: number
+  isMultiSegment: boolean
+  closedSegmentCount: number
+  /** true once every tramo has a financial close — the Servicio's final receipt can be issued. */
+  readyForFinalReceipt: boolean
+  eligibleForNote: boolean
+  noteBlockReason: string | null
+  note: ServiceNoteView | null
+  manifestLocked: boolean
+  manifestComplete: boolean
+  passengerManifest: ItineraryPassengerView[]
+  passengerTotals: PassengerServiceTotalView[]
+  mergedInto: { id: string; folio: string } | null
+  activeMerge: { id: string; kind: 'segment' | 'service'; createdAt: string; canReverse: boolean } | null
+  nextPendingSegment: { id: string; folio: string; scheduledAt: string; sequence: number } | null
+  totals: {
+    /** null when any tramo is missing a budgetAmount — never guessed. */
+    budgetTotal: string | null
+    waitingCostTotal: string
+    adjustmentTotal: string | null
+    fareTotal: string
+    tipTotal: string
+    noteTotal: string
+    /** Sum of finalAmount across closed tramos only. */
+    finalAmountAccumulated: string
+  }
+  segments: ItinerarySegmentView[]
+}
+
+export const SERVICE_NOTE_STATUSES = ['issued', 'cancelled'] as const
+export type ServiceNoteStatus = (typeof SERVICE_NOTE_STATUSES)[number]
+
+export interface ServiceNoteLineView {
+  id: string
+  reservationId: string
+  serviceId: string | null
+  sequence: number
+  reservationFolio: string
+  scheduledAt: string
+  passengerName: string
+  pickup: string
+  dropoff: string
+  driverName: string | null
+  paymentType: PaymentType
+  paymentMethod: PaymentMethod | null
+  terminalStatus: ReservationStatus
+  budgetAmount: string | null
+  waitingCost: string | null
+  fare: string
+  adjustment: string | null
+  tip: string
+  total: string
+}
+
+export interface ServiceNoteView {
+  id: string
+  folio: string
+  version: number
+  status: ServiceNoteStatus
+  itineraryId: string
+  itineraryFolio: string
+  clientId: string
+  clientName: string
+  invoiceId: string | null
+  currency: string
+  budgetTotal: string | null
+  waitingTotal: string
+  adjustmentTotal: string | null
+  fareTotal: string
+  tipTotal: string
+  total: string
+  issuedAt: string
+  issuedByName: string
+  cancelledAt: string | null
+  cancellationReason: string | null
+  lines: ServiceNoteLineView[]
+}
+
+export const cancelServiceNoteSchema = z.object({
+  reason: z.string().min(3).max(500),
+}).strict()
+export type CancelServiceNotePayload = z.infer<typeof cancelServiceNoteSchema>
+
+export const settleTipSchema = z.object({
+  serviceId: z.string().uuid(),
+  settledAt: z.string().datetime(),
+  notes: z.string().max(1000).optional(),
+}).strict()
+export type SettleTipPayload = z.infer<typeof settleTipSchema>
+
+// ============================================================
 // CLIENTS
 // ============================================================
 
@@ -255,6 +639,7 @@ export const createClientSchema = z.object({
   creditDays: z.number().int().min(0).max(365).default(0),
   creditLimit: z.number().min(0).optional(),
   paymentTerms: z.string().max(500).optional(),
+  tipAllowed: z.boolean().default(true),
   rateGroupId: z.string().uuid().nullable().optional(),
 }).strict()
 export type CreateClientPayload = z.infer<typeof createClientSchema>
@@ -277,15 +662,60 @@ export type ClientFilters = z.infer<typeof clientFiltersSchema>
 // ============================================================
 
 export const RATE_VEHICLE_CLASSES = [
-  'sedan', 'suv_compact', 'suv', 'suv_premium', 'van_11', 'van_14', 'van_20',
+  'sedan', 'suv', 'suv_blindada', 'van_s', 'van_m', 'van_l',
 ] as const
 export type RateVehicleClass = (typeof RATE_VEHICLE_CLASSES)[number]
+
+export const RATE_VEHICLE_CLASS_LABELS: Record<RateVehicleClass, string> = {
+  sedan: 'Sedan',
+  suv: 'SUV',
+  suv_blindada: 'SUV Blindada',
+  van_s: 'Van (S)',
+  van_m: 'Van (M)',
+  van_l: 'Van (L)',
+}
 
 export const RATE_SERVICE_TYPES = [
   'local_cd_juarez', 'local_el_paso', 'cruce_regular', 'cruce_express',
   'waiting_hour', 'disposicion_8h', 'disposicion_12h', 'disposicion_waiting_hour',
 ] as const
 export type RateServiceType = (typeof RATE_SERVICE_TYPES)[number]
+
+// Single source of truth for mapping a vehicle/trip onto a tariff grid cell.
+// Used server-side (dashboard-today live estimate) and client-side (itinerary
+// builder subtotal estimate) so both stay in sync with the same business rule.
+export function resolveVehicleClass(capacity: number | null | undefined): RateVehicleClass | null {
+  if (!capacity) return null
+  if (capacity <= 3) return 'sedan'
+  if (capacity <= 6) return 'suv'
+  if (capacity <= 11) return 'van_s'
+  if (capacity <= 14) return 'van_m'
+  return 'van_l'
+}
+
+export function resolveServiceType(
+  category: string | null | undefined,
+  dispositionHours?: number | null,
+): RateServiceType | null {
+  switch (category) {
+    case 'local': return 'local_cd_juarez'
+    case 'local_el_paso': return 'local_el_paso'
+    case 'cruce': return 'cruce_regular'
+    case 'cruce_express': return 'cruce_express'
+    case 'disposicion':
+      if (dispositionHours === 8) return 'disposicion_8h'
+      if (dispositionHours === 12) return 'disposicion_12h'
+      return null // sin duración elegida, no hay celda que resolver
+    default: return null // patrimonial/especial_multidia — no lookup en la grilla estándar
+  }
+}
+
+// Waiting Time is an add-on charged on top of the base fare, not a service type
+// of its own — the rate differs depending on whether the wait happened during a
+// disposición block or a regular trip.
+export function resolveWaitingServiceType(category: string | null | undefined): RateServiceType {
+  return category === 'disposicion' ? 'disposicion_waiting_hour' : 'waiting_hour'
+}
 
 export const updateTariffRateSchema = z.object({
   amount: z.number().min(0),
@@ -306,12 +736,24 @@ export type CreateOperationalNotePayload = z.infer<typeof createOperationalNoteS
 // PASSENGERS
 // ============================================================
 
+export const PASSENGER_DOCUMENT_TYPES = ['ine', 'passport', 'drivers_license', 'visa', 'other'] as const
+export type PassengerDocumentType = (typeof PASSENGER_DOCUMENT_TYPES)[number]
+
 export const createPassengerSchema = z.object({
   name: z.string().min(2).max(100),
   phone: z.string().min(7).max(20).optional(),
   email: z.string().email().optional(),
   clientId: z.string().uuid().optional(),
   frequent: z.boolean().default(false),
+  active: z.boolean().default(true),
+  position: z.string().max(100).optional(),
+  department: z.string().max(100).optional(),
+  documentType: z.enum(PASSENGER_DOCUMENT_TYPES).optional(),
+  documentNumber: z.string().max(50).optional(),
+  nationality: z.string().max(60).optional(),
+  costCenter: z.string().max(50).optional(),
+  emergencyContactName: z.string().max(100).optional(),
+  emergencyContactPhone: z.string().max(20).optional(),
   notes: z.string().max(2000).optional(),
 }).strict()
 export type CreatePassengerPayload = z.infer<typeof createPassengerSchema>
@@ -321,6 +763,7 @@ export type UpdatePassengerPayload = z.infer<typeof updatePassengerSchema>
 
 export const passengerFiltersSchema = z.object({
   frequent: z.enum(['true', 'false']).transform(v => v === 'true').optional(),
+  active: z.enum(['true', 'false']).transform(v => v === 'true').optional(),
   clientId: z.string().uuid().optional(),
   search: z.string().max(100).optional(),
   page: z.coerce.number().int().min(1).default(1),
@@ -541,6 +984,118 @@ export const fuelLogFiltersSchema = z.object({
 export type FuelLogFilters = z.infer<typeof fuelLogFiltersSchema>
 
 // ============================================================
+// ACCOUNTING (contabilidad gerencial general — ingresos y egresos que no
+// pasan por Service/Invoice/VehicleExpense: nómina, renta, honorarios,
+// comisión de chofer, ingresos no operativos, etc.)
+// ============================================================
+
+export const ACCOUNTING_ENTRY_TYPES = ['income', 'expense'] as const
+export type AccountingEntryType = (typeof ACCOUNTING_ENTRY_TYPES)[number]
+
+export const ACCOUNTING_ENTRY_TYPE_LABELS: Record<AccountingEntryType, string> = {
+  income: 'Ingreso',
+  expense: 'Egreso',
+}
+
+export const ACCOUNTING_INCOME_CATEGORIES = [
+  'non_operational_income',
+  'financial_income',
+] as const
+
+export const ACCOUNTING_EXPENSE_CATEGORIES = [
+  'payroll',
+  'driver_commission',
+  'insurance',
+  'taxes_and_fees',
+  'rent_and_utilities',
+  'professional_fees',
+  'bank_fees',
+  'software_and_subscriptions',
+  'marketing',
+  'other',
+] as const
+
+export const ACCOUNTING_ENTRY_CATEGORIES = [
+  ...ACCOUNTING_INCOME_CATEGORIES,
+  ...ACCOUNTING_EXPENSE_CATEGORIES,
+] as const
+export type AccountingEntryCategory = (typeof ACCOUNTING_ENTRY_CATEGORIES)[number]
+
+export const ACCOUNTING_CATEGORIES_BY_TYPE: Record<AccountingEntryType, readonly AccountingEntryCategory[]> = {
+  income: ACCOUNTING_INCOME_CATEGORIES,
+  expense: ACCOUNTING_EXPENSE_CATEGORIES,
+}
+
+export const ACCOUNTING_ENTRY_CATEGORY_LABELS: Record<AccountingEntryCategory, string> = {
+  non_operational_income: 'Ingreso no operativo (renta de unidad, publicidad, venta de activo)',
+  financial_income: 'Ingreso financiero (intereses, bonificación de proveedor)',
+  payroll: 'Nómina (administrativa / sueldo base chofer)',
+  driver_commission: 'Comisión de chofer',
+  insurance: 'Seguros',
+  taxes_and_fees: 'Tenencia, permisos e impuestos',
+  rent_and_utilities: 'Renta y servicios (oficina/patio)',
+  professional_fees: 'Honorarios profesionales',
+  bank_fees: 'Comisiones bancarias',
+  software_and_subscriptions: 'Software y suscripciones (GPS, telemetría)',
+  marketing: 'Publicidad y mercadotecnia',
+  other: 'Otro',
+}
+
+export const createAccountingEntrySchema = z.object({
+  type: z.enum(ACCOUNTING_ENTRY_TYPES),
+  category: z.enum(ACCOUNTING_ENTRY_CATEGORIES),
+  amount: z.number().positive(),
+  currency: z.string().length(3).optional(),
+  description: z.string().min(3).max(500),
+  occurredAt: z.string().datetime(),
+  paymentMethod: z.enum(PAYMENT_METHODS).optional(),
+  receiptUrl: z.string().url().optional(),
+  vehicleId: z.string().uuid().optional(),
+  driverId: z.string().uuid().optional(),
+}).strict().refine(
+  data => (ACCOUNTING_CATEGORIES_BY_TYPE[data.type] as readonly string[]).includes(data.category),
+  { message: 'La categoría no corresponde al tipo de movimiento', path: ['category'] },
+)
+export type CreateAccountingEntryPayload = z.infer<typeof createAccountingEntrySchema>
+
+export const updateAccountingEntrySchema = z.object({
+  type: z.enum(ACCOUNTING_ENTRY_TYPES).optional(),
+  category: z.enum(ACCOUNTING_ENTRY_CATEGORIES).optional(),
+  amount: z.number().positive().optional(),
+  currency: z.string().length(3).optional(),
+  description: z.string().min(3).max(500).optional(),
+  occurredAt: z.string().datetime().optional(),
+  paymentMethod: z.enum(PAYMENT_METHODS).optional(),
+  receiptUrl: z.string().url().optional(),
+  vehicleId: z.string().uuid().optional(),
+  driverId: z.string().uuid().optional(),
+}).strict()
+export type UpdateAccountingEntryPayload = z.infer<typeof updateAccountingEntrySchema>
+
+export const accountingEntryFiltersSchema = z.object({
+  type: z.enum(ACCOUNTING_ENTRY_TYPES).optional(),
+  category: z.enum(ACCOUNTING_ENTRY_CATEGORIES).optional(),
+  vehicleId: z.string().uuid().optional(),
+  driverId: z.string().uuid().optional(),
+  from: z.string().datetime().optional(),
+  to: z.string().datetime().optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+}).strict()
+export type AccountingEntryFilters = z.infer<typeof accountingEntryFiltersSchema>
+
+export const accountingStatementFiltersSchema = z.object({
+  from: z.string().datetime(),
+  to: z.string().datetime(),
+}).strict()
+export type AccountingStatementFilters = z.infer<typeof accountingStatementFiltersSchema>
+
+export const accountingBalanceSheetFiltersSchema = z.object({
+  asOf: z.string().datetime().optional(),
+}).strict()
+export type AccountingBalanceSheetFilters = z.infer<typeof accountingBalanceSheetFiltersSchema>
+
+// ============================================================
 // REPORTS
 // ============================================================
 
@@ -558,20 +1113,70 @@ export type ReportQueryFilters = z.infer<typeof reportFiltersSchema>
 export const REPORT_PRESETS = ['daily', 'weekly', 'monthly', 'custom'] as const
 export type ReportPreset = (typeof REPORT_PRESETS)[number]
 
+export const EXPORT_FORMATS = ['pdf', 'xlsx'] as const
+export type ExportFormat = (typeof EXPORT_FORMATS)[number]
+
+export const EXPORT_REPORT_KEYS = [
+  'trips',
+  'revenue',
+  'operational_notes',
+  'drivers',
+  'passengers',
+  'clients',
+  'client_statements',
+  'vehicles',
+  'vehicle_profitability',
+  'fuel',
+  'vehicle_expenses',
+  'patrimonial',
+  'invoices',
+  'payments',
+  'accounting_entries',
+  'income_statement',
+  'balance_sheet',
+  'cash_flow',
+  'rate_catalog',
+  'audit_logs',
+] as const
+export type ExportReportKey = (typeof EXPORT_REPORT_KEYS)[number]
+
+export const exportQuerySchema = reportFiltersSchema.omit({ category: true }).extend({
+  format: z.enum(EXPORT_FORMATS),
+  asOf: z.string().datetime().optional(),
+  category: z.string().max(50).optional(),
+}).strict()
+export type ExportQuery = z.infer<typeof exportQuerySchema>
+
+export interface ExportCatalogItem {
+  key: ExportReportKey
+  title: string
+  description: string
+  group: 'operation' | 'people' | 'fleet' | 'finance' | 'configuration' | 'governance'
+  adminOnly: boolean
+  filters: Array<'from' | 'to' | 'asOf' | 'clientId' | 'driverId' | 'vehicleId' | 'category' | 'status'>
+}
+
+export interface BackupFileDto {
+  filename: string
+  createdAt: string
+  size: number
+  checksum: string
+  integrity: 'verified'
+}
+
 // ============================================================
 // PATRIMONIAL
 // ============================================================
 
 export const PATRIMONIAL_TYPES = [
-  'preventive_maintenance',
-  'corrective_maintenance',
-  'interior_cleaning',
-  'exterior_cleaning',
+  'deep_cleaning',
+  'cleaning',
   'full_wash',
-  'detailing',
   'mechanical_review',
-  'verification',
-  'other',
+  'eco_verification',
+  'tires',
+  'insurance_policy',
+  'sentri_processing',
 ] as const
 export type PatrimonialType = (typeof PATRIMONIAL_TYPES)[number]
 
@@ -663,7 +1268,8 @@ export type ReminderChannel = (typeof REMINDER_CHANNELS)[number]
 // for one client — the amount is derived server-side from the sum of those services.
 export const createInvoiceSchema = z.object({
   clientId: z.string().uuid(),
-  serviceIds: z.array(z.string().uuid()).min(1),
+  serviceIds: z.array(z.string().uuid()).optional(),
+  noteIds: z.array(z.string().uuid()).optional(),
   folio: z.string().max(50).optional(),
   uuid: z.string().max(100).optional(),
   issuedAt: z.string().datetime(),
@@ -671,7 +1277,10 @@ export const createInvoiceSchema = z.object({
   pdfUrl: z.string().url().optional(),
   xmlUrl: z.string().url().optional(),
   notes: z.string().max(2000).optional(),
-}).strict()
+}).strict().refine(
+  data => (data.serviceIds?.length ?? 0) > 0 || (data.noteIds?.length ?? 0) > 0,
+  { message: 'Selecciona al menos una Nota o servicio histórico', path: ['noteIds'] },
+)
 export type CreateInvoicePayload = z.infer<typeof createInvoiceSchema>
 
 export const updateInvoiceSchema = z.object({
@@ -691,10 +1300,22 @@ export const invoiceFiltersSchema = z.object({
   clientId: z.string().uuid().optional(),
   from: z.string().datetime().optional(),
   to: z.string().datetime().optional(),
+  // Filter by due date range instead of issuedAt — used by the CxC due-date calendar.
+  dueFrom: z.string().datetime().optional(),
+  dueTo: z.string().datetime().optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 }).strict()
 export type InvoiceFilters = z.infer<typeof invoiceFiltersSchema>
+
+// Date range for the CxC due-date calendar's scheduled-collections query
+// (Service.scheduledCollectionAt) — same range-query pattern as invoiceFiltersSchema's
+// dueFrom/dueTo, kept separate since it targets a different model.
+export const collectionsRangeSchema = z.object({
+  from: z.string().datetime(),
+  to: z.string().datetime(),
+}).strict()
+export type CollectionsRangeFilters = z.infer<typeof collectionsRangeSchema>
 
 export const createInvoiceReminderSchema = z.object({
   channel: z.enum(REMINDER_CHANNELS),
@@ -741,3 +1362,78 @@ export const changeRequestSchema = z.object({
   newDropoff: z.string().max(300).optional(),
 })
 export type ChangeRequestPayload = z.infer<typeof changeRequestSchema>
+
+// ============================================================
+// OPS NOTIFICATIONS
+// ============================================================
+
+export const NOTIFICATION_TYPES = ['credit_limit_exceeded', 'passenger_change_request'] as const
+export type NotificationType = (typeof NOTIFICATION_TYPES)[number]
+export const NOTIFICATION_STATUSES = ['pending', 'in_progress', 'resolved'] as const
+export type NotificationStatus = (typeof NOTIFICATION_STATUSES)[number]
+export const CHANGE_REQUEST_RESOLUTIONS = ['applied', 'not_possible'] as const
+export type ChangeRequestResolution = (typeof CHANGE_REQUEST_RESOLUTIONS)[number]
+
+export const notificationFiltersSchema = z.object({
+  status: z.enum(NOTIFICATION_STATUSES).optional(),
+  type: z.enum(NOTIFICATION_TYPES).optional(),
+  reservationId: z.string().uuid().optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+}).strict()
+export type NotificationFilters = z.infer<typeof notificationFiltersSchema>
+
+export const resolveNotificationSchema = z.object({
+  note: z.string().trim().min(3).max(1000),
+  outcome: z.enum(CHANGE_REQUEST_RESOLUTIONS).optional(),
+}).strict()
+export type ResolveNotificationPayload = z.infer<typeof resolveNotificationSchema>
+
+export interface OpsNotification {
+  id: string
+  type: NotificationType
+  status: NotificationStatus
+  severity: 'info' | 'warning' | 'urgent'
+  title: string
+  message: string
+  data: Record<string, unknown> | null
+  reservation: { id: string; folio: string } | null
+  client: { id: string; name: string; commercialName: string | null } | null
+  changeRequest: {
+    id: string
+    message: string
+    newPickup: string | null
+    newDropoff: string | null
+    status: 'pending' | ChangeRequestResolution
+  } | null
+  claimedAt: string | null
+  claimedBy: { id: string; name: string } | null
+  resolvedAt: string | null
+  resolvedBy: { id: string; name: string } | null
+  resolutionCode: string | null
+  resolutionNote: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+// ============================================================
+// GLOBAL SEARCH
+// ============================================================
+
+export const globalSearchSchema = z.object({
+  q: z.string().min(1).max(100),
+}).strict()
+export type GlobalSearchQuery = z.infer<typeof globalSearchSchema>
+
+export const GLOBAL_SEARCH_RESULT_TYPES = [
+  'reservation', 'client', 'passenger', 'driver', 'vehicle',
+] as const
+export type GlobalSearchResultType = (typeof GLOBAL_SEARCH_RESULT_TYPES)[number]
+
+export interface GlobalSearchResult {
+  type: GlobalSearchResultType
+  id: string
+  title: string
+  subtitle: string | null
+  route: string
+}

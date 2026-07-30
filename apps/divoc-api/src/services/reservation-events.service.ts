@@ -16,6 +16,13 @@ export interface ReservationEventInput {
   metadata?: Prisma.InputJsonValue
   location?: { lat: number; lng: number } | null
   durationSeconds?: number | null
+  // WT tracking (waiting-time.job.ts) — see schema comment on ReservationEvent.
+  waitingSessionStartedAt?: Date | null
+  waitingMarkNumber?: number | null
+  // Lets the WT job reconstruct the real threshold-crossing moment instead of
+  // stamping "now" when it catches up on missed ticks. Omit to use the
+  // column default (now()).
+  createdAt?: Date
 }
 
 export async function createReservationEvent(
@@ -45,6 +52,9 @@ export async function createReservationEvent(
       eventLat: input.location?.lat,
       eventLng: input.location?.lng,
       durationSeconds: input.durationSeconds ?? undefined,
+      waitingSessionStartedAt: input.waitingSessionStartedAt ?? undefined,
+      waitingMarkNumber: input.waitingMarkNumber ?? undefined,
+      createdAt: input.createdAt ?? undefined,
     },
   })
 }
@@ -70,6 +80,28 @@ export async function getOpenWaitingDurationSeconds(
   })
   if (!enteredWaiting) return null
   return Math.max(0, Math.round((now.getTime() - enteredWaiting.createdAt.getTime()) / 1000))
+}
+
+/**
+ * Start timestamp of the currently open `waiting` session — used by the WT
+ * timer (waiting-time.job.ts / waiting-time.service.ts) to measure elapsed
+ * time against the same "most recent entry into waiting" event that
+ * `getOpenWaitingDurationSeconds` already relies on.
+ */
+export async function getOpenWaitingSessionStartedAt(
+  tx: Prisma.TransactionClient,
+  reservationId: string,
+): Promise<Date | null> {
+  const enteredWaiting = await tx.reservationEvent.findFirst({
+    where: {
+      reservationId,
+      type: 'operational_status_changed',
+      newValue: 'waiting',
+    },
+    orderBy: { createdAt: 'desc' },
+    select: { createdAt: true },
+  })
+  return enteredWaiting?.createdAt ?? null
 }
 
 export async function listReservationEvents(reservationId: string) {

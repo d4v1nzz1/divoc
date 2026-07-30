@@ -25,6 +25,7 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
+    allowedHosts: ['.ngrok-free.app', '.ngrok-free.dev', '.ngrok.app', '.ngrok.io', '.trycloudflare.com'],
     proxy: {
       '/api': { target: 'http://127.0.0.1:3000', changeOrigin: true },
       '/socket.io': { target: 'http://127.0.0.1:3000', changeOrigin: true, ws: true },

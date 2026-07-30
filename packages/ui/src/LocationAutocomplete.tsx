@@ -14,9 +14,9 @@ interface LocationAutocompleteProps {
   placeholder?: string
   className?: string
   id?: string
+  /** Defaults to the ops-authenticated endpoint. Pass '/api/public/geocoding/search' for public forms. */
+  searchUrl?: string
 }
-
-const GEOCODING_SEARCH_URL = '/api/geocoding/search'
 
 function getSearchErrorMessage(status: number) {
   if (status === 429) return 'Demasiadas busquedas. Intente de nuevo en unos segundos.'
@@ -30,6 +30,7 @@ export default function LocationAutocomplete({
   placeholder,
   className,
   id,
+  searchUrl = '/api/geocoding/search',
 }: LocationAutocompleteProps) {
   const [suggestions, setSuggestions] = useState<GeocodingSuggestion[]>([])
   const [isOpen, setIsOpen] = useState(false)
@@ -75,7 +76,7 @@ export default function LocationAutocomplete({
     debounceRef.current = setTimeout(async () => {
       setLoading(true)
       try {
-        const res = await fetch(`${GEOCODING_SEARCH_URL}?q=${encodeURIComponent(val.trim())}`)
+        const res = await fetch(`${searchUrl}?q=${encodeURIComponent(val.trim())}`)
         if (!res.ok) {
           setError(getSearchErrorMessage(res.status))
           setSuggestions([])
@@ -118,10 +119,12 @@ export default function LocationAutocomplete({
         e.preventDefault()
         setActiveIndex(i => Math.max(i - 1, 0))
         break
-      case 'Enter':
+      case 'Enter': {
         e.preventDefault()
-        if (activeIndex >= 0) selectSuggestion(suggestions[activeIndex])
+        const active = suggestions[activeIndex]
+        if (activeIndex >= 0 && active) selectSuggestion(active)
         break
+      }
       case 'Escape':
         e.preventDefault()
         e.stopPropagation()

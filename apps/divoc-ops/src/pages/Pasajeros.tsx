@@ -1,6 +1,8 @@
 import { useEffect, useState, useCallback } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Plus, Loader2, AlertCircle, Star } from 'lucide-react'
 import TopBar from '@/components/layout/TopBar'
+import ExportButtons from '@/components/ui/ExportButtons'
 import Spinner from '@/components/ui/Spinner'
 import SkeletonRow from '@/components/ui/SkeletonRow'
 import EmptyState from '@/components/ui/EmptyState'
@@ -11,11 +13,29 @@ import { fmt } from '@/lib/format'
 import type { PassengerSummary, PassengerDetail, PassengerTrip, ClientSummary, Paginated } from '@/types'
 
 type FormData = {
-  name: string; phone: string; email: string; clientId: string; frequent: boolean; notes: string;
+  name: string; phone: string; email: string; clientId: string; frequent: boolean; active: boolean
+  position: string; department: string
+  documentType: string; documentNumber: string; nationality: string
+  costCenter: string
+  emergencyContactName: string; emergencyContactPhone: string
+  notes: string
 }
 
 const emptyForm: FormData = {
-  name: '', phone: '', email: '', clientId: '', frequent: false, notes: '',
+  name: '', phone: '', email: '', clientId: '', frequent: false, active: true,
+  position: '', department: '',
+  documentType: '', documentNumber: '', nationality: '',
+  costCenter: '',
+  emergencyContactName: '', emergencyContactPhone: '',
+  notes: '',
+}
+
+const DOCUMENT_TYPE_LABELS: Record<string, string> = {
+  ine: 'INE',
+  passport: 'Pasaporte',
+  drivers_license: 'Licencia de conducir',
+  visa: 'Visa',
+  other: 'Otro',
 }
 
 // ---------- Passenger Modal (form + trip history tabs) ----------
@@ -36,6 +56,15 @@ function PassengerModal({
     email: passenger.email ?? '',
     clientId: passenger.clientId ?? '',
     frequent: passenger.frequent,
+    active: passenger.active,
+    position: passenger.position ?? '',
+    department: passenger.department ?? '',
+    documentType: passenger.documentType ?? '',
+    documentNumber: passenger.documentNumber ?? '',
+    nationality: passenger.nationality ?? '',
+    costCenter: passenger.costCenter ?? '',
+    emergencyContactName: passenger.emergencyContactName ?? '',
+    emergencyContactPhone: passenger.emergencyContactPhone ?? '',
     notes: passenger.notes ?? '',
   } : emptyForm)
   const [busy, setBusy] = useState(false)
@@ -71,6 +100,15 @@ function PassengerModal({
       email: form.email.trim() || undefined,
       clientId: form.clientId || undefined,
       frequent: form.frequent,
+      active: form.active,
+      position: form.position.trim() || undefined,
+      department: form.department.trim() || undefined,
+      documentType: form.documentType || undefined,
+      documentNumber: form.documentNumber.trim() || undefined,
+      nationality: form.nationality.trim() || undefined,
+      costCenter: form.costCenter.trim() || undefined,
+      emergencyContactName: form.emergencyContactName.trim() || undefined,
+      emergencyContactPhone: form.emergencyContactPhone.trim() || undefined,
       notes: form.notes.trim() || undefined,
     }
     try {
@@ -132,15 +170,64 @@ function PassengerModal({
               {clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </div>
-          <div className="flex items-end pb-2">
+          <div>
+            <label className={label} htmlFor="passenger-position">Puesto / cargo</label>
+            <input id="passenger-position" className={input} value={form.position} onChange={e => set('position', e.target.value)} placeholder="Ej. Gerente de operaciones" />
+          </div>
+          <div>
+            <label className={label} htmlFor="passenger-department">Departamento / área</label>
+            <input id="passenger-department" className={input} value={form.department} onChange={e => set('department', e.target.value)} placeholder="Ej. Logística" />
+          </div>
+          <div className="flex items-end gap-5 pb-2">
             <label className="flex items-center gap-2 text-sm text-slate-600">
               <input type="checkbox" checked={form.frequent} onChange={e => set('frequent', e.target.checked)} />
               Pasajero frecuente
             </label>
+            <label className="flex items-center gap-2 text-sm text-slate-600">
+              <input type="checkbox" checked={form.active} onChange={e => set('active', e.target.checked)} />
+              Activo
+            </label>
+          </div>
+
+          <div className="col-span-2 border-t border-slate-100 pt-4 mt-1">
+            <p className="text-xs font-semibold uppercase tracking-widest text-slate-400 mb-3">Identificación</p>
+          </div>
+          <div>
+            <label className={label} htmlFor="passenger-doctype">Tipo de documento</label>
+            <select id="passenger-doctype" className={input} value={form.documentType} onChange={e => set('documentType', e.target.value)}>
+              <option value="">— Sin especificar —</option>
+              {Object.entries(DOCUMENT_TYPE_LABELS).map(([value, docLabel]) => (
+                <option key={value} value={value}>{docLabel}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className={label} htmlFor="passenger-docnum">Número de documento</label>
+            <input id="passenger-docnum" className={input} value={form.documentNumber} onChange={e => set('documentNumber', e.target.value)} placeholder="Número de identificación" />
+          </div>
+          <div>
+            <label className={label} htmlFor="passenger-nationality">Nacionalidad</label>
+            <input id="passenger-nationality" className={input} value={form.nationality} onChange={e => set('nationality', e.target.value)} placeholder="Ej. Mexicana" />
+          </div>
+
+          <div className="col-span-2 border-t border-slate-100 pt-4 mt-1">
+            <p className="text-xs font-semibold uppercase tracking-widest text-slate-400 mb-3">Administración y emergencia</p>
+          </div>
+          <div>
+            <label className={label} htmlFor="passenger-cc">Centro de costos / código interno</label>
+            <input id="passenger-cc" className={input} value={form.costCenter} onChange={e => set('costCenter', e.target.value)} placeholder="Ej. CC-1042" />
+          </div>
+          <div>
+            <label className={label} htmlFor="passenger-emg-name">Contacto de emergencia</label>
+            <input id="passenger-emg-name" className={input} value={form.emergencyContactName} onChange={e => set('emergencyContactName', e.target.value)} placeholder="Nombre y apellidos" />
+          </div>
+          <div>
+            <label className={label} htmlFor="passenger-emg-phone">Teléfono de emergencia</label>
+            <input id="passenger-emg-phone" className={input} value={form.emergencyContactPhone} onChange={e => set('emergencyContactPhone', e.target.value)} placeholder="+52 656 000 0000" />
           </div>
           <div className="col-span-2">
-            <label className={label} htmlFor="passenger-notes">Notas</label>
-            <textarea id="passenger-notes" rows={2} className={`${input} resize-none`} value={form.notes} onChange={e => set('notes', e.target.value)} placeholder="Preferencias, observaciones…" />
+            <label className={label} htmlFor="passenger-notes">Notas / preferencias</label>
+            <textarea id="passenger-notes" rows={2} className={`${input} resize-none`} value={form.notes} onChange={e => set('notes', e.target.value)} placeholder="Accesibilidad, silla infantil, idioma, alergias…" />
           </div>
           <div className="col-span-2 flex justify-end gap-3 pt-4 mt-2 border-t border-slate-100">
             <button onClick={onClose} className="px-5 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-600 hover:border-slate-300 transition">Cancelar</button>
@@ -195,9 +282,11 @@ function PassengerModal({
 // ---------- Page ----------
 
 export default function Pasajeros() {
+  const [searchParams, setSearchParams] = useSearchParams()
   const [result, setResult] = useState<Paginated<PassengerSummary> | null>(null)
   const [search, setSearch] = useState('')
   const [frequent, setFrequent] = useState<'true' | 'false' | ''>('')
+  const [active, setActive] = useState<'true' | 'false' | ''>('')
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -208,11 +297,12 @@ export default function Pasajeros() {
     const params: Record<string, string | number> = { page, limit: 20 }
     if (search) params.search = search
     if (frequent) params.frequent = frequent
+    if (active) params.active = active
     api.passengers.list(params)
       .then(setResult)
       .catch(e => setError(e.message))
       .finally(() => setLoading(false))
-  }, [search, frequent, page])
+  }, [search, frequent, active, page])
 
   useEffect(() => { load() }, [load])
 
@@ -223,9 +313,19 @@ export default function Pasajeros() {
     } catch { /* ignore */ }
   }
 
+  // Deep-link from the global search bar (?open=<id>)
+  useEffect(() => {
+    const openId = searchParams.get('open')
+    if (!openId) return
+    openEdit(openId)
+    setSearchParams(prev => { prev.delete('open'); return prev }, { replace: true })
+  }, [searchParams, setSearchParams])
+
   return (
     <>
-      <TopBar title="Pasajeros" subtitle="Pasajeros frecuentes y únicos" />
+      <TopBar title="Pasajeros" subtitle="Pasajeros frecuentes y únicos">
+        <ExportButtons reportKey="passengers" compact />
+      </TopBar>
       <div className="p-8">
         <div className="flex flex-wrap items-center gap-3 mb-6">
           <input type="search" placeholder="Buscar por nombre, teléfono o correo…" aria-label="Buscar pasajeros"
@@ -236,6 +336,12 @@ export default function Pasajeros() {
             <option value="">Todos</option>
             <option value="true">Frecuentes</option>
             <option value="false">Únicos</option>
+          </select>
+          <select value={active} onChange={e => { setActive(e.target.value as '' | 'true' | 'false'); setPage(1) }}
+            className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-gold/40">
+            <option value="">Todos los estados</option>
+            <option value="true">Activos</option>
+            <option value="false">Inactivos</option>
           </select>
           {result && <span className="text-xs text-slate-400">{result.meta.total} pasajeros</span>}
           <button onClick={() => setEditing('new')}
@@ -249,15 +355,15 @@ export default function Pasajeros() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-100">
-                  {['Pasajero','Teléfono / Correo','Cliente','Tipo'].map(h => (
+                  {['Pasajero','Teléfono / Correo','Puesto · Área','Cliente','Tipo','Estado'].map(h => (
                     <th key={h} className="px-5 py-3.5 text-left text-xs font-semibold text-slate-400 uppercase tracking-wide whitespace-nowrap">{h}</th>
                   ))}
                 </tr>
               </thead>
               {loading
-                ? <SkeletonRow cols={4} />
+                ? <SkeletonRow cols={6} />
                 : error
-                ? <tbody><tr><td colSpan={4} className="p-8 text-center text-red-500 text-sm">{error}</td></tr></tbody>
+                ? <tbody><tr><td colSpan={6} className="p-8 text-center text-red-500 text-sm">{error}</td></tr></tbody>
                 : !result?.data.length
                 ? <EmptyState title="Sin pasajeros registrados" subtitle="Agrega el primer pasajero con el botón superior." />
                 : <tbody className="divide-y divide-slate-50">
@@ -273,10 +379,19 @@ export default function Pasajeros() {
                           <p className="text-divoc-ink">{p.phone ?? '—'}</p>
                           {p.email && <p className="text-xs text-slate-400">{p.email}</p>}
                         </td>
+                        <td className="px-5 py-4">
+                          <p className="text-divoc-ink">{p.position ?? '—'}</p>
+                          {p.department && <p className="text-xs text-slate-400">{p.department}</p>}
+                        </td>
                         <td className="px-5 py-4 text-slate-600">{p.client?.name ?? '—'}</td>
                         <td className="px-5 py-4">
                           <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${p.frequent ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-500'}`}>
                             {p.frequent ? 'Frecuente' : 'Único'}
+                          </span>
+                        </td>
+                        <td className="px-5 py-4">
+                          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${p.active ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-500'}`}>
+                            {p.active ? 'Activo' : 'Inactivo'}
                           </span>
                         </td>
                       </tr>

@@ -1,5 +1,6 @@
-import { Bell } from 'lucide-react'
 import type { ReactNode } from 'react'
+import GlobalSearch from './GlobalSearch'
+import { NotificationBell } from './NotificationCenter'
 
 interface Props {
   title: string
@@ -10,16 +11,14 @@ interface Props {
 export default function TopBar({ title, subtitle, children }: Props) {
   return (
     <header className="sticky top-0 z-20 bg-white/90 backdrop-blur-sm border-b border-slate-200 px-8 py-4 flex items-center justify-between gap-4">
-      <div>
+      <div className="shrink-0">
         <h1 className="font-display text-xl font-semibold text-divoc-ink">{title}</h1>
         {subtitle && <p className="text-xs text-slate-400 mt-0.5">{subtitle}</p>}
       </div>
-      <div className="flex items-center gap-3">
+      <div className="flex flex-1 justify-end items-center gap-3">
+        <GlobalSearch />
         {children}
-        <button className="relative w-9 h-9 flex items-center justify-center rounded-xl hover:bg-black/5 transition text-slate-400 hover:text-divoc-ink">
-          <Bell className="w-4 h-4" />
-          <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-divoc-gold" />
-        </button>
+        <NotificationBell />
       </div>
     </header>
   )

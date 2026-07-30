@@ -1,307 +1,239 @@
-# DIVOC · DevOps Runbook
+# DIVOC: runbook de producción
 
-> **Audiencia:** Daniel (desarrollador). Janeth no necesita leer esto.  
-> **Servidor:** Hetzner CX22 (2 vCPU, 4 GB RAM, 40 GB SSD) — Ubuntu 24.04 LTS  
-> **Dominios:** cdivoc.com · divochub.com · midivoc.com
+Este documento corresponde al primer go-live en un único servidor. Es la fuente
+operativa vigente; reemplaza las instrucciones anteriores del CX22 y de múltiples
+dominios.
 
----
+## Arquitectura inicial
 
-## Índice
+- Hetzner CCX23, Ashburn, Ubuntu 24.04 LTS, backups de Hetzner activados.
+- Docker Compose ejecuta Caddy, cinco frontends, API, PostgreSQL y respaldos.
+- PostgreSQL no publica ningún puerto al host.
+- Object Storage privado en Nuremberg guarda copias cifradas con Restic.
+- Un solo dominio registrado: `cdivoc.com`.
 
-1. [Primer despliegue](#1-primer-despliegue)
-2. [Variables de entorno de producción](#2-variables-de-entorno-de-producción)
-3. [Actualizar la aplicación](#3-actualizar-la-aplicación)
-4. [Backups y restauración](#4-backups-y-restauración)
-5. [Monitoreo y logs](#5-monitoreo-y-logs)
-6. [Rollback](#6-rollback)
-7. [Gestión de base de datos](#7-gestión-de-base-de-datos)
-8. [Renovación de certificados](#8-renovación-de-certificados)
-9. [Checklist post-deploy](#9-checklist-post-deploy)
+| Host | Uso |
+|---|---|
+| `cdivoc.com` | Redirección permanente a `www` |
+| `www.cdivoc.com` | Sitio público |
+| `ops.cdivoc.com` | Operación y administración |
+| `clientes.cdivoc.com` | Portal de clientes |
+| `conductores.cdivoc.com` | Portal de conductores |
+| `pasajero.cdivoc.com` | Seguimiento de pasajeros |
 
----
+Este diseño tiene recuperación, no alta disponibilidad: servidor y base de datos
+siguen siendo un único punto de falla.
 
-## 1. Primer despliegue
+## 1. Acciones externas
 
-### 1.1 Requisitos del servidor
+### Hetzner Cloud
+
+1. Crear un proyecto exclusivo para DIVOC y habilitar 2FA en las cuentas con acceso.
+2. Cargar la llave SSH pública del administrador. No habilitar acceso por contraseña.
+3. Crear una Network `divoc-prod`:
+   - rango `10.20.0.0/16`;
+   - subnet `10.20.1.0/24`;
+   - zona `us-east`.
+4. Crear un Firewall `divoc-prod`:
+   - entrada TCP 22 solamente desde las IP públicas de administración;
+   - entrada TCP 80 desde cualquier IPv4/IPv6;
+   - entrada TCP y UDP 443 desde cualquier IPv4/IPv6;
+   - ICMP opcional;
+   - salida permitida.
+5. Crear el CCX23 en Ashburn con Ubuntu 24.04, la llave SSH, Network y Firewall.
+6. Activar Backups de Hetzner y anotar la IPv4 pública.
+
+Si la IP de administración cambia con frecuencia, se puede permitir SSH temporalmente
+desde cualquier IP, pero debe cerrarse apenas se confirme el acceso del usuario
+`divoc`.
+
+### Hetzner Object Storage
+
+1. Crear en Nuremberg un bucket privado con un nombre globalmente único.
+2. Crear credenciales S3 exclusivas para producción.
+3. Guardar access key, secret key y contraseña Restic en el gestor de contraseñas.
+4. No pegar secretos en tickets, chat, Git ni capturas.
+
+### DNS
+
+Crear seis registros `A`, todos apuntando a la IPv4 del CCX23:
+
+`@`, `www`, `ops`, `clientes`, `conductores`, `pasajero`.
+
+Si se usa Cloudflare:
+
+1. Mantenerlos inicialmente como **DNS only**.
+2. Activar DNSSEC.
+3. Después de que Caddy emita los certificados, usar SSL/TLS **Full (strict)**.
+4. Solo entonces activar el proxy naranja y volver a comprobar todos los hosts.
+
+No hacen falta seis dominios: son seis registros dentro de `cdivoc.com`.
+
+## 2. Aprovisionar Ubuntu
+
+Desde el equipo del administrador:
 
 ```bash
-# Docker Engine
-curl -fsSL https://get.docker.com | sh
-usermod -aG docker $USER
+scp scripts/provision-ubuntu-production.sh root@IP_SERVIDOR:/root/
+ssh root@IP_SERVIDOR
+bash /root/provision-ubuntu-production.sh
+```
 
-# Docker Compose plugin
-apt-get install -y docker-compose-plugin
+Conservar abierta esa sesión y comprobar otra antes de continuar:
 
-# Verificar
-docker --version
+```bash
+ssh divoc@IP_SERVIDOR
+docker version
 docker compose version
 ```
 
-### 1.2 Clonar el repositorio
+El script instala Docker desde el repositorio oficial, Git, actualizaciones
+automáticas, Fail2ban y UFW. No deshabilita el acceso inicial hasta que el segundo
+login haya sido verificado.
+
+## 3. Publicar y clonar el código
+
+El repositorio debe ser privado. En el servidor, usar una deploy key de solo lectura
+o credenciales de máquina; no usar el token personal de una persona.
 
 ```bash
-cd /opt
-git clone <repo-url> divoc
-cd divoc
+sudo chown -R divoc:divoc /opt/divoc
+git clone URL_REPOSITORIO_PRIVADO /opt/divoc
+cd /opt/divoc
+git rev-parse HEAD
 ```
 
-### 1.3 Configurar variables de entorno
+Registrar el SHA desplegado en el control de cambios.
 
-```bash
-cp .env.example .env
-nano .env   # Rellenar TODOS los valores. Ver sección 2.
-```
-
-### 1.4 Configurar DNS
-
-En el panel de Cloudflare (o donde estén los dominios):
-
-| Registro | Nombre | Valor | Proxy |
-|---------|--------|-------|-------|
-| A | cdivoc.com | `<IP_HETZNER>` | ☁️ On |
-| A | www.cdivoc.com | `<IP_HETZNER>` | ☁️ On |
-| A | divochub.com | `<IP_HETZNER>` | ☁️ On |
-| A | midivoc.com | `<IP_HETZNER>` | ☁️ On |
-
-⚠️ Caddy necesita resolver los dominios para obtener certificados Let's Encrypt.  
-Si Cloudflare está en modo proxy, activar **Full (strict)** SSL/TLS en Cloudflare.
-
-### 1.5 Levantar el stack
-
-```bash
-# Construir imágenes y levantar (primera vez, tarda ~3-5 min)
-docker compose -f docker-compose.prod.yml up -d --build
-
-# Verificar que todos los servicios estén healthy
-docker compose -f docker-compose.prod.yml ps
-```
-
-### 1.6 Ejecutar migraciones
-
-```bash
-# Entrar al contenedor de la API
-docker exec -it divoc-api sh
-
-# Dentro del contenedor
-cd /app && pnpm db:migrate
-
-# Salir
-exit
-```
-
-### 1.7 Verificar
-
-```bash
-curl https://cdivoc.com/api/public/health
-# Esperado: {"status":"ok","db":"ok"}
-```
-
----
-
-## 2. Variables de entorno de producción
-
-Valores que **deben** cambiar respecto al `.env.example`:
-
-```bash
-# Generar secrets seguros
-openssl rand -base64 64  # JWT_SECRET
-openssl rand -base64 64  # JWT_REFRESH_SECRET
-
-# Passwords fuertes para postgres
-openssl rand -hex 32     # POSTGRES_PASSWORD
-```
-
-Variables críticas para producción:
-
-| Variable | Valor de prod |
-|---------|--------------|
-| `LOG_LEVEL` | `warn` |
-| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | Usuario y password fuertes generados, nunca reusar los de desarrollo |
-| `JWT_SECRET` | 64 bytes base64 |
-| `JWT_REFRESH_SECRET` | 64 bytes base64 (diferente al anterior) |
-
-⚠️ `NODE_ENV`, `DATABASE_URL` y `CORS_ORIGINS` **no se leen de `.env` en producción** — están
-fijos directamente en `docker-compose.prod.yml` (`NODE_ENV=production`, `DATABASE_URL` se arma
-desde `POSTGRES_USER`/`POSTGRES_PASSWORD`/`POSTGRES_DB`, y `CORS_ORIGINS` lista los 6 dominios
-de forma literal). Ponerlos en `.env` no tiene efecto. Si cambia un dominio, editar
-`docker-compose.prod.yml` directamente.
-
----
-
-## 3. Actualizar la aplicación
+## 4. Crear `.env` sin exponer secretos
 
 ```bash
 cd /opt/divoc
-
-# 1. Obtener cambios
-git pull origin main
-
-# 2. Reconstruir solo los servicios que cambiaron
-docker compose -f docker-compose.prod.yml up -d --build divoc-api cdivoc-web divoc-ops
-
-# 3. Si hay migraciones nuevas
-docker exec -it divoc-api sh -c "cd /app && pnpm db:migrate"
-
-# 4. Verificar
-docker compose -f docker-compose.prod.yml ps
-curl https://cdivoc.com/api/public/health
+cp .env.production.example .env
+chmod 600 .env
+openssl rand -base64 64
+openssl rand -base64 64
+openssl rand -base64 48
+nano .env
 ```
 
----
+Usar valores distintos para PostgreSQL, JWT access, JWT refresh y Restic. Sustituir
+también correo ACME, endpoint/bucket y credenciales S3. La lista CORS ya contiene
+únicamente los cinco orígenes públicos autorizados.
 
-## 4. Backups y restauración
-
-### 4.1 Backup manual
+Verificar estructura sin imprimir secretos:
 
 ```bash
-docker exec divoc-postgres sh -c \
-  'POSTGRES_USER=$POSTGRES_USER POSTGRES_PASSWORD=$POSTGRES_PASSWORD \
-   POSTGRES_DB=$POSTGRES_DB BACKUP_DIR=/backups /scripts/backup.sh'
+docker compose --env-file .env -f docker-compose.prod.yml config --quiet
 ```
 
-### 4.2 Configurar backup automático diario
+## 5. Primer despliegue
 
 ```bash
-# Copiar el crontab al servidor
-crontab docker/backup.cron
-
-# Verificar
-crontab -l
+cd /opt/divoc
+docker compose --env-file .env -f docker-compose.prod.yml build --pull
+docker compose --env-file .env -f docker-compose.prod.yml up -d
+docker compose --env-file .env -f docker-compose.prod.yml ps
+docker compose --env-file .env -f docker-compose.prod.yml logs --tail=100 divoc-migrate divoc-api caddy
 ```
 
-El backup corre a las **2:00 AM** y guarda los archivos en el volumen `postgres_backups`.
+`divoc-migrate` aplica migraciones antes de arrancar el API. No ejecutar migraciones
+de desarrollo ni `prisma db push` en producción.
 
-### 4.3 Ver backups disponibles
+## 6. Inicializar respaldo externo
+
+Solo una vez, después de cargar las credenciales S3:
 
 ```bash
-docker exec divoc-postgres ls -lh /backups/
+docker compose --env-file .env -f docker-compose.prod.yml run --rm \
+  --entrypoint restic divoc-backup init
+
+docker compose --env-file .env -f docker-compose.prod.yml exec \
+  divoc-backup /scripts/backup.sh
+
+docker compose --env-file .env -f docker-compose.prod.yml run --rm \
+  --entrypoint restic divoc-backup snapshots
 ```
 
-### 4.4 Restaurar desde backup
+El respaldo diario genera primero un dump atómico y checksum, luego cifra y envía
+ambos a Object Storage. Conserva 30 diarios, 12 semanales y 12 mensuales. Un snapshot
+de Hetzner no sustituye este respaldo externo.
+
+## 7. Crear el primer administrador
+
+Ejecutar en la sesión SSH. La contraseña se solicita sin mostrarse ni quedar en el
+historial:
 
 ```bash
-# 1. Detener la API (evitar escrituras durante restore)
-docker compose -f docker-compose.prod.yml stop divoc-api
-
-# 2. Restaurar (reemplaza YYYY MM DD HH MM SS con la fecha del backup)
-BACKUP_FILE="divoc_20260523_020000.sql.gz"
-docker exec -i divoc-postgres sh -c \
-  'PGPASSWORD=$POSTGRES_PASSWORD gunzip -c /backups/'"$BACKUP_FILE"' | \
-   psql -U $POSTGRES_USER -d $POSTGRES_DB'
-
-# 3. Reiniciar la API
-docker compose -f docker-compose.prod.yml start divoc-api
-
-# 4. Verificar
-curl https://cdivoc.com/api/public/health
+cd /opt/divoc
+read -rp "Correo del administrador: " ADMIN_EMAIL
+read -rp "Nombre del administrador: " ADMIN_NAME
+read -srp "Contraseña (mínimo 16 caracteres): " ADMIN_PASSWORD
+echo
+export ADMIN_EMAIL ADMIN_NAME ADMIN_PASSWORD
+docker compose --env-file .env -f docker-compose.prod.yml run --rm \
+  -e NODE_ENV=production -e ADMIN_EMAIL -e ADMIN_NAME -e ADMIN_PASSWORD \
+  divoc-api pnpm --filter @divoc/db admin:create
+unset ADMIN_EMAIL ADMIN_NAME ADMIN_PASSWORD
 ```
 
----
+El comando rechaza duplicados, exige entorno productivo y almacena Argon2id.
 
-## 5. Monitoreo y logs
-
-### Ver logs en tiempo real
+## 8. Validación del go-live
 
 ```bash
-# Todos los servicios
-docker compose -f docker-compose.prod.yml logs -f
-
-# Solo la API
-docker compose -f docker-compose.prod.yml logs -f divoc-api
-
-# Solo Caddy (access logs)
-docker compose -f docker-compose.prod.yml logs -f caddy
+curl -fsS https://www.cdivoc.com/api/public/health
+curl -I https://cdivoc.com
+curl -I https://www.cdivoc.com
+curl -I https://ops.cdivoc.com
+curl -I https://clientes.cdivoc.com
+curl -I https://conductores.cdivoc.com
+curl -I https://pasajero.cdivoc.com
 ```
 
-### Ver logs de acceso de Caddy
+Además:
+
+- iniciar sesión en `https://ops.cdivoc.com`;
+- crear un registro de prueba no sensible y confirmar lectura;
+- comprobar WebSocket en Operaciones y portal de conductores;
+- revisar `docker compose ... ps` y logs sin errores repetidos;
+- confirmar el snapshot en Object Storage;
+- probar restauración en una base aislada antes de declarar cerrada la puesta en marcha.
+
+## 9. Actualización controlada
 
 ```bash
-docker exec divoc-caddy tail -f /var/log/caddy/cdivoc-access.log
-docker exec divoc-caddy tail -f /var/log/caddy/divochub-access.log
+cd /opt/divoc
+docker compose --env-file .env -f docker-compose.prod.yml exec \
+  divoc-backup /scripts/backup.sh
+git fetch origin
+git checkout SHA_APROBADO
+docker compose --env-file .env -f docker-compose.prod.yml build
+docker compose --env-file .env -f docker-compose.prod.yml up -d --remove-orphans
+docker compose --env-file .env -f docker-compose.prod.yml ps
 ```
 
-### Health checks
+No desplegar directamente una rama mutable sin registrar el SHA. Para rollback de
+código, volver al SHA anterior y reconstruir. Las migraciones de base de datos no se
+revierten automáticamente: si una migración no es retrocompatible, restaurar el
+respaldo conforme a un procedimiento ensayado.
+
+## 10. Operación y emergencia
 
 ```bash
-# API
-curl https://cdivoc.com/api/public/health
-
-# Estado de contenedores
-docker compose -f docker-compose.prod.yml ps
-
-# Uso de recursos
+# Estado y consumo
+docker compose --env-file .env -f docker-compose.prod.yml ps
 docker stats --no-stream
+df -h
+
+# Logs
+docker compose --env-file .env -f docker-compose.prod.yml logs --since=30m divoc-api
+docker compose --env-file .env -f docker-compose.prod.yml logs --since=30m caddy
+
+# Reinicio acotado
+docker compose --env-file .env -f docker-compose.prod.yml restart divoc-api
 ```
 
----
-
-## 6. Rollback
-
-```bash
-cd /opt/divoc
-
-# Ver commits disponibles
-git log --oneline -10
-
-# Volver a un commit específico
-git checkout <COMMIT_HASH>
-
-# Reconstruir
-docker compose -f docker-compose.prod.yml up -d --build divoc-api cdivoc-web divoc-ops
-
-# Volver a main cuando esté listo
-git checkout main
-```
-
----
-
-## 7. Gestión de base de datos
-
-### Acceder a psql
-
-```bash
-docker exec -it divoc-postgres psql -U $POSTGRES_USER -d $POSTGRES_DB
-```
-
-### Prisma Studio (solo en desarrollo)
-
-```bash
-# En tu máquina local con el tunel SSH activo
-pnpm db:studio
-# Abre http://localhost:5555
-```
-
-### Ver migraciones aplicadas
-
-```bash
-docker exec -it divoc-api sh -c "cd /app && pnpm --filter @divoc/db exec prisma migrate status"
-```
-
----
-
-## 8. Renovación de certificados
-
-Caddy renueva los certificados Let's Encrypt automáticamente.  
-No se requiere acción manual.
-
-Para verificar el estado del certificado:
-
-```bash
-docker exec divoc-caddy caddy list-certificates
-```
-
----
-
-## 9. Checklist post-deploy
-
-Ejecutar después de cada deploy importante:
-
-- [ ] `curl https://cdivoc.com/api/public/health` → `{"status":"ok","db":"ok"}`
-- [ ] Abrir `https://cdivoc.com` en el navegador — carga el sitio
-- [ ] Abrir `https://divochub.com` — carga el panel de login
-- [ ] Hacer login con credenciales de admin — dashboard visible
-- [ ] Crear una reservación de prueba desde `https://cdivoc.com` — aparece en divochub.com con badge WEB
-- [ ] Verificar que el indicador "En vivo" del Dashboard está verde (Socket.io conectado)
-- [ ] Comprobar logs sin errores: `docker compose -f docker-compose.prod.yml logs divoc-api | grep ERROR`
-- [ ] Verificar que el backup del día existe: `docker exec divoc-postgres ls /backups/`
-- [ ] Certificado SSL válido en los 3 dominios
+No publicar 5432, no copiar `.env` fuera del servidor/gestor de secretos y no borrar
+volúmenes durante una incidencia. Si el CCX23 falla, crear otro servidor, clonar el
+SHA registrado, restaurar el último snapshot Restic y cambiar los seis registros DNS.

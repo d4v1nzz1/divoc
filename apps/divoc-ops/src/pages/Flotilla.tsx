@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useMemo, type ReactElement, type ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   Activity,
   AlertCircle,
@@ -23,6 +23,7 @@ import {
 import Modal from '@/components/ui/Modal'
 import StatusBadge from '@/components/ui/StatusBadge'
 import { api } from '@/lib/api'
+import ExportButtons from '@/components/ui/ExportButtons'
 import { fmt } from '@/lib/format'
 import {
   isPatrimonialOverdue,
@@ -345,6 +346,7 @@ function VehicleModal({
 
 export default function Flotilla() {
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [vehicles, setVehicles] = useState<VehicleSummary[]>([])
   const [summary, setSummary] = useState<FleetSummary | null>(null)
   const [activeRecords, setActiveRecords] = useState<PatrimonialRecord[]>([])
@@ -417,6 +419,15 @@ export default function Flotilla() {
     } catch { /* ignore */ }
   }
 
+  // Deep-link from the global search bar (?open=<id>)
+  useEffect(() => {
+    const openId = searchParams.get('open')
+    if (!openId) return
+    setSelectedId(openId)
+    openEdit(openId)
+    setSearchParams(prev => { prev.delete('open'); return prev }, { replace: true })
+  }, [searchParams, setSearchParams])
+
   function moveSelection(direction: -1 | 1) {
     if (!vehicles.length) return
     const nextIndex = selectedIndex < 0
@@ -434,6 +445,7 @@ export default function Flotilla() {
             <h1 className="mt-0.5 font-display text-xl font-semibold text-divoc-ink">Flotilla</h1>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <ExportButtons reportKey="vehicles" params={status ? { status } : {}} compact />
             <select
               value={status}
               onChange={e => setStatus(e.target.value)}

@@ -14,27 +14,25 @@ export const ACTIVE_PATRIMONIAL_STATUSES: PatrimonialStatus[] = [
 ]
 
 export const PATRIMONIAL_TYPES: PatrimonialType[] = [
-  'preventive_maintenance',
-  'corrective_maintenance',
-  'interior_cleaning',
-  'exterior_cleaning',
+  'deep_cleaning',
+  'cleaning',
   'full_wash',
-  'detailing',
   'mechanical_review',
-  'verification',
-  'other',
+  'eco_verification',
+  'tires',
+  'insurance_policy',
+  'sentri_processing',
 ]
 
 export const PATRIMONIAL_TYPE_LABELS: Record<PatrimonialType, string> = {
-  preventive_maintenance: 'Mantenimiento preventivo',
-  corrective_maintenance: 'Mantenimiento correctivo',
-  interior_cleaning: 'Limpieza interior',
-  exterior_cleaning: 'Limpieza exterior',
+  deep_cleaning: 'Limpieza profunda',
+  cleaning: 'Limpieza',
   full_wash: 'Lavado completo',
-  detailing: 'Detallado',
   mechanical_review: 'Revisión mecánica',
-  verification: 'Verificación',
-  other: 'Otro',
+  eco_verification: 'Verificación ecológica',
+  tires: 'Neumáticos',
+  insurance_policy: 'Póliza de seguro',
+  sentri_processing: 'Línea express',
 }
 
 export const PATRIMONIAL_STATUS_LABELS: Record<PatrimonialStatus, string> = {

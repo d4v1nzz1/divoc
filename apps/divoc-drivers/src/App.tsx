@@ -7,6 +7,7 @@ import Hoy from '@/pages/Hoy'
 import Proximos from '@/pages/Proximos'
 import Perfil from '@/pages/Perfil'
 import TripDetail from '@/pages/TripDetail'
+import CobroDirecto from '@/pages/CobroDirecto'
 
 export default function App() {
   return (
@@ -19,6 +20,7 @@ export default function App() {
             <Route path="proximos" element={<Proximos />} />
             <Route path="perfil" element={<Perfil />} />
             <Route path="viaje/:id" element={<TripDetail />} />
+            <Route path="viaje/:id/cobro" element={<CobroDirecto />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

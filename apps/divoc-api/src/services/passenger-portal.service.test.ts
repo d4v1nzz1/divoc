@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@divoc/db', () => ({
   prisma: {
-    reservation: { findUnique: vi.fn(), update: vi.fn() },
+    $transaction: vi.fn(),
+    reservation: { findUnique: vi.fn() },
+    passengerChangeRequest: { create: vi.fn() },
+    notification: { create: vi.fn() },
     auditLog: { create: vi.fn() },
   },
 }))
@@ -37,7 +40,10 @@ const reservation = {
 }
 
 describe('passenger-portal.service', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.$transaction).mockImplementation(async callback => callback(prisma as never))
+  })
 
   it('returns null when the token does not match any reservation', async () => {
     vi.mocked(prisma.reservation.findUnique).mockResolvedValue(null)
@@ -72,22 +78,40 @@ describe('passenger-portal.service', () => {
     ).rejects.toMatchObject({ statusCode: 409 })
   })
 
-  it('appends the request to notes and emits an ops event', async () => {
-    vi.mocked(prisma.reservation.findUnique).mockResolvedValue(reservation as never)
-    vi.mocked(prisma.reservation.update).mockResolvedValue({} as never)
+  it('persists the request and notification atomically, then emits the persistent notification', async () => {
+    vi.mocked(prisma.reservation.findUnique).mockResolvedValue({ ...reservation, clientId: 'client-1' } as never)
+    vi.mocked(prisma.passengerChangeRequest.create).mockResolvedValue({ id: 'change-1' } as never)
+    vi.mocked(prisma.notification.create).mockResolvedValue({ id: 'notification-1' } as never)
     vi.mocked(prisma.auditLog.create).mockResolvedValue({} as never)
 
-    await submitChangeRequest('token', { message: 'Cambiar hora', newPickup: 'Nuevo origen' } as never, '1.2.3.4')
+    const result = await submitChangeRequest(
+      'token',
+      { message: 'Cambiar hora', newPickup: 'Nuevo origen' } as never,
+      '1.2.3.4',
+    )
 
-    expect(prisma.reservation.update).toHaveBeenCalledWith(
+    expect(prisma.passengerChangeRequest.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: reservation.id },
-        data: expect.objectContaining({ notes: expect.stringContaining('Cambiar hora') }),
+        data: expect.objectContaining({
+          reservationId: reservation.id,
+          message: 'Cambiar hora',
+          newPickup: 'Nuevo origen',
+        }),
+      }),
+    )
+    expect(prisma.notification.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          type: 'passenger_change_request',
+          reservationId: reservation.id,
+          changeRequestId: 'change-1',
+        }),
       }),
     )
     expect(emitToOps).toHaveBeenCalledWith(
-      'reservation:change_request',
-      expect.objectContaining({ id: reservation.id, message: 'Cambiar hora' }),
+      'notification:created',
+      expect.objectContaining({ id: 'notification-1' }),
     )
+    expect(result).toEqual({ ok: true, requestId: 'change-1' })
   })
 })

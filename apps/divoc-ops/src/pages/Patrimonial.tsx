@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import TopBar from '@/components/layout/TopBar'
+import ExportButtons from '@/components/ui/ExportButtons'
 import Modal from '@/components/ui/Modal'
 import SkeletonRow from '@/components/ui/SkeletonRow'
 import EmptyState from '@/components/ui/EmptyState'
@@ -66,7 +67,7 @@ function toIso(date: string): string {
 function emptyForm(): FormState {
   return {
     vehicleId: '',
-    type: 'preventive_maintenance',
+    type: 'mechanical_review',
     status: 'scheduled',
     priority: 'medium',
     startedAt: localDate(),
@@ -548,7 +549,12 @@ export default function Patrimonial() {
 
   return (
     <>
-      <TopBar title="DIVOC Patrimonial" subtitle="Mantenimiento, limpieza y estado físico de las unidades" />
+      <TopBar title="DIVOC Patrimonial" subtitle="Mantenimiento, limpieza y estado físico de las unidades">
+        <ExportButtons reportKey="patrimonial" params={{
+          ...(vehicleId ? { vehicleId } : {}),
+          ...(type ? { category: type } : {}),
+        }} compact />
+      </TopBar>
       <div className="p-8">
         <div className="mb-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           {[

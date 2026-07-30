@@ -1,5 +1,11 @@
 import type { FastifyInstance } from 'fastify'
-import { operationalTransitionSchema, passengerContactSchema, driverLocationSchema } from '@divoc/shared-types'
+import {
+  operationalTransitionSchema,
+  passengerContactSchema,
+  driverLocationSchema,
+  driverCollectPaymentSchema,
+  reservationStopTransitionSchema,
+} from '@divoc/shared-types'
 import { requireRole } from '../middleware/rbac'
 import * as svc from '../services/driver-portal.service'
 import { transitionOperationalStatus } from '../services/operational-flow.service'
@@ -59,6 +65,25 @@ export async function driverPortalRoutes(app: FastifyInstance): Promise<void> {
     },
   )
 
+  app.patch(
+    '/api/driver/me/trips/:id/stops/:stopId',
+    { preHandler: requireDriver },
+    async (request, reply) => {
+      const { id, stopId } = request.params as { id: string; stopId: string }
+      const parsed = reservationStopTransitionSchema.safeParse(request.body)
+      if (!parsed.success) {
+        return reply.status(400).send({ error: 'Invalid request', details: parsed.error.flatten() })
+      }
+      try {
+        const trip = await svc.updateMyTripStop(request.user.sub, id, stopId, parsed.data.status)
+        return reply.send({ trip })
+      } catch (err) {
+        if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+        throw err
+      }
+    },
+  )
+
   // ---- First contact with passenger (start of real operation, section 3.1) ----
   app.post(
     '/api/driver/me/trips/:id/contact',
@@ -73,6 +98,43 @@ export async function driverPortalRoutes(app: FastifyInstance): Promise<void> {
       try {
         const event = await svc.recordFirstPassengerContact(request.user.sub, id, parsed.data.location)
         return reply.status(201).send({ event })
+      } catch (err) {
+        if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+        throw err
+      }
+    },
+  )
+
+  // ---- Confirm assignment (drives the "new trips" badge on Próximos) ----
+  app.post(
+    '/api/driver/me/trips/:id/confirm',
+    { preHandler: requireDriver },
+    async (request, reply) => {
+      const { id } = request.params as { id: string }
+      try {
+        const trip = await svc.confirmTrip(request.user.sub, id)
+        return reply.send({ trip })
+      } catch (err) {
+        if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+        throw err
+      }
+    },
+  )
+
+  // ---- Register a direct-payment collection (closes the financial record) ----
+  app.post(
+    '/api/driver/me/trips/:id/collect-payment',
+    { preHandler: requireDriver },
+    async (request, reply) => {
+      const { id } = request.params as { id: string }
+      const parsed = driverCollectPaymentSchema.safeParse(request.body)
+      if (!parsed.success) {
+        return reply.status(400).send({ error: 'Invalid request', details: parsed.error.flatten() })
+      }
+
+      try {
+        const trip = await svc.registerDriverPayment(request.user.sub, id, parsed.data)
+        return reply.status(201).send({ trip })
       } catch (err) {
         if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
         throw err

@@ -4,7 +4,7 @@ vi.mock('@divoc/db', () => ({
   prisma: {
     client: { findUnique: vi.fn() },
     service: { findMany: vi.fn(), updateMany: vi.fn() },
-    invoice: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
+    invoice: { findUnique: vi.fn(), findUniqueOrThrow: vi.fn(), create: vi.fn(), update: vi.fn() },
     invoiceReminder: { create: vi.fn() },
     auditLog: { create: vi.fn() },
     $transaction: vi.fn(),
@@ -64,6 +64,9 @@ describe('createInvoice', () => {
       { id: 's2', total: 500 },
     ] as never)
     vi.mocked(prisma.invoice.create).mockResolvedValue({
+      id: 'invoice-1', status: 'emitted', dueAt: new Date(Date.now() + 86_400_000),
+    } as never)
+    vi.mocked(prisma.invoice.findUniqueOrThrow).mockResolvedValue({
       id: 'invoice-1', status: 'emitted', dueAt: new Date(Date.now() + 86_400_000),
     } as never)
     vi.mocked(prisma.service.updateMany).mockResolvedValue({ count: 2 } as never)

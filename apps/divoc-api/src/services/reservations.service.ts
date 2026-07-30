@@ -10,8 +10,18 @@ import { assertValidTransition } from '../lib/reservation-transitions'
 import { findSchedulingConflicts, buildConflictWarnings } from '../lib/conflict-detection'
 import { transitionOperationalStatus } from './operational-flow.service'
 import { createReservationEvent } from './reservation-events.service'
+import {
+  attachWaitingTimeState,
+  attachWaitingTimeStateToMany,
+  getEstimatedWaitingCost,
+  getTotalWaitingMarksCount,
+} from './waiting-time.service'
+import { createItinerary, generateItineraryFolio } from './itineraries.service'
+import { createFinancialCloseRecords, getFinancialCloseSnapshot } from './financial-close.service'
+import { evaluateCreditForReservations } from './credit-alerts.service'
 import type {
   CreateReservationPayload,
+  CreateReservationsBulkPayload,
   UpdateReservationPayload,
   AssignPayload,
   CompleteReservationPayload,
@@ -24,6 +34,29 @@ async function generateFolio(): Promise<string> {
   const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`
   const suffix = crypto.randomBytes(3).toString('hex').toUpperCase()
   return `DIV-${ymd}-${suffix}`
+}
+
+// Pre-generates N distinct folios and verifies none collide with existing rows
+// before opening the transaction — a Postgres transaction aborts on the first
+// failed statement, so folio retry-on-collision (as done in createReservation)
+// cannot happen mid-transaction across multiple inserts.
+async function generateUniqueFolios(count: number): Promise<string[]> {
+  const candidates = new Set<string>()
+  while (candidates.size < count) {
+    candidates.add(await generateFolio())
+  }
+  const list = Array.from(candidates)
+
+  const existing = await prisma.reservation.findMany({
+    where: { folio: { in: list } },
+    select: { folio: true },
+  })
+  if (existing.length === 0) return list
+
+  const existingSet = new Set(existing.map(e => e.folio))
+  const clean = list.filter(f => !existingSet.has(f))
+  const extra = await generateUniqueFolios(count - clean.length)
+  return [...clean, ...extra]
 }
 
 async function writeAuditLog(
@@ -60,7 +93,7 @@ const reservationSummarySelect = {
   scheduledEndAt: true,
   isMultiDay: true,
   category: true,
-  directPayment: true,
+  paymentType: true,
   pickup: true,
   pickupLat: true,
   pickupLng: true,
@@ -70,15 +103,40 @@ const reservationSummarySelect = {
   passengers: true,
   luggage: true,
   createdAt: true,
+  budgetAmount: true,
+  itinerarySequence: true,
+  itinerary: { select: { id: true, folio: true, _count: { select: { reservations: true } } } },
   driver: { select: { id: true, name: true } },
   vehicle: { select: { id: true, plate: true, brand: true, model: true } },
-  client: { select: { id: true, name: true } },
+  client: { select: { id: true, name: true, creditDays: true } },
   passenger: { select: { id: true, name: true, frequent: true } },
   service: { select: { id: true } },
 } as const
 
+// Flattens the raw `itinerary: { id, folio, _count }` shape from the shared
+// select above into the API-facing `{ id, folio, segmentCount }` — applied at
+// every function that returns a reservation row built from either select, so
+// the frontend can rely on `itinerary.segmentCount` being present consistently
+// (e.g. to decide whether the drawer's "Tramos" tab should appear) no matter
+// which endpoint produced the response.
+function withItinerary<T extends { itinerary: { id: string; folio: string; _count: { reservations: number } } }>(
+  row: T,
+): Omit<T, 'itinerary'> & { itinerary: { id: string; folio: string; segmentCount: number } } {
+  const { itinerary, ...rest } = row
+  return {
+    ...rest,
+    itinerary: { id: itinerary.id, folio: itinerary.folio, segmentCount: itinerary._count.reservations },
+  }
+}
+
 const reservationDetailSelect = {
   ...reservationSummarySelect,
+  // Override the summary's narrower nested selects — needed for the WT
+  // reference-cost estimate (rateGroupId + capacity resolve the tariff row).
+  client: { select: { id: true, name: true, creditDays: true, rateGroupId: true } },
+  vehicle: { select: { id: true, plate: true, brand: true, model: true, capacity: true } },
+  dispositionHours: true,
+  waitingHours: true,
   passengerEmail: true,
   notes: true,
   internalNotes: true,
@@ -91,17 +149,24 @@ const reservationDetailSelect = {
   passengerTokenExpiresAt: true,
   updatedAt: true,
   createdBy: { select: { id: true, name: true } },
+  driverConfirmedAt: true,
+  authorizedAmount: true,
+  authorizedAt: true,
+  authorizedBy: { select: { id: true, name: true } },
   service: {
-    select: { id: true, fare: true, tip: true, total: true, paymentMethod: true, paidAt: true, notes: true },
+    select: {
+      id: true, fare: true, tip: true, total: true, paymentMethod: true,
+      paidAt: true, scheduledCollectionAt: true, notes: true,
+    },
   },
 } as const
 
 // ---- Service functions ----
 
 export async function createReservation(
-  data: Omit<CreateReservationPayload, 'channel' | 'directPayment' | 'isMultiDay'> & {
+  data: Omit<CreateReservationPayload, 'channel' | 'paymentType' | 'isMultiDay'> & {
     channel: string
-    directPayment?: boolean
+    paymentType?: string
     isMultiDay?: boolean
   },
   createdById: string | null,
@@ -117,15 +182,22 @@ export async function createReservation(
   }
 
   let folio = await generateFolio()
+  let itineraryFolio = await generateItineraryFolio()
 
-  // Retry on folio collision (extremely rare but handle it)
+  // Retry on folio collision (extremely rare but handle it) — a collision
+  // could hit either the reservation folio or the itinerary folio, so both
+  // are regenerated together rather than trying to guess which one failed.
   let reservation
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       reservation = await prisma.$transaction(async tx => {
+        const itinerary = await createItinerary(tx, itineraryFolio, createdById)
         const created = await tx.reservation.create({
           data: {
             folio,
+            itineraryId: itinerary.id,
+            itinerarySequence: 1,
+            budgetAmount: data.budgetAmount != null ? new Prisma.Decimal(data.budgetAmount) : undefined,
             passengerId: data.passengerId,
             passengerName: data.passengerName,
             passengerPhone: data.passengerPhone,
@@ -136,7 +208,9 @@ export async function createReservation(
             scheduledEndAt: data.scheduledEndAt ? new Date(data.scheduledEndAt) : undefined,
             isMultiDay: data.isMultiDay ?? false,
             category: data.category as never,
-            directPayment: data.directPayment ?? false,
+            dispositionHours: data.dispositionHours ?? undefined,
+            waitingHours: data.waitingHours ?? undefined,
+            paymentType: (data.paymentType ?? 'cxc') as never,
             passengers: data.passengers,
             luggage: data.luggage,
             notes: data.notes,
@@ -147,20 +221,57 @@ export async function createReservation(
           },
           select: reservationDetailSelect,
         })
+        const rosterPassenger = await tx.itineraryPassenger.create({
+          data: {
+            itineraryId: itinerary.id,
+            passengerId: data.passengerId,
+            name: data.passengerName,
+            phone: data.passengerPhone,
+            email: data.passengerEmail,
+            sequence: 1,
+          },
+        })
+        const pickupStop = await tx.reservationStop.create({
+          data: {
+            reservationId: created.id,
+            sequence: 1,
+            address: data.pickup,
+            plannedAt: new Date(data.scheduledAt),
+          },
+        })
+        const dropoffStop = await tx.reservationStop.create({
+          data: {
+            reservationId: created.id,
+            sequence: 2,
+            address: data.dropoff,
+            plannedAt: data.scheduledEndAt
+              ? new Date(data.scheduledEndAt)
+              : new Date(new Date(data.scheduledAt).getTime() + 75 * 60_000),
+          },
+        })
+        await tx.reservationPassenger.create({
+          data: {
+            reservationId: created.id,
+            itineraryPassengerId: rosterPassenger.id,
+            pickupStopId: pickupStop.id,
+            dropoffStopId: dropoffStop.id,
+          },
+        })
         await createReservationEvent(tx, {
           reservationId: created.id,
           type: 'service_created',
           source,
           actorUserId: createdById,
           newValue: created.status,
-          metadata: { channel: data.channel },
+          metadata: { channel: data.channel, itineraryId: itinerary.id, itineraryFolio: itinerary.folio, budgetAmount: data.budgetAmount ?? null },
         })
-        return created
+        return withItinerary(created)
       })
       break
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002' && attempt < 2) {
         folio = await generateFolio()
+        itineraryFolio = await generateItineraryFolio()
         continue
       }
       throw err
@@ -182,8 +293,158 @@ export async function createReservation(
     status: reservation.status,
   })
   emitDashboardUpdate('reservation:created')
+  if (reservation.budgetAmount != null) {
+    try { await evaluateCreditForReservations([reservation.id]) } catch { /* alerting never blocks booking */ }
+  }
 
   return reservation
+}
+
+// Creates N reservations atomically — used by the itinerary builder to confirm
+// all tramos of a multi-day itinerary in one shot. If any item fails, the whole
+// batch rolls back (no partially-created itinerary).
+export async function createReservationsBulk(
+  payload: CreateReservationsBulkPayload,
+  createdById: string | null,
+  ip: string | null,
+  source: ReservationEventSource = createdById ? 'ops' : 'public',
+) {
+  const { passengers: roster, reservations: items } = payload
+  const passengerIds = [...new Set(roster.filter(i => i.passengerId).map(i => i.passengerId as string))]
+  if (passengerIds.length > 0) {
+    const found = await prisma.passenger.findMany({
+      where: { id: { in: passengerIds } },
+      select: { id: true },
+    })
+    const foundSet = new Set(found.map(f => f.id))
+    const missing = passengerIds.find(id => !foundSet.has(id))
+    if (missing) throw Object.assign(new Error('Passenger not found'), { statusCode: 404 })
+  }
+
+  const folios = await generateUniqueFolios(items.length)
+  const itineraryFolio = await generateItineraryFolio()
+
+  const created = await prisma.$transaction(async tx => {
+    // One Itinerary for the whole batch — every tramo of this itinerary
+    // confirmation belongs to the same Servicio, in submission order.
+    const itinerary = await createItinerary(tx, itineraryFolio, createdById)
+    const rosterByKey = new Map<string, {
+      id: string
+      passengerId: string | null
+      name: string
+      phone: string | null
+      email: string | null
+    }>()
+    for (const [sequence, passenger] of roster.entries()) {
+      const createdPassenger = await tx.itineraryPassenger.create({
+        data: {
+          itineraryId: itinerary.id,
+          passengerId: passenger.passengerId,
+          name: passenger.name,
+          phone: passenger.phone,
+          email: passenger.email,
+          sequence: sequence + 1,
+        },
+      })
+      rosterByKey.set(passenger.key, createdPassenger)
+    }
+    const results = []
+    for (const [i, data] of items.entries()) {
+      const assigned = data.passengerKeys.map(key => rosterByKey.get(key))
+      if (assigned.some(passenger => !passenger)) {
+        throw Object.assign(new Error('Passenger assignment not found'), { statusCode: 400 })
+      }
+      const primary = assigned[0]!
+      const reservation = await tx.reservation.create({
+        data: {
+          folio: folios[i] as string,
+          itineraryId: itinerary.id,
+          itinerarySequence: i + 1,
+          budgetAmount: data.budgetAmount != null ? new Prisma.Decimal(data.budgetAmount) : undefined,
+          passengerId: primary.passengerId,
+          passengerName: primary.name,
+          passengerPhone: primary.phone,
+          passengerEmail: primary.email,
+          pickup: data.pickup,
+          dropoff: data.dropoff,
+          scheduledAt: new Date(data.scheduledAt),
+          scheduledEndAt: data.scheduledEndAt ? new Date(data.scheduledEndAt) : undefined,
+          isMultiDay: data.isMultiDay ?? false,
+          category: data.category as never,
+          dispositionHours: data.dispositionHours ?? undefined,
+          waitingHours: data.waitingHours ?? undefined,
+          paymentType: (data.paymentType ?? 'cxc') as never,
+          passengers: assigned.length,
+          luggage: data.luggage,
+          notes: data.notes,
+          internalNotes: data.internalNotes,
+          channel: data.channel as never,
+          clientId: data.clientId,
+          createdById: createdById ?? undefined,
+        },
+        select: reservationDetailSelect,
+      })
+      const pickupStop = await tx.reservationStop.create({
+        data: {
+          reservationId: reservation.id,
+          sequence: 1,
+          address: data.pickup,
+          plannedAt: new Date(data.scheduledAt),
+        },
+      })
+      const dropoffStop = await tx.reservationStop.create({
+        data: {
+          reservationId: reservation.id,
+          sequence: 2,
+          address: data.dropoff,
+          plannedAt: data.scheduledEndAt
+            ? new Date(data.scheduledEndAt)
+            : new Date(new Date(data.scheduledAt).getTime() + 75 * 60_000),
+        },
+      })
+      await tx.reservationPassenger.createMany({
+        data: assigned.map(passenger => ({
+          reservationId: reservation.id,
+          itineraryPassengerId: passenger!.id,
+          pickupStopId: pickupStop.id,
+          dropoffStopId: dropoffStop.id,
+        })),
+      })
+      await createReservationEvent(tx, {
+        reservationId: reservation.id,
+        type: 'service_created',
+        source,
+        actorUserId: createdById,
+        newValue: reservation.status,
+        metadata: {
+          channel: data.channel, bulk: true, bulkIndex: i,
+          itineraryId: itinerary.id, itineraryFolio: itinerary.folio, budgetAmount: data.budgetAmount ?? null,
+        },
+      })
+      results.push(withItinerary(reservation))
+    }
+    return results
+  })
+
+  for (const reservation of created) {
+    await writeAuditLog('CREATE', reservation.id, createdById, ip, { bulk: true } as Prisma.InputJsonObject)
+    emitToOps('reservation:created', {
+      id: reservation.id,
+      folio: reservation.folio,
+      passengerName: reservation.passengerName,
+      pickup: reservation.pickup,
+      dropoff: reservation.dropoff,
+      scheduledAt: reservation.scheduledAt,
+      channel: reservation.channel,
+      status: reservation.status,
+    })
+  }
+  emitDashboardUpdate('reservation:created')
+  try { await evaluateCreditForReservations(created.map(reservation => reservation.id)) } catch {
+    // Credit alerts are advisory and must never roll back an already-created itinerary.
+  }
+
+  return created
 }
 
 export async function listReservations(filters: ReservationFilters) {
@@ -204,7 +465,7 @@ export async function listReservations(filters: ReservationFilters) {
       : {}),
   }
 
-  const [total, data] = await prisma.$transaction([
+  const [total, rows] = await prisma.$transaction([
     prisma.reservation.count({ where }),
     prisma.reservation.findMany({
       where,
@@ -214,17 +475,39 @@ export async function listReservations(filters: ReservationFilters) {
       take: limit,
     }),
   ])
+  const data = await attachWaitingTimeStateToMany(rows.map(withItinerary))
 
   return { data, meta: { page, limit, total, totalPages: Math.ceil(total / limit) } }
 }
 
 export async function getReservation(id: string) {
-  const reservation = await prisma.reservation.findFirst({
+  const found = await prisma.reservation.findFirst({
     where: { OR: [{ id }, { folio: id }] },
     select: reservationDetailSelect,
   })
-  if (!reservation) throw Object.assign(new Error('Reservation not found'), { statusCode: 404 })
-  return reservation
+  if (!found) throw Object.assign(new Error('Reservation not found'), { statusCode: 404 })
+  const reservation = withItinerary(found)
+
+  const withWaitingTime = await attachWaitingTimeState(reservation)
+  // Accumulated across the reservation's whole lifetime, not just the
+  // currently open WT session — see getTotalWaitingMarksCount for why
+  // getWaitingTimeState's live-session count isn't enough once the trip has
+  // moved past the session that produced the marks (e.g. after completion).
+  const waitingTimeTotalMarksCount = await getTotalWaitingMarksCount(reservation.id)
+  const estimatedWaitingCost = await getEstimatedWaitingCost({
+    category: reservation.category,
+    rateGroupId: reservation.client?.rateGroupId,
+    vehicleCapacity: reservation.vehicle?.capacity,
+    marksCount: waitingTimeTotalMarksCount,
+  })
+  // Default fare suggestion for the financial-close form — presupuesto + WT
+  // cost. Null (never guessed) when no budgetAmount was set, so ops types the
+  // fare manually just like today.
+  const suggestedFare = reservation.budgetAmount != null
+    ? reservation.budgetAmount.add(estimatedWaitingCost ?? new Prisma.Decimal(0))
+    : null
+
+  return { ...withWaitingTime, waitingTimeTotalMarksCount, estimatedWaitingCost, suggestedFare }
 }
 
 export async function updateReservation(
@@ -240,29 +523,41 @@ export async function updateReservation(
       status: true,
       operationalStatus: true,
       scheduledAt: true,
+      scheduledEndAt: true,
+      isMultiDay: true,
+      category: true,
+      dispositionHours: true,
+      pickup: true,
       dropoff: true,
+      budgetAmount: true,
+      service: { select: { id: true } },
     },
   })
   if (!existing) throw Object.assign(new Error('Reservation not found'), { statusCode: 404 })
 
-  if (['completed', 'cancelled', 'no_show'].includes(existing.status)) {
-    throw Object.assign(new Error('Cannot update a finalized reservation'), { statusCode: 422 })
+  if (!['pending', 'confirmed'].includes(existing.status)) {
+    throw Object.assign(new Error('La reservación solo puede editarse antes de asignarla'), { statusCode: 422 })
+  }
+  if (data.budgetAmount !== undefined && existing.service) {
+    throw Object.assign(new Error('No se puede modificar el presupuesto después del cierre financiero'), { statusCode: 409 })
   }
 
-  if (
-    data.scheduledAt !== undefined
-    && existing.operationalStatus
-    && !['assigned', 'en_route_pickup'].includes(existing.operationalStatus)
-  ) {
-    throw Object.assign(new Error('Scheduled time cannot be changed after pickup'), { statusCode: 422 })
+  const finalIsMultiDay = data.isMultiDay ?? existing.isMultiDay
+  const finalScheduledEndAt = data.scheduledEndAt === undefined
+    ? existing.scheduledEndAt
+    : data.scheduledEndAt
+      ? new Date(data.scheduledEndAt)
+      : null
+  if (finalIsMultiDay && !finalScheduledEndAt) {
+    throw Object.assign(new Error('La fecha final es requerida para reservaciones multidía'), { statusCode: 422 })
   }
-  if (
-    data.dropoff !== undefined
-    && ['completed', 'cancelled'].includes(existing.operationalStatus ?? '')
-  ) {
-    throw Object.assign(new Error('Destination cannot be changed after the service is finalized'), {
-      statusCode: 422,
-    })
+
+  const finalCategory = data.category === undefined ? existing.category : data.category
+  const finalDispositionHours = data.dispositionHours === undefined
+    ? existing.dispositionHours
+    : data.dispositionHours
+  if (finalCategory === 'disposicion' && !finalDispositionHours) {
+    throw Object.assign(new Error('Las horas de disposición son requeridas para esta categoría'), { statusCode: 422 })
   }
 
   const updated = await prisma.$transaction(async tx => {
@@ -272,8 +567,16 @@ export async function updateReservation(
         ...(data.passengerName && { passengerName: data.passengerName }),
         ...(data.passengerPhone !== undefined && { passengerPhone: data.passengerPhone }),
         ...(data.passengerEmail !== undefined && { passengerEmail: data.passengerEmail }),
-        ...(data.pickup && { pickup: data.pickup }),
-        ...(data.dropoff && { dropoff: data.dropoff }),
+        ...(data.pickup && data.pickup !== existing.pickup && {
+          pickup: data.pickup,
+          pickupLat: null,
+          pickupLng: null,
+        }),
+        ...(data.dropoff && data.dropoff !== existing.dropoff && {
+          dropoff: data.dropoff,
+          dropoffLat: null,
+          dropoffLng: null,
+        }),
         ...(data.scheduledAt && { scheduledAt: new Date(data.scheduledAt) }),
         ...(data.passengers !== undefined && { passengers: data.passengers }),
         ...(data.luggage !== undefined && { luggage: data.luggage }),
@@ -281,8 +584,15 @@ export async function updateReservation(
         ...(data.internalNotes !== undefined && { internalNotes: data.internalNotes }),
         ...(data.clientId !== undefined && { clientId: data.clientId }),
         ...(data.category !== undefined && { category: data.category as never }),
-        ...(data.directPayment !== undefined && { directPayment: data.directPayment }),
-        ...(data.scheduledEndAt !== undefined && { scheduledEndAt: new Date(data.scheduledEndAt) }),
+        ...(data.dispositionHours !== undefined && { dispositionHours: data.dispositionHours }),
+        ...(data.waitingHours !== undefined && { waitingHours: data.waitingHours }),
+        ...(data.paymentType !== undefined && { paymentType: data.paymentType as never }),
+        ...(data.budgetAmount !== undefined && {
+          budgetAmount: data.budgetAmount === null ? null : new Prisma.Decimal(data.budgetAmount),
+        }),
+        ...(data.scheduledEndAt !== undefined && {
+          scheduledEndAt: data.scheduledEndAt ? new Date(data.scheduledEndAt) : null,
+        }),
         ...(data.isMultiDay !== undefined && { isMultiDay: data.isMultiDay }),
       },
       select: reservationDetailSelect,
@@ -308,7 +618,7 @@ export async function updateReservation(
         newValue: data.dropoff,
       })
     }
-    return reservation
+    return withItinerary(reservation)
   })
 
   await writeAuditLog('UPDATE', id, userId, ip, { fields: Object.keys(data) } satisfies Prisma.InputJsonObject)
@@ -318,12 +628,77 @@ export async function updateReservation(
     folio: updated.folio,
     fields: Object.keys(data),
   })
+  if (
+    data.budgetAmount !== undefined
+    || data.paymentType !== undefined
+    || data.clientId !== undefined
+  ) {
+    try { await evaluateCreditForReservations([id]) } catch { /* advisory only */ }
+  }
 
   return updated
 }
 
 export async function confirmReservation(id: string, userId: string, ip: string | null) {
   return transitionStatus(id, 'confirmed', userId, ip, { confirmedAt: new Date() })
+}
+
+// Ops authorizes the final amount a 'direct' trip's driver may collect — reviewed
+// against the pre-quote plus any surcharges incurred during the trip. Editable from
+// both the reservation detail and the live Centro de Control panel (same endpoint).
+export async function authorizeAmount(
+  id: string,
+  amount: number,
+  userId: string,
+  ip: string | null,
+) {
+  const existing = await prisma.reservation.findUnique({
+    where: { id },
+    select: { authorizedAmount: true, service: { select: { id: true } } },
+  })
+  if (!existing) throw Object.assign(new Error('Reservation not found'), { statusCode: 404 })
+  if (existing.service) {
+    throw Object.assign(
+      new Error('No se puede modificar el monto autorizado: el cobro ya fue registrado'),
+      { statusCode: 409 },
+    )
+  }
+
+  const now = new Date()
+  const updated = await prisma.$transaction(async tx => {
+    const reservation = await tx.reservation.update({
+      where: { id },
+      data: {
+        authorizedAmount: new Prisma.Decimal(amount),
+        authorizedAt: now,
+        authorizedById: userId,
+      },
+      select: reservationDetailSelect,
+    })
+    await createReservationEvent(tx, {
+      reservationId: id,
+      type: 'authorized_amount_set',
+      source: 'ops',
+      actorUserId: userId,
+      previousValue: existing.authorizedAmount?.toString() ?? null,
+      newValue: String(amount),
+    })
+    await tx.auditLog.create({
+      data: {
+        action: 'UPDATE',
+        resource: 'reservation',
+        resourceId: id,
+        userId,
+        ip: ip ?? undefined,
+        payload: { authorizedAmount: amount },
+      },
+    })
+    return withItinerary(reservation)
+  })
+
+  emitToOps('reservation:authorized_amount_set', { id, amount, timestamp: now.toISOString() })
+
+  return updated
 }
 
 export async function assignReservation(
@@ -346,6 +721,9 @@ export async function assignReservation(
       passengerToken: true,
       passengerTokenExpiresAt: true,
       folio: true,
+      passengers: true,
+      stops: { orderBy: { sequence: 'asc' }, select: { id: true } },
+      passengerAssignments: { select: { pickupStopId: true, dropoffStopId: true } },
     },
   })
   if (!existing) throw Object.assign(new Error('Reservation not found'), { statusCode: 404 })
@@ -373,6 +751,7 @@ export async function assignReservation(
     select: {
       status: true,
       plate: true,
+      capacity: true,
       patrimonialRecords: {
         where: { status: { in: [...ACTIVE_PATRIMONIAL_STATUSES] as never[] } },
         select: { id: true },
@@ -381,6 +760,20 @@ export async function assignReservation(
     },
   })
   if (!vehicle) throw Object.assign(new Error('Vehicle not found'), { statusCode: 404 })
+  let onboard = 0
+  let peakOccupancy = 0
+  for (const stop of existing.stops) {
+    onboard -= existing.passengerAssignments.filter(assignment => assignment.dropoffStopId === stop.id).length
+    onboard += existing.passengerAssignments.filter(assignment => assignment.pickupStopId === stop.id).length
+    peakOccupancy = Math.max(peakOccupancy, onboard)
+  }
+  if (peakOccupancy === 0) peakOccupancy = existing.passengers
+  if (vehicle.capacity < peakOccupancy) {
+    throw Object.assign(
+      new Error(`La unidad admite ${vehicle.capacity} pasajeros y la ruta requiere ${peakOccupancy}`),
+      { statusCode: 409 },
+    )
+  }
   if (
     data.vehicleId !== existing.vehicleId
     && (vehicle.status !== 'available' || vehicle.patrimonialRecords.length > 0)
@@ -531,7 +924,7 @@ export async function assignReservation(
         },
       },
     })
-    return reservation
+    return withItinerary(reservation)
   })
 
   emitToOps('reservation:status_changed', {
@@ -597,7 +990,12 @@ export async function completeReservation(
 ) {
   const existing = await prisma.reservation.findUnique({
     where: { id },
-    select: { status: true, operationalStatus: true, service: { select: { id: true } } },
+    select: {
+      status: true, operationalStatus: true, paymentType: true, budgetAmount: true, category: true,
+      service: { select: { id: true } },
+      client: { select: { creditDays: true, rateGroupId: true } },
+      vehicle: { select: { capacity: true } },
+    },
   })
   if (!existing) throw Object.assign(new Error('Reservation not found'), { statusCode: 404 })
   if (existing.status !== 'completed' || existing.operationalStatus !== 'completed') {
@@ -610,51 +1008,50 @@ export async function completeReservation(
   }
 
   const total = data.fare + data.tip
+  const now = new Date()
+  // Direct-payment trips are collected on the spot at close time. CxC and
+  // courtesy trips both get scheduled for collection based on the client's
+  // credit terms — courtesy only changes the default billed amount (pre-filled
+  // $0 in the UI, editable), not the collection mechanics.
+  const paidAt = existing.paymentType === 'direct' ? now : null
+  const scheduledCollectionAt = existing.paymentType === 'direct'
+    ? null
+    : new Date(now.getTime() + (existing.client?.creditDays ?? 0) * 86_400_000)
+
+  // Presupuesto + WT snapshot for this close — `data.fare` is whatever ops
+  // confirmed/edited in the UI (never recalculated here), but this snapshot
+  // is the only reliable record of what the WT cost actually was at close
+  // time, since ops may have overridden the suggested fare.
+  const snapshot = await getFinancialCloseSnapshot({
+    reservationId: id,
+    budgetAmount: existing.budgetAmount,
+    category: existing.category,
+    rateGroupId: existing.client?.rateGroupId ?? null,
+    vehicleCapacity: existing.vehicle?.capacity ?? null,
+  })
 
   const updated = await prisma.$transaction(async tx => {
-    await tx.service.create({
-      data: {
-        reservationId: id,
-        fare: new Prisma.Decimal(data.fare),
-        tip: new Prisma.Decimal(data.tip),
-        total: new Prisma.Decimal(total),
-        paymentMethod: data.paymentMethod as never,
-        startOdometer: data.startOdometer,
-        endOdometer: data.endOdometer,
-        notes: data.notes,
-      },
-    })
-    await createReservationEvent(tx, {
+    await createFinancialCloseRecords(tx, {
       reservationId: id,
-      type: 'financial_closed',
+      fare: new Prisma.Decimal(data.fare),
+      tip: new Prisma.Decimal(data.tip),
+      paymentMethod: data.paymentMethod,
+      paymentType: existing.paymentType,
+      paidAt,
+      scheduledCollectionAt,
+      startOdometer: data.startOdometer,
+      endOdometer: data.endOdometer,
+      notes: data.notes,
       source: 'ops',
-      actorUserId: userId,
-      newValue: String(total),
-      metadata: {
-        fare: data.fare,
-        tip: data.tip,
-        paymentMethod: data.paymentMethod,
-      },
+      userId,
+      ip,
+      snapshot,
     })
-    await tx.auditLog.create({
-      data: {
-        action: 'UPDATE',
-        resource: 'reservation',
-        resourceId: id,
-        userId,
-        ip: ip ?? undefined,
-        payload: {
-          financialClosed: true,
-          fare: data.fare,
-          tip: data.tip,
-          paymentMethod: data.paymentMethod,
-        },
-      },
-    })
-    return tx.reservation.findUniqueOrThrow({
+    const reservation = await tx.reservation.findUniqueOrThrow({
       where: { id },
       select: reservationDetailSelect,
     })
+    return withItinerary(reservation)
   })
 
   emitToOps('reservation:financial_closed', {
@@ -663,6 +1060,56 @@ export async function completeReservation(
     timestamp: new Date().toISOString(),
   })
   emitDashboardUpdate('reservation:financial_closed')
+  try { await evaluateCreditForReservations([id]) } catch { /* advisory only */ }
+
+  return updated
+}
+
+export async function markServiceCollected(
+  reservationId: string,
+  userId: string,
+  ip: string | null,
+) {
+  const service = await prisma.service.findUnique({
+    where: { reservationId },
+    select: { id: true, paidAt: true },
+  })
+  if (!service) throw Object.assign(new Error('Financial close not found for this reservation'), { statusCode: 404 })
+  if (service.paidAt) throw Object.assign(new Error('Payment already collected'), { statusCode: 409 })
+
+  const paidAt = new Date()
+
+  const updated = await prisma.$transaction(async tx => {
+    await tx.service.update({
+      where: { reservationId },
+      data: { paidAt },
+    })
+    await createReservationEvent(tx, {
+      reservationId,
+      type: 'payment_collected',
+      source: 'ops',
+      actorUserId: userId,
+      newValue: paidAt.toISOString(),
+    })
+    await tx.auditLog.create({
+      data: {
+        action: 'UPDATE',
+        resource: 'reservation',
+        resourceId: reservationId,
+        userId,
+        ip: ip ?? undefined,
+        payload: { paymentCollected: true, paidAt: paidAt.toISOString() },
+      },
+    })
+    const reservation = await tx.reservation.findUniqueOrThrow({
+      where: { id: reservationId },
+      select: reservationDetailSelect,
+    })
+    return withItinerary(reservation)
+  })
+
+  emitToOps('reservation:payment_collected', { id: reservationId, paidAt: paidAt.toISOString() })
+  emitDashboardUpdate('reservation:payment_collected')
 
   return updated
 }
@@ -766,7 +1213,7 @@ async function transitionStatus(
         payload: { status: next },
       },
     })
-    return reservation
+    return withItinerary(reservation)
   })
 
   emitToOps('reservation:status_changed', {

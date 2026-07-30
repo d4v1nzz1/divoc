@@ -9,6 +9,13 @@ const CONFIG: Record<ReservationStatus, {
   icon: typeof Clock3
   pulse?: boolean
 }> = {
+  merged: {
+    label: 'Servicio fusionado',
+    message: 'Este traslado fue integrado en otro servicio. Consulte los detalles actualizados.',
+    color: 'text-slate-200',
+    glow: 'bg-slate-300',
+    icon: Navigation,
+  },
   pending: {
     label: 'Pendiente de confirmación',
     message: 'Nuestro equipo está revisando los detalles de su servicio.',

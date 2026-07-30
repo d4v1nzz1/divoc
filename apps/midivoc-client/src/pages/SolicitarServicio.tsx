@@ -1,7 +1,8 @@
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '@/lib/api'
 import { CheckCircle2, Loader2, AlertCircle } from 'lucide-react'
+import type { PassengerSummary } from '@/types'
 
 export default function SolicitarServicio() {
   const navigate = useNavigate()
@@ -10,9 +11,30 @@ export default function SolicitarServicio() {
     pickup: '', dropoff: '', date: '', time: '',
     passengers: '1', luggage: '0', notes: '',
   })
+  const [passengerId, setPassengerId] = useState('')
+  const [savedPassengers, setSavedPassengers] = useState<PassengerSummary[]>([])
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(false)
   const [folio, setFolio] = useState('')
+
+  useEffect(() => {
+    api.getMyPassengers({ active: 'true', limit: 100 })
+      .then(result => setSavedPassengers(result.data))
+      .catch(() => {})
+  }, [])
+
+  function choosePassenger(id: string) {
+    setPassengerId(id)
+    const passenger = savedPassengers.find(item => item.id === id)
+    if (passenger) {
+      setForm(current => ({
+        ...current,
+        passengerName: passenger.name,
+        passengerPhone: passenger.phone ?? '',
+        passengerEmail: passenger.email ?? '',
+      }))
+    }
+  }
 
   function set(k: string, v: string) {
     setForm(f => ({ ...f, [k]: v }))
@@ -32,6 +54,7 @@ export default function SolicitarServicio() {
     setLoading(true)
     try {
       const result = await api.createBooking({
+        passengerId: passengerId || undefined,
         passengerName: form.passengerName.trim(),
         passengerPhone: form.passengerPhone.trim() || undefined,
         passengerEmail: form.passengerEmail.trim() || undefined,
@@ -95,9 +118,17 @@ export default function SolicitarServicio() {
       <form onSubmit={handleSubmit} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 space-y-5">
         <div>
           <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 mb-4">Datos del pasajero</p>
+          <div className="mb-4">
+            <Field id="savedPassenger" label="Pasajero del directorio">
+              <select id="savedPassenger" value={passengerId} onChange={e => choosePassenger(e.target.value)} className={inputCls()}>
+                <option value="">Capturar pasajero manualmente</option>
+                {savedPassengers.map(passenger => <option key={passenger.id} value={passenger.id}>{passenger.name}</option>)}
+              </select>
+            </Field>
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Field id="passengerName" label="Nombre del pasajero" required error={errors.passengerName}>
-              <input id="passengerName" type="text" value={form.passengerName} onChange={e => set('passengerName', e.target.value)} className={inputCls(errors.passengerName)} />
+              <input id="passengerName" type="text" value={form.passengerName} onChange={e => { setPassengerId(''); set('passengerName', e.target.value) }} className={inputCls(errors.passengerName)} />
             </Field>
             <Field id="passengerPhone" label="Teléfono">
               <input id="passengerPhone" type="tel" value={form.passengerPhone} onChange={e => set('passengerPhone', e.target.value)} className={inputCls()} />

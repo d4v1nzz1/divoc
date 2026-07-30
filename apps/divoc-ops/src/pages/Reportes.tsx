@@ -14,6 +14,10 @@ import type {
   VehicleReport,
   VehicleSummary,
 } from '@/types'
+import type { ExportCatalogItem } from '@divoc/shared-types'
+import ExportButtons from '@/components/ui/ExportButtons'
+import BackupPanel from '@/components/ui/BackupPanel'
+import { useAuth } from '@/contexts/AuthContext'
 
 type ReportType = 'trips' | 'revenue' | 'fuel' | 'vehicle' | 'passenger'
 type Preset = 'daily' | 'weekly' | 'monthly' | 'custom'
@@ -57,6 +61,8 @@ function Stat({ label, value }: { label: string; value: string }) {
 }
 
 export default function Reportes() {
+  const { user } = useAuth()
+  const [catalog, setCatalog] = useState<ExportCatalogItem[]>([])
   const [type, setType] = useState<ReportType>('trips')
   const [preset, setPreset] = useState<Preset>('monthly')
   const [from, setFrom] = useState(rangeForPreset('monthly').from)
@@ -81,6 +87,7 @@ export default function Reportes() {
     api.vehicles.list({ limit: 100 }).then(r => setVehicles(r.data)).catch(() => {})
     api.passengers.list({ limit: 100 }).then(r => setPassengers(r.data)).catch(() => {})
     api.drivers.list({ limit: 100 }).then(r => setDrivers(r.data)).catch(() => {})
+    api.exports.catalog().then(r => setCatalog(r.data)).catch(() => {})
   }, [])
 
   function applyPreset(next: Preset) {
@@ -138,11 +145,52 @@ export default function Reportes() {
   }, [tripsReport])
 
   const input = 'rounded-xl border border-black/10 bg-white px-4 py-2 text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-gold/40'
+  function exportParamsFor(item: ExportCatalogItem): Record<string, string> {
+    const params: Record<string, string> = {}
+    if (item.filters.includes('from')) params.from = toIso(from)
+    if (item.filters.includes('to')) params.to = toIso(to, true)
+    if (driverId && item.filters.includes('driverId')) params.driverId = driverId
+    if (vehicleId && item.filters.includes('vehicleId')) params.vehicleId = vehicleId
+    // This selector contains TripCategory values; other reports have their own contextual category filters.
+    if (category && item.key === 'trips') params.category = category
+    return params
+  }
+  const groupLabels: Record<ExportCatalogItem['group'], string> = {
+    operation: 'Operación', people: 'Personas y clientes', fleet: 'Flota',
+    finance: 'Finanzas', configuration: 'Configuración', governance: 'Gobierno',
+  }
 
   return (
     <>
       <TopBar title="Reportes" subtitle="Viajes, ingresos, combustible, unidades y pasajeros" />
       <div className="p-8">
+        <section className="mb-6 rounded-2xl bg-white p-5 shadow-lux">
+          <div className="mb-4">
+            <h2 className="text-sm font-semibold text-divoc-ink">Centro integral de exportaciones</h2>
+            <p className="text-xs text-slate-400">PDF ejecutivo y Excel detallado. Los filtros de periodo, chofer, unidad y categoría se aplican cuando corresponden.</p>
+          </div>
+          <div className="space-y-5">
+            {Object.entries(groupLabels).map(([group, label]) => {
+              const items = catalog.filter(item => item.group === group)
+              if (!items.length) return null
+              return (
+                <div key={group}>
+                  <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">{label}</p>
+                  <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                    {items.map(item => (
+                      <div key={item.key} className="rounded-xl border border-slate-100 bg-slate-50/60 p-4">
+                        <p className="text-sm font-medium text-divoc-ink">{item.title}</p>
+                        <p className="mb-3 min-h-8 text-xs text-slate-400">{item.description}</p>
+                        <ExportButtons reportKey={item.key} params={exportParamsFor(item)} compact onError={setError} />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </section>
+
         <div className="mb-6 rounded-2xl bg-white p-5 shadow-lux">
           <div className="flex flex-wrap items-end gap-3">
             <div>
@@ -366,6 +414,8 @@ export default function Reportes() {
             <p className="text-sm text-slate-400">Selecciona el tipo de reporte y el rango, luego presiona Generar.</p>
           </div>
         )}
+
+        {user?.role === 'admin' && <div className="mt-6"><BackupPanel /></div>}
       </div>
     </>
   )

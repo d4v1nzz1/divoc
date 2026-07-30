@@ -1,14 +1,25 @@
-import { useEffect, useState, useCallback, useRef } from 'react'
-import { Plus, RefreshCw, X, Loader2, CheckCircle, UserCheck, Play, Flag, Ban, AlertCircle, Link2, Copy, Bell } from 'lucide-react'
-import { io as socketIO } from 'socket.io-client'
+import { Fragment, useEffect, useState, useCallback } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Plus, RefreshCw, X, Loader2, CheckCircle, UserCheck, Play, Flag, Ban, AlertCircle, Link2, Copy, Clock, Pencil, Save, ChevronDown, ChevronRight } from 'lucide-react'
 import TopBar from '@/components/layout/TopBar'
 import StatusBadge from '@/components/ui/StatusBadge'
 import Spinner from '@/components/ui/Spinner'
 import SkeletonRow from '@/components/ui/SkeletonRow'
 import EmptyState from '@/components/ui/EmptyState'
-import Modal from '@/components/ui/Modal'
-import LocationAutocomplete from '@/components/ui/LocationAutocomplete'
-import { TRIP_CATEGORIES, TRIP_CATEGORY_LABELS } from '@divoc/shared-types'
+import Drawer from '@/components/ui/Drawer'
+import AuthorizedAmountEditor from '@/components/ui/AuthorizedAmountEditor'
+import ExportButtons from '@/components/ui/ExportButtons'
+import MergeWizard, { type MergeCandidate } from '@/components/reservations/MergeWizard'
+import {
+  DISPOSITION_HOURS_OPTIONS,
+  PAYMENT_TYPES,
+  TRIP_CATEGORY_LABELS,
+  TRIP_CATEGORIES,
+  PAYMENT_METHODS, PAYMENT_METHOD_LABELS, PAYMENT_TYPE_LABELS,
+  updateReservationSchema,
+  type PaymentType,
+  type UpdateReservationPayload,
+} from '@divoc/shared-types'
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
 import {
@@ -24,18 +35,64 @@ import type {
   ReservationEvent,
   DriverSummary,
   VehicleSummary,
+  ClientSummary,
   Paginated,
   OperationalStatus,
-  PassengerSummary,
+  WaitingTimeSessionType,
+  ItineraryView,
 } from '@/types'
+import { useOpsSocket } from '@/contexts/RealtimeContext'
+import { useNotifications } from '@/contexts/NotificationsContext'
+import { NotificationCard } from '@/components/layout/NotificationCenter'
 
-const STATUSES = ['pending','confirmed','assigned','in_progress','completed','cancelled','no_show']
-const CHANNELS = ['web','whatsapp','phone','email','in_person']
-const PAYMENT_METHODS = ['cash','card_zettle','transfer','check','credit']
+function formatWaitingElapsed(ms: number): string {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000))
+  const m = Math.floor(totalSeconds / 60)
+  const s = totalSeconds % 60
+  return `${m}m ${String(s).padStart(2, '0')}s`
+}
+
+// Live "espera en vivo" indicator — distinct from the static "espera cotizada"
+// (waitingHours) badge, which is a pre-set quoted allowance, not a running clock.
+function WaitingTimeBadge({ sessionType, sessionStartedAt, marksCount }: {
+  sessionType: WaitingTimeSessionType | null
+  sessionStartedAt: string | null
+  marksCount: number
+}) {
+  const [elapsedMs, setElapsedMs] = useState(0)
+
+  useEffect(() => {
+    if (!sessionStartedAt) { setElapsedMs(0); return }
+    const start = new Date(sessionStartedAt).getTime()
+    const tick = () => setElapsedMs(Date.now() - start)
+    tick()
+    const intervalId = setInterval(tick, 1000)
+    return () => clearInterval(intervalId)
+  }, [sessionStartedAt])
+
+  if (!sessionType) return null
+
+  return (
+    <span className="mt-1 flex w-fit items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+      <Clock className="h-3 w-3" />
+      Espera en vivo: {formatWaitingElapsed(elapsedMs)}
+      {marksCount > 0 ? ` · ${marksCount} marca${marksCount !== 1 ? 's' : ''}` : ''}
+    </span>
+  )
+}
+
+const STATUSES = ['pending','confirmed','assigned','in_progress','completed','cancelled','no_show','merged']
 
 const STATUS_LABELS: Record<string, string> = {
   pending: 'Pendiente', confirmed: 'Confirmada', assigned: 'Asignada',
   in_progress: 'En curso', completed: 'Completada', cancelled: 'Cancelada', no_show: 'No presentó',
+  merged: 'Fusionada',
+}
+
+const PAYMENT_TYPE_CLASSES: Record<PaymentType, string> = {
+  cxc: 'bg-slate-100 text-slate-600',
+  direct: 'bg-emerald-50 text-emerald-700',
+  courtesy: 'bg-purple-50 text-purple-700',
 }
 
 const OPERATIONAL_EVENT_LABELS: Record<string, string> = {
@@ -50,6 +107,9 @@ const OPERATIONAL_EVENT_LABELS: Record<string, string> = {
   service_cancelled: 'Servicio cancelado',
   service_no_show: 'Pasajero no se presentó',
   financial_closed: 'Cierre financiero registrado',
+  waiting_time_registered: 'Tiempo de espera registrado',
+  driver_trip_confirmed: 'Viaje confirmado por el chofer',
+  authorized_amount_set: 'Monto autorizado',
 }
 
 // ---------- Passenger Link ----------
@@ -86,15 +146,700 @@ function PassengerLinkSection({ token }: { token: string }) {
   )
 }
 
-// ---------- Detail Modal ----------
+// ---------- Tramos tab ----------
+
+function TramosTab({ itinerary, loading, error, currentReservationId, onChanged, vehicles, drivers }: {
+  itinerary: ItineraryView | null
+  loading: boolean
+  error: string
+  currentReservationId: string
+  onChanged: () => Promise<void>
+  vehicles: VehicleSummary[]
+  drivers: DriverSummary[]
+}) {
+  const [busy, setBusy] = useState(false)
+  const [actionError, setActionError] = useState('')
+  const [expandedSegments, setExpandedSegments] = useState<Set<string>>(new Set())
+  const [editingManifest, setEditingManifest] = useState(false)
+  const [draftPassengers, setDraftPassengers] = useState<Array<{
+    key: string; passengerId?: string; name: string; phone?: string; email?: string
+  }>>([])
+  const [draftAssignments, setDraftAssignments] = useState<Record<string, string[]>>({})
+  const [newPassengerName, setNewPassengerName] = useState('')
+  const [mergeCandidates, setMergeCandidates] = useState<MergeCandidate[]>([])
+  const [mergeOpen, setMergeOpen] = useState(false)
+  const [mergeTargetSegmentId, setMergeTargetSegmentId] = useState<string | null>(null)
+  if (loading) return <Spinner className="py-12" />
+  if (error) return <p className="text-red-500 text-sm">{error}</p>
+  if (!itinerary) return null
+
+  async function issueNote() {
+    if (!window.confirm('¿Emitir la Nota con este desglose? Después de emitirla solo podrá cancelarse y reemitirse.')) return
+    setBusy(true); setActionError('')
+    try {
+      await api.reservations.issueNote(itinerary!.id)
+      await onChanged()
+    } catch (e) {
+      setActionError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function cancelNote() {
+    const reason = window.prompt('Motivo de cancelación de la Nota:')
+    if (!reason || reason.trim().length < 3) return
+    setBusy(true); setActionError('')
+    try {
+      await api.reservations.cancelNote(itinerary!.note!.id, reason.trim())
+      await onChanged()
+    } catch (e) {
+      setActionError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function beginManifestEdit() {
+    setDraftPassengers(itinerary!.passengerManifest.map(passenger => ({
+      key: passenger.id,
+      passengerId: passenger.passengerId ?? undefined,
+      name: passenger.name,
+      phone: passenger.phone ?? undefined,
+      email: passenger.email ?? undefined,
+    })))
+    setDraftAssignments(Object.fromEntries(itinerary!.segments.map(segment => [
+      segment.id,
+      segment.passengerAllocations.map(allocation => allocation.itineraryPassengerId),
+    ])))
+    setEditingManifest(true)
+    setActionError('')
+  }
+
+  function addDraftPassenger() {
+    const name = newPassengerName.trim()
+    if (name.length < 2) return
+    const key = `new-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    setDraftPassengers(current => [...current, { key, name }])
+    setNewPassengerName('')
+  }
+
+  function removeDraftPassenger(key: string) {
+    setDraftPassengers(current => current.filter(passenger => passenger.key !== key))
+    setDraftAssignments(current => Object.fromEntries(
+      Object.entries(current).map(([reservationId, keys]) => [reservationId, keys.filter(item => item !== key)]),
+    ))
+  }
+
+  async function saveManifest() {
+    if (draftPassengers.length === 0 || itinerary!.segments.some(segment => (draftAssignments[segment.id] ?? []).length === 0)) {
+      setActionError('Cada tramo debe conservar al menos un pasajero identificado.')
+      return
+    }
+    setBusy(true)
+    setActionError('')
+    try {
+      await api.reservations.updateManifest(itinerary!.id, {
+        passengers: draftPassengers,
+        segments: itinerary!.segments.map(segment => ({
+          reservationId: segment.id,
+          passengerKeys: draftAssignments[segment.id] ?? [],
+        })),
+      })
+      setEditingManifest(false)
+      await onChanged()
+    } catch (e) {
+      setActionError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function openMerge(targetSegmentId: string | null) {
+    setBusy(true)
+    setActionError('')
+    try {
+      const result = await api.reservations.mergeCandidates(itinerary!.id)
+      setMergeCandidates(result.candidates as MergeCandidate[])
+      setMergeTargetSegmentId(targetSegmentId)
+      setMergeOpen(true)
+    } catch (reason) {
+      setActionError((reason as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function reverseActiveMerge() {
+    if (!itinerary!.activeMerge || !window.confirm('¿Deshacer el merge más reciente y restaurar ambos servicios?')) return
+    setBusy(true); setActionError('')
+    try {
+      await api.reservations.reverseMerge(itinerary!.activeMerge.id)
+      await onChanged()
+    } catch (reason) {
+      setActionError((reason as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Servicio</p>
+          <p className="font-medium text-divoc-ink">{itinerary.folio}</p>
+        </div>
+        <div className="flex items-center gap-2">
+          {!itinerary.mergedInto && (
+            <button type="button" onClick={() => openMerge(null)} disabled={busy}
+              className="rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40">
+              Fusionar servicio
+            </button>
+          )}
+          {itinerary.activeMerge?.canReverse && (
+            <button type="button" onClick={reverseActiveMerge} disabled={busy}
+              className="rounded-lg border border-violet-200 px-3 py-1.5 text-xs font-semibold text-violet-700 disabled:opacity-40">
+              Deshacer merge
+            </button>
+          )}
+          <button type="button" onClick={beginManifestEdit} disabled={itinerary.manifestLocked}
+            className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-divoc-ink disabled:opacity-40">
+            Editar pasajeros
+          </button>
+          <span className="text-xs px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium">
+            {itinerary.closedSegmentCount}/{itinerary.segmentCount} tramos cerrados
+          </span>
+        </div>
+      </div>
+
+      {itinerary.mergedInto && (
+        <div className="rounded-xl border border-violet-200 bg-violet-50 px-4 py-3 text-sm text-violet-700">
+          Este servicio fue fusionado en <span className="font-semibold">{itinerary.mergedInto.folio}</span>.
+        </div>
+      )}
+
+      {!itinerary.manifestComplete && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-700">
+          El manifiesto histórico está incompleto. Capture los ocupantes faltantes para obtener un reparto íntegro.
+        </div>
+      )}
+
+      {editingManifest && (
+        <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="min-w-[220px] flex-1">
+              <label className="mb-1 block text-xs font-medium text-slate-500">Agregar pasajero de una sola ocasión</label>
+              <input value={newPassengerName} onChange={event => setNewPassengerName(event.target.value)}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" placeholder="Nombre completo" />
+            </div>
+            <button type="button" onClick={addDraftPassenger}
+              className="rounded-lg bg-divoc-navy px-3 py-2 text-xs font-semibold text-white">Agregar</button>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {draftPassengers.map(passenger => (
+              <span key={passenger.key} className="flex items-center gap-2 rounded-full bg-white px-3 py-1.5 text-sm">
+                {passenger.name}
+                <button type="button" onClick={() => removeDraftPassenger(passenger.key)}
+                  className="text-slate-400 hover:text-red-500">×</button>
+              </span>
+            ))}
+          </div>
+          <div className="space-y-3">
+            {itinerary.segments.map(segment => (
+              <div key={segment.id} className="rounded-lg border border-slate-200 bg-white p-3">
+                <p className="mb-2 text-xs font-semibold text-divoc-ink">Tramo {segment.sequence} · {segment.folio}</p>
+                <div className="flex flex-wrap gap-x-4 gap-y-2">
+                  {draftPassengers.map(passenger => (
+                    <label key={passenger.key} className="flex items-center gap-2 text-sm text-slate-600">
+                      <input type="checkbox"
+                        checked={(draftAssignments[segment.id] ?? []).includes(passenger.key)}
+                        onChange={event => setDraftAssignments(current => {
+                          const keys = current[segment.id] ?? []
+                          return {
+                            ...current,
+                            [segment.id]: event.target.checked
+                              ? [...keys, passenger.key]
+                              : keys.filter(key => key !== passenger.key),
+                          }
+                        })} />
+                      {passenger.name}
+                    </label>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setEditingManifest(false)}
+              className="rounded-lg border border-slate-200 px-3 py-2 text-xs">Cancelar</button>
+            <button type="button" onClick={saveManifest} disabled={busy}
+              className="rounded-lg bg-divoc-gold px-3 py-2 text-xs font-semibold text-divoc-navy disabled:opacity-40">
+              Guardar manifiesto
+            </button>
+          </div>
+        </div>
+      )}
+
+      {itinerary.nextPendingSegment && (
+        <div className="rounded-xl border border-divoc-gold/30 bg-amber-50 p-3">
+          <p className="text-xs font-semibold text-amber-700 uppercase tracking-wide mb-1">Próximo tramo</p>
+          <p className="text-sm text-divoc-ink">
+            Tramo {itinerary.nextPendingSegment.sequence} · Folio {itinerary.nextPendingSegment.folio} · {fmt.datetime(itinerary.nextPendingSegment.scheduledAt)}
+          </p>
+        </div>
+      )}
+
+      <div className="overflow-x-auto -mx-2">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left text-xs text-slate-400 uppercase tracking-wide">
+              <th className="px-2 py-1.5">#</th>
+              <th className="w-8 px-1 py-1.5"><span className="sr-only">Desglose</span></th>
+              <th className="px-2 py-1.5">Folio</th>
+              <th className="px-2 py-1.5">Fecha</th>
+              <th className="px-2 py-1.5">Estado</th>
+              <th className="px-2 py-1.5 text-right">Presupuesto</th>
+              <th className="px-2 py-1.5 text-right">WT</th>
+              <th className="px-2 py-1.5 text-right">Ajuste</th>
+              <th className="px-2 py-1.5 text-right">Tarifa</th>
+              <th className="px-2 py-1.5 text-right">Propina</th>
+              <th className="px-2 py-1.5 text-right">Total</th>
+              <th className="px-2 py-1.5"><span className="sr-only">Acciones</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {itinerary.segments.map(seg => (
+              <Fragment key={seg.id}>
+              <tr className={`border-t border-slate-100 ${seg.id === currentReservationId ? 'bg-divoc-gold/5' : ''}`}>
+                <td className="px-2 py-2 text-slate-500">{seg.sequence}</td>
+                <td className="px-1 py-2">
+                  <button type="button" onClick={() => setExpandedSegments(current => {
+                    const next = new Set(current)
+                    if (next.has(seg.id)) next.delete(seg.id)
+                    else next.add(seg.id)
+                    return next
+                  })} className="rounded p-1 text-slate-400 hover:bg-slate-100" aria-label="Mostrar desglose por pasajero">
+                    {expandedSegments.has(seg.id) ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                  </button>
+                </td>
+                <td className="px-2 py-2 font-mono text-xs text-divoc-ink">{seg.folio}</td>
+                <td className="px-2 py-2 text-slate-600 whitespace-nowrap">{fmt.datetime(seg.scheduledAt)}</td>
+                <td className="px-2 py-2">
+                  <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium whitespace-nowrap ${seg.isClosed ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
+                    {seg.isClosed ? 'Cerrado' : 'Abierto'}
+                  </span>
+                </td>
+                <td className="px-2 py-2 text-right text-divoc-ink whitespace-nowrap">{seg.budgetAmount ? fmt.currencyDecimal(seg.budgetAmount) : '—'}</td>
+                <td className="px-2 py-2 text-right text-divoc-ink whitespace-nowrap">{seg.waitingCost ? fmt.currencyDecimal(seg.waitingCost) : '—'}</td>
+                <td className="px-2 py-2 text-right text-divoc-ink whitespace-nowrap">{seg.adjustment ? fmt.currencyDecimal(seg.adjustment) : '—'}</td>
+                <td className="px-2 py-2 text-right text-divoc-ink whitespace-nowrap">{seg.service ? fmt.currencyDecimal(seg.service.fare) : '—'}</td>
+                <td className="px-2 py-2 text-right text-divoc-ink whitespace-nowrap">{seg.service ? fmt.currencyDecimal(seg.service.tip) : '—'}</td>
+                <td className="px-2 py-2 text-right font-semibold text-divoc-ink whitespace-nowrap">{seg.service ? fmt.currencyDecimal(seg.service.total) : '—'}</td>
+                <td className="px-2 py-2">
+                  {['pending', 'confirmed', 'assigned'].includes(seg.status) && !itinerary.mergedInto && (
+                    <button type="button" onClick={() => openMerge(seg.id)}
+                      className="rounded-lg border border-violet-200 px-2 py-1 text-[11px] font-semibold text-violet-700">
+                      Fusionar
+                    </button>
+                  )}
+                </td>
+              </tr>
+              {expandedSegments.has(seg.id) && (
+                <tr className="bg-slate-50/70">
+                  <td colSpan={12} className="px-10 py-3">
+                    <table className="w-full text-xs">
+                      <thead><tr className="text-left uppercase tracking-wide text-slate-400">
+                        <th className="py-1">Pasajero</th>
+                        <th className="py-1 text-right">Presupuesto asignado</th>
+                        <th className="py-1 text-right">Total final asignado</th>
+                      </tr></thead>
+                      <tbody>
+                        {seg.passengerAllocations.map(allocation => (
+                          <tr key={allocation.itineraryPassengerId} className="border-t border-slate-200">
+                            <td className="py-2 font-medium text-divoc-ink">{allocation.name}</td>
+                            <td className="py-2 text-right">{allocation.budgetAmount ? fmt.currencyDecimal(allocation.budgetAmount) : '—'}</td>
+                            <td className="py-2 text-right">{allocation.finalAmount ? fmt.currencyDecimal(allocation.finalAmount) : '—'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </td>
+                </tr>
+              )}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="overflow-hidden rounded-xl border border-slate-200">
+        <div className="bg-slate-50 px-4 py-3">
+          <p className="text-sm font-semibold text-divoc-ink">Acumulado por pasajero</p>
+          <p className="text-xs text-slate-400">Presupuesto planeado y total final cerrado en todo el servicio.</p>
+        </div>
+        <table className="w-full text-sm">
+          <thead><tr className="border-t border-slate-200 text-left text-xs uppercase tracking-wide text-slate-400">
+            <th className="px-4 py-2">Pasajero</th><th className="px-4 py-2 text-center">Tramos</th>
+            <th className="px-4 py-2 text-right">Presupuesto</th><th className="px-4 py-2 text-right">Total final</th>
+          </tr></thead>
+          <tbody>
+            {itinerary.passengerTotals.map(passenger => (
+              <tr key={passenger.itineraryPassengerId} className="border-t border-slate-100">
+                <td className="px-4 py-2 font-medium text-divoc-ink">{passenger.name}</td>
+                <td className="px-4 py-2 text-center text-slate-500">{passenger.segmentCount}</td>
+                <td className="px-4 py-2 text-right">{passenger.budgetTotal ? fmt.currencyDecimal(passenger.budgetTotal) : '—'}</td>
+                <td className="px-4 py-2 text-right font-semibold">{fmt.currencyDecimal(passenger.finalTotal)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className={`rounded-xl p-4 border ${itinerary.note?.status === 'issued' ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50'}`}>
+        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+          {itinerary.note?.status === 'issued'
+            ? `Nota emitida · ${itinerary.note.folio} · versión ${itinerary.note.version}`
+            : 'Cierre del Servicio'}
+        </p>
+        <div className="grid grid-cols-2 gap-2 text-sm md:grid-cols-6">
+          <div><p className="text-xs text-slate-400">Presupuesto</p><p className="font-medium">{itinerary.totals.budgetTotal ? fmt.currencyDecimal(itinerary.totals.budgetTotal) : '—'}</p></div>
+          <div><p className="text-xs text-slate-400">WT</p><p className="font-medium">{fmt.currencyDecimal(itinerary.totals.waitingCostTotal)}</p></div>
+          <div><p className="text-xs text-slate-400">Ajuste</p><p className="font-medium">{itinerary.totals.adjustmentTotal ? fmt.currencyDecimal(itinerary.totals.adjustmentTotal) : '—'}</p></div>
+          <div><p className="text-xs text-slate-400">Tarifa cerrada</p><p className="font-medium">{fmt.currencyDecimal(itinerary.totals.fareTotal)}</p></div>
+          <div><p className="text-xs text-slate-400">Propinas</p><p className="font-medium">{fmt.currencyDecimal(itinerary.totals.tipTotal)}</p></div>
+          <div><p className="text-xs text-slate-400">Nota</p><p className="text-lg font-bold">{fmt.currencyDecimal(itinerary.totals.noteTotal)}</p></div>
+        </div>
+        <p className="mt-2 text-xs text-slate-500">Presupuesto + WT + Ajuste + Propinas = Nota</p>
+        {actionError && <p className="mt-2 text-xs text-red-600">{actionError}</p>}
+        <div className="mt-3 flex flex-wrap gap-2">
+          {itinerary.note?.status === 'issued' ? (
+            <>
+              <button onClick={() => api.exports.serviceNote(itinerary.note!.id, 'pdf')}
+                className="rounded-lg bg-divoc-navy px-3 py-2 text-xs font-semibold text-white">Descargar Nota PDF</button>
+              <button onClick={cancelNote} disabled={busy}
+                className="rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-600 disabled:opacity-40">Cancelar Nota</button>
+            </>
+          ) : (
+            <button onClick={issueNote} disabled={!itinerary.eligibleForNote || busy}
+              className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">
+              {busy ? 'Emitiendo…' : 'Revisar y emitir Nota'}
+            </button>
+          )}
+        </div>
+        {!itinerary.eligibleForNote && itinerary.note?.status !== 'issued' && (
+          <p className="mt-2 text-xs text-amber-700">{itinerary.noteBlockReason ?? 'El Servicio aún no está listo para emitir Nota.'}</p>
+        )}
+      </div>
+
+      {mergeOpen && (
+        <MergeWizard
+          itinerary={itinerary}
+          candidates={mergeCandidates}
+          vehicles={vehicles}
+          drivers={drivers}
+          targetSegmentId={mergeTargetSegmentId}
+          onClose={() => setMergeOpen(false)}
+          onMerged={onChanged}
+        />
+      )}
+    </div>
+  )
+}
+
+// ---------- Detail Drawer ----------
+
+interface ReservationEditFormProps {
+  reservation: ReservationDetail
+  clients: ClientSummary[]
+  busy: boolean
+  onCancel: () => void
+  onSave: (payload: UpdateReservationPayload) => Promise<void>
+}
+
+interface ReservationEditValues {
+  passengerName: string
+  passengerPhone: string
+  passengerEmail: string
+  clientId: string
+  scheduledAt: string
+  scheduledEndAt: string
+  isMultiDay: boolean
+  pickup: string
+  dropoff: string
+  passengers: string
+  luggage: string
+  category: string
+  dispositionHours: string
+  waitingHours: string
+  paymentType: PaymentType
+  budgetAmount: string
+  notes: string
+  internalNotes: string
+}
+
+function toDateTimeLocal(value: string | null): string {
+  if (!value) return ''
+  const date = new Date(value)
+  const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
+  return localDate.toISOString().slice(0, 16)
+}
+
+function ReservationEditForm({ reservation, clients, busy, onCancel, onSave }: ReservationEditFormProps) {
+  const [values, setValues] = useState<ReservationEditValues>(() => ({
+    passengerName: reservation.passengerName,
+    passengerPhone: reservation.passengerPhone ?? '',
+    passengerEmail: reservation.passengerEmail ?? '',
+    clientId: reservation.client?.id ?? '',
+    scheduledAt: toDateTimeLocal(reservation.scheduledAt),
+    scheduledEndAt: toDateTimeLocal(reservation.scheduledEndAt),
+    isMultiDay: reservation.isMultiDay,
+    pickup: reservation.pickup,
+    dropoff: reservation.dropoff,
+    passengers: String(reservation.passengers),
+    luggage: String(reservation.luggage),
+    category: reservation.category ?? '',
+    dispositionHours: reservation.dispositionHours ? String(reservation.dispositionHours) : '',
+    waitingHours: reservation.waitingHours ?? '',
+    paymentType: reservation.paymentType,
+    budgetAmount: reservation.budgetAmount ?? '',
+    notes: reservation.notes ?? '',
+    internalNotes: reservation.internalNotes ?? '',
+  }))
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+
+  function setField<K extends keyof ReservationEditValues>(field: K, value: ReservationEditValues[K]) {
+    setValues(current => ({ ...current, [field]: value }))
+    setFieldErrors(current => {
+      if (!current[field]) return current
+      const next = { ...current }
+      delete next[field]
+      return next
+    })
+  }
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const payload = {
+      passengerName: values.passengerName.trim(),
+      passengerPhone: values.passengerPhone.trim() || null,
+      passengerEmail: values.passengerEmail.trim() || null,
+      clientId: values.clientId || null,
+      scheduledAt: values.scheduledAt ? new Date(values.scheduledAt).toISOString() : '',
+      scheduledEndAt: values.isMultiDay && values.scheduledEndAt
+        ? new Date(values.scheduledEndAt).toISOString()
+        : null,
+      isMultiDay: values.isMultiDay,
+      pickup: values.pickup.trim(),
+      dropoff: values.dropoff.trim(),
+      passengers: Number(values.passengers),
+      luggage: Number(values.luggage),
+      category: values.category || null,
+      dispositionHours: values.category === 'disposicion' && values.dispositionHours
+        ? Number(values.dispositionHours)
+        : null,
+      waitingHours: values.waitingHours === '' ? null : Number(values.waitingHours),
+      paymentType: values.paymentType,
+      budgetAmount: values.budgetAmount === '' ? null : Number(values.budgetAmount),
+      notes: values.notes.trim() || null,
+      internalNotes: values.internalNotes.trim() || null,
+    }
+
+    const parsed = updateReservationSchema.safeParse(payload)
+    if (!parsed.success) {
+      const errors: Record<string, string> = {}
+      for (const issue of parsed.error.issues) {
+        const field = String(issue.path[0] ?? 'form')
+        if (!errors[field]) errors[field] = issue.message
+      }
+      if (values.isMultiDay && !values.scheduledEndAt) {
+        errors.scheduledEndAt = 'La fecha y hora final es requerida para un servicio multidía.'
+      }
+      if (values.category === 'disposicion' && !values.dispositionHours) {
+        errors.dispositionHours = 'Seleccione 8 o 12 horas de disposición.'
+      }
+      setFieldErrors(errors)
+      return
+    }
+
+    if (values.isMultiDay && !values.scheduledEndAt) {
+      setFieldErrors({ scheduledEndAt: 'La fecha y hora final es requerida para un servicio multidía.' })
+      return
+    }
+    if (values.category === 'disposicion' && !values.dispositionHours) {
+      setFieldErrors({ dispositionHours: 'Seleccione 8 o 12 horas de disposición.' })
+      return
+    }
+
+    setFieldErrors({})
+    await onSave(parsed.data)
+  }
+
+  const inputClass = 'w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-gold/40'
+  const labelClass = 'mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-400'
+  const errorClass = 'mt-1 text-xs text-red-500'
+
+  return (
+    <form onSubmit={submit} className="mb-6 rounded-xl border border-divoc-gold/30 bg-amber-50/40 p-4">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <div>
+          <p className="text-sm font-semibold text-divoc-ink">Editar reservación</p>
+          <p className="text-xs text-slate-500">Los cambios se aplicarán únicamente a este tramo.</p>
+        </div>
+        <span className="text-xs font-medium text-slate-400">{reservation.folio}</span>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="md:col-span-2">
+          <label className={labelClass}>Nombre del pasajero *</label>
+          <input className={inputClass} value={values.passengerName} onChange={e => setField('passengerName', e.target.value)} />
+          {fieldErrors.passengerName && <p className={errorClass}>{fieldErrors.passengerName}</p>}
+        </div>
+        <div>
+          <label className={labelClass}>Teléfono</label>
+          <input className={inputClass} value={values.passengerPhone} onChange={e => setField('passengerPhone', e.target.value)} />
+          {fieldErrors.passengerPhone && <p className={errorClass}>{fieldErrors.passengerPhone}</p>}
+        </div>
+        <div>
+          <label className={labelClass}>Correo</label>
+          <input type="email" className={inputClass} value={values.passengerEmail} onChange={e => setField('passengerEmail', e.target.value)} />
+          {fieldErrors.passengerEmail && <p className={errorClass}>{fieldErrors.passengerEmail}</p>}
+        </div>
+        <div className="md:col-span-2">
+          <label className={labelClass}>Cliente</label>
+          <select className={inputClass} value={values.clientId} onChange={e => setField('clientId', e.target.value)}>
+            <option value="">Sin cliente asociado</option>
+            {reservation.client && !clients.some(client => client.id === reservation.client?.id) && (
+              <option value={reservation.client.id}>{reservation.client.name}</option>
+            )}
+            {clients.map(client => (
+              <option key={client.id} value={client.id}>{client.commercialName ?? client.name}</option>
+            ))}
+          </select>
+          {fieldErrors.clientId && <p className={errorClass}>{fieldErrors.clientId}</p>}
+        </div>
+        <div>
+          <label className={labelClass}>Fecha y hora de inicio *</label>
+          <input type="datetime-local" className={inputClass} value={values.scheduledAt} onChange={e => setField('scheduledAt', e.target.value)} />
+          {fieldErrors.scheduledAt && <p className={errorClass}>{fieldErrors.scheduledAt}</p>}
+        </div>
+        <div className="flex items-end pb-2">
+          <label className="flex items-center gap-2 text-sm font-medium text-divoc-ink">
+            <input type="checkbox" checked={values.isMultiDay} onChange={e => setField('isMultiDay', e.target.checked)} />
+            Servicio multidía
+          </label>
+        </div>
+        {values.isMultiDay && (
+          <div>
+            <label className={labelClass}>Fecha y hora final *</label>
+            <input type="datetime-local" className={inputClass} value={values.scheduledEndAt} onChange={e => setField('scheduledEndAt', e.target.value)} />
+            {fieldErrors.scheduledEndAt && <p className={errorClass}>{fieldErrors.scheduledEndAt}</p>}
+          </div>
+        )}
+        <div className={values.isMultiDay ? '' : 'md:col-span-2'}>
+          <label className={labelClass}>Categoría</label>
+          <select className={inputClass} value={values.category} onChange={e => setField('category', e.target.value)}>
+            <option value="">Sin categoría</option>
+            {TRIP_CATEGORIES.map(category => <option key={category} value={category}>{TRIP_CATEGORY_LABELS[category]}</option>)}
+          </select>
+          {fieldErrors.category && <p className={errorClass}>{fieldErrors.category}</p>}
+        </div>
+        {values.category === 'disposicion' && (
+          <div>
+            <label className={labelClass}>Horas de disposición *</label>
+            <select className={inputClass} value={values.dispositionHours} onChange={e => setField('dispositionHours', e.target.value)}>
+              <option value="">Seleccione una duración</option>
+              {DISPOSITION_HOURS_OPTIONS.map(hours => <option key={hours} value={hours}>{hours} horas</option>)}
+            </select>
+            {fieldErrors.dispositionHours && <p className={errorClass}>{fieldErrors.dispositionHours}</p>}
+          </div>
+        )}
+        <div className="md:col-span-2">
+          <label className={labelClass}>Origen *</label>
+          <textarea rows={2} className={`${inputClass} resize-none`} value={values.pickup} onChange={e => setField('pickup', e.target.value)} />
+          {fieldErrors.pickup && <p className={errorClass}>{fieldErrors.pickup}</p>}
+        </div>
+        <div className="md:col-span-2">
+          <label className={labelClass}>Destino *</label>
+          <textarea rows={2} className={`${inputClass} resize-none`} value={values.dropoff} onChange={e => setField('dropoff', e.target.value)} />
+          {fieldErrors.dropoff && <p className={errorClass}>{fieldErrors.dropoff}</p>}
+        </div>
+        <div>
+          <label className={labelClass}>Pasajeros *</label>
+          <input type="number" min="1" max="20" className={inputClass} value={values.passengers} onChange={e => setField('passengers', e.target.value)} />
+          {fieldErrors.passengers && <p className={errorClass}>{fieldErrors.passengers}</p>}
+        </div>
+        <div>
+          <label className={labelClass}>Equipaje</label>
+          <input type="number" min="0" max="20" className={inputClass} value={values.luggage} onChange={e => setField('luggage', e.target.value)} />
+          {fieldErrors.luggage && <p className={errorClass}>{fieldErrors.luggage}</p>}
+        </div>
+        <div>
+          <label className={labelClass}>Espera cotizada (horas)</label>
+          <input type="number" min="0" max="48" step="0.5" className={inputClass} value={values.waitingHours} onChange={e => setField('waitingHours', e.target.value)} />
+          {fieldErrors.waitingHours && <p className={errorClass}>{fieldErrors.waitingHours}</p>}
+        </div>
+        <div>
+          <label className={labelClass}>Tipo de pago *</label>
+          <select className={inputClass} value={values.paymentType} onChange={e => setField('paymentType', e.target.value as PaymentType)}>
+            {PAYMENT_TYPES.map(type => <option key={type} value={type}>{PAYMENT_TYPE_LABELS[type]}</option>)}
+          </select>
+          {fieldErrors.paymentType && <p className={errorClass}>{fieldErrors.paymentType}</p>}
+        </div>
+        <div className="md:col-span-2">
+          <label className={labelClass}>Presupuesto del tramo (MXN)</label>
+          <input
+            type="number"
+            min="0"
+            max="999999.99"
+            step="0.01"
+            className={inputClass}
+            value={values.budgetAmount}
+            onChange={e => setField('budgetAmount', e.target.value)}
+            placeholder="Capture la cotización para evaluar el límite de crédito"
+          />
+          <p className="mt-1 text-xs text-slate-400">
+            En servicios CxC, guardar este importe revisa el crédito del cliente sin bloquear la reservación.
+          </p>
+          {fieldErrors.budgetAmount && <p className={errorClass}>{fieldErrors.budgetAmount}</p>}
+        </div>
+        <div className="md:col-span-2">
+          <label className={labelClass}>Notas del servicio</label>
+          <textarea rows={2} className={`${inputClass} resize-none`} value={values.notes} onChange={e => setField('notes', e.target.value)} />
+          {fieldErrors.notes && <p className={errorClass}>{fieldErrors.notes}</p>}
+        </div>
+        <div className="md:col-span-2">
+          <label className={labelClass}>Notas internas</label>
+          <textarea rows={2} className={`${inputClass} resize-none`} value={values.internalNotes} onChange={e => setField('internalNotes', e.target.value)} />
+          {fieldErrors.internalNotes && <p className={errorClass}>{fieldErrors.internalNotes}</p>}
+        </div>
+      </div>
+
+      <div className="mt-5 flex flex-wrap gap-2 border-t border-divoc-gold/20 pt-4">
+        <button type="submit" disabled={busy}
+          className="flex items-center gap-1.5 rounded-xl bg-divoc-gold px-4 py-2 text-sm font-semibold text-divoc-navy transition hover:opacity-90 disabled:opacity-40">
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+          Guardar cambios
+        </button>
+        <button type="button" onClick={onCancel} disabled={busy}
+          className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm text-slate-600 transition hover:border-slate-300 disabled:opacity-40">
+          Cancelar edición
+        </button>
+      </div>
+    </form>
+  )
+}
 
 function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => void; onUpdated: () => void }) {
+  const { notifications } = useNotifications()
   const [res, setRes] = useState<ReservationDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [drivers, setDrivers] = useState<DriverSummary[]>([])
   const [vehicles, setVehicles] = useState<VehicleSummary[]>([])
+  const [clients, setClients] = useState<ClientSummary[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [isEditing, setIsEditing] = useState(false)
   const [cancelReason, setCancelReason] = useState('')
   const [showCancel, setShowCancel] = useState(false)
   const [showAssign, setShowAssign] = useState(false)
@@ -107,6 +852,10 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
   const [events, setEvents] = useState<ReservationEvent[]>([])
   const [correctionReason, setCorrectionReason] = useState('')
   const [assignWarnings, setAssignWarnings] = useState<string[]>([])
+  const [activeTab, setActiveTab] = useState('detalles')
+  const [itinerary, setItinerary] = useState<ItineraryView | null>(null)
+  const [itineraryLoading, setItineraryLoading] = useState(false)
+  const [itineraryError, setItineraryError] = useState('')
 
   useEffect(() => {
     api.reservations.get(id).then(r => {
@@ -117,7 +866,38 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
 
     api.drivers.list({ status: 'available', limit: 100 }).then(d => setDrivers(d.data)).catch(() => {})
     api.vehicles.list({ status: 'available', limit: 100 }).then(v => setVehicles(v.data)).catch(() => {})
+    api.clients.list({ limit: 100 }).then(c => setClients(c.data)).catch(() => {})
   }, [id])
+
+  // Switching between reservations shouldn't leave the previous one's tab/tramos state showing
+  useEffect(() => {
+    setActiveTab('detalles')
+    setIsEditing(false)
+    setItinerary(null)
+    setItineraryError('')
+  }, [id])
+
+  useEffect(() => {
+    if (activeTab !== 'servicio' || itinerary || itineraryLoading) return
+    setItineraryLoading(true)
+    api.reservations.getItinerary(id)
+      .then(r => setItinerary(r.itinerary))
+      .catch(e => setItineraryError((e as Error).message))
+      .finally(() => setItineraryLoading(false))
+  }, [activeTab, id, itinerary, itineraryLoading])
+
+  async function refreshItinerary() {
+    setItineraryLoading(true)
+    setItineraryError('')
+    try {
+      const result = await api.reservations.getItinerary(id)
+      setItinerary(result.itinerary)
+    } catch (e) {
+      setItineraryError((e as Error).message)
+    } finally {
+      setItineraryLoading(false)
+    }
+  }
 
   async function action(fn: () => Promise<{ reservation: ReservationDetail }>) {
     setBusy(true); setError('')
@@ -134,16 +914,57 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
     }
   }
 
-  if (loading) return <Modal title="Reservación" onClose={onClose}><Spinner className="py-12" /></Modal>
-  if (!res) return <Modal title="Error" onClose={onClose}><p className="text-red-500 text-sm">{error}</p></Modal>
+  async function saveReservation(payload: UpdateReservationPayload) {
+    setBusy(true)
+    setError('')
+    try {
+      const result = await api.reservations.update(id, payload)
+      setRes(result.reservation)
+      setIsEditing(false)
+      api.reservations.events(id).then(response => setEvents(response.events)).catch(() => {})
+      onUpdated()
+    } catch (saveError) {
+      setError((saveError as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (loading) return <Drawer title="Reservación" onClose={onClose}><Spinner className="py-12" /></Drawer>
+  if (!res) return <Drawer title="Error" onClose={onClose}><p className="text-red-500 text-sm">{error}</p></Drawer>
 
   const s = res.status
+  const reservationNotifications = notifications.filter(notification => (
+    notification.reservation?.id === id && notification.status !== 'resolved'
+  ))
+  const showTramosTab = res.itinerary.segmentCount > 1
+  const tabs = [
+    { key: 'detalles', label: 'Detalles y acciones' },
+    { key: 'bitacora', label: 'Bitácora' },
+    { key: 'servicio', label: showTramosTab ? 'Servicio y tramos' : 'Cierre del servicio' },
+  ]
 
   return (
-    <Modal title={`Reservación ${res.folio}`} onClose={onClose} size="xl">
+    <Drawer
+      title={`Reservación ${res.folio}`}
+      subtitle={showTramosTab ? `Servicio ${res.itinerary.folio} · tramo ${res.itinerarySequence}/${res.itinerary.segmentCount}` : undefined}
+      onClose={onClose}
+      width="xl"
+      tabs={tabs}
+      activeTab={activeTab}
+      onTabChange={setActiveTab}
+    >
       {error && (
         <div className="mb-4 flex items-center gap-2 bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-red-600 text-sm">
           <AlertCircle className="w-4 h-4 shrink-0" /> {error}
+        </div>
+      )}
+
+      {reservationNotifications.length > 0 && (
+        <div className="mb-5 space-y-3">
+          {reservationNotifications.map(notification => (
+            <NotificationCard key={notification.id} notification={notification} />
+          ))}
         </div>
       )}
 
@@ -162,6 +983,8 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
         </div>
       )}
 
+      {activeTab === 'detalles' && (
+      <>
       {/* Status + Channel */}
       <div className="flex items-center gap-3 mb-6">
         <StatusBadge status={res.status} />
@@ -176,8 +999,42 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
         {res.channel === 'web' && (
           <span className="text-xs px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700 font-bold">WEB</span>
         )}
+        <WaitingTimeBadge
+          sessionType={res.waitingTimeSessionType}
+          sessionStartedAt={res.waitingTimeSessionStartedAt}
+          marksCount={res.waitingTimeMarksCount}
+        />
+        {!isEditing && ['pending', 'confirmed'].includes(res.status) && (
+          <button
+            onClick={() => {
+              setError('')
+              setShowAssign(false)
+              setShowCancel(false)
+              setIsEditing(true)
+            }}
+            disabled={busy}
+            className="ml-auto flex items-center gap-1.5 rounded-xl border border-divoc-gold/40 px-3 py-2 text-sm font-semibold text-divoc-ink transition hover:bg-amber-50 disabled:opacity-40"
+          >
+            <Pencil className="h-4 w-4 text-divoc-gold" />
+            Editar reservación
+          </button>
+        )}
       </div>
 
+      {isEditing ? (
+        <ReservationEditForm
+          key={res.id}
+          reservation={res}
+          clients={clients}
+          busy={busy}
+          onCancel={() => {
+            setError('')
+            setIsEditing(false)
+          }}
+          onSave={saveReservation}
+        />
+      ) : (
+      <>
       {/* Two-column info */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4 text-sm mb-6">
         <div>
@@ -202,23 +1059,43 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-0.5">Pasajeros / Equipaje</p>
           <p className="text-divoc-ink">{res.passengers} pax · {res.luggage} maletas</p>
         </div>
-        {(res.category || res.directPayment || res.isMultiDay) && (
-          <div className="md:col-span-2 flex flex-wrap gap-2">
-            {res.category && (
-              <span className="text-xs px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-medium">
-                {TRIP_CATEGORY_LABELS[res.category]}
-              </span>
-            )}
-            {res.directPayment && (
-              <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-medium">
-                Cobro directo
-              </span>
-            )}
-            {res.isMultiDay && (
-              <span className="text-xs px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 font-medium">
-                Multi-día{res.scheduledEndAt ? ` · hasta ${fmt.date(res.scheduledEndAt)}` : ''}
-              </span>
-            )}
+        {res.budgetAmount !== null && (
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-0.5">Presupuesto del tramo</p>
+            <p className="text-divoc-ink">{fmt.currencyDecimal(res.budgetAmount)}</p>
+          </div>
+        )}
+        <div className="md:col-span-2 flex flex-wrap gap-2">
+          {res.category && (
+            <span className="text-xs px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-medium">
+              {TRIP_CATEGORY_LABELS[res.category]}
+              {res.dispositionHours ? ` · ${res.dispositionHours}h` : ''}
+            </span>
+          )}
+          <span className={`text-xs px-2.5 py-0.5 rounded-full font-medium ${PAYMENT_TYPE_CLASSES[res.paymentType]}`}>
+            {PAYMENT_TYPE_LABELS[res.paymentType]}
+          </span>
+          {res.waitingHours && Number(res.waitingHours) > 0 && (
+            <span className="text-xs px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-700 font-medium">
+              {res.waitingHours}h de espera cotizada
+            </span>
+          )}
+          {res.isMultiDay && (
+            <span className="text-xs px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 font-medium">
+              Multi-día{res.scheduledEndAt ? ` · hasta ${fmt.date(res.scheduledEndAt)}` : ''}
+            </span>
+          )}
+        </div>
+        {res.paymentType === 'direct' && !res.service && (
+          <div className="md:col-span-2">
+            <AuthorizedAmountEditor
+              reservationId={res.id}
+              authorizedAmount={res.authorizedAmount}
+              authorizedAt={res.authorizedAt}
+              authorizedBy={res.authorizedBy}
+              hasService={!!res.service}
+              onAuthorized={(amount, at, by) => setRes(r => r ? { ...r, authorizedAmount: amount, authorizedAt: at, authorizedBy: by } : r)}
+            />
           </div>
         )}
         {res.client && (
@@ -245,6 +1122,12 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
             <p className="text-slate-600">{res.notes}</p>
           </div>
         )}
+        {res.internalNotes && (
+          <div className="md:col-span-2">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-0.5">Notas internas</p>
+            <p className="text-slate-600">{res.internalNotes}</p>
+          </div>
+        )}
         {res.cancellationReason && (
           <div className="md:col-span-2">
             <p className="text-xs font-semibold uppercase tracking-wide text-red-400 mb-0.5">Motivo de cancelación</p>
@@ -257,13 +1140,25 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
       {res.passengerToken && ['assigned','in_progress','completed'].includes(res.status) && (
         <PassengerLinkSection token={res.passengerToken} />
       )}
+      </>
+      )}
+      </>
+      )}
 
-      <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
-        <p className="mb-3 text-sm font-semibold text-divoc-ink">Bitácora del servicio</p>
+      {activeTab === 'bitacora' && (
+      <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm font-semibold text-divoc-ink">Bitácora del tramo</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <ExportButtons reservationId={res.id} compact onError={setError} />
+            {showTramosTab && <ExportButtons itineraryId={res.itinerary.id} compact onError={setError} />}
+          </div>
+        </div>
+        {showTramosTab && <p className="mb-3 text-[11px] text-slate-400">El segundo par de botones exporta la bitácora completa del servicio {res.itinerary.folio}.</p>}
         {events.length === 0 ? (
           <p className="text-xs text-slate-400">Sin eventos registrados.</p>
         ) : (
-          <ol className="max-h-48 space-y-3 overflow-y-auto">
+          <ol className="space-y-3">
             {events.map(event => (
               <li key={event.id} className="flex items-start gap-3">
                 <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-divoc-gold" />
@@ -278,6 +1173,15 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
                       {OPERATIONAL_STATUS_LABELS[event.newValue as OperationalStatus]}
                     </p>
                   )}
+                  {event.type === 'waiting_time_registered' && (
+                    <p className="text-xs text-slate-500">
+                      {(() => {
+                        const meta = event.metadata as { markNumber?: number; thresholdMinutes?: number; sessionType?: string } | null
+                        const sessionLabel = meta?.sessionType === 'pre_transit' ? 'espera previa al tránsito' : 'parada en tránsito'
+                        return `Marca #${meta?.markNumber ?? '?'} · ${meta?.thresholdMinutes ?? '?'} min acumulados · ${sessionLabel}`
+                      })()}
+                    </p>
+                  )}
                   {event.reason && <p className="text-xs text-amber-700">Motivo: {event.reason}</p>}
                   <p className="text-xs text-slate-400">{fmt.datetime(event.createdAt)}</p>
                 </div>
@@ -286,7 +1190,22 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
           </ol>
         )}
       </div>
+      )}
 
+      {activeTab === 'servicio' && (
+        <TramosTab
+          itinerary={itinerary}
+          loading={itineraryLoading}
+          error={itineraryError}
+          currentReservationId={res.id}
+          onChanged={refreshItinerary}
+          vehicles={vehicles}
+          drivers={drivers}
+        />
+      )}
+
+      {activeTab === 'detalles' && !isEditing && (
+      <>
       {/* Assign panel */}
       {showAssign && (s === 'confirmed' || canReassignOperationalStatus(res.operationalStatus)) && (
         <div className="bg-slate-50 rounded-xl p-4 mb-4 space-y-3">
@@ -341,6 +1260,19 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
       {showComplete && s === 'completed' && !res.service && (
         <div className="bg-slate-50 rounded-xl p-4 mb-4 space-y-3">
           <p className="text-sm font-semibold text-divoc-ink">Registrar cierre financiero</p>
+          {res.budgetAmount ? (
+            <p className="text-xs rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-emerald-700">
+              Sugerido: presupuesto {fmt.currencyDecimal(res.budgetAmount)}
+              {res.estimatedWaitingCost ? ` + WT ${fmt.currencyDecimal(res.estimatedWaitingCost)}` : ''}
+              {res.suggestedFare ? ` = ${fmt.currencyDecimal(res.suggestedFare)}` : ''} MXN — precargado en Tarifa, editable.
+            </p>
+          ) : res.waitingTimeTotalMarksCount > 0 && (
+            <p className="text-xs rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-700">
+              Referencia: {res.waitingTimeTotalMarksCount} marca{res.waitingTimeTotalMarksCount !== 1 ? 's' : ''} de tiempo de espera registrada{res.waitingTimeTotalMarksCount !== 1 ? 's' : ''} en bitácora
+              {res.estimatedWaitingCost ? ` · costo estimado ${fmt.currencyDecimal(res.estimatedWaitingCost)}` : ' · tarifa de espera no configurada para este cliente/categoría'}.
+              Sin presupuesto capturado para este tramo — captúrela manualmente en la tarifa si aplica.
+            </p>
+          )}
           <div className="grid grid-cols-3 gap-3">
             <div>
               <label className="block text-xs text-slate-500 mb-1">Tarifa *</label>
@@ -358,10 +1290,17 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
               <label className="block text-xs text-slate-500 mb-1">Forma de pago *</label>
               <select value={paymentMethod} onChange={e => setPaymentMethod(e.target.value)}
                 className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-gold/40">
-                {PAYMENT_METHODS.map(m => <option key={m} value={m}>{m}</option>)}
+                {PAYMENT_METHODS.map(m => <option key={m} value={m}>{PAYMENT_METHOD_LABELS[m]}</option>)}
               </select>
             </div>
           </div>
+          <p className="text-xs text-slate-500">
+            {res.paymentType === 'direct'
+              ? 'Cobro directo: se registrará como cobrado hoy mismo.'
+              : res.paymentType === 'courtesy'
+              ? `Cortesía: la tarifa se pre-llenó en $0 (editable). Si queda un monto mayor a $0, se calendarizará para cobro el ${fmt.date(new Date(Date.now() + (res.client?.creditDays ?? 0) * 86_400_000).toISOString())} igual que CxC.`
+              : `CxC: se calendarizará para cobro el ${fmt.date(new Date(Date.now() + (res.client?.creditDays ?? 0) * 86_400_000).toISOString())} (${res.client?.creditDays ?? 0} días de crédito de ${res.client?.name ?? 'este cliente'}).`}
+          </p>
           <div className="flex gap-2">
             <button
               onClick={() => action(() => api.reservations.complete(res.id, { fare: parseFloat(fare), tip: parseFloat(tip) || 0, paymentMethod }))}
@@ -402,7 +1341,7 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
         {s === 'pending' && (
           <button onClick={() => action(() => api.reservations.confirm(res.id))} disabled={busy}
             className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-medium hover:opacity-90 transition disabled:opacity-40">
-            <CheckCircle className="w-4 h-4" /> Confirmar
+            <CheckCircle className="w-4 h-4" /> Confirmar reservación
           </button>
         )}
         {(s === 'confirmed' || canReassignOperationalStatus(res.operationalStatus)) && (
@@ -422,14 +1361,33 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
           ))
         )}
         {s === 'completed' && !res.service && (
-          <button onClick={() => setShowComplete(v => !v)} disabled={busy}
+          <button
+            onClick={() => {
+              if (!showComplete && !fare) {
+                if (res.suggestedFare) setFare(res.suggestedFare)
+                else if (res.paymentType === 'courtesy') setFare('0')
+              }
+              setShowComplete(v => !v)
+            }}
+            disabled={busy}
             className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-divoc-gold text-divoc-navy text-sm font-semibold hover:opacity-90 transition">
             <Flag className="w-4 h-4" /> Registrar cobro
           </button>
         )}
-        {res.service && (
+        {res.service?.paidAt && (
           <span className="inline-flex items-center rounded-xl bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700">
-            Cobro registrado
+            Cobrado · {fmt.date(res.service.paidAt)}
+          </span>
+        )}
+        {res.service && !res.service.paidAt && res.service.scheduledCollectionAt && (
+          <span className="inline-flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-700">
+            CxC · programado para {fmt.date(res.service.scheduledCollectionAt)}
+            <button
+              onClick={() => action(() => api.reservations.markCollected(res.id))}
+              disabled={busy}
+              className="rounded-lg bg-amber-600 px-2 py-1 text-white hover:opacity-90 transition disabled:opacity-40">
+              Marcar como cobrado
+            </button>
           </span>
         )}
         {res.operationalStatus === 'en_route_pickup' && (
@@ -441,7 +1399,7 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
         {!['completed','cancelled','no_show'].includes(s) && (
           <button onClick={() => setShowCancel(v => !v)} disabled={busy}
             className="flex items-center gap-1.5 px-4 py-2 rounded-xl border border-red-200 text-red-600 text-sm font-medium hover:bg-red-50 transition ml-auto">
-            <Ban className="w-4 h-4" /> Cancelar
+            <Ban className="w-4 h-4" /> Cancelar Reservación
           </button>
         )}
       </div>
@@ -466,224 +1424,18 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
           </button>
         </div>
       )}
-    </Modal>
-  )
-}
-
-// ---------- New Reservation Modal ----------
-
-function NewReservationModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
-  const [form, setForm] = useState({
-    passengerName: '', passengerPhone: '', passengerEmail: '', passengerId: '',
-    pickup: '', dropoff: '', fecha: '', hora: '',
-    passengers: '1', luggage: '0', channel: 'phone',
-    notes: '', internalNotes: '',
-    category: '', directPayment: false, isMultiDay: false, fechaFin: '',
-  })
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [passengerSuggestions, setPassengerSuggestions] = useState<PassengerSummary[]>([])
-  const [showSuggestions, setShowSuggestions] = useState(false)
-
-  function set(k: string, v: string | boolean) { setForm(f => ({ ...f, [k]: v })) }
-
-  // Passenger autocomplete — select an existing passenger or keep typing to create a one-off
-  useEffect(() => {
-    if (form.passengerId || form.passengerName.trim().length < 2) {
-      setPassengerSuggestions([])
-      return
-    }
-    const timer = setTimeout(() => {
-      api.passengers.list({ search: form.passengerName.trim(), limit: 5 })
-        .then(r => { setPassengerSuggestions(r.data); setShowSuggestions(true) })
-        .catch(() => {})
-    }, 300)
-    return () => clearTimeout(timer)
-  }, [form.passengerName, form.passengerId])
-
-  function selectPassenger(p: PassengerSummary) {
-    setForm(f => ({
-      ...f,
-      passengerId: p.id,
-      passengerName: p.name,
-      passengerPhone: p.phone ?? f.passengerPhone,
-      passengerEmail: p.email ?? f.passengerEmail,
-    }))
-    setShowSuggestions(false)
-  }
-
-  async function submit() {
-    if (!form.passengerName || !form.pickup || !form.dropoff || !form.fecha || !form.hora) {
-      setError('Nombre, origen, destino, fecha y hora son requeridos.')
-      return
-    }
-    if (form.isMultiDay && !form.fechaFin) {
-      setError('La fecha de término es requerida para viajes multi-día.')
-      return
-    }
-    setBusy(true); setError('')
-    try {
-      await api.reservations.create({
-        passengerId: form.passengerId || undefined,
-        passengerName: form.passengerName.trim(),
-        passengerPhone: form.passengerPhone.trim() || undefined,
-        passengerEmail: form.passengerEmail.trim() || undefined,
-        pickup: form.pickup.trim(),
-        dropoff: form.dropoff.trim(),
-        scheduledAt: new Date(`${form.fecha}T${form.hora}:00`).toISOString(),
-        scheduledEndAt: form.isMultiDay ? new Date(`${form.fechaFin}T23:59:59`).toISOString() : undefined,
-        isMultiDay: form.isMultiDay,
-        category: form.category || undefined,
-        directPayment: form.directPayment,
-        passengers: parseInt(form.passengers) || 1,
-        luggage: parseInt(form.luggage) || 0,
-        channel: form.channel,
-        notes: form.notes.trim() || undefined,
-        internalNotes: form.internalNotes.trim() || undefined,
-      })
-      onCreated()
-      onClose()
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const inputClass = 'w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-gold/40 text-divoc-ink placeholder-slate-300'
-  const labelClass = 'block text-xs font-medium text-slate-500 mb-1'
-
-  return (
-    <Modal title="Nueva Reservación" onClose={onClose} size="lg">
-      {error && <p className="mb-4 text-sm text-red-500 bg-red-50 border border-red-100 rounded-xl px-4 py-3">{error}</p>}
-      <div className="space-y-4">
-        <div className="grid grid-cols-2 gap-4">
-          <div className="col-span-2 relative">
-            <label className={labelClass}>Nombre del pasajero *</label>
-            <input
-              className={inputClass}
-              value={form.passengerName}
-              onChange={e => {
-                set('passengerName', e.target.value)
-                if (form.passengerId) set('passengerId', '')
-              }}
-              onFocus={() => passengerSuggestions.length > 0 && setShowSuggestions(true)}
-              onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
-              placeholder="Nombre completo — escribe para buscar pasajeros existentes"
-            />
-            {form.passengerId && (
-              <span className="absolute right-3 top-8 text-[11px] font-medium text-emerald-600">Pasajero vinculado</span>
-            )}
-            {showSuggestions && passengerSuggestions.length > 0 && (
-              <div className="absolute z-10 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-lux overflow-hidden">
-                {passengerSuggestions.map(p => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => selectPassenger(p)}
-                    className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 transition flex items-center justify-between gap-2"
-                  >
-                    <span className="text-divoc-ink">{p.name}</span>
-                    <span className="text-xs text-slate-400">{p.phone ?? p.email ?? ''}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-          <div>
-            <label className={labelClass}>Teléfono</label>
-            <input className={inputClass} value={form.passengerPhone} onChange={e => set('passengerPhone', e.target.value)} placeholder="(656) 000 0000" />
-          </div>
-          <div>
-            <label className={labelClass}>Correo</label>
-            <input type="email" className={inputClass} value={form.passengerEmail} onChange={e => set('passengerEmail', e.target.value)} placeholder="correo@empresa.com" />
-          </div>
-          <div className="col-span-2">
-            <label className={labelClass} htmlFor="pickup">Origen *</label>
-            <LocationAutocomplete
-              id="pickup"
-              value={form.pickup}
-              onChange={v => set('pickup', v)}
-              placeholder="Punto de recogida"
-              className={inputClass}
-            />
-          </div>
-          <div className="col-span-2">
-            <label className={labelClass} htmlFor="dropoff">Destino *</label>
-            <LocationAutocomplete
-              id="dropoff"
-              value={form.dropoff}
-              onChange={v => set('dropoff', v)}
-              placeholder="Punto de llegada"
-              className={inputClass}
-            />
-          </div>
-          <div>
-            <label className={labelClass}>Fecha *</label>
-            <input type="date" className={inputClass} value={form.fecha} onChange={e => set('fecha', e.target.value)} />
-          </div>
-          <div>
-            <label className={labelClass}>Hora *</label>
-            <input type="time" className={inputClass} value={form.hora} onChange={e => set('hora', e.target.value)} />
-          </div>
-          <div>
-            <label className={labelClass}>Pasajeros</label>
-            <input type="number" min="1" max="20" className={inputClass} value={form.passengers} onChange={e => set('passengers', e.target.value)} />
-          </div>
-          <div>
-            <label className={labelClass}>Canal</label>
-            <select className={inputClass} value={form.channel} onChange={e => set('channel', e.target.value)}>
-              {CHANNELS.map(c => <option key={c} value={c}>{c}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className={labelClass}>Categoría de viaje</label>
-            <select className={inputClass} value={form.category} onChange={e => set('category', e.target.value)}>
-              <option value="">— Sin categoría —</option>
-              {TRIP_CATEGORIES.map(c => <option key={c} value={c}>{TRIP_CATEGORY_LABELS[c]}</option>)}
-            </select>
-          </div>
-          <div className="flex items-end pb-2 gap-4">
-            <label className="flex items-center gap-2 text-sm text-slate-600">
-              <input type="checkbox" checked={form.directPayment} onChange={e => set('directPayment', e.target.checked)} />
-              Cobro directo
-            </label>
-            <label className="flex items-center gap-2 text-sm text-slate-600">
-              <input type="checkbox" checked={form.isMultiDay} onChange={e => set('isMultiDay', e.target.checked)} />
-              Viaje multi-día
-            </label>
-          </div>
-          {form.isMultiDay && (
-            <div>
-              <label className={labelClass}>Fecha de término *</label>
-              <input type="date" className={inputClass} value={form.fechaFin} onChange={e => set('fechaFin', e.target.value)} min={form.fecha || undefined} />
-            </div>
-          )}
-          <div className="col-span-2">
-            <label className={labelClass}>Notas del pasajero</label>
-            <textarea rows={2} className={`${inputClass} resize-none`} value={form.notes} onChange={e => set('notes', e.target.value)} placeholder="Instrucciones, preferencias…" />
-          </div>
-          <div className="col-span-2">
-            <label className={labelClass}>Notas internas (no visibles al cliente)</label>
-            <textarea rows={2} className={`${inputClass} resize-none`} value={form.internalNotes} onChange={e => set('internalNotes', e.target.value)} placeholder="Observaciones internas…" />
-          </div>
-        </div>
-        <div className="flex justify-end gap-3 pt-2">
-          <button onClick={onClose} className="px-5 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-600 hover:border-slate-300 transition">Cancelar</button>
-          <button onClick={submit} disabled={busy}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-divoc-gold to-divoc-gold-2 text-divoc-navy font-semibold text-sm hover:opacity-90 transition disabled:opacity-50">
-            {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-            Crear reservación
-          </button>
-        </div>
-      </div>
-    </Modal>
+      </>
+      )}
+    </Drawer>
   )
 }
 
 // ---------- Page ----------
 
 export default function Reservaciones() {
+  const socket = useOpsSocket()
+  const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [result, setResult] = useState<Paginated<ReservationSummary> | null>(null)
   const [status, setStatus] = useState('')
   const [operationalStatus, setOperationalStatus] = useState('')
@@ -691,22 +1443,15 @@ export default function Reservaciones() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [showNew, setShowNew] = useState(false)
-  const [changeAlert, setChangeAlert] = useState<{ folio: string; name: string; message: string } | null>(null)
-  const alertTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  // Listen for passenger change requests
+  // Deep-link from the global search bar (?open=<id>) — opens the detail
+  // drawer directly instead of landing on the plain list.
   useEffect(() => {
-    const token = localStorage.getItem('divoc_token')
-    if (!token) return
-    const socket = socketIO('/ops', { auth: { token }, transports: ['websocket', 'polling'] })
-    socket.on('reservation:change_request', (data: { folio: string; passengerName: string; message: string }) => {
-      if (alertTimer.current) clearTimeout(alertTimer.current)
-      setChangeAlert({ folio: data.folio, name: data.passengerName, message: data.message })
-      alertTimer.current = setTimeout(() => setChangeAlert(null), 8000)
-    })
-    return () => { socket.disconnect() }
-  }, [])
+    const openId = searchParams.get('open')
+    if (!openId) return
+    setSelectedId(openId)
+    setSearchParams(prev => { prev.delete('open'); return prev }, { replace: true })
+  }, [searchParams, setSearchParams])
 
   const load = useCallback(() => {
     setLoading(true); setError('')
@@ -722,33 +1467,24 @@ export default function Reservaciones() {
   useEffect(() => { load() }, [load])
 
   useEffect(() => {
-    const token = localStorage.getItem('divoc_token')
-    if (!token) return
-    const socket = socketIO('/ops', { auth: { token }, transports: ['websocket', 'polling'] })
+    if (!socket) return
     socket.on('reservation:operational_status_changed', load)
     socket.on('reservation:financial_closed', load)
     socket.on('reservation:updated', load)
-    return () => { socket.disconnect() }
-  }, [load])
+    socket.on('reservation:waiting_time_registered', load)
+    return () => {
+      socket.off('reservation:operational_status_changed', load)
+      socket.off('reservation:financial_closed', load)
+      socket.off('reservation:updated', load)
+      socket.off('reservation:waiting_time_registered', load)
+    }
+  }, [load, socket])
 
   return (
     <>
-      <TopBar title="Reservaciones" subtitle="Gestión integral del flujo de servicios" />
-
-      {/* Passenger change-request toast */}
-      {changeAlert && (
-        <div className="fixed top-4 right-4 z-50 max-w-sm bg-white border border-divoc-gold/40 rounded-2xl shadow-lux p-4 flex items-start gap-3 animate-fade-in-up">
-          <Bell className="w-5 h-5 text-divoc-gold mt-0.5 shrink-0" />
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-semibold text-divoc-ink">Solicitud de cambio de ruta</p>
-            <p className="text-xs text-slate-500 mt-0.5"><span className="font-medium">{changeAlert.name}</span> · {changeAlert.folio}</p>
-            <p className="text-xs text-slate-600 mt-1 line-clamp-2">{changeAlert.message}</p>
-          </div>
-          <button onClick={() => setChangeAlert(null)} className="text-slate-300 hover:text-slate-500 transition shrink-0">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
+      <TopBar title="Reservaciones" subtitle="Gestión integral del flujo de servicios">
+        <ExportButtons reportKey="trips" params={status ? { status } : {}} compact />
+      </TopBar>
 
       <div className="p-8">
 
@@ -769,7 +1505,7 @@ export default function Reservaciones() {
             <RefreshCw className="w-4 h-4" />
           </button>
           {result && <span className="text-xs text-slate-400">{result.meta.total} reservaciones</span>}
-          <button onClick={() => setShowNew(true)}
+          <button onClick={() => navigate('/reservaciones/nueva')}
             className="ml-auto flex items-center gap-2 px-5 py-2 rounded-xl bg-gradient-to-r from-divoc-gold to-divoc-gold-2 text-divoc-navy font-semibold text-sm hover:opacity-90 transition shadow-gold">
             <Plus className="w-4 h-4" /> Nueva Reservación
           </button>
@@ -827,6 +1563,11 @@ export default function Reservaciones() {
                           {r.status === 'completed' && !r.service && (
                             <span className="mt-1 block text-[11px] font-medium text-amber-600">Cobro por revisar</span>
                           )}
+                          <WaitingTimeBadge
+                            sessionType={r.waitingTimeSessionType}
+                            sessionStartedAt={r.waitingTimeSessionStartedAt}
+                            marksCount={r.waitingTimeMarksCount}
+                          />
                         </td>
                       </tr>
                     ))}
@@ -849,9 +1590,6 @@ export default function Reservaciones() {
 
       {selectedId && (
         <DetailModal id={selectedId} onClose={() => setSelectedId(null)} onUpdated={load} />
-      )}
-      {showNew && (
-        <NewReservationModal onClose={() => setShowNew(false)} onCreated={load} />
       )}
     </>
   )

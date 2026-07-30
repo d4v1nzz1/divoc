@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from '@/lib/api'
-import type { Invoice, StatementSummary, ClientProfile } from '@/types'
+import type { Invoice, StatementSummary, ClientProfile, UnbilledNote } from '@/types'
 import { FileText, ExternalLink, AlertTriangle } from 'lucide-react'
 
 function mxn(v: number) {
@@ -8,7 +8,7 @@ function mxn(v: number) {
 }
 
 export default function EstadoCuenta() {
-  const [data, setData] = useState<{ client: ClientProfile; summary: StatementSummary; invoices: Invoice[] } | null>(null)
+  const [data, setData] = useState<{ client: ClientProfile; summary: StatementSummary; invoices: Invoice[]; unbilledNotes: UnbilledNote[] } | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -22,7 +22,7 @@ export default function EstadoCuenta() {
   )
   if (!data) return <p className="text-gray-500">No se encontró información de cuenta.</p>
 
-  const { summary, invoices } = data
+  const { summary, invoices, unbilledNotes } = data
 
   return (
     <div className="space-y-6">
@@ -32,18 +32,41 @@ export default function EstadoCuenta() {
       </div>
 
       {/* KPI cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
         {[
           { label: 'Facturado', value: mxn(summary.totalInvoiced), color: 'text-gray-900' },
           { label: 'Pagado', value: mxn(summary.totalPaid), color: 'text-green-600' },
           { label: 'Saldo', value: mxn(summary.balance), color: summary.balance > 0 ? 'text-amber-600' : 'text-green-600' },
           { label: 'Vencido', value: mxn(summary.overdueBalance), color: summary.overdueBalance > 0 ? 'text-red-600' : 'text-green-600' },
+          { label: 'Por facturar', value: mxn(summary.unbilledNotesTotal), color: 'text-blue-600' },
         ].map(({ label, value, color }) => (
           <div key={label} className="bg-white rounded-2xl border border-gray-100 p-4 shadow-sm">
             <p className="text-xs text-gray-400 mb-1">{label}</p>
             <p className={`text-xl font-bold ${color}`}>{value}</p>
           </div>
         ))}
+      </div>
+
+      <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
+        <div className="border-b border-gray-50 px-5 py-4">
+          <h2 className="text-sm font-semibold text-divoc-navy">Notas por facturar</h2>
+          <p className="mt-1 text-xs text-gray-400">Importe informativo; no forma parte del saldo facturado hasta emitir CFDI.</p>
+        </div>
+        {unbilledNotes.length === 0 ? (
+          <p className="py-8 text-center text-sm text-gray-400">No hay Notas pendientes de facturar.</p>
+        ) : (
+          <div className="divide-y divide-gray-50">
+            {unbilledNotes.map(note => (
+              <div key={note.id} className="flex items-center justify-between px-5 py-3 text-sm">
+                <div>
+                  <p className="font-mono text-xs text-gray-500">{note.folio}</p>
+                  <p className="text-xs text-gray-400">Servicio {note.itinerary.folio} · {new Date(note.issuedAt).toLocaleDateString('es-MX')}</p>
+                </div>
+                <p className="font-semibold text-divoc-navy">{mxn(Number(note.total))}</p>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Invoices table */}

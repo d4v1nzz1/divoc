@@ -1,6 +1,8 @@
 import { useEffect, useState, useCallback } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Plus, Loader2, AlertCircle, Star } from 'lucide-react'
 import TopBar from '@/components/layout/TopBar'
+import ExportButtons from '@/components/ui/ExportButtons'
 import StatusBadge from '@/components/ui/StatusBadge'
 import SkeletonRow from '@/components/ui/SkeletonRow'
 import EmptyState from '@/components/ui/EmptyState'
@@ -164,6 +166,7 @@ function DriverModal({
 }
 
 export default function Choferes() {
+  const [searchParams, setSearchParams] = useSearchParams()
   const [result, setResult] = useState<Paginated<DriverSummary> | null>(null)
   const [status, setStatus] = useState('')
   const [page, setPage] = useState(1)
@@ -191,6 +194,14 @@ export default function Choferes() {
     } catch { /* ignore */ }
   }
 
+  // Deep-link from the global search bar (?open=<id>)
+  useEffect(() => {
+    const openId = searchParams.get('open')
+    if (!openId) return
+    openEdit(openId)
+    setSearchParams(prev => { prev.delete('open'); return prev }, { replace: true })
+  }, [searchParams, setSearchParams])
+
   async function quickStatus(id: string, newStatus: DriverStatus, e: React.MouseEvent) {
     e.stopPropagation()
     setStatusBusy(id)
@@ -203,7 +214,9 @@ export default function Choferes() {
 
   return (
     <>
-      <TopBar title="Choferes" subtitle="Plantilla de operadores" />
+      <TopBar title="Choferes" subtitle="Plantilla de operadores">
+        <ExportButtons reportKey="drivers" compact />
+      </TopBar>
       <div className="p-8">
         <div className="flex flex-wrap items-center gap-3 mb-6">
           <select value={status} onChange={e => { setStatus(e.target.value); setPage(1) }}

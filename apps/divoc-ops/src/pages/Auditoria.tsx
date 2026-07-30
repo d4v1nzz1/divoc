@@ -8,6 +8,7 @@ import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
 import { AUDIT_ACTIONS } from '@divoc/shared-types'
 import type { AuditLog, Paginated } from '@/types'
+import ExportButtons from '@/components/ui/ExportButtons'
 
 const ACTION_LABELS: Record<string, string> = {
   LOGIN: 'Inicio de sesión',
@@ -65,7 +66,13 @@ export default function Auditoria() {
 
   return (
     <>
-      <TopBar title="Auditoría" subtitle="Bitácora de accesos y cambios en el sistema" />
+      <TopBar title="Auditoría" subtitle="Bitácora de accesos y cambios en el sistema">
+        <ExportButtons reportKey="audit_logs" params={{
+          ...(action ? { status: action } : {}),
+          ...(from ? { from: toIso(from) } : {}),
+          ...(to ? { to: toIso(to, true) } : {}),
+        }} compact />
+      </TopBar>
       <div className="p-8">
         <div className="mb-6 flex flex-wrap items-end gap-3">
           <div>

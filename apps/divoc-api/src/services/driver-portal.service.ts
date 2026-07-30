@@ -1,7 +1,8 @@
-import { prisma } from '@divoc/db'
-import type { Prisma } from '@divoc/db'
+import { prisma, Prisma } from '@divoc/db'
 import { createReservationEvent } from './reservation-events.service'
-import { emitToOps } from '../realtime/socket'
+import { attachWaitingTimeState, attachWaitingTimeStateToMany } from './waiting-time.service'
+import { emitDashboardUpdate, emitToOps } from '../realtime/socket'
+import { createFinancialCloseRecords, getFinancialCloseSnapshot } from './financial-close.service'
 
 interface DriverProfileResult {
   id: string
@@ -32,6 +33,17 @@ const TRIP_SELECT = {
   channel: true,
   startedAt: true,
   completedAt: true,
+  paymentType: true,
+  authorizedAmount: true,
+  driverConfirmedAt: true,
+  stops: {
+    orderBy: { sequence: 'asc' },
+    select: {
+      id: true, sequence: true, address: true, plannedAt: true, status: true,
+      pickups: { select: { itineraryPassenger: { select: { name: true } } } },
+      dropoffs: { select: { itineraryPassenger: { select: { name: true } } } },
+    },
+  },
   vehicle: {
     select: {
       id: true,
@@ -44,7 +56,10 @@ const TRIP_SELECT = {
     },
   },
   client: {
-    select: { id: true, name: true, commercialName: true, phone: true },
+    select: { id: true, name: true, commercialName: true, phone: true, tipAllowed: true },
+  },
+  service: {
+    select: { id: true, fare: true, tip: true, total: true, paymentMethod: true, paidAt: true },
   },
 } as const
 
@@ -64,25 +79,92 @@ export async function getMyTrips(userId: string) {
   const sevenDaysOut = new Date(startOfDay)
   sevenDaysOut.setDate(sevenDaysOut.getDate() + 7)
 
-  return prisma.reservation.findMany({
+  const trips = await prisma.reservation.findMany({
     where: {
       driverId: user.driverId,
       scheduledAt: { gte: startOfDay, lte: sevenDaysOut },
-      status: { notIn: ['cancelled', 'no_show'] },
+      status: { notIn: ['cancelled', 'no_show', 'merged'] },
     },
     select: TRIP_SELECT,
     orderBy: { scheduledAt: 'asc' },
   })
+  return attachWaitingTimeStateToMany(trips)
 }
 
 export async function getMyTrip(userId: string, reservationId: string) {
   const user = await getDriverContext(userId)
   if (!user?.driverId) return null
 
-  return prisma.reservation.findFirst({
+  const trip = await prisma.reservation.findFirst({
     where: { id: reservationId, driverId: user.driverId },
     select: TRIP_SELECT,
   })
+  return trip ? attachWaitingTimeState(trip) : null
+}
+
+export async function updateMyTripStop(
+  userId: string,
+  reservationId: string,
+  stopId: string,
+  nextStatus: 'arrived' | 'completed',
+) {
+  const user = await getDriverContext(userId)
+  if (!user?.driverId) throw statusError('Driver profile not found', 404)
+  const stop = await prisma.reservationStop.findFirst({
+    where: { id: stopId, reservationId, reservation: { driverId: user.driverId } },
+    select: {
+      id: true,
+      sequence: true,
+      status: true,
+      reservation: {
+        select: {
+          status: true,
+          operationalStatus: true,
+          stops: { orderBy: { sequence: 'asc' }, select: { id: true, sequence: true, status: true } },
+        },
+      },
+    },
+  })
+  if (!stop) throw statusError('Stop not found or trip not yours', 404)
+  if (stop.reservation.status !== 'in_progress'
+    || !stop.reservation.operationalStatus
+    || ['assigned', 'completed', 'cancelled'].includes(stop.reservation.operationalStatus)) {
+    throw statusError('El servicio debe estar en curso para actualizar sus paradas', 409)
+  }
+  const priorStops = stop.reservation.stops.filter(item => item.sequence < stop.sequence)
+  if (priorStops.some(item => item.status !== 'completed')) {
+    throw statusError('Debe completar las paradas anteriores en orden', 409)
+  }
+  if (stop.status === nextStatus || stop.status === 'completed') {
+    return getMyTrip(userId, reservationId)
+  }
+  if (nextStatus === 'completed' && stop.status !== 'arrived') {
+    throw statusError('Primero debe registrar la llegada a la parada', 409)
+  }
+  if (nextStatus === 'arrived' && stop.status !== 'planned') {
+    throw statusError('La parada ya fue atendida', 409)
+  }
+  const now = new Date()
+  await prisma.$transaction([
+    prisma.reservationStop.update({
+      where: { id: stop.id },
+      data: nextStatus === 'arrived'
+        ? { status: 'arrived', arrivedAt: now }
+        : { status: 'completed', completedAt: now },
+    }),
+    prisma.auditLog.create({
+      data: {
+        action: 'UPDATE',
+        resource: 'reservation_stop',
+        resourceId: stop.id,
+        userId,
+        payload: { reservationId, status: nextStatus },
+      },
+    }),
+  ])
+  emitToOps('reservation:stop_updated', { reservationId, stopId, status: nextStatus })
+  emitDashboardUpdate('reservation:stop_updated')
+  return getMyTrip(userId, reservationId)
 }
 
 export async function getMyProfile(userId: string): Promise<DriverProfileResult | null> {
@@ -172,6 +254,127 @@ export async function recordFirstPassengerContact(
   })
 
   return event
+}
+
+/**
+ * Driver acknowledges a newly assigned trip so ops knows they're aware of it —
+ * drives the "new trips" badge on the Próximos viajes tab. Idempotent: confirming
+ * an already-confirmed trip is a no-op, not an error.
+ */
+export async function confirmTrip(userId: string, reservationId: string) {
+  const user = await getDriverContext(userId)
+  if (!user?.driverId) throw statusError('Driver profile not found', 404)
+
+  const trip = await prisma.reservation.findFirst({
+    where: { id: reservationId, driverId: user.driverId },
+    select: { id: true, driverConfirmedAt: true },
+  })
+  if (!trip) throw statusError('Trip not found or not yours', 404)
+  if (trip.driverConfirmedAt) {
+    return getMyTrip(userId, reservationId)
+  }
+
+  const now = new Date()
+  const updated = await prisma.$transaction(async tx => {
+    const reservation = await tx.reservation.update({
+      where: { id: reservationId },
+      data: { driverConfirmedAt: now },
+      select: TRIP_SELECT,
+    })
+    await createReservationEvent(tx, {
+      reservationId,
+      type: 'driver_trip_confirmed',
+      source: 'driver',
+      actorUserId: userId,
+    })
+    return reservation
+  })
+
+  emitToOps('reservation:driver_confirmed', { id: reservationId, timestamp: now.toISOString() })
+
+  return attachWaitingTimeState(updated)
+}
+
+/**
+ * Driver closes the financial record for a 'direct' payment trip on the spot —
+ * fare is fixed to whatever ops authorized (Reservation.authorizedAmount), the
+ * driver only supplies tip/payment method/notes. This creates the Service row
+ * directly, unlike CxC/courtesy trips whose financial close stays ops-only
+ * (completeReservation, done later in back-office).
+ */
+export async function registerDriverPayment(
+  userId: string,
+  reservationId: string,
+  data: { tip: number; paymentMethod: string; notes?: string },
+) {
+  const user = await getDriverContext(userId)
+  if (!user?.driverId) throw statusError('Driver profile not found', 404)
+
+  const trip = await prisma.reservation.findFirst({
+    where: { id: reservationId, driverId: user.driverId },
+    select: {
+      id: true,
+      paymentType: true,
+      operationalStatus: true,
+      authorizedAmount: true,
+      budgetAmount: true,
+      category: true,
+      service: { select: { id: true } },
+      client: { select: { tipAllowed: true, rateGroupId: true } },
+      vehicle: { select: { capacity: true } },
+    },
+  })
+  if (!trip) throw statusError('Trip not found or not yours', 404)
+  if (trip.paymentType !== 'direct') {
+    throw statusError('Este viaje no requiere registrar cobro', 422)
+  }
+  if (trip.operationalStatus !== 'finishing') {
+    throw statusError('El recorrido debe estar finalizado antes de registrar el cobro', 422)
+  }
+  if (trip.authorizedAmount == null) {
+    throw statusError('Operaciones aún no ha autorizado el monto de este viaje', 422)
+  }
+  if (trip.service) {
+    throw statusError('El cobro de este viaje ya fue registrado', 409)
+  }
+  if (data.tip > 0 && trip.client?.tipAllowed === false) {
+    throw statusError('Este cliente no permite propina', 422)
+  }
+
+  const fare = trip.authorizedAmount
+  const tip = new Prisma.Decimal(data.tip)
+  const total = fare.plus(tip)
+  const now = new Date()
+  const snapshot = await getFinancialCloseSnapshot({
+    reservationId,
+    budgetAmount: trip.budgetAmount,
+    category: trip.category,
+    rateGroupId: trip.client?.rateGroupId ?? null,
+    vehicleCapacity: trip.vehicle?.capacity ?? null,
+  })
+
+  const updated = await prisma.$transaction(async tx => {
+    await createFinancialCloseRecords(tx, {
+      reservationId,
+      fare,
+      tip,
+      paymentMethod: data.paymentMethod as never,
+      paymentType: 'direct',
+      paidAt: now,
+      scheduledCollectionAt: null,
+      notes: data.notes,
+      source: 'driver',
+      userId,
+      ip: null,
+      snapshot,
+    })
+    return tx.reservation.findUniqueOrThrow({ where: { id: reservationId }, select: TRIP_SELECT })
+  })
+
+  emitToOps('reservation:financial_closed', { id: reservationId, total: total.toNumber(), timestamp: now.toISOString() })
+  emitDashboardUpdate('reservation:financial_closed')
+
+  return attachWaitingTimeState(updated)
 }
 
 function statusError(message: string, statusCode: number): Error & { statusCode: number } {

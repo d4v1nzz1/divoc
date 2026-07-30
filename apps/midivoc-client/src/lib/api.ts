@@ -57,6 +57,22 @@ async function tryRefresh(): Promise<string | null> {
   } catch { return null }
 }
 
+async function download(path: string, filename: string) {
+  const token = getToken()
+  const res = await fetch(`${BASE}${path}`, {
+    credentials: 'include',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  })
+  if (!res.ok) throw new Error('No se pudo descargar el documento')
+  const blob = await res.blob()
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = filename
+  anchor.click()
+  URL.revokeObjectURL(url)
+}
+
 export const api = {
   setToken, clearToken, getToken,
 
@@ -83,6 +99,23 @@ export const api = {
     )
   },
 
+  async getMyItineraries(page = 1, limit = 20) {
+    return request<{
+      itineraries: import('../types').ClientItinerarySummary[]
+      total: number
+      page: number
+      limit: number
+    }>(`/client/me/itineraries?page=${page}&limit=${limit}`)
+  },
+
+  async getMyItinerary(id: string) {
+    return request<{ itinerary: import('../types').ClientItineraryDetail }>(`/client/me/itineraries/${id}`)
+  },
+
+  async downloadMyServiceNote(id: string, folio: string) {
+    return download(`/client/me/service-notes/${id}/pdf`, `nota-${folio}.pdf`)
+  },
+
   async getMyReservation(id: string) {
     return request<{ reservation: import('../types').ReservationSummary }>(`/client/me/reservations/${id}`)
   },
@@ -92,6 +125,7 @@ export const api = {
       client: import('../types').ClientProfile
       summary: import('../types').StatementSummary
       invoices: import('../types').Invoice[]
+      unbilledNotes: import('../types').UnbilledNote[]
     }>('/client/me/statement')
   },
 
@@ -100,6 +134,7 @@ export const api = {
   },
 
   async createBooking(data: {
+    passengerId?: string
     passengerName: string
     passengerPhone?: string
     passengerEmail?: string
@@ -112,6 +147,29 @@ export const api = {
   }) {
     return request<{ reservation: { id: string; folio: string; status: string } }>(
       '/client/me/booking', { method: 'POST', body: JSON.stringify(data) },
+    )
+  },
+
+  async getMyPassengers(params: Record<string, string | number> = {}) {
+    const qs = new URLSearchParams(params as Record<string, string>).toString()
+    return request<import('../types').Paginated<import('../types').PassengerSummary>>(
+      `/client/me/passengers${qs ? `?${qs}` : ''}`,
+    )
+  },
+
+  async getMyPassenger(id: string) {
+    return request<{ passenger: import('../types').PassengerDetail }>(`/client/me/passengers/${id}`)
+  },
+
+  async createMyPassenger(data: Partial<import('../types').PassengerDetail> & { name: string }) {
+    return request<{ passenger: import('../types').PassengerDetail }>(
+      '/client/me/passengers', { method: 'POST', body: JSON.stringify(data) },
+    )
+  },
+
+  async updateMyPassenger(id: string, data: Partial<import('../types').PassengerDetail>) {
+    return request<{ passenger: import('../types').PassengerDetail }>(
+      `/client/me/passengers/${id}`, { method: 'PATCH', body: JSON.stringify(data) },
     )
   },
 }

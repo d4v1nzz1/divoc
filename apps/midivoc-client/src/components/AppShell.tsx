@@ -1,14 +1,15 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
-import { LayoutDashboard, Car, FileText, PlusCircle, Building2, LogOut, Menu, X } from 'lucide-react'
+import { LayoutDashboard, Car, FileText, PlusCircle, Users, Building2, LogOut, Menu, X } from 'lucide-react'
 import { useState } from 'react'
 
 const NAV = [
-  { to: '/',          label: 'Inicio',          Icon: LayoutDashboard, end: true },
-  { to: '/servicios', label: 'Mis servicios',    Icon: Car },
-  { to: '/cuenta',    label: 'Estado de cuenta', Icon: FileText },
-  { to: '/solicitar', label: 'Solicitar servicio', Icon: PlusCircle },
-  { to: '/empresa',   label: 'Mi empresa',       Icon: Building2 },
+  { to: '/',           label: 'Inicio',            Icon: LayoutDashboard, end: true },
+  { to: '/servicios',  label: 'Mis servicios',      Icon: Car },
+  { to: '/cuenta',     label: 'Estado de cuenta',   Icon: FileText },
+  { to: '/solicitar',  label: 'Solicitar servicio', Icon: PlusCircle },
+  { to: '/pasajeros',  label: 'Pasajeros',          Icon: Users },
+  { to: '/empresa',    label: 'Mi empresa',         Icon: Building2 },
 ]
 
 export default function AppShell() {

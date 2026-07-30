@@ -12,18 +12,19 @@ Objective: Hito 3 ($25,000 MXN / $23,833.32 MXN netos) - Deploy en Hetzner + dem
 ## Current Goal
 
 **Desbloquear el deploy de producción con Janeth.**
-- Daniel envía email de seguimiento (plantilla lista en `deliverables/email-seguimiento-janeth-2026-06-05.md`)
-- Janeth entrega: acceso DNS cdivoc.com, datos reales del negocio, fecha de capacitación
+- Demo del ecosistema completo a Janeth y su equipo realizada 2026-07-10 (vía túneles temporales, ver sesión abajo) — resultado: aprobación total, "le encantó a ella y a todo el equipo, absolutamente todo"
+- Queda pendiente: registro de drivoc.com/midivoc.com (mañana, 2026-07-11) y completar las 2 hrs de capacitación restantes (2026-07-13)
 - En paralelo (sin Janeth): fine-tuning accesibilidad y performance si se desea
 
 ## Bloqueadores externos (Janeth)
 
-1. Acceso al panel DNS de cdivoc.com
-2. Confirmación/registro de drivoc.com y midivoc.com
-3. Datos reales: catálogo de servicios, clientes, choferes, flotilla
-4. Fecha de capacitación (4 hrs contractuales)
+1. ~~Acceso al panel DNS de cdivoc.com~~ — ✅ resuelto 2026-07-10, Daniel ya tiene acceso
+2. Confirmación/registro de drivoc.com y midivoc.com — pendiente, Janeth lo resuelve 2026-07-11
+3. ~~Datos reales: catálogo de servicios, clientes, choferes, flotilla~~ — ✅ resuelto (ver sesiones 2026-07-06/07: flotilla real, tarifario real, 36 clientes reales, 7 choferes reales). Quedan 2 cabos sueltos menores, no bloqueantes: RFC real por cliente (hoy placeholder) y capacidad 14 vs 20 pax de las Sprinter reales
+4. Fecha de capacitación (4 hrs contractuales) — en progreso: 2 hrs invertidas 2026-07-10, 2 hrs restantes agendadas para 2026-07-13 (lunes)
+5. ~~Aprobación del video~~ — ✅ aprobado 2026-07-10
 
-Cuando estén listos → deploy Hetzner (2-4 hrs) → smoke tests → demo → firma Acta → cobro $25,000 MXN ($23,833.32 MXN netos)
+Cuando estén listos (solo falta #2 y completar #4) → deploy Hetzner (2-4 hrs) → smoke tests → firma Acta → cobro $25,000 MXN ($23,833.32 MXN netos)
 
 ## Completed
 
@@ -661,21 +662,261 @@ reales — no se repitió el login con credenciales reales por la misma
 salvaguarda de seguridad que ya bloqueó un intento similar antes en esta
 sesión.
 
+### Demo en vivo a Janeth y su equipo — 2026-07-10
+
+Demo del ecosistema completo (las 5 apps) solicitado el mismo día. `pnpm dev`
+ya estaba corriendo (API + 5 frontends + Postgres Docker), así que el trabajo
+real fue exponerlo públicamente sin tocar producción/Hetzner.
+
+- Primer intento con ngrok (`ngrok start --all`, 1 túnel por app) falló: el
+  plan gratuito de ngrok solo entrega 1 hostname público por cuenta — los 5
+  túneles quedaron apuntando a la misma URL. Confirmado por investigación
+  externa, no era error de configuración.
+- Se resolvió con **cloudflared** (Cloudflare Quick Tunnels): gratis, sin
+  cuenta, túneles simultáneos ilimitados. Se instaló el binario portable
+  (el instalador MSI vía winget se colgó esperando elevación UAC en la
+  sesión no interactiva) y se levantaron 5 túneles, uno por puerto Vite
+  (5173-5177), cada uno con URL pública `*.trycloudflare.com` independiente.
+- Único cambio de código permanente: `allowedHosts` agregado al bloque
+  `server` de los 5 `vite.config.ts` (Vite 5.4 bloquea por Host header
+  desconocido) — incluye dominios de ngrok y de cloudflare, no afecta build
+  de producción.
+- Las 5 URLs verificadas (home 200 + `/api/public/health` vía proxy Vite →
+  API con `db: ok`) antes de compartirlas.
+- **Resultado: aprobación total de Janeth y su equipo.**
+- Al cerrar el demo se detuvieron los 5 procesos `cloudflared` — las URLs ya
+  no sirven, eran efímeras.
+
+Actualización de bloqueadores obtenida directamente de Janeth durante/después
+del demo — ver sección "Bloqueadores externos" arriba.
+
+### Modal "Nueva Reservación" — CxC/Cobro directo/Cortesía + disposición/espera + calendario de vencimientos — 2026-07-17
+
+Petición de Daniel sobre el modal "Construir Itinerario" (ya existente sin commitear
+desde la sesión del Centro de Control), diagnosticada primero en
+`docs/diagnostico-itinerario-dybook.md`.
+
+- [x] `Reservation.directPayment` (boolean) reemplazado por enum `PaymentType`
+  (`cxc | direct | courtesy`) — migración `20260717183946_add_payment_type_disposition_waiting`
+  con backfill (68 reservaciones existentes: 26 `direct`, 42 `cxc`, ninguna cortesía previa)
+- [x] `Reservation.dispositionHours` (8|12) y `Reservation.waitingHours` (Decimal) nuevos —
+  antes "Disposición" y "Waiting Time" eran celdas muertas del tarifario (`RateServiceType`
+  ya las tenía: `disposicion_8h/12h`, `waiting_hour`, `disposicion_waiting_hour`), sin
+  ningún camino desde `TripCategory` para resolverlas
+- [x] `resolveServiceType()` (fuente única cliente/servidor) extendido con
+  `dispositionHours`; nueva `resolveWaitingServiceType()` — el tiempo de espera se suma
+  como cargo adicional sobre la tarifa base, no reemplaza el tipo de servicio
+- [x] Cortesía: mecánica de cierre financiero idéntica a CxC (sigue siendo
+  facturable/CxC-elegible), solo cambia el default de la tarifa a $0 editable —
+  decisión confirmada con Daniel para cubrir promociones/descuentos parciales
+- [x] `packages/ui/src/itinerary/` (builder ya existente) — selector 8h/12h de
+  disposición y horas de espera por tramo en `SegmentFormModal`
+- [x] `Reservaciones.tsx` — selector de 3 vías reemplaza el checkbox binario,
+  badges de pago, cierre financiero pre-llena $0 para cortesía
+- [x] Nuevo `DueDateCalendar` (`packages/ui/src/calendar/`) — mensual/semanal/diario,
+  sin dependencias nuevas (mismo patrón hand-rolled que `itinerary/dateUtils.ts`),
+  alimentado por `Invoice.dueAt` vía filtro nuevo `dueFrom/dueTo` en `GET /api/invoices`
+- [x] Alertas de `CentroControl.tsx` separadas en vigente/vencida con montos
+  proyectados (antes una sola alerta combinada `emitted+overdue`)
+- [x] `pnpm typecheck` limpio en 9 workspaces, 156 pruebas pasando (incluye
+  `reservations.service.integration.test.ts` actualizado), migración verificada
+  contra la DB real (`:5434`) con columnas y backfill correctos
+- [ ] **Pendiente verificación visual de Daniel** — no se pudo probar el flujo end-to-end
+  en `pnpm dev` porque la credencial demo (`admin@divoc.mx`) no existe en la base real
+  (tiene las cuentas reales del staff); no se intentó adivinar contraseñas reales
+
+**Follow-up mismo día:** Daniel reportó que el calendario solo marcaba vencimientos de
+factura (`Invoice.dueAt`), no cobros CxC programados (`Service.scheduledCollectionAt`) —
+folio de ejemplo `DIV-20260717-295A1E`, visible en la tabla "Cobros CxC programados" pero
+ausente del calendario.
+
+- [x] Nueva función `getScheduledCollections(from, to)` en `dashboard-today.service.ts` —
+  mismo `select`/mapeo que `upcomingCollectionServices` (extraído a
+  `SCHEDULED_COLLECTION_SELECT`/`mapScheduledCollection` para no duplicar), pero por rango
+  de fecha y sin el `take: 20` fijo — separada de `getTodaySummary()` a propósito, misma
+  tabla sigue alimentándose de la query original
+- [x] Ruta nueva `GET /api/dashboard/collections?from&to`
+  (`routes/dashboard-today.ts`), validada con `collectionsRangeSchema` nuevo en
+  `packages/shared-types`
+- [x] `DueDateEvent` (`packages/ui/src/calendar/DueDateCalendar.tsx`) gana campo `kind`
+  (`invoice_due | cxc_collection`) — etiqueta corta por tipo en la lista de detalle del día,
+  encabezado genérico ("Vencimientos y cobros el…")
+- [x] `CentroControl.tsx::loadDueDateRange` pide facturas y cobros CxC en paralelo y
+  fusiona ambos en el mismo arreglo de eventos; un cobro CxC ya vencido
+  (`scheduledCollectionAt < ahora`) se marca igual que una factura vencida
+- [x] Verificado contra la DB real: el folio de ejemplo tiene
+  `scheduled_collection_at = 2026-07-17 19:40:09`, `paid_at` nulo — cae dentro del filtro
+  nuevo sin cambios adicionales
+- [x] `pnpm typecheck` limpio, 156 pruebas siguen pasando, ruta nueva confirmada
+  registrada (401 sin auth)
+- [ ] Pendiente verificación visual de Daniel (mismo bloqueo de credenciales que arriba)
+
+### Waiting Time (WT) — temporizador automático de espera — 2026-07-23
+
+Regla de negocio nueva de Janeth: el reloj de espera arranca en la hora programada del
+servicio; si el tránsito no ha iniciado a los 15:59 transcurridos, se registra la primera
+marca de WT en bitácora al minuto 16, y una marca más cada 60 min adicionales hasta que
+inicie el tránsito. La misma regla aplica de forma independiente a cada parada
+(`waiting`) que ocurra ya en tránsito — el reloj de esa parada arranca en 0. Antes de esta
+sesión, `Reservation.waitingHours` era 100% manual (cotizado en el itinerario), sin
+relación con los estados operativos reales ni con ningún temporizador.
+
+Tres decisiones de arquitectura confirmadas con Daniel antes de implementar: (1) "el
+tránsito inició" = `operationalStatus === 'in_transit'`; (2) las marcas se generan con un
+job cron en backend (cada 60s) en vez de cálculo perezoso al consultar, para que la
+bitácora tenga la hora real del umbral aunque nadie tenga la pantalla abierta; (3) el
+cierre financiero sigue 100% manual — el WT acumulado solo se muestra como referencia,
+nunca se suma automáticamente a `fare`.
+
+- [x] Migración aditiva `20260723120000_add_waiting_time_tracking` — nuevo valor de enum
+  `ReservationEventType.waiting_time_registered`, columnas `waitingSessionStartedAt`/
+  `waitingMarkNumber` en `ReservationEvent` + índice único compuesto (guardrail de
+  idempotencia del job)
+- [x] `packages/shared-types/src/waiting-time.ts` — matemática pura de marcas
+  (`waitingTimeMarksDue`, `waitingTimeMarkThresholdMin`), constantes de umbral (16 min /
+  60 min), mismo patrón que `severity.ts`
+- [x] `apps/divoc-api/src/jobs/waiting-time.job.ts` — primer uso real de `node-cron`
+  (estaba instalado sin usar) y primer archivo en `src/jobs/` (directorio planeado en
+  `architecture.md`, vacío hasta hoy). Tick cada 60s, detecta sesiones pre-tránsito
+  (`assigned`/`en_route_pickup`/`passenger_on_board`, ancladas a `scheduledAt`) y sesiones
+  de parada (`waiting`, ancladas al evento de entrada más reciente), escribe solo las
+  marcas faltantes con `createdAt` reconstruido al momento real del umbral (no "ahora"),
+  tolera alcance multi-marca tras downtime, ignora violaciones de unicidad por carrera
+- [x] `apps/divoc-api/src/services/waiting-time.service.ts` — `getWaitingTimeState`
+  (estado en vivo para APIs de lectura) + `getEstimatedWaitingCost` (referencia contra
+  tarifario, `null` si no hay tarifa configurada — nunca inventa un monto)
+- [x] WT mezclado en `driver-portal.service.ts` (`getMyTrips`/`getMyTrip`),
+  `operational-flow.service.ts` (respuesta de `transitionOperationalStatus`) y
+  `reservations.service.ts` (lista y detalle; detalle también trae `estimatedWaitingCost`)
+- [x] Eventos Socket.io nuevos `reservation:waiting_time_registered` (`/ops`) y
+  `trip:waiting_time_registered` (`/driver`), mismo patrón que los existentes
+- [x] Frontend chofer (`divoc-drivers`): socket `/driver` extraído a singleton compartido
+  (`lib/socket.ts`, antes vivía inline en `TripAssignedBanner`) para que `TripDetail.tsx`
+  también escuche marcas nuevas sin abrir una segunda conexión; reloj en vivo (`setInterval`
+  1s) + contador de marcas siempre autoritativo del servidor, nunca adivinado en cliente
+- [x] Frontend ops (`divoc-ops`): badge "espera en vivo" (ticking) en `Reservaciones.tsx`
+  (lista + detalle), claramente separado del badge estático existente "espera cotizada"
+  (`waitingHours`, renombrado para desambiguar); fila de WT en `MetricsTab` de
+  `TripDetailPanel.tsx` (mapa de Operaciones) reutilizando el `elapsedLabel()` ya existente;
+  referencia de costo estimado visible en el panel de cierre financiero (nunca pre-llena
+  `fare`); etiqueta nueva en bitácora (`Reservaciones.tsx` y `EventsTab` del mapa)
+- [x] 20 pruebas nuevas (6 matemática de marcas, 8 del job con reloj simulado —
+  alcance multi-hora, idempotencia, sesiones independientes, catch-up tras downtime —,
+  6 de `waiting-time.service`), 176 pruebas totales pasando
+- [x] `pnpm typecheck` y `pnpm build` limpios en los 9 workspaces
+- [x] Verificado end-to-end contra la DB real (`:5434`) con `divoc-api` corriendo:
+  reservación con `scheduledAt` 20 min atrás → primera marca (`markNumber: 1`,
+  `pre_transit`) registrada por el cron con `createdAt` exacto (`scheduledAt` + 16:00,
+  verificado al segundo); transición a `in_transit` confirmó que el reloj pre-tránsito se
+  detiene para siempre; transición a `waiting` con evento de entrada retrasado 20 min
+  confirmó una sesión independiente (`markNumber: 1` de nuevo, no continúa el conteo
+  pre-tránsito); ticks repetidos confirmaron que no se duplican marcas. No se pudo probar
+  la UI en navegador en esta sesión (sin acceso a browser) — pendiente que Daniel confirme
+  visualmente los badges en vivo en `divoc-ops`/`divoc-drivers`
+- [ ] Pendiente verificación visual de Daniel (chofer y ops) y decisión sobre si conviene
+  agregar una alerta de WT en `CentroControl.tsx` (quedó fuera de este alcance inicial)
+
+### Servicio multi-tramo (Itinerary) + Presupuesto/WT + Drawer de detalle — 2026-07-24
+
+Petición de Daniel: el modal de Reservaciones mostraba un solo tramo aislado, sin forma
+de ver el "Servicio" completo (destinos, presupuesto, WT acumulado, nota final) cuando
+un itinerario tenía varios tramos — problema que Daniel describió como "no he logrado
+desenredar como humano". Diagnóstico confirmó la causa raíz: cada tramo del itinerary
+builder se guardaba como una `Reservation` totalmente independiente, sin ningún campo
+que las agrupara en BD.
+
+4 decisiones de arquitectura acordadas antes de implementar (ver plan en
+`C:\Users\dangu\.claude\plans\en-esta-sesi-n-trabajaremos-rosy-riddle.md`): (1) "WT" del
+requerimiento es el sistema de Waiting Time ya existente, formalizado — no un concepto
+nuevo; (2) nuevo modelo padre `Itinerary` (evita colisión de nombre con `Service`, el
+cierre financiero de un tramo individual, y con el uso informal de "trip" para un tramo
+suelto); (3) `Monto Final = Presupuesto + costo WT` pasa a ser la fórmula oficial del
+cierre financiero, pre-llenada pero editable por Ops; (4) drawer lateral deslizante con
+tabs reemplaza el popup centrado, solo en Reservaciones.
+
+- [x] Migración aditiva `20260724180000_add_itineraries_and_reservation_budget` —
+  nuevo modelo `Itinerary` (folio propio `ITN-YYYYMMDD-XXXXXX`), `Reservation` gana
+  `itineraryId`/`itinerarySequence`/`budgetAmount`. Backfill: las 94 reservaciones reales
+  existentes en `:5434` quedaron cada una como su propio Itinerary de 1 tramo (verificado
+  1:1, 0 filas con `itinerary_id` nulo)
+- [x] **Hallazgo crítico corregido**: `getWaitingTimeState()` solo contaba marcas de la
+  sesión WT *actualmente abierta* — en `completed` (requisito para cerrar financieramente)
+  siempre reportaba 0, dejando la fórmula Presupuesto+WT inerte. Nueva
+  `getTotalWaitingMarksCount()` en `waiting-time.service.ts` cuenta marcas de toda la
+  vida de la reservación; no toca el cronómetro ni `getWaitingTimeState` (sigue siendo
+  la fuente del badge "espera en vivo")
+- [x] `itineraries.service.ts` (nuevo) — `createItinerary`/`generateItineraryFolio`
+  (usado por los 3 puntos de creación de reservaciones: `createReservation`,
+  `createReservationsBulk`, y el hallado `client-portal.service.ts::createMyBooking`,
+  no cubierto por el plan original) + `getItinerary`/`getItineraryForReservation`
+  (tramos ordenados, agregados de presupuesto/WT/monto final, `readyForFinalReceipt`
+  cuando todos los tramos están cerrados, `nextPendingSegment`)
+- [x] `completeReservation` — snapshot inmutable `budgetAmountAtClose`/
+  `waitingCostAtClose`/`waitingMarksAtClose` en el evento `financial_closed` (Ops sigue
+  pudiendo sobreescribir `fare` a mano; `tip` se mantiene 100% separado, invariante
+  contractual intacta). `getReservation` expone `suggestedFare` (null si no hay
+  `budgetAmount` — nunca inventa monto)
+- [x] Nueva ruta `GET /api/reservations/:id/itinerary` (`opsAdmin`); se omitió a
+  propósito la ruta standalone `/api/itineraries/:id` del diseño original por no tener
+  consumidor real (evita código muerto)
+- [x] `packages/db/prisma/seed.ts` — cada reservación demo genera su propio Itinerary
+  idempotente (upsert por folio derivado)
+- [x] Frontend: nuevo `Drawer.tsx` (lateral deslizante, tabs, construido a mano — sin
+  librerías de terceros, decisión ya tomada en `ui-context.md`) reemplaza `Modal.tsx`
+  solo en `Reservaciones.tsx`; `DetailModal` reorganizado en tabs Detalles / Bitácora /
+  Tramos (condicional, solo si `segmentCount > 1`) / Acciones — ninguna acción existente
+  se perdió (asignar, transición operativa, cancelar, cobro, autorizar monto, corrección)
+- [x] `ItineraryBuilder.tsx` (`packages/ui`) — el presupuesto estimado por tramo
+  (ya calculado en pantalla, antes descartado) ahora se envía y persiste como
+  `budgetAmount` al confirmar el itinerario
+- [x] 12 pruebas nuevas (7 `itineraries.service`, 2 `getTotalWaitingMarksCount`,
+  3 integración: snapshot WT al cierre + `suggestedFare`) — 195 pruebas totales.
+  `pnpm typecheck` y `pnpm build` limpios en los 9 workspaces
+- [x] Backup de la DB real (`:5434`, 94 reservaciones) tomado antes de aplicar la
+  migración (`scratchpad/divoc_pre_itinerary_backup.dump`)
+- [x] Verificado con `divoc-api`/`divoc-ops` corriendo: `/api/public/health` → `db: ok`,
+  ruta nueva `/api/reservations/:id/itinerary` → 401 sin auth (no 404, confirma
+  registro), `divoc-ops` sirve el shell en `:5173`
+- [ ] **Pendiente verificación visual de Daniel** — no se probó el flujo completo en
+  navegador (crear itinerario multi-tramo, abrir el drawer, ver tab Tramos, cerrar
+  tramos y ver "listo para nota final") por la misma salvaguarda de credenciales de
+  sesiones previas; tampoco se reinició el resto del ecosistema (`cdivoc-web`,
+  `divoc-drivers`, `divoc-passenger`, `midivoc-client`) tras detener `pnpm dev` tres
+  veces durante la sesión (Prisma generate, backup, y por bloqueo de archivo) — solo
+  quedaron corriendo `divoc-api` (3000) y `divoc-ops` (5173)
+
+### 2026-07-29 — Edición de reservaciones antes de asignación
+
+- [x] `divoc-ops`: las pestañas Detalles y Acciones se fusionaron en
+  **Detalles y acciones**, conservando Bitácora y Tramos.
+- [x] Reservaciones `pending` y `confirmed` muestran **Editar reservación** con
+  pasajero/contacto, cliente, fechas, ruta, capacidad, categoría, disposición,
+  espera, tipo de pago y notas; guardar y confirmar permanecen como pasos separados.
+- [x] El botón de transición ahora se llama **Confirmar reservación** y las acciones
+  operativas se ocultan mientras hay una edición abierta.
+- [x] `PATCH /api/reservations/:id` acepta limpiar campos opcionales, valida las
+  dependencias multidía/disposición y rechaza ediciones desde `assigned` en adelante.
+- [x] Cambiar origen o destino invalida sus coordenadas anteriores; la auditoría,
+  eventos existentes y `reservation:updated` se conservan.
+- [x] La edición afecta únicamente el tramo abierto de un itinerario.
+- [x] Verificación limpia: 215 pruebas del API, `pnpm typecheck` en los 9
+  workspaces y build de producción de `divoc-ops`.
+
 ## Open Questions
 
 - **Brand palette:** Janeth has not delivered logo or definitive color palette.
   Using placeholder tokens (navy + gold) until received.
   -> Required before cdivoc.com visual polish and final frontend delivery.
 
-- **Seed data:** Need from Janeth:
-  - Current service catalog (types + approximate fares) for `service_catalog` seed
-  - List of current corporate clients with credit terms
-  - Current driver roster with modality
-  - Current fleet list with plates and capacity
-  -> Required before `db:seed` and demo to Janeth.
+- ~~**Seed data:**~~ — ✅ resuelto (sesiones 2026-07-06/07): flotilla real,
+  tarifario real, clientes reales, choferes reales ya importados. Quedan
+  2 detalles menores: RFC real por cliente y capacidad exacta de las
+  Sprinter (14 vs 20 pax).
 
-- **Domain registration:** Confirm cdivoc.com, divochub.com, midivoc.com are registered
-  and DNS manageable (Cloudflare assumed). -> Required before Hetzner deploy.
+- **Domain registration:** cdivoc.com — ✅ DNS access obtenido 2026-07-10.
+  drivoc.com / midivoc.com — pendiente, Janeth lo confirma 2026-07-11.
+  -> Bloquea Hetzner deploy solo parcialmente ya (cdivoc.com sí se podría
+  avanzar).
 
 - **Corporate email:** DIVOC business email for system notifications.
   -> Required before production launch, not blocking dev.

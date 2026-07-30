@@ -58,6 +58,10 @@ const invoiceDetailSelect = {
       reservation: { select: { id: true, folio: true, passengerName: true, scheduledAt: true } },
     },
   },
+  serviceNotes: {
+    select: { id: true, folio: true, total: true, status: true, itinerary: { select: { folio: true } } },
+    orderBy: { issuedAt: 'asc' },
+  },
   reminders: {
     select: {
       id: true,
@@ -84,6 +88,14 @@ export async function listInvoices(filters: InvoiceFilters) {
           issuedAt: {
             ...(filters.from && { gte: new Date(filters.from) }),
             ...(filters.to && { lte: new Date(filters.to) }),
+          },
+        }
+      : {}),
+    ...(filters.dueFrom || filters.dueTo
+      ? {
+          dueAt: {
+            ...(filters.dueFrom && { gte: new Date(filters.dueFrom) }),
+            ...(filters.dueTo && { lte: new Date(filters.dueTo) }),
           },
         }
       : {}),
@@ -126,6 +138,7 @@ export async function listUninvoicedServices(clientId: string) {
     where: {
       invoiceId: null,
       reservation: { clientId, status: 'completed' },
+      noteLines: { none: { note: { status: 'issued' } } },
     },
     select: {
       id: true,
@@ -138,30 +151,85 @@ export async function listUninvoicedServices(clientId: string) {
   })
 }
 
+export async function listUninvoicedNotes(clientId: string) {
+  return prisma.serviceNote.findMany({
+    where: {
+      clientId,
+      status: 'issued',
+      invoiceId: null,
+      lines: {
+        some: { serviceId: { not: null }, paymentType: { in: ['cxc', 'courtesy'] } },
+        none: { serviceId: { not: null }, paymentType: 'direct' },
+      },
+    },
+    select: {
+      id: true,
+      folio: true,
+      total: true,
+      issuedAt: true,
+      itinerary: { select: { folio: true } },
+      lines: {
+        where: { serviceId: { not: null } },
+        select: { serviceId: true, reservationFolio: true, passengerName: true, scheduledAt: true },
+      },
+    },
+    orderBy: { issuedAt: 'asc' },
+  })
+}
+
 export async function createInvoice(
   data: CreateInvoicePayload,
   userId: string,
   ip: string | null,
 ) {
+  const serviceIds = data.serviceIds ?? []
+  const noteIds = data.noteIds ?? []
   const client = await prisma.client.findUnique({ where: { id: data.clientId }, select: { id: true } })
   if (!client) throw Object.assign(new Error('Client not found'), { statusCode: 404 })
 
+  const notes = noteIds.length > 0
+    ? await prisma.serviceNote.findMany({
+        where: {
+          id: { in: noteIds },
+          clientId: data.clientId,
+          status: 'issued',
+          invoiceId: null,
+          lines: {
+            some: { serviceId: { not: null }, paymentType: { in: ['cxc', 'courtesy'] } },
+            none: { serviceId: { not: null }, paymentType: 'direct' },
+          },
+        },
+        select: {
+          id: true,
+          total: true,
+          lines: { where: { serviceId: { not: null } }, select: { serviceId: true } },
+        },
+      })
+    : []
+  if (notes.length !== noteIds.length) {
+    throw Object.assign(new Error('Una o más Notas no son facturables'), { statusCode: 422 })
+  }
+
   const services = await prisma.service.findMany({
     where: {
-      id: { in: data.serviceIds },
+      id: { in: serviceIds },
       invoiceId: null,
       reservation: { clientId: data.clientId, status: 'completed' },
+      noteLines: { none: { note: { status: 'issued' } } },
     },
     select: { id: true, total: true },
   })
-  if (services.length !== data.serviceIds.length) {
+  if (services.length !== serviceIds.length) {
     throw Object.assign(
       new Error('One or more services are not eligible for invoicing (already invoiced, not completed, or belong to another client)'),
       { statusCode: 422 },
     )
   }
 
-  const amount = services.reduce((sum, s) => sum.add(s.total), new Prisma.Decimal(0))
+  const amount = notes.reduce((sum, note) => sum.add(note.total), new Prisma.Decimal(0))
+    .add(services.reduce((sum, s) => sum.add(s.total), new Prisma.Decimal(0)))
+  const noteServiceIds = notes.flatMap(note => note.lines.map(line => line.serviceId).filter((id): id is string => id != null))
+  const allServiceIds = [...new Set([...serviceIds, ...noteServiceIds])]
 
   const invoice = await prisma.$transaction(async tx => {
     const created = await tx.invoice.create({
@@ -180,9 +248,15 @@ export async function createInvoice(
     })
 
     await tx.service.updateMany({
-      where: { id: { in: data.serviceIds } },
+      where: { id: { in: allServiceIds } },
       data: { invoiceId: created.id },
     })
+    if (noteIds.length > 0) {
+      await tx.serviceNote.updateMany({
+        where: { id: { in: noteIds } },
+        data: { invoiceId: created.id },
+      })
+    }
 
     await tx.auditLog.create({
       data: {
@@ -193,13 +267,14 @@ export async function createInvoice(
         ip: ip ?? undefined,
         payload: {
           clientId: data.clientId,
-          serviceIds: data.serviceIds,
+          serviceIds: allServiceIds,
+          noteIds,
           amount: amount.toString(),
         } satisfies Prisma.InputJsonObject,
       },
     })
 
-    return created
+    return tx.invoice.findUniqueOrThrow({ where: { id: created.id }, select: invoiceDetailSelect })
   })
 
   return withComputedStatus(invoice)
@@ -222,9 +297,10 @@ export async function updateInvoice(
 
   const markingPaid = data.status === 'paid' && existing.status !== 'paid'
 
-  const invoice = await prisma.invoice.update({
-    where: { id },
-    data: {
+  const invoice = await prisma.$transaction(async tx => {
+    const updated = await tx.invoice.update({
+      where: { id },
+      data: {
       ...(data.status !== undefined && { status: data.status as never }),
       ...(data.folio !== undefined && { folio: data.folio }),
       ...(data.uuid !== undefined && { uuid: data.uuid }),
@@ -236,8 +312,19 @@ export async function updateInvoice(
       // Marking an invoice paid without a recorded partial-payment ledger simply
       // settles the full amount — matches the MVP scope (no PAC/payment gateway yet).
       ...(markingPaid && existing.amountPaid.equals(0) && { amountPaid: existing.amount }),
-    },
-    select: invoiceDetailSelect,
+      },
+      select: invoiceDetailSelect,
+    })
+    if (markingPaid) {
+      await tx.service.updateMany({
+        where: { invoiceId: id, paidAt: null },
+        data: { paidAt: new Date() },
+      })
+    }
+    if (data.status === 'cancelled') {
+      await tx.service.updateMany({ where: { invoiceId: id }, data: { invoiceId: null } })
+    }
+    return updated
   })
 
   await writeAuditLog('UPDATE', id, userId, ip, {

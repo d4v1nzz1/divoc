@@ -6,6 +6,7 @@ const RESERVATION_CONFIG: Record<string, { label: string; className: string }> =
   completed:   { label: 'Completada',  className: 'bg-slate-100 text-slate-600' },
   cancelled:   { label: 'Cancelada',   className: 'bg-red-100 text-red-700' },
   no_show:     { label: 'No se presentó', className: 'bg-orange-100 text-orange-700' },
+  merged:      { label: 'Fusionado', className: 'bg-violet-100 text-violet-700' },
 }
 
 const VEHICLE_CONFIG: Record<string, { label: string; className: string }> = {

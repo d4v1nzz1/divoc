@@ -1,7 +1,7 @@
 import { prisma } from '@divoc/db'
 import { AVERAGE_SERVICE_DURATION_MIN } from '@divoc/shared-types'
 
-const NON_BLOCKING_STATUSES = ['cancelled', 'completed', 'no_show'] as const
+const NON_BLOCKING_STATUSES = ['cancelled', 'completed', 'no_show', 'merged'] as const
 
 export interface SchedulingConflictQuery {
   driverId: string

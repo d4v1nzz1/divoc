@@ -1,6 +1,8 @@
 import { useEffect, useState, useCallback } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Plus, Loader2, AlertCircle, TrendingDown, FileText, Calendar, Check, Pencil } from 'lucide-react'
 import TopBar from '@/components/layout/TopBar'
+import ExportButtons from '@/components/ui/ExportButtons'
 import Spinner from '@/components/ui/Spinner'
 import SkeletonRow from '@/components/ui/SkeletonRow'
 import EmptyState from '@/components/ui/EmptyState'
@@ -13,13 +15,12 @@ import type {
 } from '@/types'
 
 const VEHICLE_CLASS_LABELS: Record<RateVehicleClass, string> = {
-  sedan: 'Sedán (1-3 pax)',
-  suv_compact: 'SUV compacta (1-4 pax)',
-  suv: 'SUV (3-6 pax)',
-  suv_premium: 'SUV Premium (1-6 pax)',
-  van_11: 'Van / Hiace (1-11 pax)',
-  van_14: 'Van / Sprinter (14 pax)',
-  van_20: 'Sprinter (20 pax)',
+  sedan: 'Sedan',
+  suv: 'SUV',
+  suv_blindada: 'SUV Blindada',
+  van_s: 'Van (S)',
+  van_m: 'Van (M)',
+  van_l: 'Van (L)',
 }
 
 const SERVICE_TYPE_LABELS: Record<RateServiceType, string> = {
@@ -36,7 +37,7 @@ const SERVICE_TYPE_LABELS: Record<RateServiceType, string> = {
 type FormData = {
   rfc: string; name: string; commercialName: string; address: string;
   phone: string; email: string; contactName: string; contactRole: string;
-  creditDays: string; creditLimit: string; paymentTerms: string; active: string;
+  creditDays: string; creditLimit: string; paymentTerms: string; tipAllowed: boolean; active: string;
   apContactName: string; apContactPhone: string; apContactEmail: string;
   apContactRole: string; apContactArea: string; apNotes: string;
   invoiceRecipient: string; invoiceAuthorizer: string; invoicePayer: string;
@@ -46,7 +47,7 @@ type FormData = {
 const emptyForm: FormData = {
   rfc: '', name: '', commercialName: '', address: '',
   phone: '', email: '', contactName: '', contactRole: '',
-  creditDays: '0', creditLimit: '', paymentTerms: '', active: 'true',
+  creditDays: '0', creditLimit: '', paymentTerms: '', tipAllowed: true, active: 'true',
   apContactName: '', apContactPhone: '', apContactEmail: '',
   apContactRole: '', apContactArea: '', apNotes: '',
   invoiceRecipient: '', invoiceAuthorizer: '', invoicePayer: '',
@@ -76,6 +77,7 @@ function ClientModal({
     creditDays: String(client.creditDays),
     creditLimit: client.creditLimit ? parseFloat(client.creditLimit).toString() : '',
     paymentTerms: client.paymentTerms ?? '',
+    tipAllowed: client.tipAllowed,
     active: String(client.active),
     apContactName: client.apContactName ?? '',
     apContactPhone: client.apContactPhone ?? '',
@@ -123,6 +125,7 @@ function ClientModal({
       creditDays: parseInt(form.creditDays) || 0,
       creditLimit: form.creditLimit ? parseFloat(form.creditLimit) : undefined,
       paymentTerms: form.paymentTerms.trim() || undefined,
+      tipAllowed: form.tipAllowed,
       apContactName: form.apContactName.trim() || undefined,
       apContactPhone: form.apContactPhone.trim() || undefined,
       apContactEmail: form.apContactEmail.trim() || undefined,
@@ -213,6 +216,16 @@ function ClientModal({
           <div className="col-span-2">
             <label className={label}>Términos de pago</label>
             <input className={input} value={form.paymentTerms} onChange={e => set('paymentTerms', e.target.value)} placeholder="Ej. Transferencia a 30 días" />
+          </div>
+          <div className="col-span-2 flex items-center justify-between rounded-xl border border-slate-200 px-4 py-3">
+            <div>
+              <p className="text-sm font-medium text-divoc-ink">¿Permite propina?</p>
+              <p className="text-xs text-slate-400">Si está desactivado, el chofer no podrá capturar propina en cobros directos de este cliente.</p>
+            </div>
+            <button type="button" onClick={() => setForm(f => ({ ...f, tipAllowed: !f.tipAllowed }))}
+              className={`relative h-6 w-11 shrink-0 rounded-full transition ${form.tipAllowed ? 'bg-divoc-gold' : 'bg-slate-200'}`}>
+              <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${form.tipAllowed ? 'left-5' : 'left-0.5'}`} />
+            </button>
           </div>
           <div className="col-span-2">
             <label className={label}>Dirección</label>
@@ -312,6 +325,9 @@ function ClientModal({
           : !statement ? <p className="text-sm text-slate-400 text-center py-8">Sin datos de cuenta</p>
           : (
             <div className="space-y-5">
+              <div className="flex justify-end">
+                <ExportButtons reportKey="client_statements" params={{ clientId: client!.id }} compact onError={setError} />
+              </div>
               {/* KPI row */}
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 {[
@@ -504,6 +520,7 @@ function TariffTab({ client }: { client: ClientDetail }) {
 // ---------- Page ----------
 
 export default function Clientes() {
+  const [searchParams, setSearchParams] = useSearchParams()
   const [result, setResult] = useState<Paginated<ClientSummary> | null>(null)
   const [search, setSearch] = useState('')
   const [active, setActive] = useState<'true' | 'false' | ''>('')
@@ -532,9 +549,19 @@ export default function Clientes() {
     } catch { /* ignore */ }
   }
 
+  // Deep-link from the global search bar (?open=<id>)
+  useEffect(() => {
+    const openId = searchParams.get('open')
+    if (!openId) return
+    openEdit(openId)
+    setSearchParams(prev => { prev.delete('open'); return prev }, { replace: true })
+  }, [searchParams, setSearchParams])
+
   return (
     <>
-      <TopBar title="Clientes" subtitle="Cartera de clientes corporativos" />
+      <TopBar title="Clientes" subtitle="Cartera de clientes corporativos">
+        <ExportButtons reportKey="clients" compact />
+      </TopBar>
       <div className="p-8">
         <div className="flex flex-wrap items-center gap-3 mb-6">
           <input type="search" placeholder="Buscar por nombre o RFC…"

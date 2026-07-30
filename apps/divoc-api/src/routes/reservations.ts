@@ -2,18 +2,37 @@ import type { FastifyInstance } from 'fastify'
 import {
   publicBookingSchema,
   createReservationSchema,
+  createReservationsBulkSchema,
   updateReservationSchema,
+  updateItineraryManifestSchema,
   assignSchema,
   completeReservationSchema,
+  authorizeAmountSchema,
   cancelSchema,
   reservationFiltersSchema,
   operationalTransitionSchema,
+  cancelServiceNoteSchema,
+  mergePreviewSchema,
+  executeMergeSchema,
 } from '@divoc/shared-types'
 import { requireRole } from '../middleware/rbac'
 import * as svc from '../services/reservations.service'
 import { transitionOperationalStatus } from '../services/operational-flow.service'
 import { listReservationEvents } from '../services/reservation-events.service'
+import { getItineraryForReservation, updateItineraryManifest } from '../services/itineraries.service'
+import {
+  cancelServiceNote,
+  getServiceNote,
+  issueServiceNote,
+  previewServiceNote,
+} from '../services/service-notes.service'
 import { isStatusError } from '../lib/errors'
+import {
+  executeMerge,
+  listMergeCandidates,
+  previewMerge,
+  reverseMerge,
+} from '../services/merges.service'
 
 const opsAdmin = requireRole('admin', 'ops')
 
@@ -61,6 +80,30 @@ export async function reservationRoutes(app: FastifyInstance): Promise<void> {
     },
   )
 
+  // ---- Ops: bulk-create an itinerary's tramos as N reservations, atomically ----
+  app.post(
+    '/api/reservations/bulk',
+    { preHandler: opsAdmin },
+    async (request, reply) => {
+      const parsed = createReservationsBulkSchema.safeParse(request.body)
+      if (!parsed.success) {
+        return reply.status(400).send({ error: 'Invalid request', details: parsed.error.flatten() })
+      }
+
+      try {
+        const reservations = await svc.createReservationsBulk(
+          parsed.data,
+          request.user.sub,
+          request.ip ?? null,
+        )
+        return reply.status(201).send({ reservations })
+      } catch (err) {
+        if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+        throw err
+      }
+    },
+  )
+
   // ---- List ----
   app.get(
     '/api/reservations',
@@ -75,6 +118,108 @@ export async function reservationRoutes(app: FastifyInstance): Promise<void> {
       return reply.send(result)
     },
   )
+
+  app.get('/api/itineraries/:id/note-preview', { preHandler: opsAdmin }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    try {
+      return reply.send({ preview: await previewServiceNote(id) })
+    } catch (err) {
+      if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+      throw err
+    }
+  })
+
+  app.patch('/api/itineraries/:id/passenger-manifest', { preHandler: opsAdmin }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const parsed = updateItineraryManifestSchema.safeParse(request.body)
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Invalid request', details: parsed.error.flatten() })
+    }
+    try {
+      return reply.send({
+        itinerary: await updateItineraryManifest(id, parsed.data, request.user.sub, request.ip ?? null),
+      })
+    } catch (err) {
+      if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+      throw err
+    }
+  })
+
+  app.get('/api/itineraries/:id/merge-candidates', { preHandler: opsAdmin }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    try {
+      return reply.send({ candidates: await listMergeCandidates(id) })
+    } catch (err) {
+      if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+      throw err
+    }
+  })
+
+  app.post('/api/merges/preview', { preHandler: opsAdmin }, async (request, reply) => {
+    const parsed = mergePreviewSchema.safeParse(request.body)
+    if (!parsed.success) return reply.status(400).send({ error: 'Invalid request', details: parsed.error.flatten() })
+    try {
+      return reply.send({ preview: await previewMerge(parsed.data) })
+    } catch (err) {
+      if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+      throw err
+    }
+  })
+
+  app.post('/api/merges', { preHandler: opsAdmin }, async (request, reply) => {
+    const parsed = executeMergeSchema.safeParse(request.body)
+    if (!parsed.success) return reply.status(400).send({ error: 'Invalid request', details: parsed.error.flatten() })
+    try {
+      return reply.status(201).send(await executeMerge(parsed.data, request.user.sub, request.ip ?? null))
+    } catch (err) {
+      if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+      throw err
+    }
+  })
+
+  app.post('/api/merges/:id/reverse', { preHandler: opsAdmin }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    try {
+      return reply.send(await reverseMerge(id, request.user.sub, request.ip ?? null))
+    } catch (err) {
+      if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+      throw err
+    }
+  })
+
+  app.post('/api/itineraries/:id/notes', { preHandler: opsAdmin }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    try {
+      const note = await issueServiceNote(id, request.user.sub, request.ip ?? null)
+      return reply.status(201).send({ note })
+    } catch (err) {
+      if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+      throw err
+    }
+  })
+
+  app.get('/api/service-notes/:id', { preHandler: opsAdmin }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    try {
+      return reply.send({ note: await getServiceNote(id) })
+    } catch (err) {
+      if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+      throw err
+    }
+  })
+
+  app.post('/api/service-notes/:id/cancel', { preHandler: opsAdmin }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const parsed = cancelServiceNoteSchema.safeParse(request.body)
+    if (!parsed.success) return reply.status(400).send({ error: 'Invalid request', details: parsed.error.flatten() })
+    try {
+      const note = await cancelServiceNote(id, parsed.data.reason, request.user.sub, request.ip ?? null)
+      return reply.send({ note })
+    } catch (err) {
+      if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+      throw err
+    }
+  })
 
   // ---- Get single ----
   app.get(
@@ -101,6 +246,21 @@ export async function reservationRoutes(app: FastifyInstance): Promise<void> {
       const { id } = request.params as { id: string }
       try {
         return reply.send({ events: await listReservationEvents(id) })
+      } catch (err) {
+        if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+        throw err
+      }
+    },
+  )
+
+  // ---- Servicio: sibling tramos of this reservation's Itinerary, with budget/WT totals ----
+  app.get(
+    '/api/reservations/:id/itinerary',
+    { preHandler: opsAdmin },
+    async (request, reply) => {
+      const { id } = request.params as { id: string }
+      try {
+        return reply.send({ itinerary: await getItineraryForReservation(id) })
       } catch (err) {
         if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
         throw err
@@ -207,6 +367,33 @@ export async function reservationRoutes(app: FastifyInstance): Promise<void> {
 
     try {
       const reservation = await svc.completeReservation(id, parsed.data, request.user.sub, request.ip ?? null)
+      return reply.send({ reservation })
+    } catch (err) {
+      if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+      throw err
+    }
+  })
+
+  app.patch('/api/reservations/:id/authorized-amount', { preHandler: opsAdmin }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const parsed = authorizeAmountSchema.safeParse(request.body)
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Invalid request', details: parsed.error.flatten() })
+    }
+
+    try {
+      const reservation = await svc.authorizeAmount(id, parsed.data.amount, request.user.sub, request.ip ?? null)
+      return reply.send({ reservation })
+    } catch (err) {
+      if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+      throw err
+    }
+  })
+
+  app.post('/api/reservations/:id/mark-collected', { preHandler: opsAdmin }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    try {
+      const reservation = await svc.markServiceCollected(id, request.user.sub, request.ip ?? null)
       return reply.send({ reservation })
     } catch (err) {
       if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })

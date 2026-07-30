@@ -1,0 +1,218 @@
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import {
+  AlertTriangle,
+  Bell,
+  CheckCircle2,
+  CircleDollarSign,
+  Loader2,
+  MapPin,
+  UserCheck,
+} from 'lucide-react'
+import type { ChangeRequestResolution, OpsNotification } from '@divoc/shared-types'
+import Drawer from '@/components/ui/Drawer'
+import { useAuth } from '@/contexts/AuthContext'
+import { useNotifications } from '@/contexts/NotificationsContext'
+import { fmt } from '@/lib/format'
+
+function money(data: Record<string, unknown> | null, key: string): string {
+  const value = data?.[key]
+  return value === undefined || value === null ? '—' : fmt.currencyDecimal(String(value))
+}
+
+export function NotificationCard({ notification }: { notification: OpsNotification }) {
+  const navigate = useNavigate()
+  const { user } = useAuth()
+  const { claim, release, resolve, setDrawerOpen } = useNotifications()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [resolving, setResolving] = useState(false)
+  const [note, setNote] = useState('')
+  const [outcome, setOutcome] = useState<ChangeRequestResolution | ''>('')
+  const isMine = notification.claimedBy?.id === user?.id
+  const canManage = isMine || user?.role === 'admin'
+  const isChange = notification.type === 'passenger_change_request'
+
+  async function run(action: () => Promise<void>) {
+    setBusy(true)
+    setError('')
+    try {
+      await action()
+    } catch (caught) {
+      setError((caught as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function submitResolution() {
+    if (note.trim().length < 3 || (isChange && !outcome)) return
+    await run(() => resolve(notification.id, note.trim(), outcome || undefined))
+  }
+
+  return (
+    <article className={`rounded-xl border p-4 ${
+      notification.severity === 'urgent'
+        ? 'border-red-200 bg-red-50/40'
+        : 'border-amber-200 bg-amber-50/40'
+    }`}>
+      <div className="flex items-start gap-3">
+        {isChange
+          ? <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+          : <CircleDollarSign className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />}
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-sm font-semibold text-divoc-ink">{notification.title}</p>
+            <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+              notification.status === 'pending'
+                ? 'bg-amber-100 text-amber-700'
+                : notification.status === 'in_progress'
+                  ? 'bg-blue-100 text-blue-700'
+                  : 'bg-emerald-100 text-emerald-700'
+            }`}>
+              {notification.status === 'pending' ? 'Pendiente' : notification.status === 'in_progress' ? 'En gestión' : 'Resuelta'}
+            </span>
+          </div>
+          <p className="mt-1 text-xs text-slate-600">{notification.message}</p>
+          <p className="mt-1 text-[11px] text-slate-400">{fmt.datetime(notification.createdAt)}</p>
+        </div>
+      </div>
+
+      {isChange && notification.changeRequest && (
+        <div className="mt-3 space-y-1 rounded-lg bg-white/80 p-3 text-xs text-slate-600">
+          <p>{notification.changeRequest.message}</p>
+          {notification.changeRequest.newPickup && <p><b>Nuevo origen:</b> {notification.changeRequest.newPickup}</p>}
+          {notification.changeRequest.newDropoff && <p><b>Nuevo destino:</b> {notification.changeRequest.newDropoff}</p>}
+        </div>
+      )}
+
+      {!isChange && (
+        <div className="mt-3 grid grid-cols-2 gap-2 rounded-lg bg-white/80 p-3 text-xs">
+          <div><span className="text-slate-400">Límite</span><p className="font-semibold">{money(notification.data, 'creditLimit')}</p></div>
+          <div><span className="text-slate-400">Exposición</span><p className="font-semibold">{money(notification.data, 'exposure')}</p></div>
+          <div><span className="text-slate-400">Tramo</span><p className="font-semibold">{money(notification.data, 'segmentAmount')}</p></div>
+          <div><span className="text-slate-400">Excedente</span><p className="font-semibold text-red-600">{money(notification.data, 'exceededBy')}</p></div>
+        </div>
+      )}
+
+      {notification.claimedBy && notification.status !== 'resolved' && (
+        <p className="mt-2 flex items-center gap-1 text-[11px] text-slate-500">
+          <UserCheck className="h-3 w-3" /> En gestión por {notification.claimedBy.name}
+        </p>
+      )}
+      {notification.status === 'resolved' && (
+        <div className="mt-3 rounded-lg bg-emerald-50 p-3 text-xs text-emerald-700">
+          <p className="flex items-center gap-1 font-semibold"><CheckCircle2 className="h-3.5 w-3.5" /> Resuelta por {notification.resolvedBy?.name ?? 'Ops'}</p>
+          <p className="mt-1">{notification.resolutionNote}</p>
+        </div>
+      )}
+
+      {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+
+      {notification.status !== 'resolved' && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {notification.reservation && (
+            <button
+              onClick={() => {
+                setDrawerOpen(false)
+                navigate(`/reservaciones?open=${notification.reservation!.id}`)
+              }}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:border-divoc-gold"
+            >
+              Abrir reservación
+            </button>
+          )}
+          {!isChange && (
+            <button onClick={() => navigate('/facturacion')} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:border-divoc-gold">
+              Ir a Facturación
+            </button>
+          )}
+          {notification.status === 'pending' && (
+            <button disabled={busy} onClick={() => run(() => claim(notification.id))} className="rounded-lg bg-divoc-navy px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
+              Tomar
+            </button>
+          )}
+          {notification.status === 'in_progress' && canManage && (
+            <>
+              <button disabled={busy} onClick={() => run(() => release(notification.id))} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-500 disabled:opacity-50">
+                Liberar
+              </button>
+              <button disabled={busy} onClick={() => setResolving(current => !current)} className="rounded-lg bg-divoc-gold px-3 py-1.5 text-xs font-semibold text-divoc-navy disabled:opacity-50">
+                Resolver
+              </button>
+            </>
+          )}
+          {busy && <Loader2 className="h-4 w-4 animate-spin text-slate-400" />}
+        </div>
+      )}
+
+      {resolving && notification.status === 'in_progress' && (
+        <div className="mt-3 space-y-2 border-t border-slate-200 pt-3">
+          {isChange && (
+            <select value={outcome} onChange={event => setOutcome(event.target.value as ChangeRequestResolution | '')} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
+              <option value="">Seleccione el resultado…</option>
+              <option value="applied">Cambio aplicado</option>
+              <option value="not_possible">No fue posible</option>
+            </select>
+          )}
+          <textarea value={note} onChange={event => setNote(event.target.value)} rows={3} placeholder="Nota de resolución obligatoria" className="w-full resize-none rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs" />
+          <button disabled={busy || note.trim().length < 3 || (isChange && !outcome)} onClick={submitResolution} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">
+            Confirmar resolución
+          </button>
+        </div>
+      )}
+    </article>
+  )
+}
+
+export function NotificationBell() {
+  const { openCount, drawerOpen, setDrawerOpen } = useNotifications()
+  return (
+    <button
+      onClick={() => setDrawerOpen(!drawerOpen)}
+      title={`${openCount} alerta${openCount === 1 ? '' : 's'} pendiente${openCount === 1 ? '' : 's'}`}
+      className="relative flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 transition hover:bg-black/5 hover:text-divoc-ink"
+    >
+      <Bell className="h-4 w-4" />
+      {openCount > 0 && (
+        <span className="absolute -right-1 -top-1 min-w-5 rounded-full bg-red-500 px-1 text-center text-[10px] font-bold leading-5 text-white">
+          {openCount > 99 ? '99+' : openCount}
+        </span>
+      )}
+    </button>
+  )
+}
+
+export function NotificationDrawer() {
+  const { notifications, loading, drawerOpen, setDrawerOpen } = useNotifications()
+  const [showResolved, setShowResolved] = useState(false)
+  if (!drawerOpen) return null
+  const visible = notifications.filter(notification => (
+    showResolved ? notification.status === 'resolved' : notification.status !== 'resolved'
+  ))
+
+  return (
+    <Drawer title="Alertas de Ops" subtitle="Bandeja compartida del equipo" onClose={() => setDrawerOpen(false)} width="lg">
+      <div className="mb-4 flex rounded-lg bg-slate-100 p-1">
+        <button onClick={() => setShowResolved(false)} className={`flex-1 rounded-md px-3 py-2 text-xs font-semibold ${!showResolved ? 'bg-white text-divoc-ink shadow-sm' : 'text-slate-400'}`}>
+          Pendientes
+        </button>
+        <button onClick={() => setShowResolved(true)} className={`flex-1 rounded-md px-3 py-2 text-xs font-semibold ${showResolved ? 'bg-white text-divoc-ink shadow-sm' : 'text-slate-400'}`}>
+          Resueltas
+        </button>
+      </div>
+      {loading ? (
+        <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-divoc-gold" /></div>
+      ) : visible.length === 0 ? (
+        <div className="py-12 text-center">
+          {showResolved ? <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-300" /> : <AlertTriangle className="mx-auto h-8 w-8 text-slate-300" />}
+          <p className="mt-2 text-sm text-slate-400">{showResolved ? 'Sin alertas resueltas recientes' : 'No hay alertas pendientes'}</p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {visible.map(notification => <NotificationCard key={notification.id} notification={notification} />)}
+        </div>
+      )}
+    </Drawer>
+  )
+}

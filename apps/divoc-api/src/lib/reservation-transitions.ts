@@ -8,6 +8,7 @@ export const VALID_TRANSITIONS: Record<ReservationStatus, ReservationStatus[]> =
   completed:   [],
   cancelled:   [],
   no_show:     [],
+  merged:      [],
 }
 
 export function isValidTransition(current: ReservationStatus, next: ReservationStatus): boolean {

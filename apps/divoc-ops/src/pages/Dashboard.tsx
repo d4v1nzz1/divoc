@@ -1,5 +1,4 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
-import { io as socketIO } from 'socket.io-client'
 import { DollarSign, Car, Users, CalendarCheck, TrendingUp, AlertTriangle, Wifi, WifiOff } from 'lucide-react'
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -12,6 +11,7 @@ import Spinner from '@/components/ui/Spinner'
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
 import type { KPIData } from '@/types'
+import { useOpsSocket } from '@/contexts/RealtimeContext'
 
 const PIE_COLORS = ['#C9A961', '#1565C0', '#6366F1', '#10B981']
 
@@ -42,6 +42,7 @@ function AlertRow({ color, icon, children }: { color: 'amber' | 'red' | 'blue'; 
 }
 
 export default function Dashboard() {
+  const socket = useOpsSocket()
   const [kpis, setKpis]       = useState<KPIData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError]     = useState('')
@@ -60,14 +61,17 @@ export default function Dashboard() {
   useEffect(() => { loadKpis() }, [loadKpis])
 
   useEffect(() => {
-    const token = localStorage.getItem('divoc_token')
-    if (!token) return
-    const socket = socketIO('/ops', { auth: { token }, transports: ['websocket', 'polling'] })
+    if (!socket) return
+    setLive(socket.connected)
     socket.on('connect',          () => setLive(true))
     socket.on('disconnect',       () => setLive(false))
     socket.on('dashboard:update', () => loadKpis())
-    return () => { socket.disconnect() }
-  }, [loadKpis])
+    return () => {
+      socket.off('connect')
+      socket.off('disconnect')
+      socket.off('dashboard:update')
+    }
+  }, [loadKpis, socket])
 
   if (loading) return (
     <>

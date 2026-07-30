@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
-import { io, type Socket } from 'socket.io-client'
+import { useEffect, useState } from 'react'
 import { useAuth } from '@/contexts/AuthContext'
-import { api } from '@/lib/api'
+import { getDriverSocket, disconnectDriverSocket } from '@/lib/socket'
 import { Bell, X } from 'lucide-react'
 
 interface TripAssignedPayload {
@@ -12,44 +11,44 @@ interface TripAssignedPayload {
 
 export default function TripAssignedBanner() {
   const { user } = useAuth()
-  const socketRef = useRef<Socket | null>(null)
   const [notification, setNotification] = useState<TripAssignedPayload | null>(null)
 
   useEffect(() => {
     if (!user) return
 
-    const token = api.getToken()
-    if (!token) return
+    const socket = getDriverSocket()
+    if (!socket) return
 
-    const socket = io('/driver', {
-      auth: { token },
-      transports: ['websocket'],
-    })
-
-    socketRef.current = socket
-
-    socket.on('trip:assigned', (data: TripAssignedPayload) => {
+    const onAssigned = (data: TripAssignedPayload) => {
       setNotification(data)
       window.dispatchEvent(new Event('divoc:trips-changed'))
       // Auto-dismiss after 8 seconds
       setTimeout(() => setNotification(null), 8000)
-    })
-
-    socket.on('trip:cancelled', () => {
+    }
+    const onCancelled = () => {
       setNotification(null)
       window.dispatchEvent(new Event('divoc:trips-changed'))
-    })
-
-    socket.on('trip:unassigned', () => {
+    }
+    const onUnassigned = () => {
       setNotification(null)
       window.dispatchEvent(new Event('divoc:trips-changed'))
-    })
+    }
+    const onChanged = () => window.dispatchEvent(new Event('divoc:trips-changed'))
 
-    socket.on('trip:operational_status_changed', () => {
-      window.dispatchEvent(new Event('divoc:trips-changed'))
-    })
+    socket.on('trip:assigned', onAssigned)
+    socket.on('trip:cancelled', onCancelled)
+    socket.on('trip:unassigned', onUnassigned)
+    socket.on('trip:operational_status_changed', onChanged)
+    socket.on('trip:waiting_time_registered', onChanged)
 
-    return () => { socket.disconnect(); socketRef.current = null }
+    return () => {
+      socket.off('trip:assigned', onAssigned)
+      socket.off('trip:cancelled', onCancelled)
+      socket.off('trip:unassigned', onUnassigned)
+      socket.off('trip:operational_status_changed', onChanged)
+      socket.off('trip:waiting_time_registered', onChanged)
+      disconnectDriverSocket()
+    }
   }, [user])
 
   if (!notification) return null

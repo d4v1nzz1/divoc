@@ -56,6 +56,7 @@ services:
       HOST: 0.0.0.0
       LOG_LEVEL: debug
       CORS_ORIGINS: "http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:5176,http://localhost:5177"
+      BACKUP_DIR: /backups
     ports:
       - "3000:3000"
     volumes:
@@ -63,7 +64,34 @@ services:
       - ./packages:/app/packages
       - /app/node_modules
       - /app/apps/divoc-api/node_modules
+      - postgres_backups:/backups:ro
     command: pnpm dev
+    networks:
+      - divoc-net
+
+  divoc-backup:
+    build:
+      context: .
+      dockerfile: docker/backup.Dockerfile
+    container_name: divoc-backup
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["cp /config/backup.cron /etc/crontabs/root && chmod 600 /etc/crontabs/root && crond -f -l 2 -c /etc/crontabs"]
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: ${POSTGRES_USER:-divoc}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-DEV_CHANGE_ME}
+      POSTGRES_DB: ${POSTGRES_DB:-divoc}
+      BACKUP_DIR: /backups
+      TZ: America/Ciudad_Juarez
+    volumes:
+      - postgres_backups:/backups
+      - ./docker/backup.sh:/scripts/backup.sh:ro
+      - ./docker/backup.cron:/config/backup.cron:ro
     networks:
       - divoc-net
 
@@ -85,6 +113,8 @@ services:
 
 volumes:
   postgres_data:
+    driver: local
+  postgres_backups:
     driver: local
   caddy_data:
     driver: local

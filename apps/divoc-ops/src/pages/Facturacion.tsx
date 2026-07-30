@@ -7,6 +7,7 @@ import {
   Plus,
 } from 'lucide-react'
 import TopBar from '@/components/layout/TopBar'
+import ExportButtons from '@/components/ui/ExportButtons'
 import StatusBadge from '@/components/ui/StatusBadge'
 import Modal from '@/components/ui/Modal'
 import SkeletonRow from '@/components/ui/SkeletonRow'
@@ -17,6 +18,7 @@ import { INVOICE_STATUSES, INVOICE_STATUS_LABELS, REMINDER_CHANNELS } from '@div
 import type {
   ClientSummary,
   InvoiceDetail,
+  InvoiceNoteLine,
   InvoiceServiceLine,
   InvoiceSummary,
   Paginated,
@@ -51,6 +53,7 @@ function NewInvoiceModal({
 }) {
   const [clientId, setClientId] = useState('')
   const [services, setServices] = useState<InvoiceServiceLine[]>([])
+  const [serviceNotes, setServiceNotes] = useState<InvoiceNoteLine[]>([])
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [loadingServices, setLoadingServices] = useState(false)
   const [folio, setFolio] = useState('')
@@ -64,17 +67,25 @@ function NewInvoiceModal({
   const [error, setError] = useState('')
 
   useEffect(() => {
-    if (!clientId) { setServices([]); setSelected(new Set()); return }
+    if (!clientId) { setServices([]); setServiceNotes([]); setSelected(new Set()); return }
     setLoadingServices(true)
-    api.invoices.uninvoicedServices(clientId)
-      .then(r => { setServices(r.services); setSelected(new Set()) })
+    Promise.all([
+      api.invoices.uninvoicedNotes(clientId),
+      api.invoices.uninvoicedServices(clientId),
+    ])
+      .then(([noteResult, serviceResult]) => {
+        setServiceNotes(noteResult.notes)
+        setServices(serviceResult.services)
+        setSelected(new Set())
+      })
       .catch(() => {})
       .finally(() => setLoadingServices(false))
   }, [clientId])
 
   const total = useMemo(
-    () => services.filter(s => selected.has(s.id)).reduce((sum, s) => sum + parseFloat(s.total), 0),
-    [services, selected],
+    () => serviceNotes.filter(note => selected.has(note.id)).reduce((sum, note) => sum + parseFloat(note.total), 0)
+      + services.filter(s => selected.has(s.id)).reduce((sum, s) => sum + parseFloat(s.total), 0),
+    [serviceNotes, services, selected],
   )
 
   function toggle(id: string) {
@@ -94,7 +105,8 @@ function NewInvoiceModal({
     try {
       await api.invoices.create({
         clientId,
-        serviceIds: Array.from(selected),
+        noteIds: serviceNotes.filter(note => selected.has(note.id)).map(note => note.id),
+        serviceIds: services.filter(service => selected.has(service.id)).map(service => service.id),
         folio: folio.trim() || undefined,
         uuid: uuid.trim() || undefined,
         issuedAt: toIso(issuedAt),
@@ -129,14 +141,26 @@ function NewInvoiceModal({
         {clientId && (
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
             <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
-              Servicios completados sin facturar
+              Notas emitidas pendientes de facturar
             </p>
             {loadingServices ? (
               <p className="py-4 text-center text-sm text-slate-400">Cargando…</p>
-            ) : services.length === 0 ? (
-              <p className="py-4 text-center text-sm text-slate-400">Este cliente no tiene servicios pendientes de facturar.</p>
+            ) : serviceNotes.length === 0 && services.length === 0 ? (
+              <p className="py-4 text-center text-sm text-slate-400">Este cliente no tiene Notas ni servicios históricos pendientes de facturar.</p>
             ) : (
               <div className="max-h-48 space-y-1.5 overflow-y-auto">
+                {serviceNotes.map(note => (
+                  <label key={note.id} className="flex items-center gap-3 rounded-lg bg-white px-3 py-2 text-sm hover:ring-1 hover:ring-divoc-gold/40">
+                    <input type="checkbox" checked={selected.has(note.id)} onChange={() => toggle(note.id)} />
+                    <span className="flex-1 truncate">
+                      <span className="font-mono text-xs text-slate-400">{note.folio}</span>
+                      <span className="ml-2 text-divoc-ink">Servicio {note.itinerary.folio}</span>
+                      <span className="ml-2 text-xs text-slate-400">{fmt.date(note.issuedAt)}</span>
+                    </span>
+                    <span className="font-semibold text-divoc-ink">{fmt.currencyDecimal(note.total)}</span>
+                  </label>
+                ))}
+                {services.length > 0 && <p className="px-1 pt-2 text-[11px] font-semibold uppercase text-slate-400">Servicios históricos sin Nota</p>}
                 {services.map(s => (
                   <label key={s.id} className="flex items-center gap-3 rounded-lg bg-white px-3 py-2 text-sm hover:ring-1 hover:ring-divoc-gold/40">
                     <input type="checkbox" checked={selected.has(s.id)} onChange={() => toggle(s.id)} />
@@ -152,7 +176,7 @@ function NewInvoiceModal({
             )}
             {selected.size > 0 && (
               <div className="mt-3 flex items-center justify-between border-t border-slate-200 pt-3 text-sm">
-                <span className="text-slate-500">{selected.size} servicio{selected.size > 1 ? 's' : ''} seleccionado{selected.size > 1 ? 's' : ''}</span>
+                <span className="text-slate-500">{selected.size} registro{selected.size > 1 ? 's' : ''} seleccionado{selected.size > 1 ? 's' : ''}</span>
                 <span className="font-bold text-divoc-ink">Total: {fmt.currency(total)}</span>
               </div>
             )}
@@ -318,8 +342,17 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
       </div>
 
       <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
-        <p className="mb-3 text-sm font-semibold text-divoc-ink">Servicios incluidos</p>
+        <p className="mb-3 text-sm font-semibold text-divoc-ink">Notas y servicios incluidos</p>
         <div className="space-y-1.5">
+          {invoice.serviceNotes.map(note => (
+            <div key={note.id} className="flex items-center justify-between text-sm">
+              <span className="text-slate-600">
+                <span className="font-mono text-xs text-slate-400">{note.folio}</span>
+                <span className="ml-2">Servicio {note.itinerary.folio}</span>
+              </span>
+              <span className="font-medium text-divoc-ink">{fmt.currencyDecimal(note.total)}</span>
+            </div>
+          ))}
           {invoice.services.map(s => (
             <div key={s.id} className="flex items-center justify-between text-sm">
               <span className="text-slate-600">
@@ -433,7 +466,9 @@ export default function Facturacion() {
 
   return (
     <>
-      <TopBar title="Facturación" subtitle="Facturación CFDI · Cuentas por cobrar" />
+      <TopBar title="Facturación" subtitle="Facturación CFDI · Cuentas por cobrar">
+        <ExportButtons reportKey="invoices" params={status ? { status } : {}} compact />
+      </TopBar>
       <div className="p-8">
         {overdueCount > 0 && (
           <div className="mb-6 flex items-center gap-3 rounded-2xl border border-red-200 bg-red-50 px-5 py-4">

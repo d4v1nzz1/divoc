@@ -34,6 +34,7 @@ const clientSummarySelect = {
   contactName: true,
   creditDays: true,
   creditLimit: true,
+  tipAllowed: true,
   active: true,
   createdAt: true,
   updatedAt: true,
@@ -136,6 +137,7 @@ export async function createClient(
           ? new Prisma.Decimal(data.creditLimit)
           : undefined,
         paymentTerms: data.paymentTerms?.trim(),
+        tipAllowed: data.tipAllowed ?? true,
         rateGroupId: data.rateGroupId,
       },
       select: clientDetailSelect,
@@ -223,6 +225,7 @@ export async function updateClient(
         ...(data.paymentTerms !== undefined && {
           paymentTerms: data.paymentTerms?.trim() || null,
         }),
+        ...(data.tipAllowed !== undefined && { tipAllowed: data.tipAllowed }),
         ...(data.active !== undefined && { active: data.active }),
         ...(data.rateGroupId !== undefined && { rateGroupId: data.rateGroupId }),
       },

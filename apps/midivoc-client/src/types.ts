@@ -38,6 +38,111 @@ export interface StatementSummary {
   balance: number
   overdueBalance: number
   reservationCount: number
+  unbilledNotesTotal: number
+}
+
+export interface UnbilledNote {
+  id: string
+  folio: string
+  total: string
+  issuedAt: string
+  itinerary: { folio: string }
+}
+
+export interface ClientItinerarySummary {
+  id: string
+  folio: string
+  createdAt: string
+  segmentCount: number
+  scheduledFrom: string
+  scheduledTo: string
+  reservations: {
+    id: string
+    folio: string
+    itinerarySequence: number
+    passengerName: string
+    pickup: string
+    dropoff: string
+    scheduledAt: string
+    status: string
+    operationalStatus: string | null
+    passengers: number
+    service: { total: string } | null
+  }[]
+  note: { id: string; folio: string; version: number; total: string; issuedAt: string; invoiceId: string | null } | null
+}
+
+export interface ClientItineraryDetail extends ClientItinerarySummary {
+  reservations: {
+    id: string
+    folio: string
+    itinerarySequence: number
+    passengerName: string
+    passengerPhone: string | null
+    pickup: string
+    dropoff: string
+    scheduledAt: string
+    status: string
+    operationalStatus: string | null
+    passengers: number
+    luggage: number
+    driver: { name: string; phone: string | null } | null
+    vehicle: { plate: string; brand: string; model: string } | null
+    service: { fare: string; tip: string; total: string; paymentMethod: string | null; paidAt: string | null } | null
+  }[]
+  note: {
+    id: string
+    folio: string
+    version: number
+    currency: string
+    fareTotal: string
+    tipTotal: string
+    total: string
+    issuedAt: string
+    invoiceId: string | null
+    lines: {
+      sequence: number
+      reservationFolio: string
+      scheduledAt: string
+      passengerName: string
+      pickup: string
+      dropoff: string
+      fare: string
+      tip: string
+      total: string
+      terminalStatus: string
+    }[]
+  } | null
+}
+
+export type PassengerDocumentType = 'ine' | 'passport' | 'drivers_license' | 'visa' | 'other'
+
+export interface PassengerSummary {
+  id: string
+  name: string
+  phone: string | null
+  email: string | null
+  frequent: boolean
+  active: boolean
+  position: string | null
+  department: string | null
+  costCenter: string | null
+  createdAt: string
+}
+
+export interface PassengerDetail extends PassengerSummary {
+  documentType: PassengerDocumentType | null
+  documentNumber: string | null
+  nationality: string | null
+  emergencyContactName: string | null
+  emergencyContactPhone: string | null
+  notes: string | null
+  updatedAt: string
+}
+
+export interface Paginated<T> {
+  data: T[]
+  meta: { page: number; limit: number; total: number; totalPages: number }
 }
 
 export interface ClientProfile {

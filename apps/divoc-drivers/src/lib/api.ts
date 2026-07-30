@@ -106,10 +106,31 @@ export const api = {
     })
   },
 
+  async updateTripStop(id: string, stopId: string, status: 'arrived' | 'completed') {
+    return request<{ trip: import('../types').Trip }>(`/driver/me/trips/${id}/stops/${stopId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    })
+  },
+
   async recordPassengerContact(id: string, location?: { lat: number; lng: number }) {
     return request<{ event: { id: string; createdAt: string } }>(`/driver/me/trips/${id}/contact`, {
       method: 'POST',
       body: JSON.stringify({ location }),
+    })
+  },
+
+  async confirmTrip(id: string) {
+    return request<{ trip: import('../types').Trip }>(`/driver/me/trips/${id}/confirm`, {
+      method: 'POST',
+      body: '{}',
+    })
+  },
+
+  async collectPayment(id: string, data: { tip: number; paymentMethod: string; notes?: string }) {
+    return request<{ trip: import('../types').Trip }>(`/driver/me/trips/${id}/collect-payment`, {
+      method: 'POST',
+      body: JSON.stringify(data),
     })
   },
 

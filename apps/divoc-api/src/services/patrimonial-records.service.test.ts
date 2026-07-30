@@ -40,7 +40,7 @@ import {
 
 const record = {
   id: 'record-1',
-  type: 'preventive_maintenance',
+  type: 'mechanical_review',
   status: 'scheduled',
   priority: 'medium',
   startedAt: new Date('2026-06-18T12:00:00.000Z'),
@@ -83,7 +83,7 @@ describe('patrimonial-records.service', () => {
 
     await createPatrimonialRecord({
       vehicleId: record.vehicle.id,
-      type: 'preventive_maintenance',
+      type: 'mechanical_review',
       status: 'scheduled',
       priority: 'medium',
       startedAt: '2026-06-18T12:00:00.000Z',
@@ -132,7 +132,7 @@ describe('patrimonial-records.service', () => {
       id: record.id,
       vehicleId: record.vehicle.id,
       status: 'in_cleaning',
-      type: 'interior_cleaning',
+      type: 'deep_cleaning',
     } as never)
     vi.mocked(prisma.patrimonialRecord.update).mockResolvedValue(record as never)
 

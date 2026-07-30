@@ -3,9 +3,12 @@ import type {
   OperationalStatus,
   ReservationStatus as TripStatus,
   ReservationChannel as TripChannel,
+  WaitingTimeSessionType,
+  PaymentType,
+  PaymentMethod,
 } from '@divoc/shared-types'
 
-export type { DriverStatus, OperationalStatus, TripStatus, TripChannel }
+export type { DriverStatus, OperationalStatus, TripStatus, TripChannel, WaitingTimeSessionType, PaymentType, PaymentMethod }
 
 export interface AuthUser {
   id: string
@@ -29,6 +32,16 @@ export interface TripClient {
   name: string
   commercialName: string | null
   phone: string | null
+  tipAllowed: boolean
+}
+
+export interface TripService {
+  id: string
+  fare: string
+  tip: string
+  total: string
+  paymentMethod: PaymentMethod | null
+  paidAt: string | null
 }
 
 export interface Trip {
@@ -47,8 +60,24 @@ export interface Trip {
   channel: TripChannel
   startedAt: string | null
   completedAt: string | null
+  paymentType: PaymentType
+  authorizedAmount: string | null
+  driverConfirmedAt: string | null
   vehicle: Vehicle | null
   client: TripClient | null
+  service: TripService | null
+  waitingTimeSessionType: WaitingTimeSessionType | null
+  waitingTimeSessionStartedAt: string | null
+  waitingTimeMarksCount: number
+  stops: Array<{
+    id: string
+    sequence: number
+    address: string
+    plannedAt: string
+    status: 'planned' | 'arrived' | 'completed'
+    pickups: Array<{ itineraryPassenger: { name: string } }>
+    dropoffs: Array<{ itineraryPassenger: { name: string } }>
+  }>
 }
 
 export interface DriverProfile {

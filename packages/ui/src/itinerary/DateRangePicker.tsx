@@ -1,0 +1,114 @@
+import { useState } from 'react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { fromIsoDate, toIsoDate, monthLabel, WEEKDAY_LABELS } from './dateUtils'
+import type { IsoDate } from './types'
+
+interface DateRangePickerProps {
+  start: IsoDate | null
+  end: IsoDate | null
+  onChange: (start: IsoDate | null, end: IsoDate | null) => void
+  minDate?: IsoDate
+}
+
+function monthGrid(year: number, month: number): (IsoDate | null)[] {
+  const first = new Date(year, month, 1)
+  const startOffset = first.getDay()
+  const daysInMonth = new Date(year, month + 1, 0).getDate()
+  const cells: (IsoDate | null)[] = []
+  for (let i = 0; i < startOffset; i++) cells.push(null)
+  for (let d = 1; d <= daysInMonth; d++) cells.push(toIsoDate(new Date(year, month, d)))
+  return cells
+}
+
+export default function DateRangePicker({ start, end, onChange, minDate }: DateRangePickerProps) {
+  const initial = start ? fromIsoDate(start) : new Date()
+  const [baseYear, setBaseYear] = useState(initial.getFullYear())
+  const [baseMonth, setBaseMonth] = useState(initial.getMonth())
+
+  function shiftMonth(delta: number) {
+    const d = new Date(baseYear, baseMonth + delta, 1)
+    setBaseYear(d.getFullYear())
+    setBaseMonth(d.getMonth())
+  }
+
+  function handlePick(day: IsoDate) {
+    if (minDate && day < minDate) return
+    if (!start || (start && end)) {
+      onChange(day, null)
+    } else if (day < start) {
+      onChange(day, null)
+    } else {
+      onChange(start, day)
+    }
+  }
+
+  function renderMonth(year: number, month: number, showPrev: boolean, showNext: boolean) {
+    const cells = monthGrid(year, month)
+    return (
+      <div className="flex-1 min-w-[240px]">
+        <div className="flex items-center justify-between mb-2">
+          {showPrev ? (
+            <button type="button" onClick={() => shiftMonth(-1)}
+              className="p-1 rounded-lg text-slate-400 hover:text-divoc-ink hover:bg-slate-100 transition">
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+          ) : <span className="w-6" />}
+          <p className="text-sm font-semibold text-divoc-ink">{monthLabel(year, month)}</p>
+          {showNext ? (
+            <button type="button" onClick={() => shiftMonth(1)}
+              className="p-1 rounded-lg text-slate-400 hover:text-divoc-ink hover:bg-slate-100 transition">
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          ) : <span className="w-6" />}
+        </div>
+        <div className="grid grid-cols-7 gap-1 mb-1">
+          {WEEKDAY_LABELS.map(w => (
+            <span key={w} className="text-[10px] font-semibold text-slate-400 text-center uppercase">{w}</span>
+          ))}
+        </div>
+        <div className="grid grid-cols-7 gap-1">
+          {cells.map((day, i) => {
+            if (!day) return <span key={`empty-${i}`} />
+            const disabled = !!minDate && day < minDate
+            const isEdge = day === start || day === end
+            const inRange = !!start && !!end && day > start && day < end
+            return (
+              <button
+                key={day}
+                type="button"
+                disabled={disabled}
+                onClick={() => handlePick(day)}
+                className={[
+                  'h-8 text-xs rounded-lg transition font-medium',
+                  disabled ? 'text-slate-200 cursor-not-allowed'
+                    : isEdge ? 'bg-divoc-navy text-white'
+                    : inRange ? 'bg-divoc-gold/15 text-divoc-ink'
+                    : 'text-divoc-ink hover:bg-slate-100',
+                ].join(' ')}
+              >
+                {Number(day.split('-')[2])}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    )
+  }
+
+  const nextMonthDate = new Date(baseYear, baseMonth + 1, 1)
+
+  return (
+    <div>
+      <div className="flex flex-col sm:flex-row gap-6">
+        {renderMonth(baseYear, baseMonth, true, false)}
+        {renderMonth(nextMonthDate.getFullYear(), nextMonthDate.getMonth(), false, true)}
+      </div>
+      {start && (
+        <p className="mt-3 text-xs text-slate-400">
+          <span className="inline-block w-2 h-2 rounded-full bg-divoc-gold mr-1.5" />
+          Rango seleccionado: {start}{end ? ` — ${end}` : ' (elige la fecha final, o vuelve a elegir la misma fecha para un servicio de un día)'}
+        </p>
+      )}
+    </div>
+  )
+}

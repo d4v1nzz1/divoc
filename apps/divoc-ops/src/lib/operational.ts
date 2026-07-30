@@ -9,6 +9,7 @@ export { OPERATIONAL_FORWARD_TRANSITIONS, OPERATIONAL_STATUS_LABELS }
 export const OPERATIONAL_STATUS_CLASSES: Record<OperationalStatus, string> = {
   assigned: 'bg-violet-100 text-violet-800',
   en_route_pickup: 'bg-blue-100 text-blue-800',
+  at_point: 'bg-sky-100 text-sky-800',
   passenger_on_board: 'bg-cyan-100 text-cyan-800',
   in_transit: 'bg-emerald-100 text-emerald-800',
   waiting: 'bg-amber-100 text-amber-800',
@@ -19,7 +20,8 @@ export const OPERATIONAL_STATUS_CLASSES: Record<OperationalStatus, string> = {
 
 export const BACKWARD_OPERATIONAL_STATUS: Partial<Record<OperationalStatus, OperationalStatus>> = {
   en_route_pickup: 'assigned',
-  passenger_on_board: 'en_route_pickup',
+  at_point: 'en_route_pickup',
+  passenger_on_board: 'at_point',
   in_transit: 'passenger_on_board',
   waiting: 'in_transit',
   finishing: 'in_transit',

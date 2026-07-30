@@ -5,12 +5,14 @@ import Login from '@/pages/Login'
 import Dashboard from '@/pages/Dashboard'
 import CentroControl from '@/pages/CentroControl'
 import Reservaciones from '@/pages/Reservaciones'
+import NuevaReservacion from '@/pages/NuevaReservacion'
 import Operaciones from '@/pages/Operaciones'
 import Flotilla from '@/pages/Flotilla'
 import Choferes from '@/pages/Choferes'
 import Clientes from '@/pages/Clientes'
 import Pasajeros from '@/pages/Pasajeros'
 import Facturacion from '@/pages/Facturacion'
+import Contabilidad from '@/pages/Contabilidad'
 import Reportes from '@/pages/Reportes'
 import Patrimonial from '@/pages/Patrimonial'
 import Auditoria from '@/pages/Auditoria'
@@ -35,6 +37,7 @@ function AppRoutes() {
         <Route path="/" element={<Dashboard />} />
         <Route path="/centro-control" element={<CentroControl />} />
         <Route path="/reservaciones" element={<Reservaciones />} />
+        <Route path="/reservaciones/nueva" element={<NuevaReservacion />} />
         <Route path="/operaciones" element={<Operaciones />} />
         <Route path="/flotilla" element={<Flotilla />} />
         <Route path="/divoc-patrimonial" element={<Patrimonial />} />
@@ -42,6 +45,7 @@ function AppRoutes() {
         <Route path="/clientes" element={<Clientes />} />
         <Route path="/pasajeros" element={<Pasajeros />} />
         <Route path="/facturacion" element={<Facturacion />} />
+        <Route path="/contabilidad" element={<Contabilidad />} />
         <Route path="/reportes" element={<Reportes />} />
         <Route path="/auditoria" element={<Auditoria />} />
       </Route>

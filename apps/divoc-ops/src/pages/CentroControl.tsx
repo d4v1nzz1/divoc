@@ -6,11 +6,14 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   PieChart, Pie, Cell, Legend,
 } from 'recharts'
+import { DueDateCalendar, type DueDateEvent, type IsoDate } from '@divoc/ui'
 import TopBar from '@/components/layout/TopBar'
 import Spinner from '@/components/ui/Spinner'
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
 import type { TodaySummary, TodayTripRow, OperationalAlert } from '@/types'
+import { useNotifications } from '@/contexts/NotificationsContext'
+import { NotificationCard } from '@/components/layout/NotificationCenter'
 
 const CATEGORY_LABELS: Record<string, string> = {
   local: 'Local', local_el_paso: 'Local ELP', cruce: 'Cruce', cruce_express: 'Express',
@@ -32,6 +35,7 @@ const PAYMENT_CLASSES: Record<string, string> = {
   'CXC': 'bg-slate-100 text-slate-500',
   'PAGO DIRECTO': 'bg-emerald-50 text-emerald-700',
   'COBRAR': 'bg-amber-50 text-amber-700',
+  'CORTESÍA': 'bg-purple-50 text-purple-700',
 }
 
 function KpiTile({ label, value, sublabel }: { label: string; value: string | number; sublabel?: string }) {
@@ -120,6 +124,8 @@ function AlertRow({ alert, onResolve }: { alert: OperationalAlert; onResolve?: (
 }
 
 function AlertsPanel({ summary, onChanged }: { summary: TodaySummary; onChanged: () => void }) {
+  const { notifications } = useNotifications()
+  const sharedAlerts = notifications.filter(notification => notification.status !== 'resolved').slice(0, 5)
   const [adding, setAdding] = useState(false)
   const [message, setMessage] = useState('')
   const [severity, setSeverity] = useState<'info' | 'warning' | 'urgent'>('warning')
@@ -175,6 +181,16 @@ function AlertsPanel({ summary, onChanged }: { summary: TodaySummary; onChanged:
         )}
         {summary.alerts.manual.map(a => <AlertRow key={a.id} alert={a} onResolve={resolve} />)}
         {summary.alerts.auto.map(a => <AlertRow key={a.id} alert={a} />)}
+        {sharedAlerts.length > 0 && (
+          <>
+            <p className="pt-2 text-[10px] font-bold uppercase tracking-widest text-slate-400">
+              Pendientes compartidos
+            </p>
+            {sharedAlerts.map(notification => (
+              <NotificationCard key={notification.id} notification={notification} />
+            ))}
+          </>
+        )}
       </div>
     </div>
   )
@@ -184,6 +200,39 @@ export default function CentroControl() {
   const [summary, setSummary] = useState<TodaySummary | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [collectingId, setCollectingId] = useState('')
+  const [dueDateEvents, setDueDateEvents] = useState<DueDateEvent[]>([])
+
+  const loadDueDateRange = useCallback((from: IsoDate, to: IsoDate) => {
+    const fromIso = new Date(`${from}T00:00:00.000Z`).toISOString()
+    const toIso = new Date(`${to}T23:59:59.999Z`).toISOString()
+    const now = Date.now()
+
+    Promise.all([
+      api.invoices.list({ dueFrom: fromIso, dueTo: toIso, limit: 100 }),
+      api.dashboardToday.collections(fromIso, toIso),
+    ]).then(([invoices, { collections }]) => {
+      const invoiceEvents: DueDateEvent[] = invoices.data
+        .filter(inv => inv.status === 'emitted' || inv.status === 'overdue')
+        .map(inv => ({
+          id: inv.id,
+          date: inv.dueAt.slice(0, 10),
+          label: inv.client.commercialName ?? inv.client.name,
+          amount: (parseFloat(inv.amount) - parseFloat(inv.amountPaid)).toFixed(2),
+          overdue: inv.isOverdue || inv.status === 'overdue',
+          kind: 'invoice_due',
+        }))
+      const collectionEvents: DueDateEvent[] = collections.map(c => ({
+        id: c.serviceId,
+        date: c.scheduledCollectionAt.slice(0, 10),
+        label: c.client,
+        amount: c.total,
+        overdue: new Date(c.scheduledCollectionAt).getTime() < now,
+        kind: 'cxc_collection',
+      }))
+      setDueDateEvents([...invoiceEvents, ...collectionEvents])
+    }).catch(() => {})
+  }, [])
 
   const load = useCallback(() => {
     api.dashboardToday.get()
@@ -191,6 +240,18 @@ export default function CentroControl() {
       .catch(e => setError(e.message))
       .finally(() => setLoading(false))
   }, [])
+
+  async function markCollected(reservationId: string) {
+    setCollectingId(reservationId)
+    try {
+      await api.reservations.markCollected(reservationId)
+      load()
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setCollectingId('')
+    }
+  }
 
   useEffect(() => { load() }, [load])
   useEffect(() => {
@@ -255,6 +316,7 @@ export default function CentroControl() {
                 <div className="flex justify-between"><span className="text-slate-400">Total ingresos</span><span className="font-semibold text-divoc-ink">{fmt.currency(financial.totalRevenue)}</span></div>
                 <div className="flex justify-between"><span className="text-slate-400">Cobros directos</span><span className="font-semibold text-divoc-ink">{fmt.currency(financial.directPaymentRevenue)}</span></div>
                 <div className="flex justify-between"><span className="text-slate-400">CxC</span><span className="font-semibold text-divoc-ink">{fmt.currency(financial.cxcRevenue)}</span></div>
+                <div className="flex justify-between"><span className="text-slate-400">Cortesía</span><span className="font-semibold text-divoc-ink">{fmt.currency(financial.courtesyRevenue)}</span></div>
                 <div className="flex justify-between"><span className="text-slate-400">Cobro pendiente</span><span className="font-semibold text-amber-600">{financial.pendingCollectionCount}</span></div>
                 <div className="flex justify-between border-t border-slate-100 pt-2"><span className="text-slate-400">Prom. por viaje</span><span className="font-semibold text-divoc-ink">{fmt.currency(financial.avgPerTrip)}</span></div>
                 <div className="flex justify-between"><span className="text-slate-400">Prom. por pasajero</span><span className="font-semibold text-divoc-ink">{fmt.currency(financial.avgPerPassenger)}</span></div>
@@ -310,6 +372,12 @@ export default function CentroControl() {
           </div>
         </div>
 
+        {/* Calendario de vencimientos de factura (CxC) */}
+        <div>
+          <p className="mb-2 text-xs font-bold uppercase tracking-widest text-divoc-gold">Calendario de vencimientos</p>
+          <DueDateCalendar events={dueDateEvents} onRangeChange={loadDueDateRange} />
+        </div>
+
         {/* Cobros pendientes */}
         <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
           <div className="px-4 py-2.5 border-b border-slate-100">
@@ -339,13 +407,54 @@ export default function CentroControl() {
           )}
         </div>
 
+        {/* Cobros CxC programados */}
+        <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+          <div className="px-4 py-2.5 border-b border-slate-100">
+            <p className="text-xs font-bold uppercase tracking-widest text-divoc-gold">Cobros CxC programados</p>
+          </div>
+          {summary.upcomingCollections.length === 0 ? (
+            <p className="px-4 py-6 text-center text-sm text-slate-300">Sin cobros CxC programados</p>
+          ) : (
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="bg-slate-50 text-xs text-slate-400 uppercase tracking-wide">
+                  <th className="px-4 py-2 text-left">Folio</th>
+                  <th className="px-4 py-2 text-left">Cliente</th>
+                  <th className="px-4 py-2 text-left">Fecha programada</th>
+                  <th className="px-4 py-2 text-right">Monto</th>
+                  <th className="px-4 py-2 text-right">Acción</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-50">
+                {summary.upcomingCollections.map(c => (
+                  <tr key={c.serviceId}>
+                    <td className="px-4 py-2.5 font-mono text-xs text-slate-500">{c.folio}</td>
+                    <td className="px-4 py-2.5 text-divoc-ink">{c.client}</td>
+                    <td className="px-4 py-2.5 text-slate-500">{fmt.date(c.scheduledCollectionAt)}</td>
+                    <td className="px-4 py-2.5 text-right font-semibold text-divoc-ink">{fmt.currency(c.total)}</td>
+                    <td className="px-4 py-2.5 text-right">
+                      <button
+                        onClick={() => markCollected(c.id)}
+                        disabled={collectingId === c.id}
+                        className="rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:opacity-90 transition disabled:opacity-40">
+                        {collectingId === c.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Marcar como cobrado'}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+
         {/* Footer summary */}
-        <div className="grid grid-cols-2 md:grid-cols-6 gap-2">
+        <div className="grid grid-cols-2 md:grid-cols-7 gap-2">
           <KpiTile label="Finalizados" value={kpis.completed} />
           <KpiTile label="Activos" value={kpis.active} />
           <KpiTile label="Unidades operando" value={kpis.unitsInService} />
           <KpiTile label="Cobro directo" value={kpis.directPaymentCount} />
           <KpiTile label="CxC" value={kpis.cxcCount} />
+          <KpiTile label="Cortesía" value={kpis.courtesyCount} />
           <KpiTile label="Incidencias" value={kpis.incidents} />
         </div>
       </div>

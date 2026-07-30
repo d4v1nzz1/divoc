@@ -23,6 +23,7 @@ vi.mock('../realtime/socket', () => ({
 vi.mock('./reservation-events.service', () => ({
   createReservationEvent: vi.fn(),
   getOpenWaitingDurationSeconds: vi.fn().mockResolvedValue(null),
+  getOpenWaitingSessionStartedAt: vi.fn().mockResolvedValue(null),
 }))
 
 import { prisma } from '@divoc/db'
@@ -38,6 +39,7 @@ const reservation = {
   driverId: 'driver-1',
   vehicleId: 'vehicle-1',
   startedAt: new Date(),
+  itinerary: { id: 'itin-1', folio: 'ITN-TEST-001', _count: { reservations: 1 } },
 }
 
 describe('operational-flow.service', () => {

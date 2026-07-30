@@ -1,10 +1,16 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { OPERATIONAL_STATUS_LABELS, computeSeverity, type SeverityLevel } from '@divoc/shared-types'
+import {
+  OPERATIONAL_STATUS_LABELS,
+  computeSeverity,
+  waitingTimeMarkThresholdMin,
+  type SeverityLevel,
+} from '@divoc/shared-types'
 import {
   ArrowLeft,
   Car,
   CheckCircle2,
+  Clock,
   FileText,
   Loader2,
   MapPin,
@@ -12,9 +18,19 @@ import {
   Phone,
   UserCheck,
   Users,
+  Bell,
+  HandCoins,
 } from 'lucide-react'
 import { api, getCurrentLocation, watchMyLocation } from '@/lib/api'
+import { getDriverSocket } from '@/lib/socket'
 import type { OperationalStatus, Trip } from '@/types'
+
+function formatElapsed(ms: number): string {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000))
+  const m = Math.floor(totalSeconds / 60)
+  const s = totalSeconds % 60
+  return `${m}m ${String(s).padStart(2, '0')}s`
+}
 
 const SEVERITY_CLASSES: Record<SeverityLevel, string> = {
   verde: 'bg-green-500/10 text-green-300',
@@ -84,6 +100,10 @@ export default function TripDetail() {
   const [actionLoading, setActionLoading] = useState(false)
   const [contactLoading, setContactLoading] = useState(false)
   const [contacted, setContacted] = useState(false)
+  const [confirmLoading, setConfirmLoading] = useState(false)
+  const [elapsedMs, setElapsedMs] = useState(0)
+  const [justRegistered, setJustRegistered] = useState(false)
+  const [stopLoading, setStopLoading] = useState<string | null>(null)
 
   useEffect(() => {
     if (!id) return
@@ -93,12 +113,42 @@ export default function TripDetail() {
       .finally(() => setLoading(false))
   }, [id, navigate])
 
+  // Live-ticking WT clock — purely cosmetic (animates elapsed time from the
+  // server-provided session start). The marks count itself is never guessed
+  // client-side, only bumped by the socket event below or a refetch.
+  const wtSessionStartedAt = trip?.waitingTimeSessionStartedAt
+  useEffect(() => {
+    if (!wtSessionStartedAt) { setElapsedMs(0); return }
+    const start = new Date(wtSessionStartedAt).getTime()
+    const tick = () => setElapsedMs(Date.now() - start)
+    tick()
+    const intervalId = setInterval(tick, 1000)
+    return () => clearInterval(intervalId)
+  }, [wtSessionStartedAt])
+
+  // Server-authoritative: only the socket push (or a refetch) can advance
+  // waitingTimeMarksCount — the client never invents a mark on its own.
+  useEffect(() => {
+    if (!trip?.id) return
+    const socket = getDriverSocket()
+    if (!socket) return
+
+    const onMark = (data: { id: string; markNumber: number }) => {
+      if (data.id !== trip.id) return
+      setTrip(current => current ? { ...current, waitingTimeMarksCount: data.markNumber } : current)
+      setJustRegistered(true)
+      setTimeout(() => setJustRegistered(false), 4000)
+    }
+    socket.on('trip:waiting_time_registered', onMark)
+    return () => { socket.off('trip:waiting_time_registered', onMark) }
+  }, [trip?.id])
+
   // Stream live GPS to the ops map only while actually en route with the trip —
   // off in terminal/waiting states to avoid draining battery for no reason.
   const operationalStatusForWatch = trip?.operationalStatus
   useEffect(() => {
     const active = operationalStatusForWatch
-      ? ['en_route_pickup', 'passenger_on_board', 'in_transit'].includes(operationalStatusForWatch)
+      ? ['en_route_pickup', 'at_point', 'passenger_on_board', 'in_transit'].includes(operationalStatusForWatch)
       : false
     if (!active) return
     const stop = watchMyLocation()
@@ -132,6 +182,29 @@ export default function TripDetail() {
     }
   }
 
+  async function handleStop(stopId: string, status: 'arrived' | 'completed') {
+    if (!trip) return
+    setStopLoading(stopId)
+    try {
+      const { trip: updated } = await api.updateTripStop(trip.id, stopId, status)
+      setTrip(updated)
+    } finally {
+      setStopLoading(null)
+    }
+  }
+
+  async function handleConfirm() {
+    if (!trip) return
+    setConfirmLoading(true)
+    try {
+      const { trip: updated } = await api.confirmTrip(trip.id)
+      setTrip(updated)
+      window.dispatchEvent(new Event('divoc:trips-changed'))
+    } finally {
+      setConfirmLoading(false)
+    }
+  }
+
   function openMaps(address: string) {
     window.open(`https://maps.google.com/?q=${encodeURIComponent(address)}`, '_blank')
   }
@@ -158,7 +231,9 @@ export default function TripDetail() {
   })
   const operationalStatus = trip.operationalStatus
   const severity = operationalStatus ? computeSeverity(operationalStatus, trip.scheduledAt, trip.startedAt) : null
-  const canContact = !contacted && (operationalStatus === 'assigned' || operationalStatus === 'en_route_pickup')
+  const canContact = !contacted && (
+    operationalStatus === 'assigned' || operationalStatus === 'en_route_pickup' || operationalStatus === 'at_point'
+  )
 
   return (
     <div className="space-y-5 px-4 py-6 pb-28">
@@ -183,6 +258,17 @@ export default function TripDetail() {
         )}
       </div>
 
+      {!trip.driverConfirmedAt && (
+        <button
+          onClick={handleConfirm}
+          disabled={confirmLoading}
+          className="flex w-full items-center justify-center gap-2 rounded-xl border border-divoc-gold bg-divoc-gold px-4 py-3 text-sm font-semibold text-divoc-navy transition active:scale-[0.98] disabled:opacity-50"
+        >
+          {confirmLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Bell className="h-4 w-4" />}
+          Confirmar viaje
+        </button>
+      )}
+
       {canContact && (
         <button
           onClick={handleContact}
@@ -199,8 +285,66 @@ export default function TripDetail() {
         <p className="text-sm capitalize text-white/40">{date}</p>
       </div>
 
+      {trip.waitingTimeSessionType && (
+        <div className={`space-y-1 rounded-2xl border px-4 py-4 transition-colors ${
+          justRegistered ? 'border-amber-400 bg-amber-400/20' : 'border-amber-400/30 bg-amber-400/10'
+        }`}>
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-amber-300">
+            <Clock className="h-3.5 w-3.5" />
+            {trip.waitingTimeSessionType === 'pre_transit' ? 'Espera antes de iniciar' : 'Tiempo de espera'}
+          </div>
+          <p className="text-2xl font-bold tabular-nums text-amber-200">{formatElapsed(elapsedMs)}</p>
+          <p className="text-xs text-amber-300/70">
+            {trip.waitingTimeMarksCount > 0
+              ? `${trip.waitingTimeMarksCount} marca${trip.waitingTimeMarksCount !== 1 ? 's' : ''} registrada${trip.waitingTimeMarksCount !== 1 ? 's' : ''} en bitácora`
+              : `Primera marca en ${waitingTimeMarkThresholdMin(1)} min`}
+          </p>
+          {justRegistered && (
+            <p className="text-xs font-semibold text-amber-200">Nueva marca de tiempo de espera registrada</p>
+          )}
+        </div>
+      )}
+
       <div className="space-y-4 rounded-2xl border border-white/8 bg-divoc-surface px-4 py-4">
         <p className="text-xs font-semibold uppercase tracking-widest text-white/30">Ruta</p>
+        {trip.stops.length > 2 ? trip.stops.map((stop, index) => {
+          const previousCompleted = trip.stops.slice(0, index).every(item => item.status === 'completed')
+          const canUpdateStop = trip.status === 'in_progress' && previousCompleted
+          return (
+          <div key={stop.id} className="flex w-full items-start gap-3">
+            <div className="mt-1 flex flex-col items-center gap-1">
+              <div className={`h-3 w-3 rounded-full ${
+                stop.status === 'completed' ? 'bg-emerald-400'
+                  : stop.status === 'arrived' ? 'bg-sky-400' : 'bg-divoc-gold'
+              }`} />
+              {index < trip.stops.length - 1 && <div className="h-8 w-0.5 bg-white/10" />}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs text-white/40">
+                Parada {index + 1} · {new Date(stop.plannedAt).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}
+              </p>
+              <p className="text-sm font-medium leading-snug text-white">{stop.address}</p>
+              {stop.dropoffs.length > 0 && <p className="text-xs text-sky-300">Bajan: {stop.dropoffs.map(item => item.itineraryPassenger.name).join(', ')}</p>}
+              {stop.pickups.length > 0 && <p className="text-xs text-emerald-300">Suben: {stop.pickups.map(item => item.itineraryPassenger.name).join(', ')}</p>}
+              {canUpdateStop && stop.status !== 'completed' && (
+                <button type="button"
+                  disabled={stopLoading === stop.id}
+                  onClick={() => handleStop(stop.id, stop.status === 'planned' ? 'arrived' : 'completed')}
+                  className="mt-2 rounded-lg border border-divoc-gold/30 px-2.5 py-1 text-xs font-semibold text-divoc-gold disabled:opacity-50">
+                  {stopLoading === stop.id
+                    ? 'Guardando…'
+                    : stop.status === 'planned' ? 'Llegué a la parada' : 'Completar parada'}
+                </button>
+              )}
+            </div>
+            <button type="button" onClick={() => openMaps(stop.address)} aria-label={`Abrir mapa de parada ${index + 1}`}
+              className="mt-1 p-1 text-white/20 transition hover:text-divoc-gold">
+              <Navigation className="h-4 w-4" />
+            </button>
+          </div>
+          )
+        }) : (
+        <>
         <button onClick={() => openMaps(trip.pickup)} className="group flex w-full items-start gap-3 text-left">
           <div className="mt-1 flex flex-col items-center gap-1">
             <div className="h-3 w-3 rounded-full bg-divoc-gold" />
@@ -220,6 +364,8 @@ export default function TripDetail() {
           </div>
           <Navigation className="mt-1 h-4 w-4 shrink-0 text-white/20 transition group-hover:text-divoc-gold" />
         </button>
+        </>
+        )}
       </div>
 
       <div className="space-y-4 rounded-2xl border border-white/8 bg-divoc-surface px-4 py-4">
@@ -240,6 +386,11 @@ export default function TripDetail() {
         {trip.luggage > 0 && (
           <InfoRow icon={<MapPin className="h-4 w-4 text-white/50" />} label="Equipaje" value={`${trip.luggage} bulto${trip.luggage !== 1 ? 's' : ''}`} />
         )}
+        <InfoRow
+          icon={<HandCoins className="h-4 w-4 text-white/50" />}
+          label="Propina"
+          value={trip.client?.tipAllowed === false ? 'Este cliente no permite propina' : 'Este cliente permite propina'}
+        />
       </div>
 
       {trip.vehicle && (
@@ -280,6 +431,11 @@ export default function TripDetail() {
               </ActionButton>
             )}
             {operationalStatus === 'en_route_pickup' && (
+              <ActionButton busy={actionLoading} onClick={() => handleAction('at_point')}>
+                En Punto
+              </ActionButton>
+            )}
+            {operationalStatus === 'at_point' && (
               <ActionButton busy={actionLoading} onClick={() => handleAction('passenger_on_board')}>
                 Pasajero a bordo
               </ActionButton>
@@ -305,9 +461,15 @@ export default function TripDetail() {
               </ActionButton>
             )}
             {operationalStatus === 'finishing' && (
-              <ActionButton busy={actionLoading} variant="success" onClick={() => handleAction('completed')}>
-                Completar servicio
-              </ActionButton>
+              trip.paymentType === 'direct' && !trip.service ? (
+                <ActionButton busy={false} variant="waiting" onClick={() => navigate(`/viaje/${trip.id}/cobro`)}>
+                  Registrar Cobro
+                </ActionButton>
+              ) : (
+                <ActionButton busy={actionLoading} variant="success" onClick={() => handleAction('completed')}>
+                  Completar servicio
+                </ActionButton>
+              )
             )}
           </div>
         </div>

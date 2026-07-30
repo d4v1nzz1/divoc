@@ -1,0 +1,270 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('@divoc/db', () => {
+  class Decimal {
+    value: number
+    constructor(v: number | string | Decimal) { this.value = v instanceof Decimal ? v.value : Number(v) }
+    add(o: number | string | Decimal) { return new Decimal(this.value + (o instanceof Decimal ? o.value : Number(o))) }
+    mul(o: number | string | Decimal) { return new Decimal(this.value * (o instanceof Decimal ? o.value : Number(o))) }
+    toFixed(n: number) { return this.value.toFixed(n) }
+    toString() { return String(this.value) }
+  }
+  return {
+    prisma: {
+      itinerary: { findUnique: vi.fn() },
+      itineraryPassenger: { findMany: vi.fn() },
+      reservation: { findMany: vi.fn(), findUnique: vi.fn() },
+      reservationEvent: { findMany: vi.fn(), count: vi.fn() },
+      tariffRate: { findFirst: vi.fn() },
+      serviceNote: { findFirst: vi.fn() },
+      mergeOperation: { findFirst: vi.fn() },
+    },
+    Prisma: { Decimal },
+  }
+})
+
+import { Prisma, prisma } from '@divoc/db'
+import { getItinerary, getItineraryForReservation, updateItineraryManifest } from './itineraries.service'
+
+function row(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'res-1', folio: 'DIV-1', itinerarySequence: 1,
+    scheduledAt: new Date('2026-07-24T15:00:00.000Z'),
+    status: 'pending', operationalStatus: null,
+    pickup: 'A', dropoff: 'B', passengers: 1, luggage: 0,
+    budgetAmount: new Prisma.Decimal(500), category: 'local',
+    client: { id: 'client-1', rateGroupId: null },
+    driver: null,
+    vehicle: { id: 'vehicle-1', plate: 'ABC-123', capacity: 4 },
+    service: null,
+    stops: [],
+    mergedInto: null,
+    passengerAssignments: [{
+      itineraryPassenger: {
+        id: 'ip-1', passengerId: null, name: 'Ana', phone: null, email: null, sequence: 1,
+      },
+    }],
+    ...overrides,
+  }
+}
+
+describe('itineraries.service', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.reservationEvent.count).mockResolvedValue(0 as never)
+    vi.mocked(prisma.tariffRate.findFirst).mockResolvedValue(null as never)
+    vi.mocked(prisma.reservationEvent.findMany).mockResolvedValue([] as never)
+    vi.mocked(prisma.serviceNote.findFirst).mockResolvedValue(null as never)
+    vi.mocked(prisma.mergeOperation.findFirst).mockResolvedValue(null as never)
+    vi.mocked(prisma.itineraryPassenger.findMany).mockResolvedValue([
+      { id: 'ip-1', passengerId: null, name: 'Ana', phone: null, email: null, sequence: 1 },
+    ] as never)
+  })
+
+  describe('getItinerary', () => {
+    it('throws 404 when the itinerary does not exist', async () => {
+      vi.mocked(prisma.itinerary.findUnique).mockResolvedValue(null as never)
+      await expect(getItinerary('missing')).rejects.toMatchObject({ statusCode: 404 })
+    })
+
+    it('marks a single-tramo itinerary as not multi-segment', async () => {
+      vi.mocked(prisma.itinerary.findUnique).mockResolvedValue(
+        { id: 'itin-1', folio: 'ITN-1', createdAt: new Date() } as never,
+      )
+      vi.mocked(prisma.reservation.findMany).mockResolvedValue([row()] as never)
+
+      const view = await getItinerary('itin-1')
+
+      expect(view.segmentCount).toBe(1)
+      expect(view.isMultiSegment).toBe(false)
+    })
+
+    it('is not ready for the final receipt while any tramo remains open, and only sums closed ones', async () => {
+      vi.mocked(prisma.itinerary.findUnique).mockResolvedValue(
+        { id: 'itin-1', folio: 'ITN-1', createdAt: new Date() } as never,
+      )
+      vi.mocked(prisma.reservation.findMany).mockResolvedValue([
+        row({ id: 'res-1', itinerarySequence: 1, status: 'completed',
+          service: { fare: new Prisma.Decimal(500), tip: new Prisma.Decimal(0), total: new Prisma.Decimal(500), paidAt: new Date() } }),
+        row({ id: 'res-2', itinerarySequence: 2, status: 'assigned', budgetAmount: new Prisma.Decimal(300) }),
+        row({ id: 'res-3', itinerarySequence: 3, status: 'pending', budgetAmount: new Prisma.Decimal(200) }),
+      ] as never)
+      vi.mocked(prisma.reservationEvent.findMany).mockResolvedValue([
+        { reservationId: 'res-1', metadata: { waitingCostAtClose: null } },
+      ] as never)
+
+      const view = await getItinerary('itin-1')
+
+      expect(view.segmentCount).toBe(3)
+      expect(view.closedSegmentCount).toBe(1)
+      expect(view.readyForFinalReceipt).toBe(false)
+      expect(view.totals.finalAmountAccumulated).toBe('500.00')
+      expect(view.nextPendingSegment).toMatchObject({ id: 'res-2', sequence: 2 })
+    })
+
+    it('is ready for the final receipt once every tramo has a financial close', async () => {
+      vi.mocked(prisma.itinerary.findUnique).mockResolvedValue(
+        { id: 'itin-1', folio: 'ITN-1', createdAt: new Date() } as never,
+      )
+      const closedService = (fare: number) => ({
+        fare: new Prisma.Decimal(fare), tip: new Prisma.Decimal(0), total: new Prisma.Decimal(fare), paidAt: new Date(),
+      })
+      vi.mocked(prisma.reservation.findMany).mockResolvedValue([
+        row({ id: 'res-1', itinerarySequence: 1, status: 'completed', service: closedService(500) }),
+        row({ id: 'res-2', itinerarySequence: 2, status: 'completed', service: closedService(300) }),
+      ] as never)
+      vi.mocked(prisma.reservationEvent.findMany).mockResolvedValue([
+        { reservationId: 'res-1', metadata: { waitingCostAtClose: null } },
+        { reservationId: 'res-2', metadata: { waitingCostAtClose: null } },
+      ] as never)
+
+      const view = await getItinerary('itin-1')
+
+      expect(view.readyForFinalReceipt).toBe(true)
+      expect(view.closedSegmentCount).toBe(2)
+      expect(view.totals.finalAmountAccumulated).toBe('800.00')
+      expect(view.nextPendingSegment).toBeNull()
+    })
+
+    it('never guesses a budget total when any tramo is missing its presupuesto', async () => {
+      vi.mocked(prisma.itinerary.findUnique).mockResolvedValue(
+        { id: 'itin-1', folio: 'ITN-1', createdAt: new Date() } as never,
+      )
+      vi.mocked(prisma.reservation.findMany).mockResolvedValue([
+        row({ id: 'res-1', itinerarySequence: 1, budgetAmount: new Prisma.Decimal(500) }),
+        row({ id: 'res-2', itinerarySequence: 2, budgetAmount: null }),
+      ] as never)
+
+      const view = await getItinerary('itin-1')
+
+      expect(view.totals.budgetTotal).toBeNull()
+    })
+
+    it('splits cents deterministically and accumulates each passenger across tramos', async () => {
+      const roster = [
+        { id: 'ip-1', passengerId: null, name: 'Ana', phone: null, email: null, sequence: 1 },
+        { id: 'ip-2', passengerId: null, name: 'Beto', phone: null, email: null, sequence: 2 },
+        { id: 'ip-3', passengerId: null, name: 'Caro', phone: null, email: null, sequence: 3 },
+      ]
+      vi.mocked(prisma.itinerary.findUnique).mockResolvedValue(
+        { id: 'itin-1', folio: 'ITN-1', createdAt: new Date() } as never,
+      )
+      vi.mocked(prisma.itineraryPassenger.findMany).mockResolvedValue(roster as never)
+      vi.mocked(prisma.reservation.findMany).mockResolvedValue([
+        row({
+          passengers: 3,
+          budgetAmount: new Prisma.Decimal(1000),
+          passengerAssignments: roster.map(itineraryPassenger => ({ itineraryPassenger })),
+        }),
+      ] as never)
+
+      const view = await getItinerary('itin-1')
+
+      expect(view.segments[0]?.passengerAllocations.map(item => item.budgetAmount))
+        .toEqual(['333.34', '333.33', '333.33'])
+      expect(view.passengerTotals.map(item => item.budgetTotal))
+        .toEqual(['333.34', '333.33', '333.33'])
+    })
+
+    it('matches the three-tramo 900 MXN passenger example', async () => {
+      const ana = { id: 'ip-1', passengerId: null, name: 'Ana', phone: null, email: null, sequence: 1 }
+      const beto = { id: 'ip-2', passengerId: null, name: 'Beto', phone: null, email: null, sequence: 2 }
+      vi.mocked(prisma.itinerary.findUnique).mockResolvedValue(
+        { id: 'itin-1', folio: 'ITN-1', createdAt: new Date() } as never,
+      )
+      vi.mocked(prisma.itineraryPassenger.findMany).mockResolvedValue([ana, beto] as never)
+      vi.mocked(prisma.reservation.findMany).mockResolvedValue([
+        row({ id: 'r1', itinerarySequence: 1, passengers: 2, budgetAmount: new Prisma.Decimal(900),
+          passengerAssignments: [ana, beto].map(itineraryPassenger => ({ itineraryPassenger })) }),
+        row({ id: 'r2', itinerarySequence: 2, passengers: 1, budgetAmount: new Prisma.Decimal(900),
+          passengerAssignments: [{ itineraryPassenger: ana }] }),
+        row({ id: 'r3', itinerarySequence: 3, passengers: 2, budgetAmount: new Prisma.Decimal(900),
+          passengerAssignments: [ana, beto].map(itineraryPassenger => ({ itineraryPassenger })) }),
+      ] as never)
+
+      const view = await getItinerary('itin-1')
+
+      expect(view.passengerTotals.map(item => item.budgetTotal)).toEqual(['1800.00', '900.00'])
+    })
+
+    it('excludes cancelled and no-show tramos from passenger budget totals', async () => {
+      vi.mocked(prisma.itinerary.findUnique).mockResolvedValue(
+        { id: 'itin-1', folio: 'ITN-1', createdAt: new Date() } as never,
+      )
+      vi.mocked(prisma.reservation.findMany).mockResolvedValue([
+        row({ id: 'r1', itinerarySequence: 1, status: 'pending', budgetAmount: new Prisma.Decimal(900) }),
+        row({ id: 'r2', itinerarySequence: 2, status: 'cancelled', budgetAmount: new Prisma.Decimal(700) }),
+        row({ id: 'r3', itinerarySequence: 3, status: 'no_show', budgetAmount: new Prisma.Decimal(500) }),
+      ] as never)
+
+      const view = await getItinerary('itin-1')
+
+      expect(view.totals.budgetTotal).toBe('900.00')
+      expect(view.passengerTotals[0]?.budgetTotal).toBe('900.00')
+    })
+
+    it('uses Service.total for each passenger final allocation', async () => {
+      const ana = { id: 'ip-1', passengerId: null, name: 'Ana', phone: null, email: null, sequence: 1 }
+      const beto = { id: 'ip-2', passengerId: null, name: 'Beto', phone: null, email: null, sequence: 2 }
+      vi.mocked(prisma.itinerary.findUnique).mockResolvedValue(
+        { id: 'itin-1', folio: 'ITN-1', createdAt: new Date() } as never,
+      )
+      vi.mocked(prisma.itineraryPassenger.findMany).mockResolvedValue([ana, beto] as never)
+      vi.mocked(prisma.reservation.findMany).mockResolvedValue([
+        row({
+          status: 'completed',
+          passengers: 2,
+          passengerAssignments: [ana, beto].map(itineraryPassenger => ({ itineraryPassenger })),
+          service: {
+            fare: new Prisma.Decimal(900), tip: new Prisma.Decimal(100),
+            total: new Prisma.Decimal(1000), paidAt: new Date(),
+          },
+        }),
+      ] as never)
+      vi.mocked(prisma.reservationEvent.findMany).mockResolvedValue([
+        { reservationId: 'res-1', metadata: { waitingCostAtClose: null } },
+      ] as never)
+
+      const view = await getItinerary('itin-1')
+
+      expect(view.segments[0]?.passengerAllocations.map(item => item.finalAmount)).toEqual(['500.00', '500.00'])
+      expect(view.passengerTotals.map(item => item.finalTotal)).toEqual(['500.00', '500.00'])
+    })
+  })
+
+  describe('getItineraryForReservation', () => {
+    it('throws 404 when the reservation does not exist', async () => {
+      vi.mocked(prisma.reservation.findUnique).mockResolvedValue(null as never)
+      await expect(getItineraryForReservation('missing')).rejects.toMatchObject({ statusCode: 404 })
+    })
+
+    it('resolves the parent itinerary from the reservation', async () => {
+      vi.mocked(prisma.reservation.findUnique).mockResolvedValue({
+        itinerary: { id: 'itin-1', folio: 'ITN-1', createdAt: new Date() },
+      } as never)
+      vi.mocked(prisma.reservation.findMany).mockResolvedValueOnce([row()] as never)
+
+      const view = await getItineraryForReservation('res-1')
+
+      expect(view.id).toBe('itin-1')
+      expect(view.segmentCount).toBe(1)
+    })
+  })
+
+  describe('updateItineraryManifest', () => {
+    it('blocks changes while the latest service Note is issued', async () => {
+      vi.mocked(prisma.itinerary.findUnique).mockResolvedValue({
+        id: 'itin-1',
+        folio: 'ITN-1',
+        createdAt: new Date(),
+        reservations: [{ id: 'res-1' }],
+        serviceNotes: [{ status: 'issued' }],
+      } as never)
+
+      await expect(updateItineraryManifest('itin-1', {
+        passengers: [{ key: 'p1', name: 'Ana' }],
+        segments: [{ reservationId: '00000000-0000-0000-0000-000000000001', passengerKeys: ['p1'] }],
+      }, 'user-1', null)).rejects.toMatchObject({ statusCode: 409 })
+    })
+  })
+})

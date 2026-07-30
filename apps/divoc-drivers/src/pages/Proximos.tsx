@@ -30,6 +30,10 @@ export default function Proximos() {
       .finally(() => setLoading(false))
   }, [])
 
+  function handleConfirmed(id: string) {
+    setTrips(current => current.map(t => t.id === id ? { ...t, driverConfirmedAt: new Date().toISOString() } : t))
+  }
+
   // Group by day
   const grouped = trips.reduce<Record<string, Trip[]>>((acc, t) => {
     const day = formatDay(t.scheduledAt)
@@ -59,7 +63,7 @@ export default function Proximos() {
           <section key={day}>
             <p className="text-xs font-semibold uppercase tracking-widest text-white/30 mb-3 capitalize">{day}</p>
             <div className="space-y-3">
-              {dayTrips.map(t => <TripCard key={t.id} trip={t} />)}
+              {dayTrips.map(t => <TripCard key={t.id} trip={t} onConfirmed={handleConfirmed} />)}
             </div>
           </section>
         ))

@@ -1,0 +1,457 @@
+import crypto from 'crypto'
+import { prisma, Prisma } from '@divoc/db'
+import type {
+  ItinerarySegmentView,
+  ItineraryView,
+  PassengerAllocationView,
+  UpdateItineraryManifestPayload,
+} from '@divoc/shared-types'
+import { getEstimatedWaitingCost, getTotalWaitingMarksCount } from './waiting-time.service'
+import { getLatestNoteForItinerary } from './service-notes.service'
+
+export async function generateItineraryFolio(): Promise<string> {
+  const d = new Date()
+  const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`
+  const suffix = crypto.randomBytes(3).toString('hex').toUpperCase()
+  return `ITN-${ymd}-${suffix}`
+}
+
+export async function createItinerary(
+  tx: Prisma.TransactionClient,
+  folio: string,
+  createdById: string | null,
+): Promise<{ id: string; folio: string }> {
+  return tx.itinerary.create({
+    data: { folio, createdById: createdById ?? undefined },
+    select: { id: true, folio: true },
+  })
+}
+
+const TERMINAL_RESERVATION_STATUSES = ['completed', 'cancelled', 'no_show', 'merged']
+
+const itinerarySegmentSelect = {
+  id: true,
+  folio: true,
+  itinerarySequence: true,
+  scheduledAt: true,
+  status: true,
+  operationalStatus: true,
+  pickup: true,
+  dropoff: true,
+  passengers: true,
+  luggage: true,
+  budgetAmount: true,
+  category: true,
+  paymentType: true,
+  client: { select: { id: true, rateGroupId: true } },
+  driver: { select: { id: true, name: true } },
+  vehicle: { select: { id: true, plate: true, capacity: true } },
+  service: { select: { fare: true, tip: true, total: true, paidAt: true } },
+  passengerAssignments: {
+    orderBy: { itineraryPassenger: { sequence: 'asc' } },
+    select: {
+      pickupStopId: true,
+      dropoffStopId: true,
+      itineraryPassenger: {
+        select: { id: true, passengerId: true, name: true, phone: true, email: true, sequence: true },
+      },
+    },
+  },
+  stops: {
+    orderBy: { sequence: 'asc' },
+    select: { id: true, sequence: true, address: true, lat: true, lng: true, plannedAt: true, status: true },
+  },
+  mergedInto: { select: { id: true, folio: true } },
+} as const
+
+type ClosedCloseMetadata = { waitingCostAtClose?: string | null }
+
+function splitAmount(amount: Prisma.Decimal | null, count: number): Array<string | null> {
+  if (amount == null || count < 1) return Array.from({ length: count }, () => null)
+  const cents = Math.round(Number(amount.toString()) * 100)
+  const base = Math.floor(cents / count)
+  const remainder = cents % count
+  return Array.from({ length: count }, (_, index) => ((base + (index < remainder ? 1 : 0)) / 100).toFixed(2))
+}
+
+async function buildItineraryView(
+  itinerary: {
+    id: string
+    folio: string
+    createdAt: Date
+    mergedInto?: { id: string; folio: string } | null
+  },
+): Promise<ItineraryView> {
+  const rows = await prisma.reservation.findMany({
+    where: { itineraryId: itinerary.id },
+    orderBy: { itinerarySequence: 'asc' },
+    select: itinerarySegmentSelect,
+  })
+  const roster = await prisma.itineraryPassenger.findMany({
+    where: { itineraryId: itinerary.id },
+    orderBy: { sequence: 'asc' },
+    select: { id: true, passengerId: true, name: true, phone: true, email: true, sequence: true },
+  })
+
+  const closedIds = rows.filter(r => r.service != null).map(r => r.id)
+  const closeEvents = closedIds.length > 0
+    ? await prisma.reservationEvent.findMany({
+        where: { reservationId: { in: closedIds }, type: 'financial_closed' },
+        orderBy: { createdAt: 'desc' },
+        select: { reservationId: true, metadata: true },
+      })
+    : []
+  // Guard against `completeReservation` ever being retried/duplicated for the
+  // same tramo — keep only the most recent close event per reservation.
+  const closeMetaByReservation = new Map<string, ClosedCloseMetadata>()
+  for (const e of closeEvents) {
+    if (!closeMetaByReservation.has(e.reservationId)) {
+      closeMetaByReservation.set(e.reservationId, (e.metadata ?? {}) as unknown as ClosedCloseMetadata)
+    }
+  }
+
+  const segments: ItinerarySegmentView[] = await Promise.all(rows.map(async row => {
+    const isClosed = row.service != null
+    let waitingCost: Prisma.Decimal | null
+
+    if (isClosed) {
+      // The tramo's fare may have been hand-edited by ops at close time — the
+      // financial_closed event snapshot is the only reliable source of the WT
+      // cost that was actually used, not a live recomputation.
+      const meta = closeMetaByReservation.get(row.id)
+      waitingCost = meta?.waitingCostAtClose != null ? new Prisma.Decimal(meta.waitingCostAtClose) : null
+    } else {
+      const marks = await getTotalWaitingMarksCount(row.id)
+      waitingCost = await getEstimatedWaitingCost({
+        category: row.category,
+        rateGroupId: row.client?.rateGroupId,
+        vehicleCapacity: row.vehicle?.capacity,
+        marksCount: marks,
+      })
+    }
+
+    const finalAmount = isClosed
+      ? row.service!.fare
+      : row.budgetAmount != null
+        ? row.budgetAmount.add(waitingCost ?? new Prisma.Decimal(0))
+        : null
+    const expectedFare = row.budgetAmount != null
+      ? row.budgetAmount.add(waitingCost ?? new Prisma.Decimal(0))
+      : null
+    const adjustment = isClosed && expectedFare != null
+      ? new Prisma.Decimal(Number(row.service!.fare.toString()) - Number(expectedFare.toString()))
+      : null
+
+    const assigned = row.passengerAssignments.map(assignment => assignment.itineraryPassenger)
+    const budgetShares = splitAmount(row.budgetAmount, assigned.length)
+    const finalShares = splitAmount(isClosed ? row.service!.total : null, assigned.length)
+    const passengerAllocations: PassengerAllocationView[] = row.passengerAssignments.map((assignment, index) => ({
+      itineraryPassengerId: assignment.itineraryPassenger.id,
+      name: assignment.itineraryPassenger.name,
+      budgetAmount: budgetShares[index] ?? null,
+      finalAmount: finalShares[index] ?? null,
+      pickupStopId: assignment.pickupStopId,
+      dropoffStopId: assignment.dropoffStopId,
+    }))
+    let onboard = 0
+    const stopViews = row.stops.map(stop => {
+      const dropoffs = row.passengerAssignments
+        .filter(assignment => assignment.dropoffStopId === stop.id)
+        .map(assignment => assignment.itineraryPassenger.name)
+      const pickups = row.passengerAssignments
+        .filter(assignment => assignment.pickupStopId === stop.id)
+        .map(assignment => assignment.itineraryPassenger.name)
+      onboard -= dropoffs.length
+      onboard += pickups.length
+      return {
+        id: stop.id,
+        sequence: stop.sequence,
+        address: stop.address,
+        lat: stop.lat?.toString() ?? null,
+        lng: stop.lng?.toString() ?? null,
+        plannedAt: stop.plannedAt.toISOString(),
+        status: stop.status,
+        pickups,
+        dropoffs,
+        onboardAfter: onboard,
+      }
+    })
+
+    return {
+      id: row.id,
+      folio: row.folio,
+      sequence: row.itinerarySequence,
+      scheduledAt: row.scheduledAt.toISOString(),
+      status: row.status,
+      operationalStatus: row.operationalStatus,
+      pickup: row.pickup,
+      dropoff: row.dropoff,
+      passengers: row.passengers,
+      luggage: row.luggage,
+      category: row.category,
+      budgetAmount: row.budgetAmount?.toString() ?? null,
+      waitingCost: waitingCost?.toString() ?? null,
+      adjustment: adjustment?.toString() ?? null,
+      finalAmount: finalAmount?.toString() ?? null,
+      isClosed,
+      service: row.service ? {
+        fare: row.service.fare.toString(),
+        tip: row.service.tip.toString(),
+        total: row.service.total.toString(),
+        paidAt: row.service.paidAt?.toISOString() ?? null,
+      } : null,
+      manifestComplete: assigned.length > 0 && assigned.length === row.passengers,
+      passengerAllocations,
+      stops: stopViews,
+      mergedInto: row.mergedInto,
+      driver: row.driver,
+      vehicle: row.vehicle,
+    }
+  }))
+
+  const closedSegmentCount = segments.filter(s => s.isClosed).length
+  const executedSegments = segments.filter(s => s.isClosed)
+  const budgetSegments = segments.filter(s => !['cancelled', 'no_show', 'merged'].includes(s.status))
+  const hasFullBudget = budgetSegments.length > 0
+    && budgetSegments.every(s => s.budgetAmount != null)
+  const budgetTotal = hasFullBudget
+    ? budgetSegments.reduce((sum, s) => sum.add(s.budgetAmount as string), new Prisma.Decimal(0))
+    : null
+  const waitingCostTotal = executedSegments.reduce((sum, s) => sum.add(s.waitingCost ?? '0'), new Prisma.Decimal(0))
+  const finalAmountAccumulated = segments
+    .filter(s => s.isClosed)
+    .reduce((sum, s) => sum.add(s.finalAmount ?? '0'), new Prisma.Decimal(0))
+  const fareTotal = segments.reduce((sum, s) => sum.add(s.service?.fare ?? '0'), new Prisma.Decimal(0))
+  const tipTotal = segments.reduce((sum, s) => sum.add(s.service?.tip ?? '0'), new Prisma.Decimal(0))
+  const noteTotal = fareTotal.add(tipTotal)
+  const hasFullAdjustment = executedSegments.length > 0
+    && executedSegments.every(s => s.adjustment != null)
+  const adjustmentTotal = hasFullAdjustment
+    ? executedSegments.reduce((sum, s) => sum.add(s.adjustment ?? '0'), new Prisma.Decimal(0))
+    : null
+
+  const nextPending = rows.find(r => !TERMINAL_RESERVATION_STATUSES.includes(r.status))
+  const allTerminal = rows.every(r => TERMINAL_RESERVATION_STATUSES.includes(r.status))
+  const completedHaveClose = rows.every(r => r.status !== 'completed' || r.service != null)
+  const completedRows = rows.filter(r => r.status === 'completed')
+  const clientIds = new Set(completedRows.map(r => r.client?.id).filter(Boolean))
+  const clientEligible = completedRows.length > 0
+    && completedRows.every(r => r.client != null)
+    && clientIds.size === 1
+  const paymentTypes = new Set(completedRows.map(r => r.paymentType))
+  const paymentEligible = paymentTypes.size === 1
+  const note = await getLatestNoteForItinerary(itinerary.id)
+  const activeMergeRow = await prisma.mergeOperation.findFirst({
+    where: { primaryItineraryId: itinerary.id, status: 'active' },
+    orderBy: { createdAt: 'desc' },
+    select: {
+      id: true, kind: true, createdAt: true,
+      reservations: {
+        select: {
+          targetReservation: { select: { status: true, operationalStatus: true, service: { select: { id: true } } } },
+        },
+      },
+    },
+  })
+  const activeMerge = activeMergeRow ? {
+    id: activeMergeRow.id,
+    kind: activeMergeRow.kind,
+    createdAt: activeMergeRow.createdAt.toISOString(),
+    canReverse: activeMergeRow.reservations.every(row =>
+      ['pending', 'confirmed', 'assigned'].includes(row.targetReservation.status)
+      && (!row.targetReservation.operationalStatus || row.targetReservation.operationalStatus === 'assigned')
+      && !row.targetReservation.service),
+  } : null
+  const manifestLocked = note?.status === 'issued'
+  const passengerTotals = roster.map(passenger => {
+    const applicable = segments.filter(segment =>
+      !['cancelled', 'no_show'].includes(segment.status)
+      && segment.passengerAllocations.some(allocation => allocation.itineraryPassengerId === passenger.id))
+    const budgetComplete = applicable.length > 0
+      && applicable.every(segment => segment.budgetAmount != null)
+    const passengerBudget = budgetComplete
+      ? applicable.reduce((sum, segment) => {
+          const allocation = segment.passengerAllocations.find(item => item.itineraryPassengerId === passenger.id)
+          return sum.add(allocation?.budgetAmount ?? '0')
+        }, new Prisma.Decimal(0))
+      : null
+    const finalTotal = segments
+      .filter(segment => segment.status === 'completed' && segment.isClosed)
+      .reduce((sum, segment) => {
+        const allocation = segment.passengerAllocations.find(item => item.itineraryPassengerId === passenger.id)
+        return sum.add(allocation?.finalAmount ?? '0')
+      }, new Prisma.Decimal(0))
+    return {
+      itineraryPassengerId: passenger.id,
+      name: passenger.name,
+      segmentCount: applicable.length,
+      budgetTotal: passengerBudget?.toFixed(2) ?? null,
+      finalTotal: finalTotal.toFixed(2),
+    }
+  })
+  const eligibleForNote = allTerminal
+    && completedHaveClose
+    && clientEligible
+    && paymentEligible
+    && note?.status !== 'issued'
+  const noteBlockReason = note?.status === 'issued'
+    ? 'El Servicio ya tiene una Nota emitida'
+    : !allTerminal
+      ? 'Todos los tramos deben estar terminados'
+      : !completedHaveClose
+        ? 'Falta el cierre financiero de uno o más tramos'
+        : !clientEligible
+          ? 'Los tramos ejecutados requieren un cliente corporativo'
+          : !paymentEligible
+            ? 'Los tramos ejecutados deben tener el mismo tipo de pago'
+            : null
+
+  return {
+    id: itinerary.id,
+    folio: itinerary.folio,
+    createdAt: itinerary.createdAt.toISOString(),
+    segmentCount: segments.length,
+    isMultiSegment: segments.length > 1,
+    closedSegmentCount,
+    readyForFinalReceipt: segments.length > 0 && closedSegmentCount === segments.length,
+    eligibleForNote,
+    noteBlockReason,
+    note,
+    manifestLocked,
+    manifestComplete: segments.every(segment => segment.manifestComplete),
+    passengerManifest: roster,
+    passengerTotals,
+    mergedInto: itinerary.mergedInto ?? null,
+    activeMerge,
+    nextPendingSegment: nextPending
+      ? {
+          id: nextPending.id,
+          folio: nextPending.folio,
+          scheduledAt: nextPending.scheduledAt.toISOString(),
+          sequence: nextPending.itinerarySequence,
+        }
+      : null,
+    totals: {
+      budgetTotal: budgetTotal != null ? budgetTotal.toFixed(2) : null,
+      waitingCostTotal: waitingCostTotal.toFixed(2),
+      adjustmentTotal: adjustmentTotal?.toFixed(2) ?? null,
+      fareTotal: fareTotal.toFixed(2),
+      tipTotal: tipTotal.toFixed(2),
+      noteTotal: noteTotal.toFixed(2),
+      finalAmountAccumulated: finalAmountAccumulated.toFixed(2),
+    },
+    segments,
+  }
+}
+
+export async function updateItineraryManifest(
+  itineraryId: string,
+  payload: UpdateItineraryManifestPayload,
+  userId: string,
+  ip: string | null,
+): Promise<ItineraryView> {
+  const itinerary = await prisma.itinerary.findUnique({
+    where: { id: itineraryId },
+    select: {
+      id: true,
+      folio: true,
+      createdAt: true,
+      reservations: {
+        select: {
+          id: true,
+          stops: { orderBy: { sequence: 'asc' }, select: { id: true } },
+        },
+      },
+      serviceNotes: { orderBy: { version: 'desc' }, take: 1, select: { status: true } },
+    },
+  })
+  if (!itinerary) throw Object.assign(new Error('Servicio no encontrado'), { statusCode: 404 })
+  if (itinerary.serviceNotes[0]?.status === 'issued') {
+    throw Object.assign(new Error('Cancele la Nota emitida antes de modificar los pasajeros'), { statusCode: 409 })
+  }
+  const expectedIds = new Set(itinerary.reservations.map(reservation => reservation.id))
+  const receivedIds = new Set(payload.segments.map(segment => segment.reservationId))
+  if (expectedIds.size !== receivedIds.size || [...expectedIds].some(id => !receivedIds.has(id))) {
+    throw Object.assign(new Error('Debe asignar pasajeros a todos los tramos del servicio'), { statusCode: 400 })
+  }
+  const linkedIds = [...new Set(payload.passengers.flatMap(passenger => passenger.passengerId ? [passenger.passengerId] : []))]
+  if (linkedIds.length > 0) {
+    const found = await prisma.passenger.count({ where: { id: { in: linkedIds } } })
+    if (found !== linkedIds.length) throw Object.assign(new Error('Uno o más pasajeros no existen'), { statusCode: 404 })
+  }
+
+  await prisma.$transaction(async tx => {
+    await tx.reservationPassenger.deleteMany({ where: { reservation: { itineraryId } } })
+    await tx.itineraryPassenger.deleteMany({ where: { itineraryId } })
+    const byKey = new Map<string, { id: string; passengerId: string | null; name: string; phone: string | null; email: string | null }>()
+    for (const [index, passenger] of payload.passengers.entries()) {
+      const created = await tx.itineraryPassenger.create({
+        data: {
+          itineraryId,
+          passengerId: passenger.passengerId,
+          name: passenger.name,
+          phone: passenger.phone,
+          email: passenger.email,
+          sequence: index + 1,
+        },
+      })
+      byKey.set(passenger.key, created)
+    }
+    for (const segment of payload.segments) {
+      const assigned = segment.passengerKeys.map(key => byKey.get(key)!)
+      const primary = assigned[0]!
+      const reservationStops = itinerary.reservations.find(reservation => reservation.id === segment.reservationId)?.stops ?? []
+      const pickupStopId = reservationStops[0]?.id
+      const dropoffStopId = reservationStops[reservationStops.length - 1]?.id
+      await tx.reservation.update({
+        where: { id: segment.reservationId },
+        data: {
+          passengerId: primary.passengerId,
+          passengerName: primary.name,
+          passengerPhone: primary.phone,
+          passengerEmail: primary.email,
+          passengers: assigned.length,
+          passengerAssignments: {
+            createMany: {
+              data: assigned.map(passenger => ({
+                itineraryPassengerId: passenger.id,
+                pickupStopId,
+                dropoffStopId,
+              })),
+            },
+          },
+        },
+      })
+      await tx.auditLog.create({
+        data: {
+          action: 'UPDATE',
+          resource: 'reservation',
+          resourceId: segment.reservationId,
+          userId,
+          ip: ip ?? undefined,
+          payload: { passengerManifestChanged: true },
+        },
+      })
+    }
+  })
+
+  return buildItineraryView({ id: itinerary.id, folio: itinerary.folio, createdAt: itinerary.createdAt })
+}
+
+export async function getItinerary(itineraryId: string): Promise<ItineraryView> {
+  const itinerary = await prisma.itinerary.findUnique({
+    where: { id: itineraryId },
+    select: { id: true, folio: true, createdAt: true, mergedInto: { select: { id: true, folio: true } } },
+  })
+  if (!itinerary) throw Object.assign(new Error('Itinerary not found'), { statusCode: 404 })
+  return buildItineraryView(itinerary)
+}
+
+export async function getItineraryForReservation(reservationId: string): Promise<ItineraryView> {
+  const reservation = await prisma.reservation.findUnique({
+    where: { id: reservationId },
+    select: { itinerary: { select: { id: true, folio: true, createdAt: true, mergedInto: { select: { id: true, folio: true } } } } },
+  })
+  if (!reservation) throw Object.assign(new Error('Reservation not found'), { statusCode: 404 })
+  return buildItineraryView(reservation.itinerary)
+}

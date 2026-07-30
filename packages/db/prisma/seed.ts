@@ -562,7 +562,7 @@ async function main() {
       cancelledAt: new Date(d(-6).getTime() + 30 * 60 * 1000),
       cancellationReason: 'Pasajero no se presentó después de 30 minutos de espera.',
     },
-  ] satisfies Prisma.ReservationUncheckedCreateInput[]
+  ] satisfies Omit<Prisma.ReservationUncheckedCreateInput, 'itineraryId'>[]
 
   const reservationMap: Record<string, string> = {}
   for (const data of reservationDefs) {
@@ -573,7 +573,17 @@ async function main() {
       : data.status === ReservationStatus.cancelled || data.status === ReservationStatus.no_show
         ? OperationalStatus.cancelled
         : undefined
-    const reservationData = { ...data, operationalStatus }
+    // Each seeded reservation is its own single-tramo Servicio — same
+    // one-Itinerary-per-Reservation invariant the app enforces at creation
+    // time. Folio derived from the reservation's own folio so re-running the
+    // seed stays idempotent (upsert by folio, no duplicate Itinerary rows).
+    const itineraryFolio = data.folio.replace('DIV-', 'ITN-')
+    const itinerary = await prisma.itinerary.upsert({
+      where: { folio: itineraryFolio },
+      update: {},
+      create: { folio: itineraryFolio, createdById: adminId },
+    })
+    const reservationData = { ...data, operationalStatus, itineraryId: itinerary.id }
     const r = await prisma.reservation.upsert({
       where: { folio: data.folio },
       update: reservationData,

@@ -7,7 +7,9 @@ import Dashboard from '@/pages/Dashboard'
 import MisServicios from '@/pages/MisServicios'
 import EstadoCuenta from '@/pages/EstadoCuenta'
 import SolicitarServicio from '@/pages/SolicitarServicio'
+import Pasajeros from '@/pages/Pasajeros'
 import MiEmpresa from '@/pages/MiEmpresa'
+import DetalleServicio from '@/pages/DetalleServicio'
 
 export default function App() {
   return (
@@ -18,8 +20,10 @@ export default function App() {
           <Route element={<ProtectedRoute><AppShell /></ProtectedRoute>}>
             <Route index element={<Dashboard />} />
             <Route path="servicios" element={<MisServicios />} />
+            <Route path="servicios/:id" element={<DetalleServicio />} />
             <Route path="cuenta" element={<EstadoCuenta />} />
             <Route path="solicitar" element={<SolicitarServicio />} />
+            <Route path="pasajeros" element={<Pasajeros />} />
             <Route path="empresa" element={<MiEmpresa />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />

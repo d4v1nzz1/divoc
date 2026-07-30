@@ -1,5 +1,7 @@
 import type {
   TripCategory,
+  PaymentType,
+  PaymentMethod,
   ReservationStatus,
   OperationalStatus,
   DriverStatus,
@@ -12,9 +14,21 @@ import type {
   PatrimonialPriority,
   InvoiceStatus,
   ReminderChannel,
+  WaitingTimeSessionType,
+  AccountingEntryType,
+  AccountingEntryCategory,
+  ItineraryView,
+  ItinerarySegmentView,
+  ServiceNoteView,
+  GlobalSearchResult,
+  GlobalSearchResultType,
+  MergePreviewView,
 } from '@divoc/shared-types'
 
 export type {
+  ItineraryView,
+  ItinerarySegmentView,
+  ServiceNoteView,
   ReservationStatus,
   OperationalStatus,
   DriverStatus,
@@ -27,6 +41,12 @@ export type {
   PatrimonialPriority,
   InvoiceStatus,
   ReminderChannel,
+  WaitingTimeSessionType,
+  AccountingEntryType,
+  AccountingEntryCategory,
+  GlobalSearchResult,
+  GlobalSearchResultType,
+  MergePreviewView,
 }
 
 // Auth
@@ -82,7 +102,7 @@ export interface ReservationSummary {
   scheduledEndAt: string | null
   isMultiDay: boolean
   category: TripCategory | null
-  directPayment: boolean
+  paymentType: PaymentType
   pickup: string
   pickupLat: string | null
   pickupLng: string | null
@@ -92,14 +112,25 @@ export interface ReservationSummary {
   passengers: number
   luggage: number
   createdAt: string
+  budgetAmount: string | null
+  itinerarySequence: number
+  itinerary: { id: string; folio: string; segmentCount: number }
   driver: { id: string; name: string } | null
   vehicle: { id: string; plate: string; brand: string; model: string } | null
-  client: { id: string; name: string } | null
+  client: { id: string; name: string; creditDays: number | null } | null
   passenger: { id: string; name: string; frequent: boolean } | null
   service: { id: string } | null
+  waitingTimeSessionType: WaitingTimeSessionType | null
+  waitingTimeSessionStartedAt: string | null
+  waitingTimeMarksCount: number
 }
 
 export interface ReservationDetail extends ReservationSummary {
+  dispositionHours: 8 | 12 | null
+  waitingHours: string | null
+  estimatedWaitingCost: string | null
+  waitingTimeTotalMarksCount: number
+  suggestedFare: string | null
   passengerEmail: string | null
   notes: string | null
   internalNotes: string | null
@@ -109,6 +140,20 @@ export interface ReservationDetail extends ReservationSummary {
   cancelledAt: string | null
   cancellationReason: string | null
   passengerToken: string | null
+  driverConfirmedAt: string | null
+  authorizedAmount: string | null
+  authorizedAt: string | null
+  authorizedBy: { id: string; name: string } | null
+  service: {
+    id: string
+    fare: string
+    tip: string
+    total: string
+    paymentMethod: string | null
+    paidAt: string | null
+    scheduledCollectionAt: string | null
+    notes: string | null
+  } | null
 }
 
 export interface ReservationEvent {
@@ -368,6 +413,7 @@ export interface ClientSummary {
   contactName: string | null
   creditDays: number
   creditLimit: string | null
+  tipAllowed: boolean
   active: boolean
   createdAt: string
 }
@@ -392,7 +438,7 @@ export interface ClientDetail extends ClientSummary {
 
 // Rate groups / tarifario
 
-export type RateVehicleClass = 'sedan' | 'suv_compact' | 'suv' | 'suv_premium' | 'van_11' | 'van_14' | 'van_20'
+export type RateVehicleClass = 'sedan' | 'suv' | 'suv_blindada' | 'van_s' | 'van_m' | 'van_l'
 export type RateServiceType =
   | 'local_cd_juarez' | 'local_el_paso' | 'cruce_regular' | 'cruce_express'
   | 'waiting_hour' | 'disposicion_8h' | 'disposicion_12h' | 'disposicion_waiting_hour'
@@ -436,7 +482,7 @@ export interface TodayTripRow {
   driver: { id: string; name: string } | null
   vehicle: { id: string; plate: string; brand: string; model: string } | null
   fare: string | null
-  payment: 'CXC' | 'PAGO DIRECTO' | 'COBRAR'
+  payment: 'CXC' | 'PAGO DIRECTO' | 'COBRAR' | 'CORTESÍA'
   comments: string | null
 }
 
@@ -461,6 +507,7 @@ export interface TodaySummary {
     passengers: number
     directPaymentCount: number
     cxcCount: number
+    courtesyCount: number
     completed: number
     active: number
     unitsInService: number
@@ -471,6 +518,7 @@ export interface TodaySummary {
     totalRevenue: string
     directPaymentRevenue: string
     cxcRevenue: string
+    courtesyRevenue: string
     pendingCollectionCount: number
     avgPerTrip: string
     avgPerPassenger: string
@@ -481,25 +529,46 @@ export interface TodaySummary {
   revenueByVehicle: { vehicleId: string; plate: string; label: string; revenue: string }[]
   topClients: { clientId: string; name: string; revenue: string; count: number }[]
   pendingInvoices: { id: string; client: string; balance: string; dueAt: string; status: string }[]
+  upcomingCollections: UpcomingCollection[]
   alerts: {
     auto: OperationalAlert[]
     manual: OperationalAlert[]
   }
 }
 
+export interface UpcomingCollection {
+  id: string
+  serviceId: string
+  folio: string
+  client: string
+  total: string
+  scheduledCollectionAt: string
+}
+
 // Passengers
+export type PassengerDocumentType = 'ine' | 'passport' | 'drivers_license' | 'visa' | 'other'
+
 export interface PassengerSummary {
   id: string
   name: string
   phone: string | null
   email: string | null
   frequent: boolean
+  active: boolean
+  position: string | null
+  department: string | null
+  costCenter: string | null
   clientId: string | null
   client: { id: string; name: string } | null
   createdAt: string
 }
 
 export interface PassengerDetail extends PassengerSummary {
+  documentType: PassengerDocumentType | null
+  documentNumber: string | null
+  nationality: string | null
+  emergencyContactName: string | null
+  emergencyContactPhone: string | null
   notes: string | null
   updatedAt: string
 }
@@ -536,6 +605,15 @@ export interface InvoiceServiceLine {
   reservation: { id: string; folio: string; passengerName: string; scheduledAt: string }
 }
 
+export interface InvoiceNoteLine {
+  id: string
+  folio: string
+  total: string
+  issuedAt: string
+  itinerary: { folio: string }
+  lines: { serviceId: string | null; reservationFolio: string; passengerName: string; scheduledAt: string }[]
+}
+
 export interface InvoiceSummary {
   id: string
   folio: string | null
@@ -569,6 +647,7 @@ export interface InvoiceDetail extends InvoiceSummary {
   notes: string | null
   updatedAt: string
   services: InvoiceServiceLine[]
+  serviceNotes: { id: string; folio: string; total: string; status: string; itinerary: { folio: string } }[]
   reminders: InvoiceReminder[]
 }
 
@@ -607,6 +686,69 @@ export interface DriverAvailability {
   upcomingCount: number
   nextReservation: DriverNextReservation | null
   upcomingReservations: ReservationSummary[]
+}
+
+// Accounting (contabilidad gerencial general)
+export interface AccountingEntry {
+  id: string
+  type: AccountingEntryType
+  category: AccountingEntryCategory
+  amount: string
+  currency: string
+  description: string
+  occurredAt: string
+  paymentMethod: PaymentMethod | null
+  receiptUrl: string | null
+  vehicleId: string | null
+  vehicle: { id: string; plate: string; brand: string; model: string } | null
+  driverId: string | null
+  driver: { id: string; name: string } | null
+  recordedById: string | null
+  recordedBy: { id: string; name: string } | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface PendingTip {
+  id: string
+  tip: string
+  paidAt: string
+  reservation: {
+    folio: string
+    scheduledAt: string
+    passengerName: string
+    driver: { id: string; name: string } | null
+  }
+}
+
+export interface IncomeStatement {
+  period: { from: string; to: string }
+  income: { trips: number; tips: number; other: number; otherByCategory: Record<string, number>; total: number }
+  expenses: {
+    operating: { vehicleExpenses: number; fuel: number; patrimonial: number; total: number }
+    general: { byCategory: Record<string, number>; total: number }
+    total: number
+  }
+  netIncome: number
+}
+
+export interface BalanceSheet {
+  asOf: string
+  assets: { cash: number; accountsReceivable: number; fixedAssets: number; total: number }
+  liabilities: { accountsPayable: number; tipsPayable: number; total: number }
+  equity: { total: number }
+  notes: string[]
+}
+
+export interface CashFlowStatement {
+  period: { from: string; to: string }
+  operating: {
+    in: { tripCollections: number; tipCollections: number; otherIncome: number; total: number }
+    out: { vehicleExpenses: number; fuel: number; patrimonial: number; generalExpenses: number; tipSettlements: number; total: number }
+    net: number
+  }
+  netCashFlow: number
+  note: string
 }
 
 // Paginated response

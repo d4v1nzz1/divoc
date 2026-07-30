@@ -1,5 +1,4 @@
-import { useEffect, useState, useCallback, useRef } from 'react'
-import { io as socketIO } from 'socket.io-client'
+import { useEffect, useState, useCallback } from 'react'
 import { ChevronDown } from 'lucide-react'
 import StatusBadge from '@/components/ui/StatusBadge'
 import Spinner from '@/components/ui/Spinner'
@@ -8,14 +7,15 @@ import TripDetailPanel from '@/components/map/TripDetailPanel'
 import { api } from '@/lib/api'
 import { OPERATIONAL_STATUS_CLASSES, OPERATIONAL_STATUS_LABELS } from '@/lib/operational'
 import type { ReservationSummary, Paginated } from '@/types'
+import { useOpsSocket } from '@/contexts/RealtimeContext'
 
 export default function Operaciones() {
+  const socket = useOpsSocket()
   const [result, setResult]         = useState<Paginated<ReservationSummary> | null>(null)
   const [loading, setLoading]       = useState(true)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [live, setLive]             = useState(false)
   const [driverLocations, setDriverLocations] = useState<Record<string, [number, number]>>({})
-  const socketRef                   = useRef<ReturnType<typeof socketIO> | null>(null)
 
   const load = useCallback(() => {
     api.reservations.list({ status: 'in_progress', limit: 50 })
@@ -38,10 +38,8 @@ export default function Operaciones() {
   }, [load])
 
   useEffect(() => {
-    const token = localStorage.getItem('divoc_token')
-    if (!token) return
-    const socket = socketIO('/ops', { auth: { token }, transports: ['websocket', 'polling'] })
-    socketRef.current = socket
+    if (!socket) return
+    setLive(socket.connected)
     socket.on('connect',    () => setLive(true))
     socket.on('disconnect', () => setLive(false))
     socket.on('reservation:status_changed', load)
@@ -50,8 +48,15 @@ export default function Operaciones() {
     socket.on('driver:location', (payload: { driverId: string; lat: number; lng: number }) => {
       setDriverLocations(prev => ({ ...prev, [payload.driverId]: [payload.lat, payload.lng] }))
     })
-    return () => { socket.disconnect(); socketRef.current = null }
-  }, [load])
+    return () => {
+      socket.off('connect')
+      socket.off('disconnect')
+      socket.off('reservation:status_changed', load)
+      socket.off('reservation:operational_status_changed', load)
+      socket.off('reservation:created', load)
+      socket.off('driver:location')
+    }
+  }, [load, socket])
 
   const active   = result?.data ?? []
   const selected = active.find(r => r.id === selectedId) ?? null

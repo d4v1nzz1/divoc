@@ -31,10 +31,18 @@ import { operationalNoteRoutes } from './routes/operational-notes'
 import { dashboardTodayRoutes } from './routes/dashboard-today'
 import { invoiceRoutes } from './routes/invoices'
 import { fuelLogRoutes } from './routes/fuel-logs'
+import { accountingRoutes } from './routes/accounting'
+import { searchRoutes } from './routes/search'
+import { exportRoutes } from './routes/exports'
+import { backupRoutes } from './routes/backups'
+import { notificationRoutes } from './routes/notifications'
 import { isStatusError } from './lib/errors'
 
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
+    // The API is never published directly; Caddy is the only ingress.
+    // Trusting it lets rate limiting and audit logs use the forwarded client IP.
+    trustProxy: process.env.TRUST_PROXY === 'true',
     logger: {
       level: process.env.LOG_LEVEL ?? 'info',
       ...(process.env.NODE_ENV === 'development'
@@ -149,6 +157,11 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(dashboardTodayRoutes)
   await app.register(invoiceRoutes)
   await app.register(fuelLogRoutes)
+  await app.register(accountingRoutes)
+  await app.register(searchRoutes)
+  await app.register(exportRoutes)
+  await app.register(backupRoutes)
+  await app.register(notificationRoutes)
 
   return app
 }

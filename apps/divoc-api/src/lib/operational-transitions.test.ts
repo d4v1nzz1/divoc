@@ -9,7 +9,8 @@ import {
 describe('operational trip transitions', () => {
   it.each([
     ['assigned', 'en_route_pickup'],
-    ['en_route_pickup', 'passenger_on_board'],
+    ['en_route_pickup', 'at_point'],
+    ['at_point', 'passenger_on_board'],
     ['passenger_on_board', 'in_transit'],
     ['in_transit', 'waiting'],
     ['waiting', 'in_transit'],
@@ -21,15 +22,15 @@ describe('operational trip transitions', () => {
   })
 
   it('allows one-step backward correction only with a reason', () => {
-    expect(isBackwardOperationalTransition('passenger_on_board', 'en_route_pickup')).toBe(true)
+    expect(isBackwardOperationalTransition('passenger_on_board', 'at_point')).toBe(true)
     expect(() => assertOperationalTransition(
       'passenger_on_board',
-      'en_route_pickup',
+      'at_point',
       true,
     )).toThrowError(expect.objectContaining({ statusCode: 400 }))
     expect(() => assertOperationalTransition(
       'passenger_on_board',
-      'en_route_pickup',
+      'at_point',
       true,
       'Estado capturado por error',
     )).not.toThrow()

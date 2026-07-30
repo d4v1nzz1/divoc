@@ -11,7 +11,7 @@ import {
 const activeStatuses = [...ACTIVE_PATRIMONIAL_STATUSES]
 
 const CLEANING_TYPES: readonly PatrimonialType[] = [
-  'interior_cleaning', 'exterior_cleaning', 'full_wash', 'detailing',
+  'deep_cleaning', 'cleaning', 'full_wash',
 ]
 
 // Cleaning-type interventions block the unit as `cleaning`, everything else as

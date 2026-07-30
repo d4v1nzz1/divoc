@@ -40,6 +40,16 @@ export async function invoiceRoutes(app: FastifyInstance): Promise<void> {
     },
   )
 
+  app.get(
+    '/api/invoices/uninvoiced-notes',
+    { preHandler: opsAdmin },
+    async (request, reply) => {
+      const { clientId } = request.query as { clientId?: string }
+      if (!clientId) return reply.status(400).send({ error: 'clientId is required' })
+      return reply.send({ notes: await svc.listUninvoicedNotes(clientId) })
+    },
+  )
+
   app.post(
     '/api/invoices',
     { preHandler: opsAdmin },
