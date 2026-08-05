@@ -1,7 +1,7 @@
 import { type FormEvent, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
-import { AlertCircle, Loader2 } from 'lucide-react'
+import { AlertCircle, Eye, EyeOff, Loader2 } from 'lucide-react'
 
 // Drivers don't have email — they log in with their phone number. The account's
 // real identity (User.email) is a synthetic address derived from the digits,
@@ -16,6 +16,7 @@ export default function Login() {
   const navigate = useNavigate()
   const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
@@ -71,17 +72,30 @@ export default function Login() {
 
           <div>
             <label className="block text-sm text-white/60 mb-2">Contraseña</label>
-            <input
-              type="password"
-              value={password}
-              onChange={e => setPassword(e.target.value)}
-              placeholder="••••••••"
-              required
-              className="w-full bg-divoc-surface border border-white/10 rounded-xl px-4 py-3.5
-                         text-white placeholder-white/25 text-base
-                         focus:outline-none focus:ring-2 focus:ring-divoc-gold/50 focus:border-divoc-gold/50
-                         transition"
-            />
+            <div className="relative">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
+                value={password}
+                onChange={e => setPassword(e.target.value)}
+                placeholder="••••••••"
+                required
+                className="w-full bg-divoc-surface border border-white/10 rounded-xl px-4 py-3.5 pr-12
+                           text-white placeholder-white/25 text-base
+                           focus:outline-none focus:ring-2 focus:ring-divoc-gold/50 focus:border-divoc-gold/50
+                           transition"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(value => !value)}
+                aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                aria-pressed={showPassword}
+                title={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                className="absolute right-4 top-1/2 -translate-y-1/2 text-white/40 hover:text-divoc-gold transition"
+              >
+                {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+              </button>
+            </div>
           </div>
 
           {error && (
