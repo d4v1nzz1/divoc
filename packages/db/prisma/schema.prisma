@@ -13,6 +13,17 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// Monotonic counter used to assign human-readable reservation folios. Keeping
+// it in the database makes allocating consecutive values atomic across APIs.
+model FolioSequence {
+  key       String   @id
+  lastValue Int      @default(0) @map("last_value")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("folio_sequences")
+}
+
 // ============================================================
 // ENUMS
 // ============================================================
@@ -198,6 +209,23 @@ enum ServiceNoteStatus {
   cancelled
 }
 
+enum ServiceQuoteStatus {
+  published
+  accepted
+  cancelled
+}
+
+enum QuoteDeliveryChannel {
+  email
+  portal
+}
+
+enum QuoteDeliveryStatus {
+  queued
+  sent
+  failed
+}
+
 enum AccountingEntryType {
   income
   expense
@@ -262,6 +290,7 @@ enum RateServiceType {
 enum NotificationType {
   credit_limit_exceeded
   passenger_change_request
+  client_service_request
 }
 
 enum NotificationStatus {
@@ -307,6 +336,10 @@ model User {
   resolvedOperationalNotes OperationalNote[]  @relation("OperationalNoteResolvedBy")
   issuedServiceNotes        ServiceNote[]      @relation("ServiceNoteIssuedBy")
   cancelledServiceNotes     ServiceNote[]      @relation("ServiceNoteCancelledBy")
+  publishedServiceQuotes    ServiceQuote[]     @relation("ServiceQuotePublishedBy")
+  acceptedServiceQuotes     ServiceQuote[]     @relation("ServiceQuoteAcceptedBy")
+  cancelledServiceQuotes    ServiceQuote[]     @relation("ServiceQuoteCancelledBy")
+  sentQuoteDeliveries       QuoteDelivery[]    @relation("QuoteDeliverySentBy")
   recordedTipSettlements    TipSettlement[]    @relation("TipSettlementRecordedBy")
   createdMergeOperations    MergeOperation[]   @relation("MergeOperationCreatedBy")
   reversedMergeOperations   MergeOperation[]   @relation("MergeOperationReversedBy")
@@ -384,7 +417,8 @@ model Client {
   reservations Reservation[]
   invoices     Invoice[]
   passengers   Passenger[]
-  serviceNotes ServiceNote[]
+  serviceNotes  ServiceNote[]
+  serviceQuotes ServiceQuote[]
   notifications Notification[]
 
   createdAt DateTime @default(now()) @map("created_at")
@@ -672,12 +706,13 @@ model Itinerary {
   reservations Reservation[]
   passengers   ItineraryPassenger[]
   serviceNotes ServiceNote[]
+  serviceQuotes ServiceQuote[]
   mergedIntoId String?     @map("merged_into_id") @db.Uuid
   mergedInto   Itinerary?  @relation("ItineraryMergeRedirect", fields: [mergedIntoId], references: [id], onDelete: SetNull)
   mergedSources Itinerary[] @relation("ItineraryMergeRedirect")
   mergedAt     DateTime?   @map("merged_at")
   primaryMergeOperations   MergeOperation[] @relation("MergePrimaryItinerary")
-  secondaryMergeOperations MergeOperation[] @relation("MergeSecondaryItinerary")
+  secondaryMergeOperations MergeOperation[]     @relation("MergeSecondaryItinerary")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -787,6 +822,7 @@ model Reservation {
   notifications     Notification[]
   changeRequests    PassengerChangeRequest[]
   serviceNoteLines ServiceNoteLine[]
+  serviceQuoteLines ServiceQuoteLine[]
   passengerAssignments ReservationPassenger[]
   stops                ReservationStop[]
   mergedIntoId String?        @map("merged_into_id") @db.Uuid
@@ -927,10 +963,10 @@ model MergeOperation {
   idempotencyKey String               @unique @map("idempotency_key")
   kind           MergeOperationKind
   status         MergeOperationStatus @default(active)
-  primaryItineraryId   String         @map("primary_itinerary_id") @db.Uuid
-  primaryItinerary     Itinerary      @relation("MergePrimaryItinerary", fields: [primaryItineraryId], references: [id], onDelete: Restrict)
-  secondaryItineraryId String         @map("secondary_itinerary_id") @db.Uuid
-  secondaryItinerary   Itinerary      @relation("MergeSecondaryItinerary", fields: [secondaryItineraryId], references: [id], onDelete: Restrict)
+  primaryItineraryId   String               @map("primary_itinerary_id") @db.Uuid
+  primaryItinerary     Itinerary            @relation("MergePrimaryItinerary", fields: [primaryItineraryId], references: [id], onDelete: Restrict)
+  secondaryItineraryId String               @map("secondary_itinerary_id") @db.Uuid
+  secondaryItinerary   Itinerary            @relation("MergeSecondaryItinerary", fields: [secondaryItineraryId], references: [id], onDelete: Restrict)
   snapshot       Json
   createdById    String               @map("created_by_id") @db.Uuid
   createdBy      User                 @relation("MergeOperationCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
@@ -1114,7 +1150,7 @@ model ServiceNote {
   cancelledAt     DateTime? @map("cancelled_at")
   cancelledById   String?   @map("cancelled_by_id") @db.Uuid
   cancelledBy     User?     @relation("ServiceNoteCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
-  cancellationReason String? @map("cancellation_reason")
+  cancellationReason String?   @map("cancellation_reason")
 
   lines ServiceNoteLine[]
 
@@ -1161,6 +1197,107 @@ model ServiceNoteLine {
   @@index([serviceId])
   @@index([reservationId])
   @@map("service_note_lines")
+}
+
+// ============================================================
+// SERVICE QUOTES (presupuesto/cotización publicado al cliente)
+// ============================================================
+
+model ServiceQuote {
+  id      String             @id @default(uuid()) @db.Uuid
+  folio   String             @unique
+  version Int
+  status  ServiceQuoteStatus @default(published)
+
+  itineraryId String    @map("itinerary_id") @db.Uuid
+  itinerary   Itinerary @relation(fields: [itineraryId], references: [id], onDelete: Restrict)
+  clientId    String    @map("client_id") @db.Uuid
+  client      Client    @relation(fields: [clientId], references: [id], onDelete: Restrict)
+
+  currency    String  @default("MXN")
+  budgetTotal Decimal @map("budget_total") @db.Decimal(12, 2)
+
+  snapshot        Json     @db.JsonB
+  schemaVersion   Int      @map("schema_version")
+  templateVersion String   @map("template_version")
+  validUntil      DateTime @map("valid_until")
+  publishedPdfData   Bytes?  @map("published_pdf_data") @db.ByteA
+  publishedPdfSha256 String?  @map("published_pdf_sha256") @db.VarChar(64)
+  acceptedPdfData    Bytes?  @map("accepted_pdf_data") @db.ByteA
+  acceptedPdfSha256  String?  @map("accepted_pdf_sha256") @db.VarChar(64)
+
+  publishedAt   DateTime @default(now()) @map("published_at")
+  publishedById String   @map("published_by_id") @db.Uuid
+  publishedBy   User     @relation("ServiceQuotePublishedBy", fields: [publishedById], references: [id], onDelete: Restrict)
+
+  acceptedAt   DateTime? @map("accepted_at")
+  acceptedById String?   @map("accepted_by_id") @db.Uuid
+  acceptedBy   User?     @relation("ServiceQuoteAcceptedBy", fields: [acceptedById], references: [id], onDelete: SetNull)
+
+  cancelledAt        DateTime? @map("cancelled_at")
+  cancelledById      String?   @map("cancelled_by_id") @db.Uuid
+  cancelledBy        User?     @relation("ServiceQuoteCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
+  cancellationReason String?   @map("cancellation_reason")
+
+  lines      ServiceQuoteLine[]
+  deliveries QuoteDelivery[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([itineraryId, version])
+  @@index([clientId, publishedAt])
+  @@index([status])
+  @@map("service_quotes")
+}
+
+model ServiceQuoteLine {
+  id      String       @id @default(uuid()) @db.Uuid
+  quoteId String       @map("quote_id") @db.Uuid
+  quote   ServiceQuote @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+
+  reservationId    String?           @map("reservation_id") @db.Uuid
+  reservation      Reservation?      @relation(fields: [reservationId], references: [id], onDelete: SetNull)
+  sequence         Int
+  reservationFolio String            @map("reservation_folio")
+  scheduledAt      DateTime          @map("scheduled_at")
+  passengerName    String            @map("passenger_name")
+  pickup           String
+  dropoff          String
+  category         TripCategory?
+  passengers       Int
+  vehicleClass     RateVehicleClass? @map("vehicle_class")
+  vehiclePlate     String?           @map("vehicle_plate")
+  terminalStatus   ReservationStatus @map("terminal_status")
+  budgetAmount     Decimal           @map("budget_amount") @db.Decimal(12, 2)
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([quoteId, sequence])
+  @@index([reservationId])
+  @@map("service_quote_lines")
+}
+
+model QuoteDelivery {
+  id            String               @id @default(uuid()) @db.Uuid
+  quoteId       String               @map("quote_id") @db.Uuid
+  quote         ServiceQuote         @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  channel       QuoteDeliveryChannel
+  status        QuoteDeliveryStatus  @default(queued)
+  recipient     String?
+  error         String?
+  pdfSha256 String? @map("pdf_sha256") @db.VarChar(64)
+
+  sentAt   DateTime? @map("sent_at")
+  sentById String?   @map("sent_by_id") @db.Uuid
+  sentBy   User?     @relation("QuoteDeliverySentBy", fields: [sentById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([quoteId, createdAt])
+  @@index([status])
+  @@map("quote_deliveries")
 }
 
 model TipSettlement {
