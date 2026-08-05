@@ -116,6 +116,17 @@ export const api = {
     return download(`/client/me/service-notes/${id}/pdf`, `nota-${folio}.pdf`)
   },
 
+  async acceptMyServiceQuote(id: string) {
+    return request<{ quote: import('../types').ClientItineraryDetail['quote'] }>(`/client/me/service-quotes/${id}/accept`, {
+      method: 'POST',
+      body: '{}',
+    })
+  },
+
+  async downloadMyServiceQuote(id: string, folio: string) {
+    return download(`/client/me/service-quotes/${id}/pdf`, `cotizacion-${folio}.pdf`)
+  },
+
   async getMyReservation(id: string) {
     return request<{ reservation: import('../types').ReservationSummary }>(`/client/me/reservations/${id}`)
   },
@@ -129,6 +140,10 @@ export const api = {
     }>('/client/me/statement')
   },
 
+  async getMyInvoice(id: string) {
+    return request<{ invoice: import('../types').InvoiceDetail }>(`/client/me/invoices/${id}`)
+  },
+
   async getMyProfile() {
     return request<{ profile: import('../types').ClientProfile }>('/client/me/profile')
   },
@@ -139,13 +154,48 @@ export const api = {
     passengerPhone?: string
     passengerEmail?: string
     pickup: string
+    pickupLat?: number | null
+    pickupLng?: number | null
     dropoff: string
+    dropoffLat?: number | null
+    dropoffLng?: number | null
     scheduledAt: string
     passengers: number
     luggage?: number
     notes?: string
   }) {
     return request<{ reservation: { id: string; folio: string; status: string } }>(
+      '/client/me/booking', { method: 'POST', body: JSON.stringify(data) },
+    )
+  },
+
+  async createServiceRequest(data: {
+    passengers: {
+      key: string
+      passengerId?: string
+      name: string
+      phone?: string
+      email?: string
+    }[]
+    reservations: {
+      passengerKeys: string[]
+      pickup: string
+      pickupLat?: number | null
+      pickupLng?: number | null
+      dropoff: string
+      dropoffLat?: number | null
+      dropoffLng?: number | null
+      scheduledAt: string
+      passengers: number
+      luggage?: number
+      notes?: string
+      category?: string
+      dispositionHours?: 8 | 12 | null
+      waitingHours?: number | null
+      budgetAmount?: number
+    }[]
+  }) {
+    return request<{ reservations: { id: string; folio: string; status: string; scheduledAt: string }[] }>(
       '/client/me/booking', { method: 'POST', body: JSON.stringify(data) },
     )
   },

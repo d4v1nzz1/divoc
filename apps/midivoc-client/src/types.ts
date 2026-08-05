@@ -32,6 +32,36 @@ export interface Invoice {
   daysOverdue: number
 }
 
+export interface InvoiceDetail extends Invoice {
+  uuid: string | null
+  currency: string
+  xmlUrl: string | null
+  notes: string | null
+  balance: string
+  isOverdue: boolean
+  services: {
+    id: string
+    fare: string
+    tip: string
+    total: string
+    reservation: { id: string; folio: string; passengerName: string; scheduledAt: string }
+  }[]
+  serviceNotes: {
+    id: string
+    folio: string
+    total: string
+    itinerary: { folio: string }
+  }[]
+  payments: {
+    id: string
+    amount: string
+    method: string
+    reference: string | null
+    receivedAt: string
+    notes: string | null
+  }[]
+}
+
 export interface StatementSummary {
   totalInvoiced: number
   totalPaid: number
@@ -70,6 +100,17 @@ export interface ClientItinerarySummary {
     service: { total: string } | null
   }[]
   note: { id: string; folio: string; version: number; total: string; issuedAt: string; invoiceId: string | null } | null
+  quote: {
+    id: string
+    folio: string
+    version: number
+    status: string
+    budgetTotal: string
+    currency: string
+    publishedAt: string
+    validUntil: string
+    acceptedAt: string | null
+  } | null
 }
 
 export interface ClientItineraryDetail extends ClientItinerarySummary {
@@ -95,23 +136,69 @@ export interface ClientItineraryDetail extends ClientItinerarySummary {
     folio: string
     version: number
     currency: string
+    budgetTotal: string | null
+    waitingTotal: string
+    adjustmentTotal: string | null
     fareTotal: string
     tipTotal: string
     total: string
     issuedAt: string
     invoiceId: string | null
     lines: {
+      id: string
       sequence: number
       reservationFolio: string
       scheduledAt: string
       passengerName: string
       pickup: string
       dropoff: string
+      driverName: string | null
+      paymentType: string
+      paymentMethod: string | null
+      budgetAmount: string | null
+      waitingCost: string | null
       fare: string
+      adjustment: string | null
       tip: string
       total: string
       terminalStatus: string
     }[]
+  } | null
+  quote: {
+    id: string
+    folio: string
+    version: number
+    status: string
+    itineraryId: string
+    itineraryFolio: string
+    clientId: string
+    clientName: string
+    currency: string
+    budgetTotal: string
+    publishedAt: string
+    validUntil: string
+    publishedByName: string
+    acceptedAt: string | null
+    acceptedByName: string | null
+    cancelledAt: string | null
+    cancellationReason: string | null
+    lines: {
+      id: string
+      reservationId: string | null
+      sequence: number
+      reservationFolio: string
+      scheduledAt: string
+      passengerName: string
+      pickup: string
+      dropoff: string
+      category: string | null
+      passengers: number
+      vehicleClass: string | null
+      vehiclePlate: string | null
+      terminalStatus: string
+      budgetAmount: string
+    }[]
+    deliveries: unknown[]
   } | null
 }
 

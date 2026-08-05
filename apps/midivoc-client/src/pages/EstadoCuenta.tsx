@@ -1,23 +1,147 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/lib/api'
-import type { Invoice, StatementSummary, ClientProfile, UnbilledNote } from '@/types'
-import { FileText, ExternalLink, AlertTriangle } from 'lucide-react'
+import type { Invoice, InvoiceDetail, StatementSummary, ClientProfile, UnbilledNote } from '@/types'
+import { AlertTriangle, ExternalLink, FileText, Loader2, RefreshCw, X } from 'lucide-react'
+import { PAYMENT_METHOD_LABELS } from '@divoc/shared-types'
 
 function mxn(v: number) {
   return new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(v)
 }
 
+const PAYMENT_LABELS = PAYMENT_METHOD_LABELS as Record<string, string>
+
+function date(value: string) {
+  return new Date(value).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+function InvoiceDetailModal({ id, onClose }: { id: string; onClose: () => void }) {
+  const [invoice, setInvoice] = useState<InvoiceDetail | null>(null)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    api.getMyInvoice(id)
+      .then(result => setInvoice(result.invoice))
+      .catch(e => setError((e as Error).message))
+  }, [id])
+
+  useEffect(() => {
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [onClose])
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4" onMouseDown={onClose}>
+      <div role="dialog" aria-modal="true" aria-label="Detalle de factura" className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white shadow-2xl" onMouseDown={event => event.stopPropagation()}>
+        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-gray-100 bg-white px-6 py-4">
+          <div>
+            <p className="text-xs font-medium uppercase tracking-wide text-gray-400">Factura</p>
+            <h2 className="font-semibold text-divoc-navy">{invoice?.folio ?? 'Cargando…'}</h2>
+          </div>
+          <button type="button" onClick={onClose} className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-600" aria-label="Cerrar detalle">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {!invoice && !error && <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-divoc-gold" /></div>}
+        {error && <p className="m-6 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600">No se pudo cargar la factura: {error}</p>}
+
+        {invoice && (
+          <div className="space-y-5 p-6">
+            <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
+              {[
+                ['Importe', mxn(Number(invoice.amount))],
+                ['Pagado', mxn(Number(invoice.amountPaid))],
+                ['Saldo', mxn(Number(invoice.balance))],
+                ['Emisión', date(invoice.issuedAt)],
+                ['Vencimiento', date(invoice.dueAt)],
+              ].map(([label, value]) => (
+                <div key={label}>
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">{label}</p>
+                  <p className={`mt-1 text-sm font-semibold ${label === 'Saldo' && Number(invoice.balance) > 0 ? 'text-red-600' : 'text-divoc-navy'}`}>{value}</p>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 rounded-xl bg-gray-50 px-4 py-3 text-sm">
+              <span className={`rounded-lg px-2.5 py-1 text-xs font-medium ${invoice.status === 'paid' ? 'bg-green-100 text-green-700' : invoice.isOverdue ? 'bg-red-100 text-red-600' : 'bg-amber-100 text-amber-700'}`}>
+                {invoice.status === 'paid' ? 'Pagada' : invoice.isOverdue ? `Vencida · ${invoice.daysOverdue} días` : 'Por pagar'}
+              </span>
+              {invoice.uuid && <span className="font-mono text-xs text-gray-500">UUID: {invoice.uuid}</span>}
+              <span className="text-xs text-gray-400">{invoice.currency}</span>
+              <div className="ml-auto flex gap-3">
+                {invoice.pdfUrl && <a href={invoice.pdfUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-divoc-gold hover:underline">PDF <ExternalLink className="h-3 w-3" /></a>}
+                {invoice.xmlUrl && <a href={invoice.xmlUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-divoc-gold hover:underline">XML <ExternalLink className="h-3 w-3" /></a>}
+              </div>
+            </div>
+
+            <section className="rounded-xl border border-gray-100 p-4">
+              <h3 className="mb-3 text-sm font-semibold text-divoc-navy">Conceptos facturados</h3>
+              {invoice.serviceNotes.length === 0 && invoice.services.length === 0 ? (
+                <p className="text-xs text-gray-400">Esta factura no tiene Notas ni servicios vinculados.</p>
+              ) : (
+                <div className="divide-y divide-gray-50">
+                  {invoice.serviceNotes.map(note => <div key={note.id} className="flex justify-between gap-3 py-2 text-sm"><span><span className="font-mono text-xs text-gray-400">{note.folio}</span> · Servicio {note.itinerary.folio}</span><strong>{mxn(Number(note.total))}</strong></div>)}
+                  {invoice.services.map(service => <div key={service.id} className="flex justify-between gap-3 py-2 text-sm"><span><span className="font-mono text-xs text-gray-400">{service.reservation.folio}</span> · {service.reservation.passengerName}</span><strong>{mxn(Number(service.total))}</strong></div>)}
+                </div>
+              )}
+            </section>
+
+            <section className="rounded-xl border border-gray-100 p-4">
+              <h3 className="mb-3 text-sm font-semibold text-divoc-navy">Pagos aplicados</h3>
+              {invoice.payments.length === 0 ? (
+                <p className="text-xs text-gray-400">{Number(invoice.amountPaid) > 0 ? 'El pago fue aplicado al saldo; no existe un desglose de movimientos.' : 'No hay movimientos de pago desglosados.'}</p>
+              ) : (
+                <div className="divide-y divide-gray-50">
+                  {invoice.payments.map(payment => (
+                    <div key={payment.id} className="flex justify-between gap-3 py-2 text-sm">
+                      <div><p>{date(payment.receivedAt)} · {PAYMENT_LABELS[payment.method] ?? payment.method}</p>{payment.reference && <p className="font-mono text-xs text-gray-400">{payment.reference}</p>}</div>
+                      <strong>{mxn(Number(payment.amount))}</strong>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {invoice.notes && <section className="rounded-xl border border-gray-100 p-4"><h3 className="mb-2 text-sm font-semibold text-divoc-navy">Notas</h3><p className="whitespace-pre-wrap text-sm text-gray-600">{invoice.notes}</p></section>}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 export default function EstadoCuenta() {
   const [data, setData] = useState<{ client: ClientProfile; summary: StatementSummary; invoices: Invoice[]; unbilledNotes: UnbilledNote[] } | null>(null)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [selectedId, setSelectedId] = useState<string | null>(null)
 
-  useEffect(() => {
-    api.getMyStatement().then(setData).finally(() => setLoading(false))
+  const load = useCallback(() => {
+    setLoading(true)
+    setError('')
+    api.getMyStatement()
+      .then(setData)
+      .catch(e => setError((e as Error).message))
+      .finally(() => setLoading(false))
   }, [])
+
+  useEffect(() => { load() }, [load])
+  useEffect(() => {
+    const refreshWhenVisible = () => { if (document.visibilityState === 'visible') load() }
+    document.addEventListener('visibilitychange', refreshWhenVisible)
+    return () => document.removeEventListener('visibilitychange', refreshWhenVisible)
+  }, [load])
 
   if (loading) return (
     <div className="space-y-4">
       {[1,2,3].map(i => <div key={i} className="h-24 rounded-2xl bg-gray-100 animate-pulse" />)}
+    </div>
+  )
+  if (error) return (
+    <div className="rounded-2xl border border-red-100 bg-white p-8 text-center shadow-sm">
+      <p className="text-sm text-red-600">No se pudo cargar el estado de cuenta: {error}</p>
+      <button type="button" onClick={load} className="mt-4 inline-flex items-center gap-2 rounded-xl bg-divoc-navy px-4 py-2 text-sm font-medium text-white"><RefreshCw className="h-4 w-4" /> Reintentar</button>
     </div>
   )
   if (!data) return <p className="text-gray-500">No se encontró información de cuenta.</p>
@@ -26,9 +150,12 @@ export default function EstadoCuenta() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-divoc-navy">Estado de cuenta</h1>
-        <p className="text-gray-500 text-sm mt-1">Resumen de facturación y pagos</p>
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-divoc-navy">Estado de cuenta</h1>
+          <p className="text-gray-500 text-sm mt-1">Resumen de facturación y pagos</p>
+        </div>
+        <button type="button" onClick={load} className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-600 hover:border-divoc-gold"><RefreshCw className="h-3.5 w-3.5" /> Actualizar</button>
       </div>
 
       {/* KPI cards */}
@@ -97,7 +224,7 @@ export default function EstadoCuenta() {
                 {invoices.map(inv => {
                   const isOverdue = inv.daysOverdue > 0 && inv.status !== 'paid'
                   return (
-                    <tr key={inv.id} className={`hover:bg-gray-50 transition ${isOverdue ? 'bg-red-50/30' : ''}`}>
+                    <tr key={inv.id} tabIndex={0} onClick={() => setSelectedId(inv.id)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') setSelectedId(inv.id) }} className={`cursor-pointer hover:bg-gray-50 transition ${isOverdue ? 'bg-red-50/30' : ''}`}>
                       <td className="px-5 py-3.5 font-mono text-xs text-gray-600">{inv.folio ?? '—'}</td>
                       <td className="px-5 py-3.5 text-gray-600 whitespace-nowrap">
                         {new Date(inv.issuedAt).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })}
@@ -122,12 +249,7 @@ export default function EstadoCuenta() {
                         </span>
                       </td>
                       <td className="px-5 py-3.5">
-                        {inv.pdfUrl && (
-                          <a href={inv.pdfUrl} target="_blank" rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-xs text-divoc-gold hover:underline">
-                            PDF <ExternalLink className="w-3 h-3" />
-                          </a>
-                        )}
+                        <button type="button" onClick={event => { event.stopPropagation(); setSelectedId(inv.id) }} className="text-xs font-medium text-divoc-gold hover:underline">Ver detalle</button>
                       </td>
                     </tr>
                   )
@@ -137,6 +259,8 @@ export default function EstadoCuenta() {
           </div>
         )}
       </div>
+
+      {selectedId && <InvoiceDetailModal id={selectedId} onClose={() => setSelectedId(null)} />}
     </div>
   )
 }

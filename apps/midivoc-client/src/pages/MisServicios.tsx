@@ -38,6 +38,21 @@ export default function MisServicios() {
             {itineraries.map(itinerary => {
               const first = itinerary.reservations[0]
               const last = itinerary.reservations.at(-1)
+              const financial = itinerary.note
+                ? { label: `Nota ${itinerary.note.folio}`, tone: 'green', caption: 'Total final', amount: itinerary.note.total }
+                : itinerary.quote
+                  ? {
+                    label: itinerary.quote.status === 'accepted' ? 'Cotizacion aceptada' : `Cotizacion ${itinerary.quote.folio}`,
+                    tone: 'blue',
+                    caption: 'Presupuesto',
+                    amount: itinerary.quote.budgetTotal,
+                  }
+                  : { label: 'Cotizacion pendiente', tone: 'amber', caption: null, amount: null }
+              const toneClass = {
+                green: 'bg-green-50 text-green-700',
+                blue: 'bg-blue-50 text-blue-700',
+                amber: 'bg-amber-50 text-amber-700',
+              }[financial.tone]
               return (
                 <Link key={itinerary.id} to={`/servicios/${itinerary.id}`} className="group flex items-start gap-4 px-5 py-4 transition hover:bg-gray-50">
                   <div className="min-w-0 flex-1 space-y-2">
@@ -46,9 +61,7 @@ export default function MisServicios() {
                       <span className="rounded-lg bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-600">
                         {itinerary.segmentCount} tramo{itinerary.segmentCount !== 1 ? 's' : ''}
                       </span>
-                      {itinerary.note
-                        ? <span className="rounded-lg bg-green-50 px-2 py-0.5 text-xs font-medium text-green-700">Nota {itinerary.note.folio}</span>
-                        : <span className="rounded-lg bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">Nota pendiente</span>}
+                      <span className={`rounded-lg px-2 py-0.5 text-xs font-medium ${toneClass}`}>{financial.label}</span>
                     </div>
                     <p className="text-sm font-semibold text-gray-900">{first?.passengerName ?? 'Servicio corporativo'}</p>
                     <div className="flex flex-wrap items-center gap-4 text-xs text-gray-400">
@@ -57,7 +70,12 @@ export default function MisServicios() {
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
-                    {itinerary.note && <span className="flex items-center gap-1 text-sm font-semibold text-divoc-navy"><FileText className="h-4 w-4" />{mxn(itinerary.note.total)}</span>}
+                    {financial.amount && (
+                      <span className="text-right text-sm font-semibold text-divoc-navy">
+                        <span className="block text-[11px] font-medium text-gray-400">{financial.caption}</span>
+                        <span className="flex items-center gap-1"><FileText className="h-4 w-4" />{mxn(financial.amount)}</span>
+                      </span>
+                    )}
                     <ChevronRight className="h-4 w-4 text-gray-300 transition group-hover:text-divoc-gold" />
                   </div>
                 </Link>
