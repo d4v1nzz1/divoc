@@ -1,0 +1,20 @@
+{
+  "generatedAt": "2026-08-03",
+  "source": "static scan of apps/divoc-api/src/routes and app.ts",
+  "fastifyRouteDeclarationsDetected": 141,
+  "families": [
+    {"name":"public","examples":["GET /api/public/health","GET /api/public/services","POST /api/public/reservations","POST /api/public/contact","GET /api/public/passenger/:token"],"auth":"public / token scoped / route rate limits where configured","state":"active"},
+    {"name":"auth","examples":["POST /api/auth/login","POST /api/auth/refresh","POST /api/auth/logout","GET /api/auth/me"],"auth":"mixed","state":"active"},
+    {"name":"ops-reservations","examples":["GET /api/reservations","POST /api/reservations","PATCH /api/reservations/:id","POST /api/reservations/:id/complete","POST /api/itineraries/:id/quotes"],"auth":"admin, ops","state":"active"},
+    {"name":"driver-portal","examples":["GET /api/driver/me/trips","PATCH /api/driver/me/trips/:id/status","POST /api/driver/me/trips/:id/collect-payment"],"auth":"driver","state":"active"},
+    {"name":"client-portal","examples":["GET /api/client/me/itineraries","POST /api/client/me/service-quotes/:id/accept","GET /api/client/me/invoices/:id"],"auth":"client","state":"active"},
+    {"name":"admin","examples":["GET /api/audit-logs","GET /api/backups"],"auth":"admin","state":"active"}
+  ],
+  "notVerified": [
+    "Full OpenAPI schema content",
+    "Runtime HTTP status for every route",
+    "Consumer coverage for every route",
+    "E2E authorization across every resource ownership boundary"
+  ]
+}
+

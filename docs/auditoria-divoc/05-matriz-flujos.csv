@@ -1,0 +1,22 @@
+ID,Nombre,Actor,Estado,Prueba,Riesgo
+F01,Alta de cliente,Ops/Admin,Implementado,Parcial API,Sin e2e frontend
+F02,Edicion de cliente,Ops/Admin,Implementado,Parcial API,Sin e2e frontend
+F03,Tarifario personalizado,Ops/Admin,Implementado,Parcial,Requiere UAT tarifas reales
+F04,Creacion de reservacion,Public/Ops/Client,Implementado,API tests,Sin e2e browser
+F05,Multi-tramo,Ops/Client,Implementado,API tests,UI no verificada
+F06,Presupuesto por tramo,Ops,Implementado,service-quotes tests,Requiere UAT
+F07,Calculo acumulado,Ops,Implementado,itinerary tests,Requiere datos reales
+F08,Asignacion driver/unidad,Ops,Implementado,tests parciales,Concurrencia pendiente
+F09,Conflicto horario,Ops/API,Implementado,conflict-detection,Concurrencia real pendiente
+F10,Patrimonial bloqueo/liberacion,Ops,Implementado,patrimonial tests,UAT pendiente
+F11,Estados driver,Driver/Ops,Implementado,operational-flow tests,E2E pendiente
+F12,Evidencias,Driver/Ops,Parcial/no verificado,No localizada,Almacenamiento real pendiente
+F13,Waiting time,Sistema,Implementado,job tests,Observabilidad job pendiente
+F14,Cobro directo,Driver/Ops,Implementado,Parcial,Doble cobro pendiente
+F15,CxC 15/30,Ops/Client,Implementado,Parcial,UAT calendario pendiente
+F16,Nota/facturacion/CFDI,Ops,Parcial,service/invoice tests,CFDI externo no integrado
+F17,Cancelacion/no show,Ops,Implementado,Parcial,UAT pendiente
+F18,Reportes/export,Ops/Admin,Implementado,reports/exports tests,Visual pendiente
+F19,Cliente solo su info,Cliente,Implementado,client portal tests,E2E acceso cruzado pendiente
+F20,Driver solo sus viajes,Driver,Implementado,driver portal tests,E2E acceso cruzado pendiente
+

@@ -1,0 +1,14 @@
+ID,Rol,Precondicion,Pasos,Datos requeridos,Resultado esperado,Resultado obtenido,Evidencia,Aprobado,Responsable
+UAT-001,Operaciones,Usuario ops activo,Crear cliente corporativo,Datos fiscales/contacto,Cliente visible y editable,,,,
+UAT-002,Operaciones,Cliente y tarifario,Crear reservacion multi-tramo,Pasajeros/rutas/tarifa,Itinerario con tramos y presupuesto,,,,
+UAT-003,Operaciones,Reservacion pendiente,Asignar chofer y unidad,Chofer/unidad disponibles,Estado assigned y evento auditado,,,,
+UAT-004,Driver,Viaje asignado,Confirmar y avanzar estados,Credencial driver,Estados progresan sin saltos invalidos,,,,
+UAT-005,Operaciones,Unidad con intervencion,Intentar asignar unidad bloqueada,Unidad patrimonial activa,Asignacion rechazada,,,,
+UAT-006,Sistema/Operaciones,Viaje retrasado,Esperar marca WT,Viaje en estado pre-transito,Evento WT registrado una vez,,,,
+UAT-007,Operaciones,Servicio completado,Cerrar cobro directo,Monto/metodo,Servicio pagado sin duplicar cobro,,,,
+UAT-008,Operaciones,Cliente credito 15/30,Cerrar CxC,Cliente con creditDays,Cobro calendarizado,,,,
+UAT-009,Cliente,Cotizacion publicada,Aceptar cotizacion,Usuario cliente,Cotizacion accepted y auditada,,,,
+UAT-010,Operaciones,Itinerario cerrado,Emitir nota/factura referenciada,Datos invoice,Nota/invoice visible en cliente,,,,
+UAT-011,Admin,Usuario admin,Consultar audit logs,Filtros,Eventos criticos visibles,,,,
+UAT-012,Direccion,Datos de operacion,Ver dashboard/reportes,Rango fechas,KPIs/reportes coherentes,,,,
+
