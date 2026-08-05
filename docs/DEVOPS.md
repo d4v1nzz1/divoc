@@ -121,6 +121,10 @@ Usar valores distintos para PostgreSQL, JWT access, JWT refresh y Restic. Sustit
 también correo ACME, endpoint/bucket y credenciales S3. La lista CORS ya contiene
 únicamente los cinco orígenes públicos autorizados.
 
+Para geocodificacion con Google Maps en produccion, configurar
+`GOOGLE_MAPS_API_KEY_SERVER` y revisar [GOOGLE_MAPS_PRODUCTION.md](GOOGLE_MAPS_PRODUCTION.md)
+antes del despliegue.
+
 Verificar estructura sin imprimir secretos:
 
 ```bash

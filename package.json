@@ -6,10 +6,11 @@
   "author": "Daniel Eduardo Gutiérrez Fernández",
   "license": "UNLICENSED",
   "engines": {
-    "node": ">=22.0.0",
+    "node": ">=22.0.0 <23.0.0",
     "pnpm": ">=9.0.0"
   },
   "scripts": {
+    "predev": "pnpm db:migrate:deploy",
     "dev": "pnpm -r --parallel --filter ./apps/** run dev",
     "build": "pnpm -r run build",
     "test": "pnpm -r run test",

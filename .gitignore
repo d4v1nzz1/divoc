@@ -56,6 +56,9 @@ backups/
 *.sql.gz
 *.dump
 
+# Data exports (snapshots generados, no versionar)
+deliverables/cleanup-servicios-*/
+
 # Prisma
 prisma/migrations/dev.db*
 !packages/db/prisma/migrations/**/migration.sql
