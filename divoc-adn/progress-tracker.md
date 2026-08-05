@@ -921,6 +921,30 @@ tabs reemplaza el popup centrado, solo en Reservaciones.
 - **Corporate email:** DIVOC business email for system notifications.
   -> Required before production launch, not blocking dev.
 
+- **UI/UX audit — 15 pending decisions (2026-08-05).** Cross-app UI/UX audit of
+  the 5 frontends closed with 239 findings (78 P1) and 15 decisions that no
+  agent can take. Full detail, options and consequences:
+  `docs/auditoria-divoc/20-decisiones-pendientes-ui-ux.md`. Nothing is
+  authorized for implementation until Daniel approves.
+  - **Daniel's call (8):** D-06 shared Tailwind preset + `@divoc/ui/primitives`
+    (gates the durable fix of ~117 findings — highest downstream impact) ·
+    D-03 adopt TanStack Query (firm recommendation; closes the family where a
+    network failure renders as a false positive state) · D-04 React Hook Form +
+    Zod resolver, or correct `code-standards.md:69` · D-05 one dark theme or
+    two · D-07 segment `@divoc/shared-types` · D-13 automated a11y/perf tooling
+    · D-14 timed undo in drivers · D-15 (i, ii) secondary ID block and fleet
+    platform.
+  - **Needs Janeth (7):** D-01 definitive brand palette (already tracked above)
+    · D-02 brand typography (Playfair vs Inter vs the real brand manual) ·
+    D-09 which contact number gets published and who answers it · D-10 privacy
+    notice + published figures and SLA (LFPDPPP exposure today: the public form
+    states the user accepts a notice that does not exist) · D-11 map tile
+    provider (budget) · D-12 receivables aging buckets · **D-15 (iii) who
+    records the direct payment** — `project-overview.md:54-55` contradicts what
+    `CobroDirecto` does today in the driver app.
+  -> Blocks the accessibility item of `HITO_3_CHECKLIST.md:116`, which is
+  currently unmet across all 5 apps at once.
+
 ## Architecture Decisions
 
 - **Stack E Soberano locked by CO-001:** React 18 + Vite + TS + Tailwind /
