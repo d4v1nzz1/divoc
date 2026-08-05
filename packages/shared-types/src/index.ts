@@ -161,7 +161,11 @@ export const publicBookingSchema = z.object({
   passengerPhone: z.string().min(7).max(20).optional(),
   passengerEmail: z.string().email().optional(),
   pickup: z.string().min(3).max(500),
+  pickupLat: z.number().min(-90).max(90).nullable().optional(),
+  pickupLng: z.number().min(-180).max(180).nullable().optional(),
   dropoff: z.string().min(3).max(500),
+  dropoffLat: z.number().min(-90).max(90).nullable().optional(),
+  dropoffLng: z.number().min(-180).max(180).nullable().optional(),
   scheduledAt: z.string().datetime(),
   passengers: z.number().int().min(1).max(20).default(1),
   luggage: z.number().int().min(0).max(20).default(0),
@@ -531,6 +535,8 @@ export interface ItineraryView {
   eligibleForNote: boolean
   noteBlockReason: string | null
   note: ServiceNoteView | null
+  quote: ServiceQuoteView | null
+  quoteHasUnpublishedChanges: boolean
   manifestLocked: boolean
   manifestComplete: boolean
   passengerManifest: ItineraryPassengerView[]
@@ -554,6 +560,63 @@ export interface ItineraryView {
 
 export const SERVICE_NOTE_STATUSES = ['issued', 'cancelled'] as const
 export type ServiceNoteStatus = (typeof SERVICE_NOTE_STATUSES)[number]
+
+export const SERVICE_QUOTE_STATUSES = ['published', 'accepted', 'cancelled'] as const
+export type ServiceQuoteStatus = (typeof SERVICE_QUOTE_STATUSES)[number]
+export const QUOTE_DELIVERY_CHANNELS = ['email', 'portal'] as const
+export type QuoteDeliveryChannel = (typeof QUOTE_DELIVERY_CHANNELS)[number]
+export const QUOTE_DELIVERY_STATUSES = ['queued', 'sent', 'failed'] as const
+export type QuoteDeliveryStatus = (typeof QUOTE_DELIVERY_STATUSES)[number]
+
+export interface QuoteDeliveryView {
+  id: string
+  channel: QuoteDeliveryChannel
+  status: QuoteDeliveryStatus
+  recipient: string | null
+  error: string | null
+  sentAt: string | null
+  sentByName: string | null
+  createdAt: string
+}
+
+export interface ServiceQuoteLineView {
+  id: string
+  reservationId: string | null
+  sequence: number
+  reservationFolio: string
+  scheduledAt: string
+  passengerName: string
+  pickup: string
+  dropoff: string
+  category: TripCategory | null
+  passengers: number
+  vehicleClass: RateVehicleClass | null
+  vehiclePlate: string | null
+  terminalStatus: ReservationStatus
+  budgetAmount: string
+}
+
+export interface ServiceQuoteView {
+  id: string
+  folio: string
+  version: number
+  status: ServiceQuoteStatus
+  itineraryId: string
+  itineraryFolio: string
+  clientId: string
+  clientName: string
+  currency: string
+  budgetTotal: string
+  publishedAt: string
+  validUntil: string
+  publishedByName: string
+  acceptedAt: string | null
+  acceptedByName: string | null
+  cancelledAt: string | null
+  cancellationReason: string | null
+  lines: ServiceQuoteLineView[]
+  deliveries: QuoteDeliveryView[]
+}
 
 export interface ServiceNoteLineView {
   id: string
@@ -605,6 +668,16 @@ export const cancelServiceNoteSchema = z.object({
   reason: z.string().min(3).max(500),
 }).strict()
 export type CancelServiceNotePayload = z.infer<typeof cancelServiceNoteSchema>
+
+export const sendServiceQuoteEmailSchema = z.object({
+  recipient: z.string().email().optional(),
+}).strict()
+export type SendServiceQuoteEmailPayload = z.infer<typeof sendServiceQuoteEmailSchema>
+
+export const cancelServiceQuoteSchema = z.object({
+  reason: z.string().min(3).max(500),
+}).strict()
+export type CancelServiceQuotePayload = z.infer<typeof cancelServiceQuoteSchema>
 
 export const settleTipSchema = z.object({
   serviceId: z.string().uuid(),
@@ -1367,7 +1440,7 @@ export type ChangeRequestPayload = z.infer<typeof changeRequestSchema>
 // OPS NOTIFICATIONS
 // ============================================================
 
-export const NOTIFICATION_TYPES = ['credit_limit_exceeded', 'passenger_change_request'] as const
+export const NOTIFICATION_TYPES = ['credit_limit_exceeded', 'passenger_change_request', 'client_service_request'] as const
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number]
 export const NOTIFICATION_STATUSES = ['pending', 'in_progress', 'resolved'] as const
 export type NotificationStatus = (typeof NOTIFICATION_STATUSES)[number]
