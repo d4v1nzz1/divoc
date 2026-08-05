@@ -10,7 +10,11 @@ export interface SegmentDraft {
   date: IsoDate
   time: IsoTime
   pickup: string
+  pickupLat?: number | null
+  pickupLng?: number | null
   dropoff: string
+  dropoffLat?: number | null
+  dropoffLng?: number | null
   passengerKeys: string[]
   luggage: number
   vehicleClass: RateVehicleClass | ''

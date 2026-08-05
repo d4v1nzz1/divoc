@@ -8,6 +8,8 @@ interface DateRangePickerProps {
   end: IsoDate | null
   onChange: (start: IsoDate | null, end: IsoDate | null) => void
   minDate?: IsoDate
+  variant?: 'default' | 'wide'
+  selectSingleDayOnFirstPick?: boolean
 }
 
 function monthGrid(year: number, month: number): (IsoDate | null)[] {
@@ -20,7 +22,14 @@ function monthGrid(year: number, month: number): (IsoDate | null)[] {
   return cells
 }
 
-export default function DateRangePicker({ start, end, onChange, minDate }: DateRangePickerProps) {
+export default function DateRangePicker({
+  start,
+  end,
+  onChange,
+  minDate,
+  variant = 'default',
+  selectSingleDayOnFirstPick = false,
+}: DateRangePickerProps) {
   const initial = start ? fromIsoDate(start) : new Date()
   const [baseYear, setBaseYear] = useState(initial.getFullYear())
   const [baseMonth, setBaseMonth] = useState(initial.getMonth())
@@ -33,6 +42,17 @@ export default function DateRangePicker({ start, end, onChange, minDate }: DateR
 
   function handlePick(day: IsoDate) {
     if (minDate && day < minDate) return
+    if (selectSingleDayOnFirstPick) {
+      if (!start) {
+        onChange(day, day)
+        return
+      }
+      if (start && end && start === end) {
+        if (day < start) onChange(day, start)
+        else onChange(start, day)
+        return
+      }
+    }
     if (!start || (start && end)) {
       onChange(day, null)
     } else if (day < start) {
@@ -44,29 +64,36 @@ export default function DateRangePicker({ start, end, onChange, minDate }: DateR
 
   function renderMonth(year: number, month: number, showPrev: boolean, showNext: boolean) {
     const cells = monthGrid(year, month)
+    const wide = variant === 'wide'
     return (
-      <div className="flex-1 min-w-[240px]">
-        <div className="flex items-center justify-between mb-2">
+      <div className={wide ? 'flex-1 min-w-[320px]' : 'flex-1 min-w-[240px]'}>
+        <div className={wide ? 'mb-4 flex items-center justify-between' : 'flex items-center justify-between mb-2'}>
           {showPrev ? (
             <button type="button" onClick={() => shiftMonth(-1)}
               className="p-1 rounded-lg text-slate-400 hover:text-divoc-ink hover:bg-slate-100 transition">
-              <ChevronLeft className="w-4 h-4" />
+              <ChevronLeft className={wide ? 'w-5 h-5' : 'w-4 h-4'} />
             </button>
-          ) : <span className="w-6" />}
-          <p className="text-sm font-semibold text-divoc-ink">{monthLabel(year, month)}</p>
+          ) : <span className={wide ? 'w-7' : 'w-6'} />}
+          <p className={wide ? 'text-base font-bold text-divoc-ink' : 'text-sm font-semibold text-divoc-ink'}>{monthLabel(year, month)}</p>
           {showNext ? (
             <button type="button" onClick={() => shiftMonth(1)}
               className="p-1 rounded-lg text-slate-400 hover:text-divoc-ink hover:bg-slate-100 transition">
-              <ChevronRight className="w-4 h-4" />
+              <ChevronRight className={wide ? 'w-5 h-5' : 'w-4 h-4'} />
             </button>
-          ) : <span className="w-6" />}
+          ) : <span className={wide ? 'w-7' : 'w-6'} />}
         </div>
-        <div className="grid grid-cols-7 gap-1 mb-1">
+        <div
+          className={wide ? 'grid gap-x-6 gap-y-2 mb-3' : 'grid gap-1 mb-1'}
+          style={{ gridTemplateColumns: 'repeat(7, minmax(0, 1fr))' }}
+        >
           {WEEKDAY_LABELS.map(w => (
-            <span key={w} className="text-[10px] font-semibold text-slate-400 text-center uppercase">{w}</span>
+            <span key={w} className={wide ? 'text-[11px] font-bold text-slate-400 text-center uppercase' : 'text-[10px] font-semibold text-slate-400 text-center uppercase'}>{w}</span>
           ))}
         </div>
-        <div className="grid grid-cols-7 gap-1">
+        <div
+          className={wide ? 'grid gap-x-6 gap-y-3' : 'grid gap-1'}
+          style={{ gridTemplateColumns: 'repeat(7, minmax(0, 1fr))' }}
+        >
           {cells.map((day, i) => {
             if (!day) return <span key={`empty-${i}`} />
             const disabled = !!minDate && day < minDate
@@ -79,7 +106,7 @@ export default function DateRangePicker({ start, end, onChange, minDate }: DateR
                 disabled={disabled}
                 onClick={() => handlePick(day)}
                 className={[
-                  'h-8 text-xs rounded-lg transition font-medium',
+                  wide ? 'h-10 w-full text-sm rounded-lg transition font-semibold' : 'h-8 text-xs rounded-lg transition font-medium',
                   disabled ? 'text-slate-200 cursor-not-allowed'
                     : isEdge ? 'bg-divoc-navy text-white'
                     : inRange ? 'bg-divoc-gold/15 text-divoc-ink'
@@ -99,7 +126,7 @@ export default function DateRangePicker({ start, end, onChange, minDate }: DateR
 
   return (
     <div>
-      <div className="flex flex-col sm:flex-row gap-6">
+      <div className={variant === 'wide' ? 'flex flex-col md:flex-row gap-10 xl:gap-16' : 'flex flex-col sm:flex-row gap-6'}>
         {renderMonth(baseYear, baseMonth, true, false)}
         {renderMonth(nextMonthDate.getFullYear(), nextMonthDate.getMonth(), false, true)}
       </div>

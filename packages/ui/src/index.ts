@@ -13,3 +13,4 @@ export type { SegmentDraft, SegmentsByDay, IsoDate, IsoTime } from './itinerary/
 
 export { default as DueDateCalendar } from './calendar/DueDateCalendar'
 export type { DueDateEvent } from './calendar/DueDateCalendar'
+export { default as ServiceFinancialBreakdown, ActionButton, PdfButton } from './ServiceFinancialBreakdown'

@@ -16,6 +16,7 @@ interface LocationAutocompleteProps {
   id?: string
   /** Defaults to the ops-authenticated endpoint. Pass '/api/public/geocoding/search' for public forms. */
   searchUrl?: string
+  onSelect?: (suggestion: GeocodingSuggestion) => void
 }
 
 function getSearchErrorMessage(status: number) {
@@ -31,6 +32,7 @@ export default function LocationAutocomplete({
   className,
   id,
   searchUrl = '/api/geocoding/search',
+  onSelect,
 }: LocationAutocompleteProps) {
   const [suggestions, setSuggestions] = useState<GeocodingSuggestion[]>([])
   const [isOpen, setIsOpen] = useState(false)
@@ -101,6 +103,7 @@ export default function LocationAutocomplete({
 
   function selectSuggestion(suggestion: GeocodingSuggestion) {
     onChange(suggestion.label)
+    onSelect?.(suggestion)
     setSuggestions([])
     setIsOpen(false)
     setActiveIndex(-1)

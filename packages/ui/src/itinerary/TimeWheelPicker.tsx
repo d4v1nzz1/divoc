@@ -1,12 +1,14 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 interface TimeWheelPickerProps {
   value: string
   onChange: (next: string) => void
+  variant?: 'default' | 'compact'
 }
 
-const ROW_HEIGHT = 40
-const VISIBLE_ROWS = 5
+const DEFAULT_ROW_HEIGHT = 48
+const COMPACT_ROW_HEIGHT = 42
+const VISIBLE_ROWS = 3
 const PAD_ROWS = (VISIBLE_ROWS - 1) / 2
 
 const HOURS = Array.from({ length: 24 }, (_, i) => i)
@@ -16,30 +18,48 @@ function pad(n: number) {
   return n.toString().padStart(2, '0')
 }
 
-function WheelColumn({ values, selected, onSelect }: { values: number[]; selected: number; onSelect: (v: number) => void }) {
+function WheelColumn({
+  values,
+  selected,
+  onSelect,
+  rowHeight,
+  compact,
+}: {
+  values: number[]
+  selected: number
+  onSelect: (v: number) => void
+  rowHeight: number
+  compact: boolean
+}) {
   const scrollRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
   const scrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const isSyncingRef = useRef(false)
+  const [isEditing, setIsEditing] = useState(false)
+  const [draft, setDraft] = useState('')
 
   useEffect(() => {
     const el = scrollRef.current
-    if (!el) return
+    if (!el || isEditing) return
     isSyncingRef.current = true
-    el.scrollTop = selected * ROW_HEIGHT
+    el.scrollTop = selected * rowHeight
     const reset = setTimeout(() => { isSyncingRef.current = false }, 50)
     return () => clearTimeout(reset)
-    // Only re-sync when the selected value changes externally (initial mount / value prop change),
-    // not on every scroll-driven onSelect call, to avoid fighting the user's scroll.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [selected, isEditing, rowHeight])
+
+  useEffect(() => {
+    if (!isEditing) return
+    setDraft(pad(selected))
+    window.setTimeout(() => inputRef.current?.select(), 0)
+  }, [isEditing, selected])
 
   function handleScroll() {
-    if (isSyncingRef.current) return
+    if (isSyncingRef.current || isEditing) return
     if (scrollTimer.current) clearTimeout(scrollTimer.current)
     scrollTimer.current = setTimeout(() => {
       const el = scrollRef.current
       if (!el) return
-      const idx = Math.round(el.scrollTop / ROW_HEIGHT)
+      const idx = Math.round(el.scrollTop / rowHeight)
       const clamped = Math.max(0, Math.min(values.length - 1, idx))
       const next = values[clamped]
       if (next !== undefined) onSelect(next)
@@ -47,39 +67,84 @@ function WheelColumn({ values, selected, onSelect }: { values: number[]; selecte
   }
 
   function handleClick(v: number) {
+    if (v === selected) {
+      setIsEditing(true)
+      return
+    }
     const el = scrollRef.current
     if (!el) return
-    el.scrollTo({ top: v * ROW_HEIGHT, behavior: 'smooth' })
+    el.scrollTo({ top: v * rowHeight, behavior: 'smooth' })
     onSelect(v)
+  }
+
+  function commitDraft() {
+    if (!draft) {
+      setIsEditing(false)
+      return
+    }
+    const parsed = parseInt(draft, 10)
+    const next = Math.max(values[0] ?? 0, Math.min(values[values.length - 1] ?? 0, parsed))
+    onSelect(next)
+    setIsEditing(false)
   }
 
   return (
     <div
       ref={scrollRef}
       onScroll={handleScroll}
-      className="h-[200px] w-16 overflow-y-auto snap-y snap-mandatory scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      className={`${compact ? 'w-16' : 'w-20'} overflow-y-auto snap-y snap-mandatory scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}
+      style={{ height: rowHeight * VISIBLE_ROWS }}
     >
-      <div style={{ height: PAD_ROWS * ROW_HEIGHT }} />
+      <div style={{ height: PAD_ROWS * rowHeight }} />
       {values.map(v => (
-        <button
-          key={v}
-          type="button"
-          onClick={() => handleClick(v)}
-          className={`flex items-center justify-center w-full snap-center transition-colors ${
-            v === selected ? 'text-divoc-ink font-semibold' : 'text-slate-300'
-          }`}
-          style={{ height: ROW_HEIGHT }}
-        >
-          {pad(v)}
-        </button>
+        isEditing && v === selected ? (
+          <div
+            key={v}
+            className="flex w-full snap-center items-center justify-center"
+            style={{ height: rowHeight }}
+          >
+            <input
+              ref={inputRef}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              maxLength={2}
+              value={draft}
+              onChange={event => setDraft(event.target.value.replace(/\D/g, '').slice(0, 2))}
+              onBlur={commitDraft}
+              onClick={event => event.stopPropagation()}
+              onKeyDown={event => {
+                if (event.key === 'Enter') commitDraft()
+                if (event.key === 'Escape') setIsEditing(false)
+              }}
+              className={`${compact ? 'h-9 w-12 text-xl' : 'h-10 w-14 text-2xl'} rounded-lg border border-divoc-gold/50 bg-white text-center font-semibold text-divoc-ink outline-none ring-2 ring-divoc-gold/20`}
+            />
+          </div>
+        ) : (
+          <button
+            key={v}
+            type="button"
+            onClick={() => handleClick(v)}
+            className={`flex w-full snap-center items-center justify-center transition-colors ${
+              v === selected
+                ? `${compact ? 'text-xl' : 'text-2xl'} font-semibold text-divoc-ink`
+                : `${compact ? 'text-lg' : 'text-xl'} text-slate-300`
+            }`}
+            style={{ height: rowHeight }}
+          >
+            {pad(v)}
+          </button>
+        )
       ))}
-      <div style={{ height: PAD_ROWS * ROW_HEIGHT }} />
+      <div style={{ height: PAD_ROWS * rowHeight }} />
     </div>
   )
 }
 
-export default function TimeWheelPicker({ value, onChange }: TimeWheelPickerProps) {
+export default function TimeWheelPicker({ value, onChange, variant = 'default' }: TimeWheelPickerProps) {
   const now = new Date()
+  const compact = variant === 'compact'
+  const rowHeight = compact ? COMPACT_ROW_HEIGHT : DEFAULT_ROW_HEIGHT
   const [hStr, mStr] = value.split(':')
   const parsedHour = hStr !== undefined ? parseInt(hStr, 10) : NaN
   const parsedMinute = mStr !== undefined ? parseInt(mStr, 10) : NaN
@@ -94,14 +159,14 @@ export default function TimeWheelPicker({ value, onChange }: TimeWheelPickerProp
   }
 
   return (
-    <div className="relative flex items-center justify-center gap-1 rounded-2xl border border-slate-200 bg-white px-4 py-2 mt-2">
+    <div className={`${compact ? 'relative mt-2 flex h-[126px] items-center justify-center gap-2 overflow-hidden rounded-2xl border border-slate-200 bg-white px-3 py-0' : 'relative mt-2 flex items-center justify-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-1'}`}>
       <div
         className="pointer-events-none absolute left-2 right-2 border-y border-divoc-gold/40 bg-divoc-gold/5"
-        style={{ top: PAD_ROWS * ROW_HEIGHT + 8, height: ROW_HEIGHT }}
+        style={{ top: PAD_ROWS * rowHeight + (compact ? 0 : 4), height: rowHeight }}
       />
-      <WheelColumn values={HOURS} selected={hour} onSelect={setHour} />
-      <span className="text-lg font-semibold text-divoc-ink pb-0.5">:</span>
-      <WheelColumn values={MINUTES} selected={minute} onSelect={setMinute} />
+      <WheelColumn values={HOURS} selected={hour} onSelect={setHour} rowHeight={rowHeight} compact={compact} />
+      <span className={`${compact ? 'text-xl' : 'text-2xl'} pb-0.5 font-semibold text-divoc-ink`}>:</span>
+      <WheelColumn values={MINUTES} selected={minute} onSelect={setMinute} rowHeight={rowHeight} compact={compact} />
     </div>
   )
 }

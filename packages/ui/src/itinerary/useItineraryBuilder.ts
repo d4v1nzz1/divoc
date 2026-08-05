@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { addDays, daysInRange, diffDays } from './dateUtils'
+import { daysInRange } from './dateUtils'
 import type { IsoDate, SegmentDraft, SegmentsByDay } from './types'
 
 function makeLocalId(): string {
@@ -62,37 +62,19 @@ export function useItineraryBuilder() {
     }))
   }, [])
 
-  const duplicateDay = useCallback((fromDay: IsoDate, toDay: IsoDate) => {
+  const copyDay = useCallback((fromDay: IsoDate, toDay: IsoDate) => {
     setSegmentsByDay(prev => {
       const source = prev[fromDay] ?? []
       if (source.length === 0) return prev
-      const clones = source.map(s => ({ ...s, localId: makeLocalId(), date: toDay }))
+      const clones = source
+        .map(s => ({ ...s, localId: makeLocalId(), date: toDay }))
+        .sort((a, b) => a.time.localeCompare(b.time))
       return {
         ...prev,
-        [toDay]: [...(prev[toDay] ?? []), ...clones].sort((a, b) => a.time.localeCompare(b.time)),
+        [toDay]: clones,
       }
     })
   }, [])
-
-  // Replicates the whole itinerary pattern (relative day offsets preserved) starting at newStart.
-  const copyItinerary = useCallback((newStart: IsoDate) => {
-    if (!rangeStart || !rangeEnd) return
-    const span = diffDays(rangeStart, rangeEnd)
-    const newEnd = addDays(newStart, span)
-    setSegmentsByDay(prev => {
-      const next: SegmentsByDay = {}
-      for (const day of daysInRange(rangeStart, rangeEnd)) {
-        const offset = diffDays(rangeStart, day)
-        const targetDay = addDays(newStart, offset)
-        const source = prev[day] ?? []
-        next[targetDay] = source.map(s => ({ ...s, localId: makeLocalId(), date: targetDay }))
-      }
-      return next
-    })
-    setRangeStart(newStart)
-    setRangeEnd(newEnd)
-    setSelectedDayState(newStart)
-  }, [rangeStart, rangeEnd])
 
   const lastDropoffOf = useCallback((day: IsoDate): string | null => {
     const segs = segmentsByDay[day]
@@ -123,8 +105,7 @@ export function useItineraryBuilder() {
     addSegment,
     updateSegment,
     removeSegment,
-    duplicateDay,
-    copyItinerary,
+    copyDay,
     lastDropoffOf,
     totalSegmentCount,
     reset,
