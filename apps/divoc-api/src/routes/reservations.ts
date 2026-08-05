@@ -12,6 +12,7 @@ import {
   reservationFiltersSchema,
   operationalTransitionSchema,
   cancelServiceNoteSchema,
+  sendServiceQuoteEmailSchema,
   mergePreviewSchema,
   executeMergeSchema,
 } from '@divoc/shared-types'
@@ -26,6 +27,13 @@ import {
   issueServiceNote,
   previewServiceNote,
 } from '../services/service-notes.service'
+import {
+  getServiceQuote,
+  getServiceQuotePdf,
+  previewServiceQuote,
+  publishServiceQuote,
+  sendServiceQuoteEmail,
+} from '../services/service-quotes.service'
 import { isStatusError } from '../lib/errors'
 import {
   executeMerge,
@@ -129,6 +137,27 @@ export async function reservationRoutes(app: FastifyInstance): Promise<void> {
     }
   })
 
+  app.post('/api/itineraries/:id/quotes/preview', { preHandler: opsAdmin }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    try {
+      return reply.send({ preview: await previewServiceQuote(id) })
+    } catch (err) {
+      if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+      throw err
+    }
+  })
+
+  app.post('/api/itineraries/:id/quotes', { preHandler: opsAdmin }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    try {
+      const quote = await publishServiceQuote(id, request.user.sub, request.ip ?? null)
+      return reply.status(201).send({ quote })
+    } catch (err) {
+      if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+      throw err
+    }
+  })
+
   app.patch('/api/itineraries/:id/passenger-manifest', { preHandler: opsAdmin }, async (request, reply) => {
     const { id } = request.params as { id: string }
     const parsed = updateItineraryManifestSchema.safeParse(request.body)
@@ -202,6 +231,43 @@ export async function reservationRoutes(app: FastifyInstance): Promise<void> {
     const { id } = request.params as { id: string }
     try {
       return reply.send({ note: await getServiceNote(id) })
+    } catch (err) {
+      if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+      throw err
+    }
+  })
+
+  app.get('/api/service-quotes/:id', { preHandler: opsAdmin }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    try {
+      return reply.send({ quote: await getServiceQuote(id) })
+    } catch (err) {
+      if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+      throw err
+    }
+  })
+
+  app.post('/api/service-quotes/:id/send-email', { preHandler: opsAdmin }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const parsed = sendServiceQuoteEmailSchema.safeParse(request.body ?? {})
+    if (!parsed.success) return reply.status(400).send({ error: 'Invalid request', details: parsed.error.flatten() })
+    try {
+      return reply.send({ quote: await sendServiceQuoteEmail(id, request.user.sub, request.ip ?? null, parsed.data.recipient) })
+    } catch (err) {
+      if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+      throw err
+    }
+  })
+
+  app.get('/api/service-quotes/:id/pdf', { preHandler: opsAdmin }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    try {
+      const artifact = await getServiceQuotePdf(id)
+      return reply
+        .header('Content-Type', 'application/pdf')
+        .header('Content-Disposition', `attachment; filename="${artifact.filename}.pdf"`)
+        .header('ETag', `"sha256-${artifact.sha256}"`)
+        .send(artifact.pdf)
     } catch (err) {
       if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
       throw err

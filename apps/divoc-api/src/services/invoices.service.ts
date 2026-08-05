@@ -72,6 +72,17 @@ const invoiceDetailSelect = {
     },
     orderBy: { sentAt: 'desc' },
   },
+  payments: {
+    select: {
+      id: true,
+      amount: true,
+      method: true,
+      reference: true,
+      receivedAt: true,
+      notes: true,
+    },
+    orderBy: { receivedAt: 'desc' },
+  },
 } as const
 
 function withComputedStatus<T extends { status: string; dueAt: Date }>(invoice: T) {

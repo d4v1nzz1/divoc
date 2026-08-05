@@ -19,6 +19,7 @@ import {
 import { createItinerary, generateItineraryFolio } from './itineraries.service'
 import { createFinancialCloseRecords, getFinancialCloseSnapshot } from './financial-close.service'
 import { evaluateCreditForReservations } from './credit-alerts.service'
+import { createClientServiceRequestNotification } from './client-service-request-notifications.service'
 import type {
   CreateReservationPayload,
   CreateReservationsBulkPayload,
@@ -29,34 +30,45 @@ import type {
 } from '@divoc/shared-types'
 
 
-async function generateFolio(): Promise<string> {
-  const d = new Date()
-  const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`
-  const suffix = crypto.randomBytes(3).toString('hex').toUpperCase()
-  return `DIV-${ymd}-${suffix}`
+const RESERVATION_FOLIO_SEQUENCE_KEY = 'reservation'
+const BUSINESS_TIME_ZONE = 'America/Ciudad_Juarez'
+
+function currentYearMonth(date: Date): string {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: BUSINESS_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+  }).formatToParts(date)
+  const year = parts.find(part => part.type === 'year')?.value
+  const month = parts.find(part => part.type === 'month')?.value
+  if (!year || !month) throw new Error('Unable to determine the current folio period')
+  return `${year}${month}`
 }
 
-// Pre-generates N distinct folios and verifies none collide with existing rows
-// before opening the transaction — a Postgres transaction aborts on the first
-// failed statement, so folio retry-on-collision (as done in createReservation)
-// cannot happen mid-transaction across multiple inserts.
-async function generateUniqueFolios(count: number): Promise<string[]> {
-  const candidates = new Set<string>()
-  while (candidates.size < count) {
-    candidates.add(await generateFolio())
+export function formatReservationFolio(sequence: number, date = new Date()): string {
+  if (!Number.isInteger(sequence) || sequence < 1 || sequence > 999_999) {
+    throw new Error('Reservation folio sequence is out of range')
   }
-  const list = Array.from(candidates)
+  return `DIV-${currentYearMonth(date)}-${String(sequence).padStart(6, '0')}`
+}
 
-  const existing = await prisma.reservation.findMany({
-    where: { folio: { in: list } },
-    select: { folio: true },
+// Allocate the complete range in the same transaction as the reservations.
+// The database upsert increments atomically, so parallel API requests cannot
+// receive the same number and a failed reservation rolls the increment back.
+async function allocateReservationFolios(
+  tx: Prisma.TransactionClient,
+  count: number,
+  date = new Date(),
+): Promise<string[]> {
+  if (!Number.isInteger(count) || count < 1) throw new Error('Folio allocation count must be positive')
+  const sequence = await tx.folioSequence.upsert({
+    where: { key: RESERVATION_FOLIO_SEQUENCE_KEY },
+    create: { key: RESERVATION_FOLIO_SEQUENCE_KEY, lastValue: count },
+    update: { lastValue: { increment: count } },
+    select: { lastValue: true },
   })
-  if (existing.length === 0) return list
-
-  const existingSet = new Set(existing.map(e => e.folio))
-  const clean = list.filter(f => !existingSet.has(f))
-  const extra = await generateUniqueFolios(count - clean.length)
-  return [...clean, ...extra]
+  const first = sequence.lastValue - count + 1
+  return Array.from({ length: count }, (_, index) => formatReservationFolio(first + index, date))
 }
 
 async function writeAuditLog(
@@ -181,20 +193,20 @@ export async function createReservation(
     if (!passenger) throw Object.assign(new Error('Passenger not found'), { statusCode: 404 })
   }
 
-  let folio = await generateFolio()
   let itineraryFolio = await generateItineraryFolio()
 
-  // Retry on folio collision (extremely rare but handle it) — a collision
-  // could hit either the reservation folio or the itinerary folio, so both
-  // are regenerated together rather than trying to guess which one failed.
+  // Itinerary folios still use a random suffix, so retry the extremely rare
+  // unique collision. The reservation counter increment is rolled back with
+  // the failed transaction and can be allocated again safely.
   let reservation
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       reservation = await prisma.$transaction(async tx => {
+        const [folio] = await allocateReservationFolios(tx, 1)
         const itinerary = await createItinerary(tx, itineraryFolio, createdById)
         const created = await tx.reservation.create({
           data: {
-            folio,
+            folio: folio as string,
             itineraryId: itinerary.id,
             itinerarySequence: 1,
             budgetAmount: data.budgetAmount != null ? new Prisma.Decimal(data.budgetAmount) : undefined,
@@ -203,7 +215,11 @@ export async function createReservation(
             passengerPhone: data.passengerPhone,
             passengerEmail: data.passengerEmail,
             pickup: data.pickup,
+            pickupLat: data.pickupLat ?? undefined,
+            pickupLng: data.pickupLng ?? undefined,
             dropoff: data.dropoff,
+            dropoffLat: data.dropoffLat ?? undefined,
+            dropoffLng: data.dropoffLng ?? undefined,
             scheduledAt: new Date(data.scheduledAt),
             scheduledEndAt: data.scheduledEndAt ? new Date(data.scheduledEndAt) : undefined,
             isMultiDay: data.isMultiDay ?? false,
@@ -236,6 +252,8 @@ export async function createReservation(
             reservationId: created.id,
             sequence: 1,
             address: data.pickup,
+            lat: data.pickupLat ?? undefined,
+            lng: data.pickupLng ?? undefined,
             plannedAt: new Date(data.scheduledAt),
           },
         })
@@ -244,6 +262,8 @@ export async function createReservation(
             reservationId: created.id,
             sequence: 2,
             address: data.dropoff,
+            lat: data.dropoffLat ?? undefined,
+            lng: data.dropoffLng ?? undefined,
             plannedAt: data.scheduledEndAt
               ? new Date(data.scheduledEndAt)
               : new Date(new Date(data.scheduledAt).getTime() + 75 * 60_000),
@@ -270,7 +290,6 @@ export async function createReservation(
       break
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002' && attempt < 2) {
-        folio = await generateFolio()
         itineraryFolio = await generateItineraryFolio()
         continue
       }
@@ -321,10 +340,11 @@ export async function createReservationsBulk(
     if (missing) throw Object.assign(new Error('Passenger not found'), { statusCode: 404 })
   }
 
-  const folios = await generateUniqueFolios(items.length)
   const itineraryFolio = await generateItineraryFolio()
 
+  let clientRequestNotification: Awaited<ReturnType<typeof createClientServiceRequestNotification>> | null = null
   const created = await prisma.$transaction(async tx => {
+    const folios = await allocateReservationFolios(tx, items.length)
     // One Itinerary for the whole batch — every tramo of this itinerary
     // confirmation belongs to the same Servicio, in submission order.
     const itinerary = await createItinerary(tx, itineraryFolio, createdById)
@@ -366,7 +386,11 @@ export async function createReservationsBulk(
           passengerPhone: primary.phone,
           passengerEmail: primary.email,
           pickup: data.pickup,
+          pickupLat: data.pickupLat ?? undefined,
+          pickupLng: data.pickupLng ?? undefined,
           dropoff: data.dropoff,
+          dropoffLat: data.dropoffLat ?? undefined,
+          dropoffLng: data.dropoffLng ?? undefined,
           scheduledAt: new Date(data.scheduledAt),
           scheduledEndAt: data.scheduledEndAt ? new Date(data.scheduledEndAt) : undefined,
           isMultiDay: data.isMultiDay ?? false,
@@ -389,6 +413,8 @@ export async function createReservationsBulk(
           reservationId: reservation.id,
           sequence: 1,
           address: data.pickup,
+          lat: data.pickupLat ?? undefined,
+          lng: data.pickupLng ?? undefined,
           plannedAt: new Date(data.scheduledAt),
         },
       })
@@ -397,6 +423,8 @@ export async function createReservationsBulk(
           reservationId: reservation.id,
           sequence: 2,
           address: data.dropoff,
+          lat: data.dropoffLat ?? undefined,
+          lng: data.dropoffLng ?? undefined,
           plannedAt: data.scheduledEndAt
             ? new Date(data.scheduledEndAt)
             : new Date(new Date(data.scheduledAt).getTime() + 75 * 60_000),
@@ -423,6 +451,15 @@ export async function createReservationsBulk(
       })
       results.push(withItinerary(reservation))
     }
+    if (source === 'client') {
+      const clientId = items[0]?.clientId
+      if (!clientId) throw new Error('Client service requests require a client')
+      clientRequestNotification = await createClientServiceRequestNotification(tx, {
+        itinerary,
+        reservations: results,
+        clientId,
+      })
+    }
     return results
   })
 
@@ -440,6 +477,9 @@ export async function createReservationsBulk(
     })
   }
   emitDashboardUpdate('reservation:created')
+  if (clientRequestNotification) {
+    emitToOps('notification:created', clientRequestNotification)
+  }
   try { await evaluateCreditForReservations(created.map(reservation => reservation.id)) } catch {
     // Credit alerts are advisory and must never roll back an already-created itinerary.
   }

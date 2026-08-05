@@ -8,6 +8,7 @@ import type {
 } from '@divoc/shared-types'
 import { getEstimatedWaitingCost, getTotalWaitingMarksCount } from './waiting-time.service'
 import { getLatestNoteForItinerary } from './service-notes.service'
+import { currentQuoteHasUnpublishedChanges, getLatestQuoteForItinerary } from './service-quotes.service'
 
 export async function generateItineraryFolio(): Promise<string> {
   const d = new Date()
@@ -241,6 +242,8 @@ async function buildItineraryView(
   const paymentTypes = new Set(completedRows.map(r => r.paymentType))
   const paymentEligible = paymentTypes.size === 1
   const note = await getLatestNoteForItinerary(itinerary.id)
+  const quote = await getLatestQuoteForItinerary(itinerary.id)
+  const quoteHasUnpublishedChanges = await currentQuoteHasUnpublishedChanges(itinerary.id, quote)
   const activeMergeRow = await prisma.mergeOperation.findFirst({
     where: { primaryItineraryId: itinerary.id, status: 'active' },
     orderBy: { createdAt: 'desc' },
@@ -317,6 +320,8 @@ async function buildItineraryView(
     eligibleForNote,
     noteBlockReason,
     note,
+    quote,
+    quoteHasUnpublishedChanges,
     manifestLocked,
     manifestComplete: segments.every(segment => segment.manifestComplete),
     passengerManifest: roster,

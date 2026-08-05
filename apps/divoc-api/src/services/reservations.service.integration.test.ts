@@ -12,6 +12,7 @@ vi.mock('@divoc/db', () => ({
       findMany: vi.fn(),
     },
     itinerary: { create: vi.fn() },
+    folioSequence: { upsert: vi.fn() },
     itineraryPassenger: { create: vi.fn() },
     reservationPassenger: { create: vi.fn() },
     reservationStop: { create: vi.fn() },
@@ -60,6 +61,7 @@ import {
   cancelReservation,
   createReservation,
   completeReservation,
+  formatReservationFolio,
   markServiceCollected,
   getReservation,
   updateReservation,
@@ -116,6 +118,7 @@ describe('reservations.service — status transitions integration', () => {
     vi.mocked(prisma.driver.update).mockResolvedValue({} as never)
     vi.mocked(prisma.reservation.findUniqueOrThrow).mockResolvedValue(mockReservation as never)
     vi.mocked(prisma.itinerary.create).mockResolvedValue({ id: 'itin-uuid-1', folio: 'ITN-20260530-AAABBB' } as never)
+    vi.mocked(prisma.folioSequence.upsert).mockResolvedValue({ lastValue: 1 } as never)
     vi.mocked(prisma.itineraryPassenger.create).mockResolvedValue({
       id: 'ip-1', itineraryId: 'itin-uuid-1', passengerId: null, name: 'Juan Garcia',
       phone: null, email: null, sequence: 1,
@@ -126,6 +129,15 @@ describe('reservations.service — status transitions integration', () => {
       id: `stop-${++stopCounter}`,
     })) as never)
     vi.mocked(prisma.tariffRate.findFirst).mockResolvedValue(null)
+  })
+
+  describe('reservation folio format', () => {
+    it('uses the Ciudad Juarez year/month and a six-digit global sequence', () => {
+      const nearUtcMonthBoundary = new Date('2026-08-01T05:30:00.000Z')
+
+      expect(formatReservationFolio(1, nearUtcMonthBoundary)).toBe('DIV-202607-000001')
+      expect(formatReservationFolio(2, nearUtcMonthBoundary)).toBe('DIV-202607-000002')
+    })
   })
 
   describe('state machine — isValidTransition', () => {

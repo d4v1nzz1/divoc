@@ -68,15 +68,32 @@ describe('passenger-portal.service', () => {
     ).rejects.toMatchObject({ statusCode: 404 })
   })
 
-  it('throws 409 when the trip is already in a terminal state', async () => {
+  it('throws 410 submitting a change request with an expired token', async () => {
     vi.mocked(prisma.reservation.findUnique).mockResolvedValue({
-      ...reservation, status: 'completed',
+      ...reservation,
+      passengerTokenExpiresAt: new Date('2020-01-01'),
     } as never)
 
     await expect(
-      submitChangeRequest('token', { message: 'hola' } as never, null),
-    ).rejects.toMatchObject({ statusCode: 409 })
+      submitChangeRequest('expired-token', { message: 'hola' } as never, null),
+    ).rejects.toMatchObject({ statusCode: 410 })
+    expect(prisma.$transaction).not.toHaveBeenCalled()
   })
+
+  it.each(['completed', 'cancelled', 'no_show', 'merged'])(
+    'throws 409 when the trip is in terminal state %s',
+    async status => {
+      vi.mocked(prisma.reservation.findUnique).mockResolvedValue({
+        ...reservation,
+        status,
+      } as never)
+
+      await expect(
+        submitChangeRequest('token', { message: 'hola' } as never, null),
+      ).rejects.toMatchObject({ statusCode: 409 })
+      expect(prisma.$transaction).not.toHaveBeenCalled()
+    },
+  )
 
   it('persists the request and notification atomically, then emits the persistent notification', async () => {
     vi.mocked(prisma.reservation.findUnique).mockResolvedValue({ ...reservation, clientId: 'client-1' } as never)
@@ -113,5 +130,44 @@ describe('passenger-portal.service', () => {
       expect.objectContaining({ id: 'notification-1' }),
     )
     expect(result).toEqual({ ok: true, requestId: 'change-1' })
+  })
+
+  it('creates independent requests and notifications for multiple submissions', async () => {
+    vi.mocked(prisma.reservation.findUnique).mockResolvedValue({ ...reservation, clientId: 'client-1' } as never)
+    vi.mocked(prisma.passengerChangeRequest.create)
+      .mockResolvedValueOnce({ id: 'change-1' } as never)
+      .mockResolvedValueOnce({ id: 'change-2' } as never)
+    vi.mocked(prisma.notification.create)
+      .mockResolvedValueOnce({ id: 'notification-1', changeRequestId: 'change-1' } as never)
+      .mockResolvedValueOnce({ id: 'notification-2', changeRequestId: 'change-2' } as never)
+    vi.mocked(prisma.auditLog.create).mockResolvedValue({} as never)
+
+    const first = await submitChangeRequest('token', { message: 'Cambiar hora' } as never, null)
+    const second = await submitChangeRequest('token', { message: 'Cambiar destino' } as never, null)
+
+    expect(first).toEqual({ ok: true, requestId: 'change-1' })
+    expect(second).toEqual({ ok: true, requestId: 'change-2' })
+    expect(prisma.notification.create).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        data: expect.objectContaining({ changeRequestId: 'change-1' }),
+      }),
+    )
+    expect(prisma.notification.create).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        data: expect.objectContaining({ changeRequestId: 'change-2' }),
+      }),
+    )
+    expect(emitToOps).toHaveBeenNthCalledWith(
+      1,
+      'notification:created',
+      expect.objectContaining({ id: 'notification-1', changeRequestId: 'change-1' }),
+    )
+    expect(emitToOps).toHaveBeenNthCalledWith(
+      2,
+      'notification:created',
+      expect.objectContaining({ id: 'notification-2', changeRequestId: 'change-2' }),
+    )
   })
 })

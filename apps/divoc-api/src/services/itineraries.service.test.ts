@@ -17,6 +17,7 @@ vi.mock('@divoc/db', () => {
       reservationEvent: { findMany: vi.fn(), count: vi.fn() },
       tariffRate: { findFirst: vi.fn() },
       serviceNote: { findFirst: vi.fn() },
+      serviceQuote: { findFirst: vi.fn() },
       mergeOperation: { findFirst: vi.fn() },
     },
     Prisma: { Decimal },
@@ -55,6 +56,7 @@ describe('itineraries.service', () => {
     vi.mocked(prisma.tariffRate.findFirst).mockResolvedValue(null as never)
     vi.mocked(prisma.reservationEvent.findMany).mockResolvedValue([] as never)
     vi.mocked(prisma.serviceNote.findFirst).mockResolvedValue(null as never)
+    vi.mocked(prisma.serviceQuote.findFirst).mockResolvedValue(null as never)
     vi.mocked(prisma.mergeOperation.findFirst).mockResolvedValue(null as never)
     vi.mocked(prisma.itineraryPassenger.findMany).mockResolvedValue([
       { id: 'ip-1', passengerId: null, name: 'Ana', phone: null, email: null, sequence: 1 },

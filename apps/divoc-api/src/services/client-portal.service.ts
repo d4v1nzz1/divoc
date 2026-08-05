@@ -1,9 +1,71 @@
 import { prisma, Prisma } from '@divoc/db'
-import type { CreatePassengerPayload, PassengerFilters, UpdatePassengerPayload } from '@divoc/shared-types'
+import type { CreatePassengerPayload, CreateReservationsBulkPayload, PassengerFilters, UpdatePassengerPayload } from '@divoc/shared-types'
 import { emitDashboardUpdate, emitToOps } from '../realtime/socket'
 import { createReservationEvent } from './reservation-events.service'
 import { createItinerary, generateItineraryFolio } from './itineraries.service'
+import { createReservationsBulk } from './reservations.service'
 import { passengerDetailSelect, passengerSummarySelect, writeAuditLog } from './passengers.service'
+import { acceptServiceQuoteForClient, serializeServiceQuote } from './service-quotes.service'
+import { createClientServiceRequestNotification } from './client-service-request-notifications.service'
+
+interface ClientItineraryPassengerInput {
+  key: string
+  passengerId?: string
+  name: string
+  phone?: string
+  email?: string
+}
+
+interface ClientItineraryReservationInput {
+  passengerKeys: string[]
+  pickup: string
+  pickupLat?: number | null
+  pickupLng?: number | null
+  dropoff: string
+  dropoffLat?: number | null
+  dropoffLng?: number | null
+  scheduledAt: string
+  passengers: number
+  luggage?: number
+  notes?: string
+  category?: string
+  dispositionHours?: 8 | 12 | null
+  waitingHours?: number | null
+  budgetAmount?: number
+}
+
+interface ClientItineraryBookingInput {
+  passengers: ClientItineraryPassengerInput[]
+  reservations: ClientItineraryReservationInput[]
+}
+
+function badClientBookingRequest(message: string) {
+  return Object.assign(new Error(message), { statusCode: 400 })
+}
+
+function validateClientItineraryBooking(data: ClientItineraryBookingInput) {
+  const keys = new Set(data.passengers.map(passenger => passenger.key))
+  if (keys.size !== data.passengers.length) {
+    throw badClientBookingRequest('Passenger keys must be unique')
+  }
+
+  for (const reservation of data.reservations) {
+    const assignedKeys = new Set(reservation.passengerKeys)
+    if (assignedKeys.size !== reservation.passengerKeys.length
+      || reservation.passengerKeys.some(key => !keys.has(key))) {
+      throw badClientBookingRequest('Passenger assignment not found')
+    }
+    if (reservation.category === 'disposicion' && !reservation.dispositionHours) {
+      throw badClientBookingRequest('Disposition hours are required')
+    }
+    if (reservation.waitingHours != null && (!Number.isFinite(reservation.waitingHours) || reservation.waitingHours < 0 || reservation.waitingHours > 48)) {
+      throw badClientBookingRequest('waitingHours must be between 0 and 48')
+    }
+    if (reservation.budgetAmount != null && (!Number.isFinite(reservation.budgetAmount) || reservation.budgetAmount < 0 || reservation.budgetAmount > 999999.99)) {
+      throw badClientBookingRequest('budgetAmount must be between 0 and 999999.99')
+    }
+  }
+}
 
 async function getClientContext(userId: string): Promise<{ clientId: string | null; email: string } | null> {
   const user = await prisma.user.findUnique({
@@ -130,6 +192,22 @@ export async function getMyItineraries(userId: string, page = 1, limit = 20) {
           take: 1,
           select: { id: true, folio: true, version: true, total: true, issuedAt: true, invoiceId: true },
         },
+        serviceQuotes: {
+          where: { status: { not: 'cancelled' }, clientId: ctx.clientId },
+          orderBy: { version: 'desc' },
+          take: 1,
+          select: {
+            id: true,
+            folio: true,
+            version: true,
+            status: true,
+            budgetTotal: true,
+            currency: true,
+            publishedAt: true,
+            validUntil: true,
+            acceptedAt: true,
+          },
+        },
       },
     }),
     prisma.itinerary.count({ where }),
@@ -138,7 +216,9 @@ export async function getMyItineraries(userId: string, page = 1, limit = 20) {
     itineraries: rows.map(row => ({
       ...row,
       note: row.serviceNotes[0] ?? null,
+      quote: row.serviceQuotes[0] ?? null,
       serviceNotes: undefined,
+      serviceQuotes: undefined,
       segmentCount: row.reservations.length,
       scheduledFrom: row.reservations[0]?.scheduledAt ?? row.createdAt,
       scheduledTo: row.reservations.at(-1)?.scheduledAt ?? row.createdAt,
@@ -189,6 +269,9 @@ export async function getMyItinerary(userId: string, itineraryId: string) {
           folio: true,
           version: true,
           currency: true,
+          budgetTotal: true,
+          waitingTotal: true,
+          adjustmentTotal: true,
           fareTotal: true,
           tipTotal: true,
           total: true,
@@ -197,13 +280,20 @@ export async function getMyItinerary(userId: string, itineraryId: string) {
           lines: {
             orderBy: { sequence: 'asc' },
             select: {
+              id: true,
               sequence: true,
               reservationFolio: true,
               scheduledAt: true,
               passengerName: true,
               pickup: true,
               dropoff: true,
+              driverName: true,
+              paymentType: true,
+              paymentMethod: true,
+              budgetAmount: true,
+              waitingCost: true,
               fare: true,
+              adjustment: true,
               tip: true,
               total: true,
               terminalStatus: true,
@@ -211,10 +301,67 @@ export async function getMyItinerary(userId: string, itineraryId: string) {
           },
         },
       },
+      serviceQuotes: {
+        where: { status: { not: 'cancelled' }, clientId: ctx.clientId },
+        orderBy: { version: 'desc' },
+        take: 1,
+        select: {
+          id: true,
+          folio: true,
+          version: true,
+          status: true,
+          itineraryId: true,
+          itinerary: { select: { folio: true } },
+          clientId: true,
+          client: { select: { name: true } },
+          currency: true,
+          budgetTotal: true,
+          publishedAt: true,
+          validUntil: true,
+          publishedBy: { select: { name: true } },
+          acceptedAt: true,
+          acceptedBy: { select: { name: true } },
+          cancelledAt: true,
+          cancellationReason: true,
+          lines: {
+            orderBy: { sequence: 'asc' },
+            select: {
+              id: true,
+              reservationId: true,
+              sequence: true,
+              reservationFolio: true,
+              scheduledAt: true,
+              passengerName: true,
+              pickup: true,
+              dropoff: true,
+              category: true,
+              passengers: true,
+              vehicleClass: true,
+              vehiclePlate: true,
+              terminalStatus: true,
+              budgetAmount: true,
+            },
+          },
+          deliveries: {
+            orderBy: { createdAt: 'desc' },
+            select: {
+              id: true,
+              channel: true,
+              status: true,
+              recipient: true,
+              error: true,
+              sentAt: true,
+              sentBy: { select: { name: true } },
+              createdAt: true,
+            },
+          },
+        },
+      },
     },
   })
   if (!itinerary) return null
-  return { ...itinerary, note: itinerary.serviceNotes[0] ?? null, serviceNotes: undefined }
+  const quote = itinerary.serviceQuotes[0] ? serializeServiceQuote(itinerary.serviceQuotes[0]) : null
+  return { ...itinerary, note: itinerary.serviceNotes[0] ?? null, quote, serviceNotes: undefined, serviceQuotes: undefined }
 }
 
 export async function canAccessMyServiceNote(userId: string, noteId: string) {
@@ -223,6 +370,20 @@ export async function canAccessMyServiceNote(userId: string, noteId: string) {
   return (await prisma.serviceNote.count({
     where: { id: noteId, clientId: ctx.clientId, status: 'issued' },
   })) > 0
+}
+
+export async function canAccessMyServiceQuote(userId: string, quoteId: string) {
+  const ctx = await getClientContext(userId)
+  if (!ctx?.clientId) return false
+  return (await prisma.serviceQuote.count({
+    where: { id: quoteId, clientId: ctx.clientId, status: { not: 'cancelled' } },
+  })) > 0
+}
+
+export async function acceptMyServiceQuote(userId: string, quoteId: string, ip: string | null) {
+  const ctx = await getClientContext(userId)
+  if (!ctx?.clientId) return null
+  return acceptServiceQuoteForClient(quoteId, userId, ctx.clientId, ip)
 }
 
 export async function getMyStatement(userId: string) {
@@ -246,7 +407,7 @@ export async function getMyStatement(userId: string) {
       },
     }),
     prisma.invoice.findMany({
-      where: { clientId, status: { not: 'cancelled' } },
+      where: { clientId, status: { in: ['emitted', 'paid', 'overdue'] } },
       select: {
         id: true,
         folio: true,
@@ -318,6 +479,79 @@ export async function getMyStatement(userId: string) {
   }
 }
 
+export async function getMyInvoice(userId: string, invoiceId: string) {
+  const ctx = await getClientContext(userId)
+  if (!ctx?.clientId) return null
+
+  const invoice = await prisma.invoice.findFirst({
+    where: {
+      id: invoiceId,
+      clientId: ctx.clientId,
+      status: { in: ['emitted', 'paid', 'overdue'] },
+    },
+    select: {
+      id: true,
+      folio: true,
+      uuid: true,
+      amount: true,
+      amountPaid: true,
+      currency: true,
+      issuedAt: true,
+      dueAt: true,
+      status: true,
+      pdfUrl: true,
+      xmlUrl: true,
+      notes: true,
+      services: {
+        select: {
+          id: true,
+          fare: true,
+          tip: true,
+          total: true,
+          reservation: {
+            select: { id: true, folio: true, passengerName: true, scheduledAt: true },
+          },
+        },
+        orderBy: { createdAt: 'asc' },
+      },
+      serviceNotes: {
+        select: {
+          id: true,
+          folio: true,
+          total: true,
+          itinerary: { select: { folio: true } },
+        },
+        orderBy: { issuedAt: 'asc' },
+      },
+      payments: {
+        select: {
+          id: true,
+          amount: true,
+          method: true,
+          reference: true,
+          receivedAt: true,
+          notes: true,
+        },
+        orderBy: { receivedAt: 'desc' },
+      },
+    },
+  })
+
+  if (!invoice) return null
+
+  const now = new Date()
+  const daysOverdue = invoice.status !== 'paid'
+    ? Math.max(0, Math.floor((now.getTime() - invoice.dueAt.getTime()) / 86_400_000))
+    : 0
+
+  return {
+    ...invoice,
+    balance: invoice.amount.minus(invoice.amountPaid),
+    daysOverdue,
+    isOverdue: invoice.status === 'overdue' || (invoice.status === 'emitted' && invoice.dueAt < now),
+  }
+}
+
 export async function getMyProfile(userId: string) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
@@ -350,18 +584,7 @@ export async function getMyProfile(userId: string) {
 
 export async function createMyBooking(
   userId: string,
-  data: {
-    passengerId?: string
-    passengerName: string
-    passengerPhone?: string
-    passengerEmail?: string
-    pickup: string
-    dropoff: string
-    scheduledAt: string
-    passengers: number
-    luggage?: number
-    notes?: string
-  },
+  data: ClientBookingInput,
   ip: string | null,
 ) {
   const user = await prisma.user.findUnique({
@@ -369,10 +592,11 @@ export async function createMyBooking(
     select: { clientId: true },
   })
   if (!user?.clientId) return null
+  const clientId = user.clientId
 
   const passenger = data.passengerId
     ? await prisma.passenger.findFirst({
-        where: { id: data.passengerId, clientId: user.clientId, active: true },
+        where: { id: data.passengerId, clientId, active: true },
         select: { id: true, name: true, phone: true, email: true },
       })
     : null
@@ -386,19 +610,24 @@ export async function createMyBooking(
   const folio = `DIV-${ymd}-${suffix}`
   const itineraryFolio = await generateItineraryFolio()
 
+  let clientRequestNotification: Awaited<ReturnType<typeof createClientServiceRequestNotification>> | null = null
   const reservation = await prisma.$transaction(async tx => {
     const itinerary = await createItinerary(tx, itineraryFolio, userId)
     const created = await tx.reservation.create({
       data: {
         folio,
         itineraryId: itinerary.id,
-        clientId: user.clientId,
+        clientId,
         passengerId: passenger?.id,
         passengerName: passenger?.name ?? data.passengerName,
         passengerPhone: passenger?.phone ?? data.passengerPhone,
         passengerEmail: passenger?.email ?? data.passengerEmail,
         pickup: data.pickup,
+        pickupLat: data.pickupLat ?? undefined,
+        pickupLng: data.pickupLng ?? undefined,
         dropoff: data.dropoff,
+        dropoffLat: data.dropoffLat ?? undefined,
+        dropoffLng: data.dropoffLng ?? undefined,
         scheduledAt: new Date(data.scheduledAt),
         passengers: data.passengers,
         luggage: data.luggage ?? 0,
@@ -427,6 +656,15 @@ export async function createMyBooking(
         payload: { folio: created.folio, source: 'client_portal' } satisfies Prisma.InputJsonObject,
       },
     })
+    clientRequestNotification = await createClientServiceRequestNotification(tx, {
+      itinerary,
+      reservations: [{
+        ...created,
+        pickup: data.pickup,
+        dropoff: data.dropoff,
+      }],
+      clientId,
+    })
     return created
   })
 
@@ -437,9 +675,165 @@ export async function createMyBooking(
     status: reservation.status,
     channel: 'email',
   })
+  if (clientRequestNotification) {
+    emitToOps('notification:created', clientRequestNotification)
+  }
   emitDashboardUpdate('reservation:created')
 
   return reservation
+}
+
+export async function createMyItineraryBooking(
+  userId: string,
+  data: ClientItineraryBookingInput,
+  ip: string | null,
+) {
+  validateClientItineraryBooking(data)
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { clientId: true },
+  })
+  if (!user?.clientId) return null
+  const clientId = user.clientId
+
+  const passengerIds = [...new Set(data.passengers
+    .filter(passenger => passenger.passengerId)
+    .map(passenger => passenger.passengerId as string))]
+  const passengerSnapshots = new Map<string, { id: string; name: string; phone: string | null; email: string | null }>()
+  if (passengerIds.length > 0) {
+    const found = await prisma.passenger.findMany({
+      where: { id: { in: passengerIds }, clientId: user.clientId, active: true },
+      select: { id: true, name: true, phone: true, email: true },
+    })
+    for (const passenger of found) passengerSnapshots.set(passenger.id, passenger)
+    const missing = passengerIds.find(id => !passengerSnapshots.has(id))
+    if (missing) {
+      throw Object.assign(new Error('Passenger not found in this client account'), { statusCode: 404 })
+    }
+  }
+
+  const passengers = data.passengers.map(passenger => {
+    const snapshot = passenger.passengerId ? passengerSnapshots.get(passenger.passengerId) : null
+    return {
+      key: passenger.key,
+      passengerId: snapshot?.id,
+      name: snapshot?.name ?? passenger.name,
+      phone: snapshot?.phone ?? passenger.phone,
+      email: snapshot?.email ?? passenger.email,
+    }
+  })
+
+  const reservations = await createReservationsBulk({
+    passengers,
+    reservations: data.reservations.map(reservation => ({
+      passengerName: passengers.find(passenger => passenger.key === reservation.passengerKeys[0])?.name ?? passengers[0]!.name,
+      pickup: reservation.pickup,
+      pickupLat: reservation.pickupLat ?? undefined,
+      pickupLng: reservation.pickupLng ?? undefined,
+      dropoff: reservation.dropoff,
+      dropoffLat: reservation.dropoffLat ?? undefined,
+      dropoffLng: reservation.dropoffLng ?? undefined,
+      scheduledAt: reservation.scheduledAt,
+      passengers: reservation.passengers,
+      luggage: reservation.luggage ?? 0,
+      notes: reservation.notes,
+      channel: 'web',
+      clientId,
+      passengerKeys: reservation.passengerKeys,
+      category: reservation.category as never,
+      dispositionHours: reservation.dispositionHours ?? undefined,
+      waitingHours: reservation.waitingHours ?? undefined,
+      paymentType: 'cxc',
+      isMultiDay: false,
+      budgetAmount: reservation.budgetAmount,
+    })),
+  }, userId, ip, 'client')
+
+  return reservations
+}
+
+type ClientBookingInput = {
+  passengerId?: string
+  passengerName: string
+  passengerPhone?: string
+  passengerEmail?: string
+  pickup: string
+  pickupLat?: number | null
+  pickupLng?: number | null
+  dropoff: string
+  dropoffLat?: number | null
+  dropoffLng?: number | null
+  scheduledAt: string
+  passengers: number
+  luggage?: number
+  notes?: string
+}
+
+export async function createMyBookingsBulk(
+  userId: string,
+  reservations: ClientBookingInput[],
+  ip: string | null,
+) {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { clientId: true },
+  })
+  if (!user?.clientId) return null
+  const clientId = user.clientId
+
+  const passengerIds = [...new Set(reservations.flatMap(item => item.passengerId ? [item.passengerId] : []))]
+  const passengerRows = passengerIds.length > 0
+    ? await prisma.passenger.findMany({
+        where: { id: { in: passengerIds }, clientId, active: true },
+        select: { id: true, name: true, phone: true, email: true },
+      })
+    : []
+  const passengerById = new Map(passengerRows.map(passenger => [passenger.id, passenger]))
+  const missingPassengerId = passengerIds.find(id => !passengerById.has(id))
+  if (missingPassengerId) {
+    throw Object.assign(new Error('Passenger not found in this client account'), { statusCode: 404 })
+  }
+
+  const passengers = reservations.map((data, index) => {
+    const passenger = data.passengerId ? passengerById.get(data.passengerId) : null
+    return {
+      key: `legacy-${index + 1}`,
+      passengerId: passenger?.id,
+      name: passenger?.name ?? data.passengerName,
+      phone: passenger?.phone ?? data.passengerPhone,
+      email: passenger?.email ?? data.passengerEmail,
+    }
+  })
+
+  const payload: CreateReservationsBulkPayload = {
+    passengers,
+    reservations: reservations.map((data, index) => ({
+      passengerName: passengers[index]!.name,
+      pickup: data.pickup,
+      pickupLat: data.pickupLat ?? undefined,
+      pickupLng: data.pickupLng ?? undefined,
+      dropoff: data.dropoff,
+      dropoffLat: data.dropoffLat ?? undefined,
+      dropoffLng: data.dropoffLng ?? undefined,
+      scheduledAt: data.scheduledAt,
+      passengers: data.passengers,
+      luggage: data.luggage ?? 0,
+      notes: data.notes,
+      channel: 'email',
+      clientId,
+      passengerKeys: [passengers[index]!.key],
+      paymentType: 'cxc',
+      isMultiDay: false,
+    })),
+  }
+  const created = await createReservationsBulk(payload, userId, ip, 'client')
+  const itinerary = created[0]?.itinerary
+
+  return {
+    itinerary: itinerary ? { id: itinerary.id, folio: itinerary.folio } : null,
+    reservations: created,
+  }
 }
 
 export async function listMyPassengers(userId: string, filters: PassengerFilters) {

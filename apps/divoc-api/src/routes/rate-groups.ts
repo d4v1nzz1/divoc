@@ -5,6 +5,7 @@ import * as svc from '../services/rate-groups.service'
 import { isStatusError } from '../lib/errors'
 
 const opsAdmin = requireRole('admin', 'ops')
+const adminOnly = requireRole('admin')
 
 export async function rateGroupRoutes(app: FastifyInstance): Promise<void> {
   app.get(
@@ -33,7 +34,7 @@ export async function rateGroupRoutes(app: FastifyInstance): Promise<void> {
 
   app.patch(
     '/api/tariff-rates/:id',
-    { preHandler: opsAdmin },
+    { preHandler: adminOnly },
     async (request, reply) => {
       const { id } = request.params as { id: string }
       const parsed = updateTariffRateSchema.safeParse(request.body)

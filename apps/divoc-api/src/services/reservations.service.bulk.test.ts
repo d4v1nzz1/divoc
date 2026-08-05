@@ -7,11 +7,13 @@ vi.mock('@divoc/db', () => ({
       findMany: vi.fn(),
     },
     itinerary: { create: vi.fn() },
+    folioSequence: { upsert: vi.fn() },
     itineraryPassenger: { create: vi.fn() },
     reservationPassenger: { createMany: vi.fn() },
     reservationStop: { create: vi.fn() },
     passenger: { findMany: vi.fn() },
     reservationEvent: { create: vi.fn() },
+    notification: { create: vi.fn() },
     auditLog: { create: vi.fn() },
     user: { findUnique: vi.fn() },
     $transaction: vi.fn(),
@@ -71,11 +73,17 @@ describe('reservations.service — createReservationsBulk', () => {
       return Promise.all(value as never)
     })
     vi.mocked(prisma.reservationEvent.create).mockResolvedValue({} as never)
+    vi.mocked(prisma.notification.create).mockResolvedValue({
+      id: 'notification-1',
+      type: 'client_service_request',
+      status: 'pending',
+    } as never)
     vi.mocked(prisma.auditLog.create).mockResolvedValue({} as never)
     vi.mocked(prisma.user.findUnique).mockResolvedValue(null)
     vi.mocked(prisma.passenger.findMany).mockResolvedValue([])
-    // No existing folios collide by default
-    vi.mocked(prisma.reservation.findMany).mockResolvedValue([])
+    vi.mocked(prisma.folioSequence.upsert).mockImplementation((async (args: {
+      create: { lastValue: number }
+    }) => ({ lastValue: args.create.lastValue })) as never)
     vi.mocked(prisma.itinerary.create).mockResolvedValue({ id: 'itin-mock', folio: 'ITN-MOCK' } as never)
     vi.mocked(prisma.itineraryPassenger.create).mockImplementation((async (args: { data: Record<string, unknown> }) => ({
       id: `ip-${args.data.sequence}`,
@@ -124,15 +132,55 @@ describe('reservations.service — createReservationsBulk', () => {
     expect(new Set(folios).size).toBe(3)
   })
 
-  it('regenerates a folio that collides with an existing reservation', async () => {
-    vi.mocked(prisma.reservation.findMany).mockResolvedValueOnce([{ folio: 'DIV-COLLIDE' }] as never)
-    const items = [segment()]
+  it('creates one itinerary-level notification for a client request and emits it after commit', async () => {
+    const items = [
+      segment({ clientId: 'client-1', pickup: 'A', dropoff: 'B' }),
+      segment({ clientId: 'client-1', pickup: 'B', dropoff: 'C' }),
+    ]
+
+    await createReservationsBulk(payload(items) as never, 'client-user', null, 'client')
+
+    expect(prisma.notification.create).toHaveBeenCalledTimes(1)
+    expect(prisma.notification.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        type: 'client_service_request',
+        reservationId: 'res-1',
+        clientId: 'client-1',
+        dedupeKey: 'client-service-request:itin-mock',
+        data: expect.objectContaining({
+          itineraryId: 'itin-mock',
+          itineraryFolio: 'ITN-MOCK',
+          segmentCount: 2,
+        }),
+      }),
+    }))
+    expect(emitToOps).toHaveBeenCalledWith('notification:created', expect.objectContaining({
+      id: 'notification-1',
+    }))
+  })
+
+  it('does not emit a client notification when its transaction rolls back', async () => {
+    vi.mocked(prisma.notification.create).mockRejectedValueOnce(new Error('notification insert failed'))
+
+    await expect(createReservationsBulk(payload([
+      segment({ clientId: 'client-1' }),
+    ]) as never, 'client-user', null, 'client')).rejects.toThrow('notification insert failed')
+
+    expect(emitToOps).not.toHaveBeenCalled()
+    expect(emitDashboardUpdate).not.toHaveBeenCalled()
+  })
+
+  it('assigns consecutive six-digit sequence numbers to a batch', async () => {
+    vi.mocked(prisma.folioSequence.upsert).mockResolvedValueOnce({ lastValue: 43 } as never)
+    const items = [segment(), segment(), segment()]
 
     await createReservationsBulk(payload(items) as never, 'user-admin', null)
 
-    // Second call to findMany (recursive regeneration check) must have run
-    expect(prisma.reservation.findMany).toHaveBeenCalledTimes(2)
-    expect(prisma.reservation.create).toHaveBeenCalledTimes(1)
+    const folios = vi.mocked(prisma.reservation.create).mock.calls.map(
+      ([arg]) => (arg as { data: { folio: string } }).data.folio,
+    )
+    expect(folios.map(folio => folio.slice(-6))).toEqual(['000041', '000042', '000043'])
+    expect(folios.every(folio => /^DIV-\d{6}-\d{6}$/.test(folio))).toBe(true)
   })
 
   it('rejects the whole batch when a passengerId does not exist, without creating anything', async () => {

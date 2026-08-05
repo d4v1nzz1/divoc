@@ -467,6 +467,86 @@ export async function buildServiceNote(noteId: string): Promise<ExportDataset> {
   })
 }
 
+export async function buildServiceQuote(quoteId: string): Promise<ExportDataset> {
+  const quote = await prisma.serviceQuote.findUnique({
+    where: { id: quoteId },
+    select: {
+      folio: true,
+      version: true,
+      status: true,
+      publishedAt: true,
+      acceptedAt: true,
+      currency: true,
+      budgetTotal: true,
+      itinerary: { select: { folio: true } },
+      client: { select: { name: true, rfc: true } },
+      publishedBy: { select: { name: true } },
+      lines: {
+        orderBy: { sequence: 'asc' },
+        select: {
+          sequence: true,
+          reservationFolio: true,
+          scheduledAt: true,
+          passengerName: true,
+          pickup: true,
+          dropoff: true,
+          category: true,
+          passengers: true,
+          vehicleClass: true,
+          vehiclePlate: true,
+          terminalStatus: true,
+          budgetAmount: true,
+        },
+      },
+    },
+  })
+  if (!quote) throw Object.assign(new Error('Cotización no encontrada'), { statusCode: 404 })
+  return assertLimit({
+    title: `Cotización de servicio ${quote.folio}`,
+    filename: `cotizacion-${quote.folio}`,
+    filters: {},
+    summary: {
+      Cliente: quote.client.name,
+      RFC: quote.client.rfc,
+      Servicio: quote.itinerary.folio,
+      Versión: quote.version,
+      Estado: quote.status,
+      Publicación: quote.publishedAt,
+      Aceptación: quote.acceptedAt,
+      'Publicó': quote.publishedBy.name,
+      Presupuesto: number(quote.budgetTotal),
+      Moneda: quote.currency,
+    },
+    sheets: [
+      {
+        name: 'Presupuesto',
+        rows: quote.lines.map(line => ({
+          Tramo: line.sequence,
+          Folio: line.reservationFolio,
+          Fecha: line.scheduledAt,
+          Estado: line.terminalStatus,
+          Categoría: line.category,
+          Pasajeros: line.passengers,
+          'Clase unidad': line.vehicleClass,
+          Unidad: line.vehiclePlate,
+          Presupuesto: number(line.budgetAmount),
+        })),
+      },
+      {
+        name: 'Rutas y pasajeros',
+        rows: quote.lines.map(line => ({
+          Tramo: line.sequence,
+          Folio: line.reservationFolio,
+          Fecha: line.scheduledAt,
+          Pasajero: line.passengerName,
+          Origen: line.pickup,
+          Destino: line.dropoff,
+        })),
+      },
+    ],
+  })
+}
+
 export async function recordExport(userId: string, ip: string | null, key: string, format: string, filters: Record<string, unknown>, rows: number): Promise<void> {
   await prisma.auditLog.create({
     data: {

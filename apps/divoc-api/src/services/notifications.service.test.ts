@@ -91,4 +91,21 @@ describe('notifications.service', () => {
       }),
     }))
   })
+
+  it('rejects a change-request outcome for a client service request', async () => {
+    vi.mocked(prisma.notification.findUnique).mockResolvedValue({
+      status: 'in_progress',
+      type: 'client_service_request',
+      claimedById: 'user-1',
+      changeRequestId: null,
+    } as never)
+
+    await expect(resolveNotification(
+      'notification-1',
+      { note: 'Solicitud revisada', outcome: 'applied' },
+      'user-1',
+      'ops',
+      null,
+    )).rejects.toMatchObject({ statusCode: 400 })
+  })
 })

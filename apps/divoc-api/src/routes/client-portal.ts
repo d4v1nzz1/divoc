@@ -1,11 +1,17 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
-import { createPassengerSchema, passengerFiltersSchema, updatePassengerSchema } from '@divoc/shared-types'
+import {
+  TRIP_CATEGORIES,
+  createPassengerSchema,
+  passengerFiltersSchema,
+  updatePassengerSchema,
+} from '@divoc/shared-types'
 import { requireRole } from '../middleware/rbac'
 import * as svc from '../services/client-portal.service'
 import { isStatusError } from '../lib/errors'
 import { buildServiceNote } from '../services/exports.service'
 import { renderPdf } from '../services/export-renderer'
+import { getServiceQuotePdf } from '../services/service-quotes.service'
 
 const requireClient = requireRole('client')
 
@@ -18,11 +24,60 @@ const bookingSchema = z.object({
   passengerPhone: z.string().max(30).optional(),
   passengerEmail: z.string().email().optional(),
   pickup:         z.string().min(3).max(300),
+  pickupLat:      z.number().min(-90).max(90).nullable().optional(),
+  pickupLng:      z.number().min(-180).max(180).nullable().optional(),
   dropoff:        z.string().min(3).max(300),
+  dropoffLat:     z.number().min(-90).max(90).nullable().optional(),
+  dropoffLng:     z.number().min(-180).max(180).nullable().optional(),
   scheduledAt:    z.string().datetime(),
   passengers:     z.number().int().min(1).max(20),
   luggage:        z.number().int().min(0).max(20).optional(),
   notes:          z.string().max(1000).optional(),
+})
+
+const itineraryBookingSchema = z.object({
+  passengers: z.array(z.object({
+    key: z.string().min(1).max(100),
+    passengerId: z.string().uuid().optional(),
+    name: z.string().min(2).max(100),
+    phone: z.string().min(7).max(20).optional(),
+    email: z.string().email().optional(),
+  }).strict()).min(1).max(20),
+  reservations: z.array(z.object({
+    passengerKeys: z.array(z.string().min(1).max(100)).min(1).max(20),
+    pickup: z.string().min(3).max(300),
+    pickupLat: z.number().min(-90).max(90).nullable().optional(),
+    pickupLng: z.number().min(-180).max(180).nullable().optional(),
+    dropoff: z.string().min(3).max(300),
+    dropoffLat: z.number().min(-90).max(90).nullable().optional(),
+    dropoffLng: z.number().min(-180).max(180).nullable().optional(),
+    scheduledAt: z.string().datetime(),
+    passengers: z.number().int().min(1).max(20),
+    luggage: z.number().int().min(0).max(20).optional(),
+    notes: z.string().max(1000).optional(),
+    category: z.enum(TRIP_CATEGORIES).optional(),
+    dispositionHours: z.union([z.literal(8), z.literal(12)]).nullable().optional(),
+    waitingHours: z.number().min(0).max(48).nullable().optional(),
+    budgetAmount: z.number().min(0).max(999999.99).optional(),
+  }).strict()).min(1).max(20),
+}).strict().superRefine((data, ctx) => {
+  const keys = new Set(data.passengers.map(passenger => passenger.key))
+  if (keys.size !== data.passengers.length) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['passengers'], message: 'Las claves de pasajeros deben ser únicas' })
+  }
+  data.reservations.forEach((reservation, index) => {
+    if (new Set(reservation.passengerKeys).size !== reservation.passengerKeys.length
+      || reservation.passengerKeys.some(key => !keys.has(key))) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['reservations', index, 'passengerKeys'], message: 'La asignación contiene pasajeros inválidos o duplicados' })
+    }
+  })
+}).refine(
+  data => data.reservations.every(reservation => reservation.category !== 'disposicion' || !!reservation.dispositionHours),
+  { message: 'dispositionHours (8 o 12) es requerido cuando category es disposicion', path: ['reservations'] },
+)
+
+const bookingBulkSchema = z.object({
+  reservations: z.array(bookingSchema).min(1).max(20),
 })
 
 export async function clientPortalRoutes(app: FastifyInstance): Promise<void> {
@@ -53,6 +108,31 @@ export async function clientPortalRoutes(app: FastifyInstance): Promise<void> {
       .header('Content-Type', 'application/pdf')
       .header('Content-Disposition', `attachment; filename="${report.filename}.pdf"`)
       .send(pdf)
+  })
+
+  app.post('/api/client/me/service-quotes/:id/accept', { preHandler: requireClient }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    try {
+      const quote = await svc.acceptMyServiceQuote(request.user.sub, id, request.ip ?? null)
+      if (!quote) return reply.status(404).send({ error: 'Not found' })
+      return reply.send({ quote })
+    } catch (err) {
+      if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+      throw err
+    }
+  })
+
+  app.get('/api/client/me/service-quotes/:id/pdf', { preHandler: requireClient }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    if (!await svc.canAccessMyServiceQuote(request.user.sub, id)) {
+      return reply.status(404).send({ error: 'Not found' })
+    }
+    const artifact = await getServiceQuotePdf(id)
+    return reply
+      .header('Content-Type', 'application/pdf')
+      .header('Content-Disposition', `attachment; filename="${artifact.filename}.pdf"`)
+      .header('ETag', `"sha256-${artifact.sha256}"`)
+      .send(artifact.pdf)
   })
 
   // ---- My reservations (paginated) ----
@@ -93,6 +173,17 @@ export async function clientPortalRoutes(app: FastifyInstance): Promise<void> {
     },
   )
 
+  app.get(
+    '/api/client/me/invoices/:id',
+    { preHandler: requireClient },
+    async (request, reply) => {
+      const { id } = request.params as { id: string }
+      const invoice = await svc.getMyInvoice(request.user.sub, id)
+      if (!invoice) return reply.status(404).send({ error: 'Invoice not found' })
+      return reply.send({ invoice })
+    },
+  )
+
   // ---- My company profile ----
   app.get(
     '/api/client/me/profile',
@@ -109,6 +200,50 @@ export async function clientPortalRoutes(app: FastifyInstance): Promise<void> {
     '/api/client/me/booking',
     { preHandler: requireClient },
     async (request, reply) => {
+      const body = request.body
+      const isBulkRequest = typeof body === 'object'
+        && body !== null
+        && 'reservations' in body
+      const isItineraryRequest = isBulkRequest && 'passengers' in body
+
+      if (isBulkRequest) {
+        const itineraryParsed = itineraryBookingSchema.safeParse(body)
+        if (itineraryParsed.success) {
+          try {
+            const reservations = await svc.createMyItineraryBooking(
+              request.user.sub,
+              itineraryParsed.data,
+              request.ip ?? null,
+            )
+            if (!reservations) return reply.status(403).send({ error: 'No client account linked' })
+            return reply.status(201).send({ reservations })
+          } catch (err) {
+            if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+            throw err
+          }
+        }
+        if (isItineraryRequest) {
+          return reply.status(400).send({ error: 'Invalid request', details: itineraryParsed.error.flatten() })
+        }
+
+        const bulkParsed = bookingBulkSchema.safeParse(body)
+        if (!bulkParsed.success) {
+          return reply.status(400).send({ error: 'Invalid request', details: bulkParsed.error.flatten() })
+        }
+        try {
+          const result = await svc.createMyBookingsBulk(
+            request.user.sub,
+            bulkParsed.data.reservations,
+            request.ip ?? null,
+          )
+          if (!result) return reply.status(403).send({ error: 'No client account linked' })
+          return reply.status(201).send(result)
+        } catch (err) {
+          if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+          throw err
+        }
+      }
+
       const parsed = bookingSchema.safeParse(request.body)
       if (!parsed.success) {
         return reply.status(400).send({ error: 'Invalid request', details: parsed.error.flatten() })

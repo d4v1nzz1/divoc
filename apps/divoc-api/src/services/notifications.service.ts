@@ -157,7 +157,7 @@ export async function resolveNotification(
   if (existing.type === 'passenger_change_request' && !data.outcome) {
     throw Object.assign(new Error('Seleccione si el cambio fue aplicado o no fue posible'), { statusCode: 400 })
   }
-  if (existing.type === 'credit_limit_exceeded' && data.outcome) {
+  if (existing.type !== 'passenger_change_request' && data.outcome) {
     throw Object.assign(new Error('El resultado solo aplica a solicitudes de cambio'), { statusCode: 400 })
   }
 
