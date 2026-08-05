@@ -20,6 +20,7 @@ import type {
   ItineraryView,
   ItinerarySegmentView,
   ServiceNoteView,
+  ServiceQuoteView,
   GlobalSearchResult,
   GlobalSearchResultType,
   MergePreviewView,
@@ -29,6 +30,7 @@ export type {
   ItineraryView,
   ItinerarySegmentView,
   ServiceNoteView,
+  ServiceQuoteView,
   ReservationStatus,
   OperationalStatus,
   DriverStatus,
@@ -638,6 +640,15 @@ export interface InvoiceReminder {
   sentBy: { id: string; name: string } | null
 }
 
+export interface InvoicePayment {
+  id: string
+  amount: string
+  method: string
+  reference: string | null
+  receivedAt: string
+  notes: string | null
+}
+
 export interface InvoiceDetail extends InvoiceSummary {
   pdfUrl: string | null
   xmlUrl: string | null
@@ -649,6 +660,7 @@ export interface InvoiceDetail extends InvoiceSummary {
   services: InvoiceServiceLine[]
   serviceNotes: { id: string; folio: string; total: string; status: string; itinerary: { folio: string } }[]
   reminders: InvoiceReminder[]
+  payments: InvoicePayment[]
 }
 
 // Audit logs

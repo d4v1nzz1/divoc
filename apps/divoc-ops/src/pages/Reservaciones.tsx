@@ -1,15 +1,14 @@
-import { Fragment, useEffect, useState, useCallback } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Plus, RefreshCw, X, Loader2, CheckCircle, UserCheck, Play, Flag, Ban, AlertCircle, Link2, Copy, Clock, Pencil, Save, ChevronDown, ChevronRight } from 'lucide-react'
+import { Plus, RefreshCw, X, Loader2, CheckCircle, UserCheck, Play, Flag, Ban, AlertCircle, Link2, Copy, Clock, Pencil, Save, ChevronDown, ChevronLeft, ChevronRight, CalendarDays, MapPin, Car, Mail } from 'lucide-react'
 import TopBar from '@/components/layout/TopBar'
 import StatusBadge from '@/components/ui/StatusBadge'
 import Spinner from '@/components/ui/Spinner'
-import SkeletonRow from '@/components/ui/SkeletonRow'
-import EmptyState from '@/components/ui/EmptyState'
 import Drawer from '@/components/ui/Drawer'
 import AuthorizedAmountEditor from '@/components/ui/AuthorizedAmountEditor'
 import ExportButtons from '@/components/ui/ExportButtons'
 import MergeWizard, { type MergeCandidate } from '@/components/reservations/MergeWizard'
+import { ActionButton, PdfButton, ServiceFinancialBreakdown } from '@divoc/ui'
 import {
   DISPOSITION_HOURS_OPTIONS,
   PAYMENT_TYPES,
@@ -195,6 +194,37 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
       await onChanged()
     } catch (e) {
       setActionError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function publishQuote() {
+    const message = itinerary!.quote
+      ? '¿Publicar una nueva versión de la cotización con los tramos vigentes?'
+      : '¿Publicar la cotización del servicio para el cliente?'
+    if (!window.confirm(message)) return
+    setBusy(true); setActionError('')
+    try {
+      await api.reservations.publishQuote(itinerary!.id)
+      await onChanged()
+    } catch (e) {
+      setActionError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function sendQuoteEmail() {
+    if (!itinerary!.quote) return
+    const recipient = window.prompt('Correo destino (dejar vacío para usar el contacto del cliente):')?.trim()
+    setBusy(true); setActionError('')
+    try {
+      await api.reservations.sendQuoteEmail(itinerary!.quote.id, recipient || undefined)
+      await onChanged()
+    } catch (e) {
+      setActionError((e as Error).message)
+      await onChanged()
     } finally {
       setBusy(false)
     }
@@ -496,6 +526,108 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
         </table>
       </div>
 
+      <ServiceFinancialBreakdown
+        quote={itinerary.quote}
+        note={itinerary.note?.status === 'issued' ? itinerary.note : null}
+        fallbackBudgetTotal={itinerary.totals.budgetTotal}
+        quoteHasUnpublishedChanges={itinerary.quoteHasUnpublishedChanges}
+        noteBlockReason={itinerary.note?.status === 'issued' ? null : itinerary.noteBlockReason}
+        quoteActions={(
+          <div className="flex flex-wrap gap-2">
+            <ActionButton onClick={publishQuote} disabled={busy}>
+              {itinerary.quote ? 'Publicar nueva version' : 'Publicar cotizacion'}
+            </ActionButton>
+            {itinerary.quote && (
+              <>
+                <button onClick={sendQuoteEmail} disabled={busy}
+                  className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-white px-4 py-2 text-sm font-semibold text-blue-700 disabled:opacity-40">
+                  <Mail className="h-4 w-4" /> Enviar email
+                </button>
+                <PdfButton variant="light" onClick={() => api.reservations.downloadQuotePdf(itinerary.quote!.id, itinerary.quote!.folio)}>
+                  Descargar PDF
+                </PdfButton>
+              </>
+            )}
+          </div>
+        )}
+        noteActions={itinerary.note?.status === 'issued' ? (
+          <div className="flex flex-wrap gap-2">
+            <PdfButton onClick={() => api.exports.serviceNote(itinerary.note!.id, 'pdf')}>
+              Descargar Nota PDF
+            </PdfButton>
+            <ActionButton onClick={cancelNote} disabled={busy} tone="danger">
+              Cancelar Nota
+            </ActionButton>
+          </div>
+        ) : (
+          <ActionButton onClick={issueNote} disabled={!itinerary.eligibleForNote || busy}>
+            {busy ? 'Emitiendo...' : 'Revisar y emitir Nota'}
+          </ActionButton>
+        )}
+      />
+      {itinerary.quote?.deliveries?.[0] && (
+        <p className="text-xs text-slate-500">
+          Ultima entrega: {itinerary.quote.deliveries[0].channel} · {itinerary.quote.deliveries[0].status}
+          {itinerary.quote.deliveries[0].recipient ? ` · ${itinerary.quote.deliveries[0].recipient}` : ''}
+        </p>
+      )}
+      {actionError && <p className="text-xs text-red-600">{actionError}</p>}
+
+      {/*
+      <div className={`rounded-xl p-4 border ${itinerary.quote ? 'border-blue-200 bg-blue-50' : 'border-slate-200 bg-white'}`}>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Presupuesto / Cotización</p>
+            {itinerary.quote ? (
+              <>
+                <p className="font-semibold text-divoc-ink">{itinerary.quote.folio} · versión {itinerary.quote.version}</p>
+                <p className="text-xs text-slate-500">
+                  Publicada {fmt.datetime(itinerary.quote.publishedAt)}
+                  {itinerary.quote.acceptedAt ? ` · aceptada ${fmt.datetime(itinerary.quote.acceptedAt)}` : ''}
+                </p>
+              </>
+            ) : (
+              <p className="text-sm text-slate-500">Aún no se ha publicado una cotización para el cliente.</p>
+            )}
+          </div>
+          <div className="text-right">
+            <p className="text-xs text-slate-400">Total presupuesto</p>
+            <p className="text-lg font-bold text-divoc-ink">
+              {itinerary.quote ? fmt.currencyDecimal(itinerary.quote.budgetTotal) : itinerary.totals.budgetTotal ? fmt.currencyDecimal(itinerary.totals.budgetTotal) : '—'}
+            </p>
+          </div>
+        </div>
+        {itinerary.quoteHasUnpublishedChanges && (
+          <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700">
+            Hay cambios en tramos, pasajeros, unidad o presupuesto que no están reflejados en la última cotización publicada.
+          </div>
+        )}
+        {itinerary.quote?.deliveries?.[0] && (
+          <p className="mt-3 text-xs text-slate-500">
+            Última entrega: {itinerary.quote.deliveries[0].channel} · {itinerary.quote.deliveries[0].status}
+            {itinerary.quote.deliveries[0].recipient ? ` · ${itinerary.quote.deliveries[0].recipient}` : ''}
+          </p>
+        )}
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button onClick={publishQuote} disabled={busy}
+            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">
+            <FileText className="h-3.5 w-3.5" /> {itinerary.quote ? 'Publicar nueva versión' : 'Publicar cotización'}
+          </button>
+          {itinerary.quote && (
+            <>
+              <button onClick={sendQuoteEmail} disabled={busy}
+                className="inline-flex items-center gap-2 rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs font-semibold text-blue-700 disabled:opacity-40">
+                <Mail className="h-3.5 w-3.5" /> Enviar email
+              </button>
+              <button onClick={() => api.reservations.downloadQuotePdf(itinerary.quote!.id, itinerary.quote!.folio)}
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-divoc-ink">
+                <FileText className="h-3.5 w-3.5" /> Descargar PDF
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
       <div className={`rounded-xl p-4 border ${itinerary.note?.status === 'issued' ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50'}`}>
         <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
           {itinerary.note?.status === 'issued'
@@ -531,6 +663,7 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
           <p className="mt-2 text-xs text-amber-700">{itinerary.noteBlockReason ?? 'El Servicio aún no está listo para emitir Nota.'}</p>
         )}
       </div>
+      */}
 
       {mergeOpen && (
         <MergeWizard
@@ -1432,6 +1565,214 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
 
 // ---------- Page ----------
 
+const agendaDateFormatter = new Intl.DateTimeFormat('es-MX', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+})
+
+const calendarMonthFormatter = new Intl.DateTimeFormat('es-MX', {
+  month: 'long',
+  year: 'numeric',
+})
+
+const CALENDAR_WEEKDAYS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
+
+function toLocalDateValue(date: Date): string {
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0'),
+  ].join('-')
+}
+
+function fromLocalDateValue(value: string): Date {
+  const [year, month, day] = value.split('-').map(Number)
+  return new Date(year ?? 1970, (month ?? 1) - 1, day ?? 1)
+}
+
+function addLocalDays(value: string, amount: number): string {
+  const date = fromLocalDateValue(value)
+  date.setDate(date.getDate() + amount)
+  return toLocalDateValue(date)
+}
+
+function startOfLocalMonth(value: string): string {
+  const date = fromLocalDateValue(value)
+  date.setDate(1)
+  return toLocalDateValue(date)
+}
+
+function addLocalMonths(value: string, amount: number): string {
+  const date = fromLocalDateValue(value)
+  date.setDate(1)
+  date.setMonth(date.getMonth() + amount)
+  return toLocalDateValue(date)
+}
+
+function calendarMonthDays(value: string): Array<{ date: string; inMonth: boolean }> {
+  const month = fromLocalDateValue(value)
+  const monthIndex = month.getMonth()
+  const gridStart = new Date(month.getFullYear(), monthIndex, 1)
+  gridStart.setDate(gridStart.getDate() - gridStart.getDay())
+
+  return Array.from({ length: 42 }, (_, index) => {
+    const date = new Date(gridStart)
+    date.setDate(gridStart.getDate() + index)
+    return { date: toLocalDateValue(date), inMonth: date.getMonth() === monthIndex }
+  })
+}
+
+function localDayRange(value: string): { from: string; to: string } {
+  const start = fromLocalDateValue(value)
+  start.setHours(0, 0, 0, 0)
+  const end = fromLocalDateValue(value)
+  end.setHours(23, 59, 59, 999)
+  return { from: start.toISOString(), to: end.toISOString() }
+}
+
+function AgendaDateNavigator({ selectedDate, onChange }: {
+  selectedDate: string
+  onChange: (date: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [visibleMonth, setVisibleMonth] = useState(() => startOfLocalMonth(selectedDate))
+  const containerRef = useRef<HTMLDivElement>(null)
+  const days = useMemo(() => calendarMonthDays(visibleMonth), [visibleMonth])
+  const today = toLocalDateValue(new Date())
+  const selectedDateLabel = agendaDateFormatter.format(fromLocalDateValue(selectedDate))
+  const visibleMonthLabel = calendarMonthFormatter.format(fromLocalDateValue(visibleMonth))
+
+  useEffect(() => {
+    if (!open) return
+
+    function handlePointerDown(event: PointerEvent) {
+      if (!containerRef.current?.contains(event.target as Node)) setOpen(false)
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') setOpen(false)
+    }
+
+    document.addEventListener('pointerdown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [open])
+
+  function toggleCalendar() {
+    if (!open) setVisibleMonth(startOfLocalMonth(selectedDate))
+    setOpen(current => !current)
+  }
+
+  return (
+    <div className="mb-6 flex items-center justify-center gap-3">
+      <button
+        type="button"
+        onClick={() => onChange(addLocalDays(selectedDate, -1))}
+        aria-label="Mostrar el día anterior"
+        className="rounded-xl border border-black/10 bg-white p-2.5 text-slate-500 transition hover:border-divoc-gold hover:text-divoc-ink"
+      >
+        <ChevronLeft className="h-4 w-4" />
+      </button>
+
+      <div ref={containerRef} className="relative">
+        <button
+          type="button"
+          onClick={toggleCalendar}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          className="min-w-64 rounded-2xl border border-divoc-gold/40 bg-white px-5 py-2 text-center shadow-sm transition hover:border-divoc-gold focus:outline-none focus:ring-2 focus:ring-divoc-gold/40 sm:min-w-80"
+        >
+          <span className="flex items-center justify-center gap-1.5 text-xs font-medium text-slate-400">
+            <CalendarDays className="h-3.5 w-3.5" />
+            Orden del día
+          </span>
+          <span className="block text-sm font-semibold capitalize text-divoc-ink">{selectedDateLabel}</span>
+        </button>
+
+        {open && (
+          <div
+            role="dialog"
+            aria-label="Seleccionar fecha de la agenda"
+            className="absolute left-1/2 top-full z-50 mt-2 w-72 -translate-x-1/2 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl sm:w-80"
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => setVisibleMonth(month => addLocalMonths(month, -1))}
+                aria-label="Mostrar mes anterior"
+                className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-50 hover:text-divoc-gold"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <p className="text-sm font-semibold capitalize text-divoc-ink">{visibleMonthLabel}</p>
+              <button
+                type="button"
+                onClick={() => setVisibleMonth(month => addLocalMonths(month, 1))}
+                aria-label="Mostrar mes siguiente"
+                className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-50 hover:text-divoc-gold"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-7">
+              {CALENDAR_WEEKDAYS.map(weekday => (
+                <span key={weekday} className="py-1 text-center text-[11px] font-semibold text-slate-400">
+                  {weekday}
+                </span>
+              ))}
+            </div>
+
+            <div className="mt-1 grid grid-cols-7 gap-1">
+              {days.map(day => {
+                const isSelected = day.date === selectedDate
+                const isToday = day.date === today
+                return (
+                  <button
+                    key={day.date}
+                    type="button"
+                    onClick={() => {
+                      onChange(day.date)
+                      setOpen(false)
+                    }}
+                    aria-label={agendaDateFormatter.format(fromLocalDateValue(day.date))}
+                    aria-pressed={isSelected}
+                    className={`flex h-9 items-center justify-center rounded-full text-sm transition ${
+                      isSelected
+                        ? 'bg-divoc-gold font-semibold text-divoc-navy shadow-sm'
+                        : isToday
+                          ? 'border border-divoc-gold/60 font-semibold text-divoc-gold hover:bg-divoc-gold/10'
+                          : day.inMonth
+                            ? 'text-divoc-ink hover:bg-divoc-gold/10 hover:text-divoc-gold'
+                            : 'text-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    {fromLocalDateValue(day.date).getDate()}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <button
+        type="button"
+        onClick={() => onChange(addLocalDays(selectedDate, 1))}
+        aria-label="Mostrar el día siguiente"
+        className="rounded-xl border border-black/10 bg-white p-2.5 text-slate-500 transition hover:border-divoc-gold hover:text-divoc-ink"
+      >
+        <ChevronRight className="h-4 w-4" />
+      </button>
+    </div>
+  )
+}
+
 export default function Reservaciones() {
   const socket = useOpsSocket()
   const navigate = useNavigate()
@@ -1443,6 +1784,29 @@ export default function Reservaciones() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedDate, setSelectedDate] = useState(() => toLocalDateValue(new Date()))
+
+  const selectedDayRange = useMemo(() => localDayRange(selectedDate), [selectedDate])
+  const orderedReservations = useMemo(
+    () => [...(result?.data ?? [])].sort(
+      (left, right) => new Date(left.scheduledAt).getTime() - new Date(right.scheduledAt).getTime(),
+    ),
+    [result],
+  )
+  const agendaSections = useMemo(() => [
+    {
+      title: 'Servicios Matutinos',
+      reservations: orderedReservations.filter(
+        reservation => new Date(reservation.scheduledAt).getHours() < 12,
+      ),
+    },
+    {
+      title: 'Servicios Vespertinos',
+      reservations: orderedReservations.filter(
+        reservation => new Date(reservation.scheduledAt).getHours() >= 12,
+      ),
+    },
+  ], [orderedReservations])
 
   // Deep-link from the global search bar (?open=<id>) — opens the detail
   // drawer directly instead of landing on the plain list.
@@ -1455,14 +1819,25 @@ export default function Reservaciones() {
 
   const load = useCallback(() => {
     setLoading(true); setError('')
-    const params: Record<string, string | number> = { page, limit: 20 }
+    const range = localDayRange(selectedDate)
+    const params: Record<string, string | number> = {
+      page,
+      limit: 100,
+      from: range.from,
+      to: range.to,
+    }
     if (status) params.status = status
     if (operationalStatus) params.operationalStatus = operationalStatus
     api.reservations.list(params)
       .then(setResult)
       .catch(e => setError(e.message))
       .finally(() => setLoading(false))
-  }, [status, operationalStatus, page])
+  }, [status, operationalStatus, page, selectedDate])
+
+  const changeSelectedDate = useCallback((date: string) => {
+    setSelectedDate(date)
+    setPage(1)
+  }, [])
 
   useEffect(() => { load() }, [load])
 
@@ -1483,7 +1858,15 @@ export default function Reservaciones() {
   return (
     <>
       <TopBar title="Reservaciones" subtitle="Gestión integral del flujo de servicios">
-        <ExportButtons reportKey="trips" params={status ? { status } : {}} compact />
+        <ExportButtons
+          reportKey="trips"
+          params={{
+            from: selectedDayRange.from,
+            to: selectedDayRange.to,
+            ...(status ? { status } : {}),
+          }}
+          compact
+        />
       </TopBar>
 
       <div className="p-8">
@@ -1511,70 +1894,102 @@ export default function Reservaciones() {
           </button>
         </div>
 
-        <div className="bg-white rounded-2xl shadow-lux overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-slate-100 text-left">
-                  {['Folio','Pasajero','Origen → Destino','Fecha','Chofer / Unidad','Estado'].map(h => (
-                    <th key={h} className="px-5 py-3.5 text-xs font-semibold text-slate-400 uppercase tracking-wide whitespace-nowrap">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              {loading
-                ? <SkeletonRow cols={6} />
-                : error
-                ? <tbody><tr><td colSpan={6} className="p-8 text-center text-red-500 text-sm">{error}</td></tr></tbody>
-                : !result?.data.length
-                ? <EmptyState title="Sin reservaciones" subtitle="Las reservaciones nuevas aparecerán aquí." />
-                : <tbody className="divide-y divide-slate-50">
-                    {result.data.map(r => (
-                      <tr key={r.id} onClick={() => setSelectedId(r.id)}
-                        className="hover:bg-slate-50 transition cursor-pointer">
-                        <td className="px-5 py-4">
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-mono text-xs text-slate-500">{r.folio}</span>
-                            {r.channel === 'web' && <span className="text-xs px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 font-bold leading-none">WEB</span>}
-                          </div>
-                        </td>
-                        <td className="px-5 py-4">
-                          <p className="font-medium text-divoc-ink">{r.passengerName}</p>
-                          {r.passengerPhone && <p className="text-xs text-slate-400">{r.passengerPhone}</p>}
-                        </td>
-                        <td className="px-5 py-4 max-w-xs">
-                          <p className="truncate text-divoc-ink">{r.pickup}</p>
-                          <p className="truncate text-slate-400 text-xs">→ {r.dropoff}</p>
-                        </td>
-                        <td className="px-5 py-4 whitespace-nowrap">
-                          <p className="text-divoc-ink">{fmt.date(r.scheduledAt)}</p>
-                          <p className="text-xs text-slate-400">{fmt.time(r.scheduledAt)}</p>
-                        </td>
-                        <td className="px-5 py-4">
-                          {r.driver ? <p className="text-divoc-ink">{r.driver.name}</p> : <p className="text-slate-300 text-xs">Sin asignar</p>}
-                          {r.vehicle && <p className="text-xs text-slate-400">{r.vehicle.plate} · {r.vehicle.brand}</p>}
-                        </td>
-                        <td className="px-5 py-4">
-                          <StatusBadge status={r.status} />
-                          {r.operationalStatus && (
-                            <span className={`mt-1 block w-fit rounded-full px-2 py-0.5 text-[11px] font-medium ${OPERATIONAL_STATUS_CLASSES[r.operationalStatus]}`}>
-                              {OPERATIONAL_STATUS_LABELS[r.operationalStatus]}
-                            </span>
-                          )}
-                          {r.status === 'completed' && !r.service && (
-                            <span className="mt-1 block text-[11px] font-medium text-amber-600">Cobro por revisar</span>
-                          )}
-                          <WaitingTimeBadge
-                            sessionType={r.waitingTimeSessionType}
-                            sessionStartedAt={r.waitingTimeSessionStartedAt}
-                            marksCount={r.waitingTimeMarksCount}
-                          />
-                        </td>
-                      </tr>
+        <AgendaDateNavigator selectedDate={selectedDate} onChange={changeSelectedDate} />
+
+        <div aria-live="polite">
+          {loading ? (
+            <div className="space-y-3">
+              {Array.from({ length: 5 }).map((_, index) => (
+                <div key={index} className="h-32 animate-pulse rounded-2xl border border-slate-100 bg-white shadow-sm">
+                  <div className="m-5 h-4 w-2/3 rounded bg-slate-200" />
+                  <div className="mx-5 mt-3 h-3 w-1/2 rounded bg-slate-100" />
+                </div>
+              ))}
+            </div>
+          ) : error ? (
+            <div className="rounded-2xl border border-red-100 bg-white p-8 text-center text-sm text-red-500 shadow-sm">
+              {error}
+            </div>
+          ) : orderedReservations.length === 0 ? (
+            <div className="rounded-2xl border border-slate-100 bg-white px-6 py-16 text-center shadow-sm">
+              <CalendarDays className="mx-auto mb-4 h-12 w-12 text-slate-200" />
+              <p className="text-sm font-semibold text-slate-500">Sin reservaciones para este día</p>
+              <p className="mt-1 text-xs text-slate-400">Selecciona otra fecha o ajusta los filtros de búsqueda.</p>
+            </div>
+          ) : (
+            <div className="space-y-8">
+              {agendaSections.map(section => (
+                <section key={section.title}>
+                  <h2 className="mb-3 text-sm font-semibold text-divoc-ink">{section.title}</h2>
+                  <div className="space-y-3">
+                    {section.reservations.map(reservation => (
+                <button
+                  key={reservation.id}
+                  type="button"
+                  onClick={() => setSelectedId(reservation.id)}
+                  className="grid w-full gap-4 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-divoc-gold/50 hover:shadow-lux focus:outline-none focus:ring-2 focus:ring-divoc-gold/40 md:grid-cols-[auto_minmax(0,1.15fr)_minmax(0,1.6fr)_minmax(0,1fr)_auto] md:items-center"
+                >
+                  <span className="flex h-11 w-11 items-center justify-center rounded-full bg-teal-50 text-teal-700">
+                    <Clock className="h-5 w-5" />
+                  </span>
+
+                  <span className="min-w-0">
+                    <span className="block truncate font-semibold text-divoc-ink">{reservation.passengerName}</span>
+                    <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                      <span className="font-medium text-teal-700">{fmt.time(reservation.scheduledAt)}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono">{reservation.folio}</span>
+                      {reservation.channel === 'web' && (
+                        <span className="rounded bg-blue-100 px-1.5 py-0.5 font-bold leading-none text-blue-700">WEB</span>
+                      )}
+                    </span>
+                  </span>
+
+                  <span className="min-w-0">
+                    <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                      <MapPin className="h-3.5 w-3.5" /> Ruta
+                    </span>
+                    <span className="mt-1 block truncate text-sm text-divoc-ink">{reservation.pickup}</span>
+                    <span className="block truncate text-xs text-slate-400">→ {reservation.dropoff}</span>
+                  </span>
+
+                  <span className="min-w-0">
+                    <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                      <Car className="h-3.5 w-3.5" /> Chofer / Unidad
+                    </span>
+                    <span className={`mt-1 block truncate text-sm ${reservation.driver ? 'text-divoc-ink' : 'text-slate-300'}`}>
+                      {reservation.driver?.name ?? 'Sin asignar'}
+                    </span>
+                    <span className={`block truncate text-xs ${reservation.vehicle ? 'text-slate-400' : 'text-slate-300'}`}>
+                      {reservation.vehicle
+                        ? `${reservation.vehicle.plate} · ${reservation.vehicle.brand} ${reservation.vehicle.model}`
+                        : 'Unidad sin asignar'}
+                    </span>
+                  </span>
+
+                  <span className="flex min-w-36 flex-col items-start gap-1 md:items-end">
+                    <StatusBadge status={reservation.status} />
+                    {reservation.operationalStatus && (
+                      <span className={`block w-fit rounded-full px-2 py-0.5 text-[11px] font-medium ${OPERATIONAL_STATUS_CLASSES[reservation.operationalStatus]}`}>
+                        {OPERATIONAL_STATUS_LABELS[reservation.operationalStatus]}
+                      </span>
+                    )}
+                    {reservation.status === 'completed' && !reservation.service && (
+                      <span className="block text-[11px] font-medium text-amber-600">Cobro por revisar</span>
+                    )}
+                    <WaitingTimeBadge
+                      sessionType={reservation.waitingTimeSessionType}
+                      sessionStartedAt={reservation.waitingTimeSessionStartedAt}
+                      marksCount={reservation.waitingTimeMarksCount}
+                    />
+                  </span>
+                </button>
                     ))}
-                  </tbody>
-              }
-            </table>
-          </div>
+                  </div>
+                </section>
+              ))}
+            </div>
+          )}
         </div>
 
         {result && result.meta.totalPages > 1 && (

@@ -86,6 +86,7 @@ export default function Login() {
               <div className="relative">
                 <input
                   type={showPwd ? 'text' : 'password'}
+                  autoComplete="current-password"
                   value={password}
                   onChange={e => setPassword(e.target.value)}
                   required
@@ -97,6 +98,9 @@ export default function Login() {
                 <button
                   type="button"
                   onClick={() => setShowPwd(v => !v)}
+                  aria-label={showPwd ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                  aria-pressed={showPwd}
+                  title={showPwd ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-divoc-ink transition"
                 >
                   {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}

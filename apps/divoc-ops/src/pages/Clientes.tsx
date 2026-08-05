@@ -7,6 +7,7 @@ import Spinner from '@/components/ui/Spinner'
 import SkeletonRow from '@/components/ui/SkeletonRow'
 import EmptyState from '@/components/ui/EmptyState'
 import Modal from '@/components/ui/Modal'
+import { useAuth } from '@/contexts/AuthContext'
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
 import type {
@@ -63,7 +64,9 @@ function ClientModal({
   onClose: () => void
   onSaved: () => void
 }) {
+  const { user } = useAuth()
   const isEdit = !!client
+  const canEditTariffs = user?.role === 'admin'
   const [tab, setTab] = useState<'info' | 'billing' | 'tariff' | 'statement'>('info')
   const [form, setForm] = useState<FormData>(client ? {
     rfc: client.rfc,
@@ -315,7 +318,7 @@ function ClientModal({
 
       {/* Tariff tab */}
       {tab === 'tariff' && client && (
-        <TariffTab client={client} />
+        <TariffTab client={client} canEditTariffs={canEditTariffs} />
       )}
 
       {/* Statement tab */}
@@ -388,7 +391,13 @@ function ClientModal({
 
 // ---------- Tariff tab (rate group breakdown, editable) ----------
 
-function TariffCell({ rate, onSaved }: { rate: import('@/types').TariffRate; onSaved: (id: string, amount: string) => void }) {
+function TariffCell({
+  rate, canEdit, onSaved,
+}: {
+  rate: import('@/types').TariffRate
+  canEdit: boolean
+  onSaved: (id: string, amount: string) => void
+}) {
   const [editing, setEditing] = useState(false)
   const [value, setValue] = useState(rate.amount)
   const [busy, setBusy] = useState(false)
@@ -424,6 +433,10 @@ function TariffCell({ rate, onSaved }: { rate: import('@/types').TariffRate; onS
     )
   }
 
+  if (!canEdit) {
+    return <span className="block px-1.5 py-0.5 text-right text-xs text-divoc-ink">{fmt.currencyDecimal(rate.amount)}</span>
+  }
+
   return (
     <button
       onClick={() => setEditing(true)}
@@ -435,7 +448,7 @@ function TariffCell({ rate, onSaved }: { rate: import('@/types').TariffRate; onS
   )
 }
 
-function TariffTab({ client }: { client: ClientDetail }) {
+function TariffTab({ client, canEditTariffs }: { client: ClientDetail; canEditTariffs: boolean }) {
   const [group, setGroup] = useState<RateGroupDetail | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -502,7 +515,7 @@ function TariffTab({ client }: { client: ClientDetail }) {
                       const rate = rowRates.find(r => r.serviceType === st)
                       return (
                         <td key={st} className="px-1 py-1 text-right">
-                          {rate ? <TariffCell rate={rate} onSaved={handleSaved} /> : <span className="text-slate-300">—</span>}
+                          {rate ? <TariffCell rate={rate} canEdit={canEditTariffs} onSaved={handleSaved} /> : <span className="text-slate-300">—</span>}
                         </td>
                       )
                     })}

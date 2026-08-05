@@ -16,6 +16,7 @@ import type {
   AccountingEntry, PendingTip, IncomeStatement, BalanceSheet, CashFlowStatement,
   ItineraryView,
   ServiceNoteView,
+  ServiceQuoteView,
   GlobalSearchResult,
   MergePreviewView,
 } from '@/types'
@@ -174,6 +175,17 @@ export const api = {
       req<{ itinerary: ItineraryView }>(`/reservations/${id}/itinerary`),
     previewNote: (itineraryId: string) =>
       req<{ preview: unknown }>(`/itineraries/${itineraryId}/note-preview`),
+    previewQuote: (itineraryId: string) =>
+      req<{ preview: unknown }>(`/itineraries/${itineraryId}/quotes/preview`, { method: 'POST', body: '{}' }),
+    publishQuote: (itineraryId: string) =>
+      req<{ quote: ServiceQuoteView }>(`/itineraries/${itineraryId}/quotes`, { method: 'POST', body: '{}' }),
+    sendQuoteEmail: (quoteId: string, recipient?: string) =>
+      req<{ quote: ServiceQuoteView }>(`/service-quotes/${quoteId}/send-email`, {
+        method: 'POST',
+        body: JSON.stringify(recipient ? { recipient } : {}),
+      }),
+    downloadQuotePdf: (quoteId: string, folio: string) =>
+      downloadFile(`/service-quotes/${quoteId}/pdf`, `cotizacion-${folio}.pdf`),
     issueNote: (itineraryId: string) =>
       req<{ note: ServiceNoteView }>(`/itineraries/${itineraryId}/notes`, { method: 'POST', body: '{}' }),
     cancelNote: (noteId: string, reason: string) =>

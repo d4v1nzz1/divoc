@@ -5,6 +5,7 @@ import {
   Bell,
   CheckCircle2,
   CircleDollarSign,
+  ClipboardList,
   Loader2,
   MapPin,
   UserCheck,
@@ -32,6 +33,7 @@ export function NotificationCard({ notification }: { notification: OpsNotificati
   const isMine = notification.claimedBy?.id === user?.id
   const canManage = isMine || user?.role === 'admin'
   const isChange = notification.type === 'passenger_change_request'
+  const isClientRequest = notification.type === 'client_service_request'
 
   async function run(action: () => Promise<void>) {
     setBusy(true)
@@ -59,7 +61,9 @@ export function NotificationCard({ notification }: { notification: OpsNotificati
       <div className="flex items-start gap-3">
         {isChange
           ? <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
-          : <CircleDollarSign className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />}
+          : isClientRequest
+            ? <ClipboardList className="mt-0.5 h-5 w-5 shrink-0 text-blue-600" />
+            : <CircleDollarSign className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-sm font-semibold text-divoc-ink">{notification.title}</p>
@@ -86,7 +90,15 @@ export function NotificationCard({ notification }: { notification: OpsNotificati
         </div>
       )}
 
-      {!isChange && (
+      {isClientRequest && (
+        <div className="mt-3 grid grid-cols-2 gap-2 rounded-lg bg-white/80 p-3 text-xs">
+          <div><span className="text-slate-400">Servicio</span><p className="font-semibold">{String(notification.data?.itineraryFolio ?? '—')}</p></div>
+          <div><span className="text-slate-400">Tramos</span><p className="font-semibold">{String(notification.data?.segmentCount ?? '—')}</p></div>
+          <div className="col-span-2"><span className="text-slate-400">Folios</span><p className="font-semibold">{Array.isArray(notification.data?.reservationFolios) ? notification.data.reservationFolios.join(', ') : '—'}</p></div>
+        </div>
+      )}
+
+      {!isChange && !isClientRequest && (
         <div className="mt-3 grid grid-cols-2 gap-2 rounded-lg bg-white/80 p-3 text-xs">
           <div><span className="text-slate-400">Límite</span><p className="font-semibold">{money(notification.data, 'creditLimit')}</p></div>
           <div><span className="text-slate-400">Exposición</span><p className="font-semibold">{money(notification.data, 'exposure')}</p></div>
@@ -122,7 +134,7 @@ export function NotificationCard({ notification }: { notification: OpsNotificati
               Abrir reservación
             </button>
           )}
-          {!isChange && (
+          {!isChange && !isClientRequest && (
             <button onClick={() => navigate('/facturacion')} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:border-divoc-gold">
               Ir a Facturación
             </button>

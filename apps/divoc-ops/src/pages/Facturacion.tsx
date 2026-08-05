@@ -3,6 +3,7 @@ import {
   AlertCircle,
   Bell,
   CheckCircle2,
+  ExternalLink,
   Loader2,
   Plus,
 } from 'lucide-react'
@@ -14,7 +15,7 @@ import SkeletonRow from '@/components/ui/SkeletonRow'
 import EmptyState from '@/components/ui/EmptyState'
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
-import { INVOICE_STATUSES, INVOICE_STATUS_LABELS, REMINDER_CHANNELS } from '@divoc/shared-types'
+import { INVOICE_STATUSES, INVOICE_STATUS_LABELS, PAYMENT_METHOD_LABELS, REMINDER_CHANNELS } from '@divoc/shared-types'
 import type {
   ClientSummary,
   InvoiceDetail,
@@ -33,6 +34,12 @@ function toIso(date: string): string {
   return new Date(`${date}T12:00:00`).toISOString()
 }
 
+function addDays(date: string, days: number): string {
+  const value = new Date(`${date}T12:00:00`)
+  value.setDate(value.getDate() + days)
+  return localDate(value)
+}
+
 const REMINDER_CHANNEL_LABELS: Record<string, string> = {
   email: 'Correo',
   whatsapp: 'WhatsApp',
@@ -40,14 +47,20 @@ const REMINDER_CHANNEL_LABELS: Record<string, string> = {
   in_person: 'En persona',
 }
 
+const PAYMENT_LABELS = PAYMENT_METHOD_LABELS as Record<string, string>
+
 // ---------- New Invoice Modal ----------
 
 function NewInvoiceModal({
   clients,
+  clientsLoading,
+  clientsError,
   onClose,
   onCreated,
 }: {
   clients: ClientSummary[]
+  clientsLoading: boolean
+  clientsError: string
   onClose: () => void
   onCreated: () => void
 }) {
@@ -69,6 +82,7 @@ function NewInvoiceModal({
   useEffect(() => {
     if (!clientId) { setServices([]); setServiceNotes([]); setSelected(new Set()); return }
     setLoadingServices(true)
+    setError('')
     Promise.all([
       api.invoices.uninvoicedNotes(clientId),
       api.invoices.uninvoicedServices(clientId),
@@ -78,9 +92,25 @@ function NewInvoiceModal({
         setServices(serviceResult.services)
         setSelected(new Set())
       })
-      .catch(() => {})
+      .catch(e => {
+        setServices([])
+        setServiceNotes([])
+        setError(`No se pudieron cargar los conceptos facturables: ${(e as Error).message}`)
+      })
       .finally(() => setLoadingServices(false))
   }, [clientId])
+
+  function changeClient(value: string) {
+    setClientId(value)
+    const client = clients.find(item => item.id === value)
+    if (client) setDueAt(addDays(issuedAt, client.creditDays))
+  }
+
+  function changeIssuedAt(value: string) {
+    setIssuedAt(value)
+    const client = clients.find(item => item.id === clientId)
+    if (client) setDueAt(addDays(value, client.creditDays))
+  }
 
   const total = useMemo(
     () => serviceNotes.filter(note => selected.has(note.id)).reduce((sum, note) => sum + parseFloat(note.total), 0)
@@ -132,10 +162,11 @@ function NewInvoiceModal({
       <div className="space-y-4">
         <div>
           <label className={label} htmlFor="invoice-client">Cliente *</label>
-          <select id="invoice-client" className={input} value={clientId} onChange={e => setClientId(e.target.value)}>
-            <option value="">— Seleccionar —</option>
+          <select id="invoice-client" className={input} value={clientId} onChange={e => changeClient(e.target.value)} disabled={clientsLoading || Boolean(clientsError)}>
+            <option value="">{clientsLoading ? 'Cargando clientes…' : '— Seleccionar —'}</option>
             {clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
+          {clientsError && <p className="mt-1 text-xs text-red-500">{clientsError}</p>}
         </div>
 
         {clientId && (
@@ -194,7 +225,7 @@ function NewInvoiceModal({
           </div>
           <div>
             <label className={label} htmlFor="invoice-issued-at">Fecha de emisión *</label>
-            <input id="invoice-issued-at" type="date" className={input} value={issuedAt} onChange={e => setIssuedAt(e.target.value)} />
+            <input id="invoice-issued-at" type="date" className={input} value={issuedAt} onChange={e => changeIssuedAt(e.target.value)} />
           </div>
           <div>
             <label className={label} htmlFor="invoice-due-at">Fecha límite de pago *</label>
@@ -307,6 +338,7 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
   if (!invoice) return <Modal title="Error" onClose={onClose}><p className="text-sm text-red-500">{error}</p></Modal>
 
   const input = 'w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-gold/40 text-divoc-ink'
+  const balance = Number(invoice.amount) - Number(invoice.amountPaid)
 
   return (
     <Modal title={`Factura ${invoice.folio ?? invoice.id.slice(0, 8)}`} onClose={onClose} size="xl">
@@ -322,7 +354,7 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
         {invoice.uuid && <span className="font-mono text-xs text-slate-400">UUID: {invoice.uuid}</span>}
       </div>
 
-      <div className="mb-6 grid grid-cols-2 gap-x-8 gap-y-4 text-sm md:grid-cols-4">
+      <div className="mb-6 grid grid-cols-2 gap-x-8 gap-y-4 text-sm md:grid-cols-5">
         <div>
           <p className="mb-0.5 text-xs font-semibold uppercase tracking-wide text-slate-400">Monto</p>
           <p className="font-medium text-divoc-ink">{fmt.currencyDecimal(invoice.amount)}</p>
@@ -330,6 +362,10 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
         <div>
           <p className="mb-0.5 text-xs font-semibold uppercase tracking-wide text-slate-400">Pagado</p>
           <p className="font-medium text-divoc-ink">{fmt.currencyDecimal(invoice.amountPaid)}</p>
+        </div>
+        <div>
+          <p className="mb-0.5 text-xs font-semibold uppercase tracking-wide text-slate-400">Saldo</p>
+          <p className={balance > 0 ? 'font-semibold text-red-600' : 'font-medium text-emerald-600'}>{fmt.currencyDecimal(balance)}</p>
         </div>
         <div>
           <p className="mb-0.5 text-xs font-semibold uppercase tracking-wide text-slate-400">Emisión</p>
@@ -341,9 +377,22 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
         </div>
       </div>
 
+      {(invoice.notes || invoice.pdfUrl || invoice.xmlUrl) && (
+        <div className="mb-4 rounded-xl border border-slate-200 bg-white p-4">
+          <div className="flex flex-wrap items-center gap-3">
+            {invoice.pdfUrl && <a href={invoice.pdfUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm font-medium text-divoc-navy hover:text-divoc-gold">PDF <ExternalLink className="h-3.5 w-3.5" /></a>}
+            {invoice.xmlUrl && <a href={invoice.xmlUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm font-medium text-divoc-navy hover:text-divoc-gold">XML <ExternalLink className="h-3.5 w-3.5" /></a>}
+          </div>
+          {invoice.notes && <p className="mt-2 whitespace-pre-wrap text-sm text-slate-600">{invoice.notes}</p>}
+        </div>
+      )}
+
       <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
         <p className="mb-3 text-sm font-semibold text-divoc-ink">Notas y servicios incluidos</p>
         <div className="space-y-1.5">
+          {invoice.serviceNotes.length === 0 && invoice.services.length === 0 && (
+            <p className="text-xs text-slate-400">Esta factura no tiene Notas ni servicios vinculados.</p>
+          )}
           {invoice.serviceNotes.map(note => (
             <div key={note.id} className="flex items-center justify-between text-sm">
               <span className="text-slate-600">
@@ -363,6 +412,26 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
             </div>
           ))}
         </div>
+      </div>
+
+      <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+        <p className="mb-3 text-sm font-semibold text-divoc-ink">Pagos registrados</p>
+        {invoice.payments.length === 0 ? (
+          <p className="text-xs text-slate-400">{Number(invoice.amountPaid) > 0 ? 'El monto pagado fue liquidado por estado; no hay movimientos desglosados.' : 'Sin movimientos de pago desglosados.'}</p>
+        ) : (
+          <div className="space-y-2">
+            {invoice.payments.map(payment => (
+              <div key={payment.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <div>
+                  <span className="text-slate-600">{fmt.datetime(payment.receivedAt)} · {PAYMENT_LABELS[payment.method] ?? payment.method}</span>
+                  {payment.reference && <span className="ml-2 font-mono text-xs text-slate-400">{payment.reference}</span>}
+                  {payment.notes && <p className="text-xs text-slate-400">{payment.notes}</p>}
+                </div>
+                <span className="font-medium text-divoc-ink">{fmt.currencyDecimal(payment.amount)}</span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
@@ -437,6 +506,8 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
 export default function Facturacion() {
   const [result, setResult] = useState<Paginated<InvoiceSummary> | null>(null)
   const [clients, setClients] = useState<ClientSummary[]>([])
+  const [clientsLoading, setClientsLoading] = useState(true)
+  const [clientsError, setClientsError] = useState('')
   const [status, setStatus] = useState('')
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
@@ -456,7 +527,11 @@ export default function Facturacion() {
 
   useEffect(() => { load() }, [load])
   useEffect(() => {
-    api.clients.list({ active: 'true', limit: 200 }).then(r => setClients(r.data)).catch(() => {})
+    setClientsLoading(true)
+    api.clients.list({ active: 'true', limit: 100 })
+      .then(r => setClients(r.data))
+      .catch(e => setClientsError(`No se pudieron cargar los clientes: ${(e as Error).message}`))
+      .finally(() => setClientsLoading(false))
   }, [])
 
   const overdueCount = useMemo(
@@ -544,7 +619,7 @@ export default function Facturacion() {
         <InvoiceModal id={selectedId} onClose={() => setSelectedId(null)} onUpdated={load} />
       )}
       {showNew && (
-        <NewInvoiceModal clients={clients} onClose={() => setShowNew(false)} onCreated={load} />
+        <NewInvoiceModal clients={clients} clientsLoading={clientsLoading} clientsError={clientsError} onClose={() => setShowNew(false)} onCreated={load} />
       )}
     </>
   )
