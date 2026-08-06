@@ -8,6 +8,7 @@ import SkeletonRow from '@/components/ui/SkeletonRow'
 import EmptyState from '@/components/ui/EmptyState'
 import Modal from '@/components/ui/Modal'
 import StatusBadge from '@/components/ui/StatusBadge'
+import Pagination from '@/components/ui/Pagination'
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
 import type { PassengerSummary, PassengerDetail, PassengerTrip, ClientSummary, Paginated } from '@/types'
@@ -125,7 +126,7 @@ function PassengerModal({
     }
   }
 
-  const input = 'w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-gold/40 text-divoc-ink placeholder-slate-300'
+  const input = 'w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-navy text-divoc-ink placeholder-slate-400'
   const label = 'block text-xs font-medium text-slate-500 mb-1'
 
   const totalSpent = trips?.reduce((sum, t) => sum + (t.service ? parseFloat(t.service.total) : 0), 0) ?? 0
@@ -330,15 +331,15 @@ export default function Pasajeros() {
         <div className="flex flex-wrap items-center gap-3 mb-6">
           <input type="search" placeholder="Buscar por nombre, teléfono o correo…" aria-label="Buscar pasajeros"
             value={search} onChange={e => { setSearch(e.target.value); setPage(1) }}
-            className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm text-divoc-ink placeholder-slate-300 focus:outline-none focus:ring-2 focus:ring-divoc-gold/40 w-72" />
+            className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm text-divoc-ink placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-divoc-navy w-72" />
           <select value={frequent} onChange={e => { setFrequent(e.target.value as '' | 'true' | 'false'); setPage(1) }}
-            className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-gold/40">
+            className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-navy">
             <option value="">Todos</option>
             <option value="true">Frecuentes</option>
             <option value="false">Únicos</option>
           </select>
           <select value={active} onChange={e => { setActive(e.target.value as '' | 'true' | 'false'); setPage(1) }}
-            className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-gold/40">
+            className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-navy">
             <option value="">Todos los estados</option>
             <option value="true">Activos</option>
             <option value="false">Inactivos</option>
@@ -402,14 +403,8 @@ export default function Pasajeros() {
           </div>
         </div>
 
-        {result && result.meta.totalPages > 1 && (
-          <div className="flex items-center justify-center gap-3 mt-6">
-            <button disabled={page === 1} onClick={() => setPage(p => p - 1)}
-              className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm disabled:opacity-40 hover:border-divoc-gold transition">Anterior</button>
-            <span className="text-sm text-slate-400">Página {page} de {result.meta.totalPages}</span>
-            <button disabled={page === result.meta.totalPages} onClick={() => setPage(p => p + 1)}
-              className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm disabled:opacity-40 hover:border-divoc-gold transition">Siguiente</button>
-          </div>
+        {result && (
+          <Pagination page={page} totalPages={result.meta.totalPages} onChange={setPage} />
         )}
       </div>
 

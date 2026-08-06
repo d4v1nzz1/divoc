@@ -1,28 +1,22 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useId } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Plus, Loader2, AlertCircle, Star } from 'lucide-react'
 import TopBar from '@/components/layout/TopBar'
 import ExportButtons from '@/components/ui/ExportButtons'
-import StatusBadge from '@/components/ui/StatusBadge'
+import StatusBadge, { DRIVER_STATUS_LABELS, DRIVER_STATUS_CLASSES } from '@/components/ui/StatusBadge'
 import SkeletonRow from '@/components/ui/SkeletonRow'
 import EmptyState from '@/components/ui/EmptyState'
 import Modal from '@/components/ui/Modal'
+import Pagination from '@/components/ui/Pagination'
 import { api } from '@/lib/api'
 import type { DriverSummary, DriverDetail, DriverStatus, Paginated } from '@/types'
 
 const STATUSES: DriverStatus[] = ['available','busy','off_duty','vacation','inactive']
 const MODALITIES = ['commission','salary','mixed']
 
-const STATUS_LABELS: Record<DriverStatus, string> = {
-  available: 'Disponible', busy: 'Ocupado', off_duty: 'Fuera de turno', vacation: 'Vacaciones', inactive: 'Inactivo',
-}
-const STATUS_COLORS: Record<DriverStatus, string> = {
-  available: 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200',
-  busy: 'bg-amber-100 text-amber-700 hover:bg-amber-200',
-  off_duty: 'bg-slate-100 text-slate-600 hover:bg-slate-200',
-  vacation: 'bg-blue-100 text-blue-700 hover:bg-blue-200',
-  inactive: 'bg-red-100 text-red-600 hover:bg-red-200',
-}
+// Labels and colours come from StatusBadge so the quick-change picker matches the badges.
+const STATUS_LABELS = DRIVER_STATUS_LABELS
+const STATUS_COLORS = DRIVER_STATUS_CLASSES
 
 type FormData = {
   name: string; phone: string; email: string; license: string; licenseExpiry: string;
@@ -41,6 +35,7 @@ function DriverModal({
   onClose: () => void
   onSaved: () => void
 }) {
+  const fieldId = useId()
   const isEdit = !!driver
   const [form, setForm] = useState<FormData>(driver ? {
     name: driver.name,
@@ -91,7 +86,7 @@ function DriverModal({
     }
   }
 
-  const input = 'w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-gold/40 text-divoc-ink placeholder-slate-300'
+  const input = 'w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-navy text-divoc-ink placeholder-slate-400'
   const label = 'block text-xs font-medium text-slate-500 mb-1'
 
   return (
@@ -103,54 +98,54 @@ function DriverModal({
       )}
       <div className="grid grid-cols-2 gap-4">
         <div className="col-span-2">
-          <label className={label}>Nombre completo *</label>
-          <input className={input} value={form.name} onChange={e => set('name', e.target.value)} placeholder="Nombre del chofer" />
+          <label className={label} htmlFor={`${fieldId}-nombre-completo`}>Nombre completo *</label>
+          <input id={`${fieldId}-nombre-completo`} className={input} value={form.name} onChange={e => set('name', e.target.value)} placeholder="Nombre del chofer" />
         </div>
         <div>
-          <label className={label}>Teléfono</label>
-          <input className={input} value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="(656) 000 0000" />
+          <label className={label} htmlFor={`${fieldId}-telefono`}>Teléfono</label>
+          <input id={`${fieldId}-telefono`} className={input} value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="(656) 000 0000" />
         </div>
         <div>
-          <label className={label}>Correo</label>
-          <input type="email" className={input} value={form.email} onChange={e => set('email', e.target.value)} placeholder="chofer@divoc.com" />
+          <label className={label} htmlFor={`${fieldId}-correo`}>Correo</label>
+          <input id={`${fieldId}-correo`} type="email" className={input} value={form.email} onChange={e => set('email', e.target.value)} placeholder="chofer@divoc.com" />
         </div>
         <div>
-          <label className={label}>Licencia *</label>
-          <input className={input} value={form.license} onChange={e => set('license', e.target.value)} placeholder="No. de licencia" />
+          <label className={label} htmlFor={`${fieldId}-licencia`}>Licencia *</label>
+          <input id={`${fieldId}-licencia`} className={input} value={form.license} onChange={e => set('license', e.target.value)} placeholder="No. de licencia" />
         </div>
         <div>
-          <label className={label}>Vencimiento licencia</label>
-          <input type="date" className={input} value={form.licenseExpiry} onChange={e => set('licenseExpiry', e.target.value)} />
+          <label className={label} htmlFor={`${fieldId}-vencimiento-licencia`}>Vencimiento licencia</label>
+          <input id={`${fieldId}-vencimiento-licencia`} type="date" className={input} value={form.licenseExpiry} onChange={e => set('licenseExpiry', e.target.value)} />
         </div>
         <div>
-          <label className={label}>Modalidad *</label>
-          <select className={input} value={form.modality} onChange={e => set('modality', e.target.value)}>
+          <label className={label} htmlFor={`${fieldId}-modalidad`}>Modalidad *</label>
+          <select id={`${fieldId}-modalidad`} className={input} value={form.modality} onChange={e => set('modality', e.target.value)}>
             {MODALITIES.map(m => <option key={m} value={m}>{m}</option>)}
           </select>
         </div>
         {form.modality === 'commission' || form.modality === 'mixed' ? (
           <div>
-            <label className={label}>% Comisión</label>
-            <input type="number" min="0" max="100" step="0.01" className={input} value={form.commissionPct} onChange={e => set('commissionPct', e.target.value)} placeholder="30" />
+            <label className={label} htmlFor={`${fieldId}-comision`}>% Comisión</label>
+            <input id={`${fieldId}-comision`} type="number" min="0" max="100" step="0.01" className={input} value={form.commissionPct} onChange={e => set('commissionPct', e.target.value)} placeholder="30" />
           </div>
         ) : null}
         {form.modality === 'salary' || form.modality === 'mixed' ? (
           <div>
-            <label className={label}>Salario base (MXN)</label>
-            <input type="number" min="0" step="0.01" className={input} value={form.baseSalary} onChange={e => set('baseSalary', e.target.value)} placeholder="5000" />
+            <label className={label} htmlFor={`${fieldId}-salario-base-mxn`}>Salario base (MXN)</label>
+            <input id={`${fieldId}-salario-base-mxn`} type="number" min="0" step="0.01" className={input} value={form.baseSalary} onChange={e => set('baseSalary', e.target.value)} placeholder="5000" />
           </div>
         ) : null}
         {isEdit && (
           <div>
-            <label className={label}>Estado</label>
-            <select className={input} value={form.status} onChange={e => set('status', e.target.value)}>
+            <label className={label} htmlFor={`${fieldId}-estado`}>Estado</label>
+            <select id={`${fieldId}-estado`} className={input} value={form.status} onChange={e => set('status', e.target.value)}>
               {STATUSES.map(s => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
             </select>
           </div>
         )}
         <div className="col-span-2">
-          <label className={label}>Notas</label>
-          <textarea rows={2} className={`${input} resize-none`} value={form.notes} onChange={e => set('notes', e.target.value)} placeholder="Observaciones…" />
+          <label className={label} htmlFor={`${fieldId}-notas`}>Notas</label>
+          <textarea id={`${fieldId}-notas`} rows={2} className={`${input} resize-none`} value={form.notes} onChange={e => set('notes', e.target.value)} placeholder="Observaciones…" />
         </div>
       </div>
       <div className="flex justify-end gap-3 pt-4 mt-2 border-t border-slate-100">
@@ -220,7 +215,7 @@ export default function Choferes() {
       <div className="p-8">
         <div className="flex flex-wrap items-center gap-3 mb-6">
           <select value={status} onChange={e => { setStatus(e.target.value); setPage(1) }}
-            className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-gold/40">
+            className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-navy">
             <option value="">Todos los estados</option>
             {STATUSES.map(s => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
           </select>
@@ -266,7 +261,7 @@ export default function Choferes() {
                           <span className="flex items-center gap-1 text-amber-500 font-medium text-xs">
                             <Star className="w-3 h-3 fill-amber-400" />{parseFloat(d.rating).toFixed(1)}
                           </span>
-                        ) : <span className="text-slate-300 text-xs">—</span>}
+                        ) : <span className="text-slate-500 text-xs">—</span>}
                       </td>
                       <td className="px-5 py-4"><StatusBadge status={d.status} variant="driver" /></td>
                       <td className="px-5 py-4">
@@ -275,7 +270,7 @@ export default function Choferes() {
                             <button key={s}
                               disabled={statusBusy === d.id}
                               onClick={e => quickStatus(d.id, s, e)}
-                              className={`text-xs px-2 py-0.5 rounded-full font-medium transition ${STATUS_COLORS[s]}`}>
+                              className={`text-xs px-2 py-0.5 rounded-full font-medium transition hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-divoc-navy focus-visible:ring-offset-1 ${STATUS_COLORS[s]}`}>
                               {STATUS_LABELS[s]}
                             </button>
                           ))}
@@ -289,14 +284,8 @@ export default function Choferes() {
           </div>
         </div>
 
-        {result && result.meta.totalPages > 1 && (
-          <div className="flex items-center justify-center gap-3 mt-6">
-            <button disabled={page === 1} onClick={() => setPage(p => p - 1)}
-              className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm disabled:opacity-40 hover:border-divoc-gold transition">Anterior</button>
-            <span className="text-sm text-slate-400">Página {page} de {result.meta.totalPages}</span>
-            <button disabled={page === result.meta.totalPages} onClick={() => setPage(p => p + 1)}
-              className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm disabled:opacity-40 hover:border-divoc-gold transition">Siguiente</button>
-          </div>
+        {result && (
+          <Pagination page={page} totalPages={result.meta.totalPages} onChange={setPage} />
         )}
       </div>
 

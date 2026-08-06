@@ -1,9 +1,10 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, useId } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Eye, EyeOff, AlertCircle } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 
 export default function Login() {
+  const fieldId = useId()
   const { login } = useAuth()
   const navigate = useNavigate()
 
@@ -64,27 +65,28 @@ export default function Login() {
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label className="block text-sm font-medium text-divoc-ink mb-1.5">
+              <label className="block text-sm font-medium text-divoc-ink mb-1.5" htmlFor={`${fieldId}-correo-electronico`}>
                 Correo electrónico
               </label>
-              <input
+              <input id={`${fieldId}-correo-electronico`}
                 type="email"
                 value={email}
                 onChange={e => setEmail(e.target.value)}
                 required
                 placeholder="usuario@divoc.mx"
                 className="w-full px-4 py-3 rounded-xl border border-black/10 bg-white text-divoc-ink
-                           placeholder-slate-300 focus:outline-none focus:ring-2 focus:ring-divoc-gold/40
+                           placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-divoc-navy
                            focus:border-divoc-gold transition text-sm"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-divoc-ink mb-1.5">
+              <label className="block text-sm font-medium text-divoc-ink mb-1.5" htmlFor={`${fieldId}-password`}>
                 Contraseña
               </label>
               <div className="relative">
                 <input
+                  id={`${fieldId}-password`}
                   type={showPwd ? 'text' : 'password'}
                   autoComplete="current-password"
                   value={password}
@@ -92,7 +94,7 @@ export default function Login() {
                   required
                   placeholder="••••••••"
                   className="w-full px-4 py-3 pr-11 rounded-xl border border-black/10 bg-white text-divoc-ink
-                             placeholder-slate-300 focus:outline-none focus:ring-2 focus:ring-divoc-gold/40
+                             placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-divoc-navy
                              focus:border-divoc-gold transition text-sm"
                 />
                 <button

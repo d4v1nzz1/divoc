@@ -16,6 +16,7 @@ import ExportButtons from '@/components/ui/ExportButtons'
 import Modal from '@/components/ui/Modal'
 import SkeletonRow from '@/components/ui/SkeletonRow'
 import EmptyState from '@/components/ui/EmptyState'
+import Pagination from '@/components/ui/Pagination'
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
 import { VEHICLE_EXPENSE_CATEGORIES, VEHICLE_EXPENSE_CATEGORY_LABELS } from '@divoc/shared-types'
@@ -196,7 +197,7 @@ function InterventionModal({
     }
   }
 
-  const input = 'w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-gold/40 text-divoc-ink'
+  const input = 'w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-navy text-divoc-ink'
   const label = 'block text-xs font-medium text-slate-500 mb-1'
   const finalized = record?.status === 'released' || record?.status === 'cancelled'
 
@@ -372,7 +373,7 @@ function ExpenseModal({
     }
   }
 
-  const input = 'w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-gold/40 text-divoc-ink'
+  const input = 'w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-navy text-divoc-ink'
   const label = 'block text-xs font-medium text-slate-500 mb-1'
 
   return (
@@ -630,7 +631,7 @@ export default function Patrimonial() {
             ))}
           </div>
           <select value={type} onChange={event => { setType(event.target.value); setPage(1) }}
-            className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-gold/40">
+            className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-navy">
             <option value="">Todos los tipos</option>
             {PATRIMONIAL_TYPES.map(item => <option key={item} value={item}>{PATRIMONIAL_TYPE_LABELS[item]}</option>)}
           </select>
@@ -703,18 +704,8 @@ export default function Patrimonial() {
           </div>
         </div>
 
-        {result && result.meta.totalPages > 1 && (
-          <div className="mt-6 flex items-center justify-center gap-3">
-            <button disabled={page === 1} onClick={() => setPage(current => current - 1)}
-              className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm disabled:opacity-40">
-              Anterior
-            </button>
-            <span className="text-sm text-slate-400">Página {page} de {result.meta.totalPages}</span>
-            <button disabled={page === result.meta.totalPages} onClick={() => setPage(current => current + 1)}
-              className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm disabled:opacity-40">
-              Siguiente
-            </button>
-          </div>
+        {result && (
+          <Pagination page={page} totalPages={result.meta.totalPages} onChange={setPage} />
         )}
 
         <div className="mt-8 mb-4 flex flex-wrap items-center gap-3">

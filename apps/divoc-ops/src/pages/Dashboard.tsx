@@ -8,6 +8,7 @@ import TopBar from '@/components/layout/TopBar'
 import KPICard from '@/components/ui/KPICard'
 import StatusBadge from '@/components/ui/StatusBadge'
 import Spinner from '@/components/ui/Spinner'
+import ErrorState from '@/components/ui/ErrorState'
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
 import type { KPIData } from '@/types'
@@ -20,7 +21,7 @@ function SectionHeader({ title, subtitle }: { title: string; subtitle?: string }
     <div className="flex items-center gap-3 mb-5">
       <span className="w-[3px] h-5 bg-divoc-gold rounded-full shrink-0" />
       <div>
-        <h3 className="text-xs font-bold uppercase tracking-widest text-divoc-gold">{title}</h3>
+        <h3 className="text-xs font-bold uppercase tracking-widest text-divoc-navy">{title}</h3>
         {subtitle && <p className="text-xs text-slate-400 mt-0.5">{subtitle}</p>}
       </div>
     </div>
@@ -52,6 +53,7 @@ export default function Dashboard() {
   const loadKpis = useCallback(() => {
     if (refreshing.current) return
     refreshing.current = true
+    setError('')
     api.dashboard.kpis()
       .then(setKpis)
       .catch(e => setError(e.message))
@@ -83,7 +85,12 @@ export default function Dashboard() {
   if (error || !kpis) return (
     <>
       <TopBar title="Dashboard" subtitle="Panorama de operaciones" />
-      <div className="p-8 text-red-500 text-sm">{error || 'Sin datos'}</div>
+      <div className="p-8">
+        <ErrorState
+          message={error || 'El servidor no devolvió información del panel.'}
+          onRetry={() => { setLoading(true); loadKpis() }}
+        />
+      </div>
     </>
   )
 
@@ -174,7 +181,7 @@ export default function Dashboard() {
                 </PieChart>
               </ResponsiveContainer>
             ) : (
-              <div className="flex flex-col items-center justify-center h-48 text-slate-300">
+              <div className="flex flex-col items-center justify-center h-48 text-slate-500">
                 <CalendarCheck className="w-10 h-10 mb-2" />
                 <p className="text-sm">Sin reservaciones activas</p>
               </div>
@@ -193,14 +200,14 @@ export default function Dashboard() {
             </div>
 
             {kpis.reservations.upcoming.length === 0 ? (
-              <div className="px-6 py-12 text-center text-slate-300 text-sm">
+              <div className="px-6 py-12 text-center text-slate-500 text-sm">
                 No hay reservaciones próximas confirmadas
               </div>
             ) : (
               <table className="w-full text-sm">
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-100">
-                    <th className="px-5 py-2.5 text-left text-xs font-bold uppercase tracking-widest text-divoc-gold w-8">#</th>
+                    <th className="px-5 py-2.5 text-left text-xs font-bold uppercase tracking-widest text-divoc-navy w-8">#</th>
                     <th className="px-3 py-2.5 text-left text-xs font-bold uppercase tracking-widest text-slate-400">Pasajero</th>
                     <th className="px-3 py-2.5 text-left text-xs font-bold uppercase tracking-widest text-slate-400 hidden md:table-cell">Ruta</th>
                     <th className="px-3 py-2.5 text-right text-xs font-bold uppercase tracking-widest text-slate-400">Hora</th>
@@ -211,7 +218,7 @@ export default function Dashboard() {
                   {kpis.reservations.upcoming.map((r, i) => (
                     <tr key={r.id} className={`border-b border-slate-50 hover:bg-slate-50 transition ${i % 2 === 0 ? 'bg-white' : 'bg-slate-50/50'}`}>
                       <td className="px-5 py-3">
-                        <span className="w-5 h-5 rounded-full bg-divoc-gold/10 text-divoc-gold text-xs font-bold flex items-center justify-center">
+                        <span className="w-5 h-5 rounded-full bg-divoc-gold/20 text-divoc-navy text-xs font-bold flex items-center justify-center">
                           {i + 1}
                         </span>
                       </td>
@@ -221,7 +228,7 @@ export default function Dashboard() {
                       </td>
                       <td className="px-3 py-3 hidden md:table-cell max-w-xs">
                         <p className="text-xs text-slate-500 truncate">{r.pickup}</p>
-                        <p className="text-xs text-slate-300 truncate">→ {r.dropoff}</p>
+                        <p className="text-xs text-slate-500 truncate">→ {r.dropoff}</p>
                       </td>
                       <td className="px-3 py-3 text-right">
                         <p className="text-sm font-bold text-divoc-navy tabular-nums">{fmt.time(r.scheduledAt)}</p>

@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useId } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Plus, Loader2, AlertCircle, TrendingDown, FileText, Calendar, Check, Pencil } from 'lucide-react'
 import TopBar from '@/components/layout/TopBar'
@@ -7,6 +7,7 @@ import Spinner from '@/components/ui/Spinner'
 import SkeletonRow from '@/components/ui/SkeletonRow'
 import EmptyState from '@/components/ui/EmptyState'
 import Modal from '@/components/ui/Modal'
+import Pagination from '@/components/ui/Pagination'
 import { useAuth } from '@/contexts/AuthContext'
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
@@ -64,6 +65,7 @@ function ClientModal({
   onClose: () => void
   onSaved: () => void
 }) {
+  const fieldId = useId()
   const { user } = useAuth()
   const isEdit = !!client
   const canEditTariffs = user?.role === 'admin'
@@ -155,7 +157,7 @@ function ClientModal({
     }
   }
 
-  const input = 'w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-gold/40 text-divoc-ink placeholder-slate-300'
+  const input = 'w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-navy text-divoc-ink placeholder-slate-400'
   const label = 'block text-xs font-medium text-slate-500 mb-1'
 
   return (
@@ -181,44 +183,44 @@ function ClientModal({
       {tab === 'info' && (
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <label className={label}>RFC *</label>
-            <input className={`${input} uppercase`} value={form.rfc} onChange={e => set('rfc', e.target.value.toUpperCase())} placeholder="XAXX010101000" />
+            <label className={label} htmlFor={`${fieldId}-rfc`}>RFC *</label>
+            <input id={`${fieldId}-rfc`} className={`${input} uppercase`} value={form.rfc} onChange={e => set('rfc', e.target.value.toUpperCase())} placeholder="XAXX010101000" />
           </div>
           <div>
-            <label className={label}>Nombre / Razón social *</label>
-            <input className={input} value={form.name} onChange={e => set('name', e.target.value)} placeholder="Empresa S.A. de C.V." />
+            <label className={label} htmlFor={`${fieldId}-nombre-razon-social`}>Nombre / Razón social *</label>
+            <input id={`${fieldId}-nombre-razon-social`} className={input} value={form.name} onChange={e => set('name', e.target.value)} placeholder="Empresa S.A. de C.V." />
           </div>
           <div className="col-span-2">
-            <label className={label}>Nombre comercial</label>
-            <input className={input} value={form.commercialName} onChange={e => set('commercialName', e.target.value)} placeholder="Como lo conocen" />
+            <label className={label} htmlFor={`${fieldId}-nombre-comercial`}>Nombre comercial</label>
+            <input id={`${fieldId}-nombre-comercial`} className={input} value={form.commercialName} onChange={e => set('commercialName', e.target.value)} placeholder="Como lo conocen" />
           </div>
           <div>
-            <label className={label}>Teléfono</label>
-            <input className={input} value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="(656) 000 0000" />
+            <label className={label} htmlFor={`${fieldId}-telefono`}>Teléfono</label>
+            <input id={`${fieldId}-telefono`} className={input} value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="(656) 000 0000" />
           </div>
           <div>
-            <label className={label}>Correo</label>
-            <input type="email" className={input} value={form.email} onChange={e => set('email', e.target.value)} placeholder="contacto@empresa.com" />
+            <label className={label} htmlFor={`${fieldId}-correo`}>Correo</label>
+            <input id={`${fieldId}-correo`} type="email" className={input} value={form.email} onChange={e => set('email', e.target.value)} placeholder="contacto@empresa.com" />
           </div>
           <div>
-            <label className={label}>Contacto principal</label>
-            <input className={input} value={form.contactName} onChange={e => set('contactName', e.target.value)} placeholder="Nombre del contacto" />
+            <label className={label} htmlFor={`${fieldId}-contacto-principal`}>Contacto principal</label>
+            <input id={`${fieldId}-contacto-principal`} className={input} value={form.contactName} onChange={e => set('contactName', e.target.value)} placeholder="Nombre del contacto" />
           </div>
           <div>
-            <label className={label}>Cargo</label>
-            <input className={input} value={form.contactRole} onChange={e => set('contactRole', e.target.value)} placeholder="Gerente de operaciones" />
+            <label className={label} htmlFor={`${fieldId}-cargo`}>Cargo</label>
+            <input id={`${fieldId}-cargo`} className={input} value={form.contactRole} onChange={e => set('contactRole', e.target.value)} placeholder="Gerente de operaciones" />
           </div>
           <div>
-            <label className={label}>Días de crédito</label>
-            <input type="number" min="0" max="365" className={input} value={form.creditDays} onChange={e => set('creditDays', e.target.value)} />
+            <label className={label} htmlFor={`${fieldId}-dias-de-credito`}>Días de crédito</label>
+            <input id={`${fieldId}-dias-de-credito`} type="number" min="0" max="365" className={input} value={form.creditDays} onChange={e => set('creditDays', e.target.value)} />
           </div>
           <div>
-            <label className={label}>Límite de crédito (MXN)</label>
-            <input type="number" min="0" step="0.01" className={input} value={form.creditLimit} onChange={e => set('creditLimit', e.target.value)} placeholder="50000" />
+            <label className={label} htmlFor={`${fieldId}-limite-de-credito-mxn`}>Límite de crédito (MXN)</label>
+            <input id={`${fieldId}-limite-de-credito-mxn`} type="number" min="0" step="0.01" className={input} value={form.creditLimit} onChange={e => set('creditLimit', e.target.value)} placeholder="50000" />
           </div>
           <div className="col-span-2">
-            <label className={label}>Términos de pago</label>
-            <input className={input} value={form.paymentTerms} onChange={e => set('paymentTerms', e.target.value)} placeholder="Ej. Transferencia a 30 días" />
+            <label className={label} htmlFor={`${fieldId}-terminos-de-pago`}>Términos de pago</label>
+            <input id={`${fieldId}-terminos-de-pago`} className={input} value={form.paymentTerms} onChange={e => set('paymentTerms', e.target.value)} placeholder="Ej. Transferencia a 30 días" />
           </div>
           <div className="col-span-2 flex items-center justify-between rounded-xl border border-slate-200 px-4 py-3">
             <div>
@@ -231,13 +233,13 @@ function ClientModal({
             </button>
           </div>
           <div className="col-span-2">
-            <label className={label}>Dirección</label>
-            <textarea rows={2} className={`${input} resize-none`} value={form.address} onChange={e => set('address', e.target.value)} placeholder="Dirección fiscal completa" />
+            <label className={label} htmlFor={`${fieldId}-direccion`}>Dirección</label>
+            <textarea id={`${fieldId}-direccion`} rows={2} className={`${input} resize-none`} value={form.address} onChange={e => set('address', e.target.value)} placeholder="Dirección fiscal completa" />
           </div>
           {isEdit && (
             <div>
-              <label className={label}>Estado</label>
-              <select className={input} value={form.active} onChange={e => set('active', e.target.value)}>
+              <label className={label} htmlFor={`${fieldId}-estado`}>Estado</label>
+              <select id={`${fieldId}-estado`} className={input} value={form.active} onChange={e => set('active', e.target.value)}>
                 <option value="true">Activo</option>
                 <option value="false">Inactivo</option>
               </select>
@@ -261,48 +263,48 @@ function ClientModal({
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-1">Contacto de cuentas por pagar</p>
           </div>
           <div>
-            <label className={label}>Nombre</label>
-            <input className={input} value={form.apContactName} onChange={e => set('apContactName', e.target.value)} placeholder="Nombre del responsable de pagos" />
+            <label className={label} htmlFor={`${fieldId}-nombre`}>Nombre</label>
+            <input id={`${fieldId}-nombre`} className={input} value={form.apContactName} onChange={e => set('apContactName', e.target.value)} placeholder="Nombre del responsable de pagos" />
           </div>
           <div>
-            <label className={label}>Puesto</label>
-            <input className={input} value={form.apContactRole} onChange={e => set('apContactRole', e.target.value)} placeholder="Ej. Analista de cuentas por pagar" />
+            <label className={label} htmlFor={`${fieldId}-puesto`}>Puesto</label>
+            <input id={`${fieldId}-puesto`} className={input} value={form.apContactRole} onChange={e => set('apContactRole', e.target.value)} placeholder="Ej. Analista de cuentas por pagar" />
           </div>
           <div>
-            <label className={label}>Teléfono</label>
-            <input className={input} value={form.apContactPhone} onChange={e => set('apContactPhone', e.target.value)} placeholder="(656) 000 0000" />
+            <label className={label} htmlFor={`${fieldId}-telefono-2`}>Teléfono</label>
+            <input id={`${fieldId}-telefono-2`} className={input} value={form.apContactPhone} onChange={e => set('apContactPhone', e.target.value)} placeholder="(656) 000 0000" />
           </div>
           <div>
-            <label className={label}>Correo</label>
-            <input type="email" className={input} value={form.apContactEmail} onChange={e => set('apContactEmail', e.target.value)} placeholder="cxp@empresa.com" />
+            <label className={label} htmlFor={`${fieldId}-correo-2`}>Correo</label>
+            <input id={`${fieldId}-correo-2`} type="email" className={input} value={form.apContactEmail} onChange={e => set('apContactEmail', e.target.value)} placeholder="cxp@empresa.com" />
           </div>
           <div>
-            <label className={label}>Área</label>
-            <input className={input} value={form.apContactArea} onChange={e => set('apContactArea', e.target.value)} placeholder="Ej. Finanzas / Contraloría" />
+            <label className={label} htmlFor={`${fieldId}-area`}>Área</label>
+            <input id={`${fieldId}-area`} className={input} value={form.apContactArea} onChange={e => set('apContactArea', e.target.value)} placeholder="Ej. Finanzas / Contraloría" />
           </div>
           <div>
-            <label className={label}>Días de recepción de facturas</label>
-            <input type="number" min="0" max="365" className={input} value={form.receptionDays} onChange={e => set('receptionDays', e.target.value)} placeholder="Ej. 5" />
+            <label className={label} htmlFor={`${fieldId}-dias-de-recepcion-de`}>Días de recepción de facturas</label>
+            <input id={`${fieldId}-dias-de-recepcion-de`} type="number" min="0" max="365" className={input} value={form.receptionDays} onChange={e => set('receptionDays', e.target.value)} placeholder="Ej. 5" />
           </div>
           <div className="col-span-2">
-            <label className={label}>Observaciones / organigrama de pagos</label>
-            <textarea rows={2} className={`${input} resize-none`} value={form.apNotes} onChange={e => set('apNotes', e.target.value)} placeholder="Notas administrativas sobre el proceso de cobranza" />
+            <label className={label} htmlFor={`${fieldId}-observaciones-organigrama-de-pagos`}>Observaciones / organigrama de pagos</label>
+            <textarea id={`${fieldId}-observaciones-organigrama-de-pagos`} rows={2} className={`${input} resize-none`} value={form.apNotes} onChange={e => set('apNotes', e.target.value)} placeholder="Notas administrativas sobre el proceso de cobranza" />
           </div>
 
           <div className="col-span-2 pt-2 border-t border-slate-100">
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-1 mt-3">Proceso interno de pago del cliente</p>
           </div>
           <div>
-            <label className={label}>A quién se envía la factura</label>
-            <input className={input} value={form.invoiceRecipient} onChange={e => set('invoiceRecipient', e.target.value)} />
+            <label className={label} htmlFor={`${fieldId}-a-quien-se-envia`}>A quién se envía la factura</label>
+            <input id={`${fieldId}-a-quien-se-envia`} className={input} value={form.invoiceRecipient} onChange={e => set('invoiceRecipient', e.target.value)} />
           </div>
           <div>
-            <label className={label}>Quién la autoriza</label>
-            <input className={input} value={form.invoiceAuthorizer} onChange={e => set('invoiceAuthorizer', e.target.value)} />
+            <label className={label} htmlFor={`${fieldId}-quien-la-autoriza`}>Quién la autoriza</label>
+            <input id={`${fieldId}-quien-la-autoriza`} className={input} value={form.invoiceAuthorizer} onChange={e => set('invoiceAuthorizer', e.target.value)} />
           </div>
           <div>
-            <label className={label}>Quién la paga</label>
-            <input className={input} value={form.invoicePayer} onChange={e => set('invoicePayer', e.target.value)} />
+            <label className={label} htmlFor={`${fieldId}-quien-la-paga`}>Quién la paga</label>
+            <input id={`${fieldId}-quien-la-paga`} className={input} value={form.invoicePayer} onChange={e => set('invoicePayer', e.target.value)} />
           </div>
 
           <div className="col-span-2 flex justify-end gap-3 pt-4 mt-2 border-t border-slate-100">
@@ -515,7 +517,7 @@ function TariffTab({ client, canEditTariffs }: { client: ClientDetail; canEditTa
                       const rate = rowRates.find(r => r.serviceType === st)
                       return (
                         <td key={st} className="px-1 py-1 text-right">
-                          {rate ? <TariffCell rate={rate} canEdit={canEditTariffs} onSaved={handleSaved} /> : <span className="text-slate-300">—</span>}
+                          {rate ? <TariffCell rate={rate} canEdit={canEditTariffs} onSaved={handleSaved} /> : <span className="text-slate-500">—</span>}
                         </td>
                       )
                     })}
@@ -579,9 +581,9 @@ export default function Clientes() {
         <div className="flex flex-wrap items-center gap-3 mb-6">
           <input type="search" placeholder="Buscar por nombre o RFC…"
             value={search} onChange={e => { setSearch(e.target.value); setPage(1) }}
-            className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm text-divoc-ink placeholder-slate-300 focus:outline-none focus:ring-2 focus:ring-divoc-gold/40 w-64" />
+            className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm text-divoc-ink placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-divoc-navy w-64" />
           <select value={active} onChange={e => { setActive(e.target.value as '' | 'true' | 'false'); setPage(1) }}
-            className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-gold/40">
+            className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-navy">
             <option value="">Todos</option>
             <option value="true">Activos</option>
             <option value="false">Inactivos</option>
@@ -638,14 +640,8 @@ export default function Clientes() {
           </div>
         </div>
 
-        {result && result.meta.totalPages > 1 && (
-          <div className="flex items-center justify-center gap-3 mt-6">
-            <button disabled={page === 1} onClick={() => setPage(p => p - 1)}
-              className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm disabled:opacity-40 hover:border-divoc-gold transition">Anterior</button>
-            <span className="text-sm text-slate-400">Página {page} de {result.meta.totalPages}</span>
-            <button disabled={page === result.meta.totalPages} onClick={() => setPage(p => p + 1)}
-              className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm disabled:opacity-40 hover:border-divoc-gold transition">Siguiente</button>
-          </div>
+        {result && (
+          <Pagination page={page} totalPages={result.meta.totalPages} onChange={setPage} />
         )}
       </div>
 

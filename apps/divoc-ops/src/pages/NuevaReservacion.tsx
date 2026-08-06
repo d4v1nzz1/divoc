@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import TopBar from '@/components/layout/TopBar'
 import { ItineraryBuilder, type SegmentWithEstimate, type TariffRateLike } from '@divoc/ui'
@@ -7,10 +7,19 @@ import {
   PAYMENT_TYPES, PAYMENT_TYPE_LABELS,
   type PaymentType,
 } from '@divoc/shared-types'
+import { InlineError } from '@/components/ui/ErrorState'
 import { api } from '@/lib/api'
 import type { PassengerSummary, ClientSummary } from '@/types'
 
-const CHANNELS = ['web','whatsapp','phone','email','in_person']
+const CHANNELS = ['web','whatsapp','phone','email','in_person'] as const
+// UX-086: the UI is in Spanish; never surface raw API identifiers to the operator.
+const CHANNEL_LABELS: Record<string, string> = {
+  web: 'Sitio web',
+  whatsapp: 'WhatsApp',
+  phone: 'Teléfono',
+  email: 'Correo electrónico',
+  in_person: 'Presencial',
+}
 
 interface ManifestPassengerDraft {
   key: string
@@ -52,6 +61,17 @@ export default function NuevaReservacion() {
   })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // Errors render next to the block that raised them, not at the bottom of the page.
+  const [passengerError, setPassengerError] = useState('')
+  const [passengerLookupError, setPassengerLookupError] = useState('')
+  const [clientLookupError, setClientLookupError] = useState('')
+  const passengerNameRef = useRef<HTMLInputElement>(null)
+
+  function reportPassengerError(message: string) {
+    setPassengerError(message)
+    passengerNameRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    passengerNameRef.current?.focus({ preventScroll: true })
+  }
 
   // Passenger autocomplete — select an existing passenger or keep typing to create a one-off
   useEffect(() => {
@@ -61,8 +81,13 @@ export default function NuevaReservacion() {
     }
     const timer = setTimeout(() => {
       api.passengers.list({ search: passengerName.trim(), limit: 5 })
-        .then(r => { setPassengerSuggestions(r.data); setShowPassengerSuggestions(true); setPassengerActiveIndex(-1) })
-        .catch(() => {})
+        .then(r => { setPassengerSuggestions(r.data); setShowPassengerSuggestions(true); setPassengerActiveIndex(-1); setPassengerLookupError('') })
+        .catch((e: Error) => {
+          // Without this notice a failed lookup looks exactly like "no matches",
+          // and the operator ends up creating a duplicate passenger.
+          setPassengerSuggestions([])
+          setPassengerLookupError(`No se pudo consultar el directorio de pasajeros: ${e.message}`)
+        })
     }, 300)
     return () => clearTimeout(timer)
   }, [passengerName, passengerId])
@@ -80,11 +105,11 @@ export default function NuevaReservacion() {
   function addPassengerToManifest() {
     const name = passengerName.trim()
     if (name.length < 2) {
-      setError('Capture el nombre del pasajero antes de agregarlo al servicio.')
+      reportPassengerError('Capture el nombre del pasajero antes de agregarlo al servicio.')
       return
     }
     if (manifest.some(item => passengerId ? item.passengerId === passengerId : item.name.toLocaleLowerCase('es-MX') === name.toLocaleLowerCase('es-MX'))) {
-      setError('Este pasajero ya forma parte del servicio.')
+      reportPassengerError('Este pasajero ya forma parte del servicio.')
       return
     }
     setManifest(current => [...current, {
@@ -98,6 +123,7 @@ export default function NuevaReservacion() {
     setPassengerName('')
     setPassengerPhone('')
     setPassengerEmail('')
+    setPassengerError('')
     setError('')
   }
 
@@ -136,8 +162,11 @@ export default function NuevaReservacion() {
     }
     const timer = setTimeout(() => {
       api.clients.list({ search: clientName.trim(), limit: 5 })
-        .then(r => { setClientSuggestions(r.data); setShowClientSuggestions(true); setClientActiveIndex(-1) })
-        .catch(() => {})
+        .then(r => { setClientSuggestions(r.data); setShowClientSuggestions(true); setClientActiveIndex(-1); setClientLookupError('') })
+        .catch((e: Error) => {
+          setClientSuggestions([])
+          setClientLookupError(`No se pudo consultar el catálogo de clientes: ${e.message}`)
+        })
     }, 300)
     return () => clearTimeout(timer)
   }, [clientName, clientId])
@@ -193,7 +222,7 @@ export default function NuevaReservacion() {
 
   async function handleConfirm(segments: SegmentWithEstimate[]) {
     if (manifest.length === 0) {
-      setError('Agregue al menos un pasajero al servicio.')
+      reportPassengerError('Agregue al menos un pasajero al servicio.')
       return
     }
     const manifestKeys = new Set(manifest.map(passenger => passenger.key))
@@ -202,7 +231,7 @@ export default function NuevaReservacion() {
       setError('Todos los tramos deben tener al menos un pasajero vigente asignado.')
       return
     }
-    setBusy(true); setError('')
+    setBusy(true); setError(''); setPassengerError('')
     try {
       const reservations = segments.map(seg => {
         const primary = manifest.find(passenger => passenger.key === seg.passengerKeys[0])!
@@ -216,9 +245,15 @@ export default function NuevaReservacion() {
           pickup: seg.pickup,
           pickupLat: seg.pickupLat ?? undefined,
           pickupLng: seg.pickupLng ?? undefined,
+          pickupCountryCode: seg.pickupCountryCode ?? undefined,
+          pickupPlaceId: seg.pickupPlaceId ?? undefined,
+          pickupVerificationToken: seg.pickupVerificationToken ?? undefined,
           dropoff: seg.dropoff,
           dropoffLat: seg.dropoffLat ?? undefined,
           dropoffLng: seg.dropoffLng ?? undefined,
+          dropoffCountryCode: seg.dropoffCountryCode ?? undefined,
+          dropoffPlaceId: seg.dropoffPlaceId ?? undefined,
+          dropoffVerificationToken: seg.dropoffVerificationToken ?? undefined,
           scheduledAt: new Date(`${seg.date}T${seg.time}:00`).toISOString(),
           passengers: seg.passengerKeys.length,
           passengerKeys: seg.passengerKeys,
@@ -228,6 +263,7 @@ export default function NuevaReservacion() {
           channel,
           clientId: clientId || undefined,
           category: seg.category || undefined,
+          requestedVehicleClass: seg.vehicleClass || undefined,
           dispositionHours: seg.dispositionHours || undefined,
           waitingHours: seg.waitingHours || undefined,
           paymentType,
@@ -243,7 +279,7 @@ export default function NuevaReservacion() {
     }
   }
 
-  const inputClass = 'w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-gold/40 text-divoc-ink placeholder-slate-300'
+  const inputClass = 'w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-navy text-divoc-ink placeholder-slate-400'
   const labelClass = 'block text-xs font-medium text-slate-500 mb-1'
   const today = new Date().toISOString().slice(0, 10)
 
@@ -253,11 +289,18 @@ export default function NuevaReservacion() {
       <div className="p-8">
         <div className="space-y-6">
           <div className="rounded-2xl border border-slate-200 p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-3">Pasajero y cliente</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-3">Pasajero y cliente</p>
+            {passengerError && (
+              <div role="alert" className="mb-3 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-800">
+                {passengerError}
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-4">
               <div className="col-span-2 relative">
-                <label className={labelClass}>Nombre del pasajero *</label>
+                <label className={labelClass} htmlFor="passenger-name">Nombre del pasajero *</label>
                 <input
+                  id="passenger-name"
+                  ref={passengerNameRef}
                   className={inputClass}
                   value={passengerName}
                   onChange={e => { setPassengerName(e.target.value); if (passengerId) setPassengerId('') }}
@@ -269,6 +312,7 @@ export default function NuevaReservacion() {
                   aria-autocomplete="list"
                   placeholder="Nombre completo — escribe para buscar pasajeros existentes"
                 />
+                {passengerLookupError && <InlineError className="mt-1" message={passengerLookupError} />}
                 {passengerId && (
                   <span className="absolute right-3 top-8 text-[11px] font-medium text-emerald-600">Pasajero vinculado</span>
                 )}
@@ -287,12 +331,12 @@ export default function NuevaReservacion() {
                 )}
               </div>
               <div>
-                <label className={labelClass}>Teléfono</label>
-                <input className={inputClass} value={passengerPhone} onChange={e => setPassengerPhone(e.target.value)} placeholder="(656) 000 0000" />
+                <label className={labelClass} htmlFor="passenger-phone">Teléfono</label>
+                <input id="passenger-phone" className={inputClass} value={passengerPhone} onChange={e => setPassengerPhone(e.target.value)} placeholder="(656) 000 0000" />
               </div>
               <div>
-                <label className={labelClass}>Correo</label>
-                <input type="email" className={inputClass} value={passengerEmail} onChange={e => setPassengerEmail(e.target.value)} placeholder="correo@empresa.com" />
+                <label className={labelClass} htmlFor="passenger-email">Correo</label>
+                <input id="passenger-email" type="email" className={inputClass} value={passengerEmail} onChange={e => setPassengerEmail(e.target.value)} placeholder="correo@empresa.com" />
               </div>
               <div className="col-span-2 flex justify-end">
                 <button type="button" onClick={addPassengerToManifest}
@@ -301,11 +345,11 @@ export default function NuevaReservacion() {
                 </button>
               </div>
               <div className="col-span-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
                   Padrón del servicio · {manifest.length} pasajero{manifest.length === 1 ? '' : 's'}
                 </p>
                 {manifest.length === 0 ? (
-                  <p className="text-sm text-slate-400">Agregue los pasajeros antes de construir los tramos.</p>
+                  <p className="text-sm text-slate-500">Agregue los pasajeros antes de construir los tramos.</p>
                 ) : (
                   <div className="flex flex-wrap gap-2">
                     {manifest.map(passenger => (
@@ -320,8 +364,9 @@ export default function NuevaReservacion() {
                 )}
               </div>
               <div className="relative">
-                <label className={labelClass}>Empresa / cliente</label>
+                <label className={labelClass} htmlFor="client-name">Empresa / cliente</label>
                 <input
+                  id="client-name"
                   className={inputClass}
                   value={clientName}
                   onChange={e => { setClientName(e.target.value); if (clientId) { setClientId(''); setTariff({ rateGroupId: null, rates: [] }) } }}
@@ -333,6 +378,7 @@ export default function NuevaReservacion() {
                   aria-autocomplete="list"
                   placeholder="Escribe para buscar clientes corporativos"
                 />
+                {clientLookupError && <InlineError className="mt-1" message={clientLookupError} />}
                 {clientId && (
                   <span className="absolute right-3 top-8 text-[11px] font-medium text-emerald-600">
                     {tariff.rateGroupId ? 'Con tarifario' : 'Sin tarifario'}
@@ -353,17 +399,18 @@ export default function NuevaReservacion() {
                 )}
               </div>
               <div>
-                <label className={labelClass}>Canal</label>
-                <select className={inputClass} value={channel} onChange={e => setChannel(e.target.value)}>
-                  {CHANNELS.map(c => <option key={c} value={c}>{c}</option>)}
+                <label className={labelClass} htmlFor="reservation-channel">Canal</label>
+                <select id="reservation-channel" className={inputClass} value={channel} onChange={e => setChannel(e.target.value)}>
+                  {CHANNELS.map(c => <option key={c} value={c}>{CHANNEL_LABELS[c] ?? c}</option>)}
                 </select>
               </div>
               <div className="col-span-2">
-                <label className={labelClass}>Forma de pago</label>
-                <div className="flex flex-wrap gap-2">
+                <p className={labelClass} id="payment-type-label">Forma de pago</p>
+                <div role="group" aria-labelledby="payment-type-label" className="flex flex-wrap gap-2">
                   {PAYMENT_TYPES.map(pt => (
                     <button key={pt} type="button" onClick={() => setPaymentType(pt)}
-                      className={`px-3 py-1.5 rounded-lg text-sm border transition ${
+                      aria-pressed={paymentType === pt}
+                      className={`px-3 py-1.5 rounded-lg text-sm border transition focus:outline-none focus-visible:ring-2 focus-visible:ring-divoc-navy focus-visible:ring-offset-1 ${
                         paymentType === pt ? 'bg-divoc-navy text-white border-divoc-navy' : 'border-slate-200 text-divoc-ink hover:border-divoc-gold'
                       }`}>
                       {PAYMENT_TYPE_LABELS[pt]}
@@ -372,8 +419,8 @@ export default function NuevaReservacion() {
                 </div>
               </div>
               <div className="col-span-2">
-                <label className={labelClass}>Notas internas (aplican a todos los tramos, no visibles al cliente)</label>
-                <textarea rows={2} className={`${inputClass} resize-none`} value={internalNotes} onChange={e => setInternalNotes(e.target.value)} placeholder="Observaciones internas…" />
+                <label className={labelClass} htmlFor="internal-notes">Notas internas (aplican a todos los tramos, no visibles al cliente)</label>
+                <textarea id="internal-notes" rows={2} className={`${inputClass} resize-none`} value={internalNotes} onChange={e => setInternalNotes(e.target.value)} placeholder="Observaciones internas…" />
               </div>
             </div>
           </div>

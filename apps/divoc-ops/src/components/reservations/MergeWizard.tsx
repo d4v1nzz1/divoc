@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, useId } from 'react'
 import { ArrowDown, ArrowUp, Loader2, X } from 'lucide-react'
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
@@ -134,6 +134,7 @@ export default function MergeWizard({
   onClose: () => void
   onMerged: () => Promise<void>
 }) {
+  const fieldId = useId()
   const targets = useMemo(
     () => targetSegmentId
       ? itinerary.segments.filter(segment => segment.id === targetSegmentId)
@@ -312,8 +313,8 @@ export default function MergeWizard({
         <div className="flex-1 space-y-5 overflow-y-auto p-6">
           {error && <p className="rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">{error}</p>}
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-500">Servicio secundario</label>
-            <select className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+            <label className="mb-1 block text-xs font-medium text-slate-500" htmlFor={`${fieldId}-servicio-secundario`}>Servicio secundario</label>
+            <select id={`${fieldId}-servicio-secundario`} className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
               value={candidateId} onChange={event => selectCandidate(event.target.value)}>
               <option value="">Seleccione un servicio compatible…</option>
               {candidates.map(item => <option key={item.id} value={item.id}>{item.folio} · {item.reservations.length} tramos</option>)}
@@ -331,8 +332,8 @@ export default function MergeWizard({
                     <p className="text-xs text-slate-500">{fmt.datetime(target.scheduledAt)} · {target.pickup} → {target.dropoff}</p>
                   </div>
                   <div>
-                    <label className="text-xs uppercase text-slate-400">Tramo a absorber</label>
-                    <select className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm"
+                    <label className="text-xs uppercase text-slate-400" htmlFor={`${fieldId}-tramo-a-absorber`}>Tramo a absorber</label>
+                    <select id={`${fieldId}-tramo-a-absorber`} className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm"
                       value={config?.sourceId ?? ''} onChange={event => setSource(target, event.target.value)}>
                       <option value="">Sin pareja</option>
                       {candidate.reservations.map(item => (
@@ -345,8 +346,8 @@ export default function MergeWizard({
                   <>
                     <div className="grid gap-3 md:grid-cols-3">
                       <div>
-                        <label className="mb-1 block text-xs text-slate-500">Unidad obligatoria</label>
-                        <select className="w-full rounded-lg border border-slate-200 px-2 py-2 text-sm"
+                        <label className="mb-1 block text-xs text-slate-500" htmlFor={`${fieldId}-unidad-obligatoria`}>Unidad obligatoria</label>
+                        <select id={`${fieldId}-unidad-obligatoria`} className="w-full rounded-lg border border-slate-200 px-2 py-2 text-sm"
                           value={config.vehicleId} onChange={event => updateSetting(target.id, { vehicleId: event.target.value })}>
                           <option value="">Seleccione…</option>
                           {vehicles.map(vehicle => (
@@ -357,18 +358,18 @@ export default function MergeWizard({
                         </select>
                       </div>
                       <div>
-                        <label className="mb-1 block text-xs text-slate-500">Chofer</label>
-                        <select className="w-full rounded-lg border border-slate-200 px-2 py-2 text-sm"
+                        <label className="mb-1 block text-xs text-slate-500" htmlFor={`${fieldId}-chofer`}>Chofer</label>
+                        <select id={`${fieldId}-chofer`} className="w-full rounded-lg border border-slate-200 px-2 py-2 text-sm"
                           value={config.driverId} onChange={event => updateSetting(target.id, { driverId: event.target.value })}>
                           <option value="">Pendiente de chofer</option>
                           {drivers.map(driver => <option key={driver.id} value={driver.id}>{driver.name}</option>)}
                         </select>
                       </div>
                       <div>
-                        <label className="mb-1 block text-xs text-slate-500">
+                        <label className="mb-1 block text-xs text-slate-500" htmlFor={`${fieldId}-presupuesto-nuevo-originales-fmt`}>
                           Presupuesto nuevo · originales {fmt.currencyDecimal(String(Number(target.budgetAmount ?? 0) + Number(source.budgetAmount ?? 0)))}
                         </label>
-                        <input type="number" min={0} step="0.01"
+                        <input id={`${fieldId}-presupuesto-nuevo-originales-fmt`} type="number" min={0} step="0.01"
                           className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
                           value={config.budgetAmount}
                           onChange={event => updateSetting(target.id, { budgetAmount: event.target.value })} />

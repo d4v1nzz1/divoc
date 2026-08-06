@@ -143,7 +143,7 @@ export default function Sidebar() {
             <button
               onClick={handleLogout}
               title="Cerrar sesión"
-              className="text-slate-300 hover:text-slate-600 transition"
+              className="text-slate-500 hover:text-divoc-navy transition"
             >
               <LogOut className="w-4 h-4" />
             </button>

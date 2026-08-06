@@ -103,7 +103,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
             <p className="text-sm font-semibold text-divoc-ink">{toast.title}</p>
             <p className="mt-1 text-xs text-slate-500">{toast.message}</p>
           </button>
-          <button onClick={() => setToast(null)} className="text-slate-300 hover:text-slate-500">
+          <button onClick={() => setToast(null)} className="text-slate-500 hover:text-divoc-ink">
             <X className="h-4 w-4" />
           </button>
         </div>

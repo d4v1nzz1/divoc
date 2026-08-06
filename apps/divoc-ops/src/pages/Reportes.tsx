@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useId } from 'react'
 import { BarChart2, Download, Loader2 } from 'lucide-react'
 import TopBar from '@/components/layout/TopBar'
 import { api } from '@/lib/api'
@@ -61,6 +61,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 }
 
 export default function Reportes() {
+  const fieldId = useId()
   const { user } = useAuth()
   const [catalog, setCatalog] = useState<ExportCatalogItem[]>([])
   const [type, setType] = useState<ReportType>('trips')
@@ -144,7 +145,7 @@ export default function Reportes() {
     return Object.entries(tripsReport.byCategory).sort(([, a], [, b]) => b - a)
   }, [tripsReport])
 
-  const input = 'rounded-xl border border-black/10 bg-white px-4 py-2 text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-gold/40'
+  const input = 'rounded-xl border border-black/10 bg-white px-4 py-2 text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-navy'
   function exportParamsFor(item: ExportCatalogItem): Record<string, string> {
     const params: Record<string, string> = {}
     if (item.filters.includes('from')) params.from = toIso(from)
@@ -194,8 +195,8 @@ export default function Reportes() {
         <div className="mb-6 rounded-2xl bg-white p-5 shadow-lux">
           <div className="flex flex-wrap items-end gap-3">
             <div>
-              <label className="mb-1 block text-xs text-slate-500">Tipo de reporte</label>
-              <select className={input} value={type} onChange={e => { setType(e.target.value as ReportType); clearReports() }}>
+              <label className="mb-1 block text-xs text-slate-500" htmlFor={`${fieldId}-tipo-de-reporte`}>Tipo de reporte</label>
+              <select id={`${fieldId}-tipo-de-reporte`} className={input} value={type} onChange={e => { setType(e.target.value as ReportType); clearReports() }}>
                 <option value="trips">Viajes</option>
                 <option value="revenue">Ingresos</option>
                 <option value="fuel">Combustible</option>
@@ -214,18 +215,18 @@ export default function Reportes() {
             </div>
 
             <div>
-              <label className="mb-1 block text-xs text-slate-500">Desde</label>
-              <input type="date" className={input} value={from} onChange={e => { setFrom(e.target.value); setPreset('custom') }} />
+              <label className="mb-1 block text-xs text-slate-500" htmlFor={`${fieldId}-desde`}>Desde</label>
+              <input id={`${fieldId}-desde`} type="date" className={input} value={from} onChange={e => { setFrom(e.target.value); setPreset('custom') }} />
             </div>
             <div>
-              <label className="mb-1 block text-xs text-slate-500">Hasta</label>
-              <input type="date" className={input} value={to} onChange={e => { setTo(e.target.value); setPreset('custom') }} />
+              <label className="mb-1 block text-xs text-slate-500" htmlFor={`${fieldId}-hasta`}>Hasta</label>
+              <input id={`${fieldId}-hasta`} type="date" className={input} value={to} onChange={e => { setTo(e.target.value); setPreset('custom') }} />
             </div>
 
             {type === 'trips' && (
               <div>
-                <label className="mb-1 block text-xs text-slate-500">Categoría</label>
-                <select className={input} value={category} onChange={e => setCategory(e.target.value)}>
+                <label className="mb-1 block text-xs text-slate-500" htmlFor={`${fieldId}-categoria`}>Categoría</label>
+                <select id={`${fieldId}-categoria`} className={input} value={category} onChange={e => setCategory(e.target.value)}>
                   <option value="">Todas</option>
                   {Object.entries(TRIP_CATEGORY_LABELS).map(([value, label]) => (
                     <option key={value} value={value}>{label}</option>
@@ -236,8 +237,8 @@ export default function Reportes() {
 
             {(type === 'trips' || type === 'revenue' || type === 'fuel') && (
               <div>
-                <label className="mb-1 block text-xs text-slate-500">Chofer</label>
-                <select className={input} value={driverId} onChange={e => setDriverId(e.target.value)}>
+                <label className="mb-1 block text-xs text-slate-500" htmlFor={`${fieldId}-chofer`}>Chofer</label>
+                <select id={`${fieldId}-chofer`} className={input} value={driverId} onChange={e => setDriverId(e.target.value)}>
                   <option value="">Todos</option>
                   {drivers.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
                 </select>
@@ -246,8 +247,8 @@ export default function Reportes() {
 
             {(type === 'trips' || type === 'revenue' || type === 'fuel' || type === 'vehicle') && (
               <div>
-                <label className="mb-1 block text-xs text-slate-500">Unidad</label>
-                <select className={input} value={vehicleId} onChange={e => setVehicleId(e.target.value)}>
+                <label className="mb-1 block text-xs text-slate-500" htmlFor={`${fieldId}-unidad`}>Unidad</label>
+                <select id={`${fieldId}-unidad`} className={input} value={vehicleId} onChange={e => setVehicleId(e.target.value)}>
                   <option value="">{type === 'vehicle' ? '— Seleccionar —' : 'Todas'}</option>
                   {vehicles.map(v => <option key={v.id} value={v.id}>{v.plate} — {v.brand} {v.model}</option>)}
                 </select>
@@ -256,8 +257,8 @@ export default function Reportes() {
 
             {type === 'passenger' && (
               <div>
-                <label className="mb-1 block text-xs text-slate-500">Pasajero</label>
-                <select className={input} value={passengerId} onChange={e => setPassengerId(e.target.value)}>
+                <label className="mb-1 block text-xs text-slate-500" htmlFor={`${fieldId}-pasajero`}>Pasajero</label>
+                <select id={`${fieldId}-pasajero`} className={input} value={passengerId} onChange={e => setPassengerId(e.target.value)}>
                   <option value="">— Seleccionar —</option>
                   {passengers.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>

@@ -13,6 +13,9 @@ import StatusBadge from '@/components/ui/StatusBadge'
 import Modal from '@/components/ui/Modal'
 import SkeletonRow from '@/components/ui/SkeletonRow'
 import EmptyState from '@/components/ui/EmptyState'
+import Pagination from '@/components/ui/Pagination'
+import ErrorState from '@/components/ui/ErrorState'
+import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
 import { INVOICE_STATUSES, INVOICE_STATUS_LABELS, PAYMENT_METHOD_LABELS, REMINDER_CHANNELS } from '@divoc/shared-types'
@@ -153,7 +156,7 @@ function NewInvoiceModal({
     }
   }
 
-  const input = 'w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-gold/40 text-divoc-ink'
+  const input = 'w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-navy text-divoc-ink'
   const label = 'block text-xs font-medium text-slate-500 mb-1'
 
   return (
@@ -262,6 +265,9 @@ function NewInvoiceModal({
 
 function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => void; onUpdated: () => void }) {
   const [invoice, setInvoice] = useState<InvoiceDetail | null>(null)
+  // UX-051: changing an invoice status moves receivables and cannot be undone from
+  // this screen, so it is confirmed first.
+  const [pendingAction, setPendingAction] = useState<'paid' | 'overdue' | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -337,7 +343,7 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
   if (loading) return <Modal title="Factura" onClose={onClose}><p className="py-12 text-center text-sm text-slate-400">Cargando…</p></Modal>
   if (!invoice) return <Modal title="Error" onClose={onClose}><p className="text-sm text-red-500">{error}</p></Modal>
 
-  const input = 'w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-gold/40 text-divoc-ink'
+  const input = 'w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-navy text-divoc-ink'
   const balance = Number(invoice.amount) - Number(invoice.amountPaid)
 
   return (
@@ -485,18 +491,40 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
 
       <div className="flex flex-wrap justify-end gap-3 border-t border-slate-100 pt-4">
         {invoice.status === 'emitted' && (
-          <button onClick={markOverdue} disabled={busy}
+          <button onClick={() => setPendingAction('overdue')} disabled={busy}
             className="rounded-xl border border-red-200 px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50 disabled:opacity-50">
             Marcar vencida
           </button>
         )}
         {invoice.status !== 'paid' && invoice.status !== 'cancelled' && (
-          <button onClick={markPaid} disabled={busy}
+          <button onClick={() => setPendingAction('paid')} disabled={busy}
             className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">
             <CheckCircle2 className="h-4 w-4" /> Marcar pagada
           </button>
         )}
       </div>
+
+      {pendingAction === 'overdue' && (
+        <ConfirmDialog
+          title="Marcar la factura como vencida"
+          description={`La factura ${invoice.folio ?? invoice.id.slice(0, 8)} de ${invoice.client.name} quedará registrada como vencida y entrará al seguimiento de cobranza. Esta acción no se revierte desde esta pantalla.`}
+          confirmLabel="Marcar vencida"
+          busy={busy}
+          onCancel={() => setPendingAction(null)}
+          onConfirm={() => { setPendingAction(null); markOverdue() }}
+        />
+      )}
+      {pendingAction === 'paid' && (
+        <ConfirmDialog
+          title="Marcar la factura como pagada"
+          description={`Confirme que recibió el pago de ${fmt.currencyDecimal(invoice.amount)} de ${invoice.client.name}. El saldo se dará por liquidado y la acción no se revierte desde esta pantalla.`}
+          confirmLabel="Confirmar pago"
+          tone="default"
+          busy={busy}
+          onCancel={() => setPendingAction(null)}
+          onConfirm={() => { setPendingAction(null); markPaid() }}
+        />
+      )}
     </Modal>
   )
 }
@@ -556,7 +584,7 @@ export default function Facturacion() {
 
         <div className="mb-6 flex flex-wrap items-center gap-3">
           <select value={status} onChange={e => { setStatus(e.target.value); setPage(1) }}
-            className="rounded-xl border border-black/10 bg-white px-4 py-2 text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-gold/40">
+            className="rounded-xl border border-black/10 bg-white px-4 py-2 text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-navy">
             <option value="">Todos los estados</option>
             {INVOICE_STATUSES.map(s => <option key={s} value={s}>{INVOICE_STATUS_LABELS[s]}</option>)}
           </select>
@@ -580,7 +608,7 @@ export default function Facturacion() {
               {loading
                 ? <SkeletonRow cols={6} />
                 : error
-                ? <tbody><tr><td colSpan={6} className="p-8 text-center text-sm text-red-500">{error}</td></tr></tbody>
+                ? <tbody><tr><td colSpan={6} className="p-8"><ErrorState message={error} onRetry={load} /></td></tr></tbody>
                 : !result?.data.length
                 ? <EmptyState title="Sin facturas" subtitle="Las facturas creadas a partir de servicios completados aparecerán aquí." />
                 : <tbody className="divide-y divide-slate-50">
@@ -604,14 +632,8 @@ export default function Facturacion() {
           </div>
         </div>
 
-        {result && result.meta.totalPages > 1 && (
-          <div className="mt-6 flex items-center justify-center gap-3">
-            <button disabled={page === 1} onClick={() => setPage(p => p - 1)}
-              className="rounded-xl border border-black/10 bg-white px-4 py-2 text-sm disabled:opacity-40 hover:border-divoc-gold">Anterior</button>
-            <span className="text-sm text-slate-400">Página {page} de {result.meta.totalPages}</span>
-            <button disabled={page === result.meta.totalPages} onClick={() => setPage(p => p + 1)}
-              className="rounded-xl border border-black/10 bg-white px-4 py-2 text-sm disabled:opacity-40 hover:border-divoc-gold">Siguiente</button>
-          </div>
+        {result && (
+          <Pagination page={page} totalPages={result.meta.totalPages} onChange={setPage} />
         )}
       </div>
 

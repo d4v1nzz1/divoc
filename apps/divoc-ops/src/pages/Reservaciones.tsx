@@ -1,8 +1,8 @@
-import { Fragment, useEffect, useMemo, useRef, useState, useCallback } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, useCallback, useId } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Plus, RefreshCw, X, Loader2, CheckCircle, UserCheck, Play, Flag, Ban, AlertCircle, Link2, Copy, Clock, Pencil, Save, ChevronDown, ChevronLeft, ChevronRight, CalendarDays, MapPin, Car, Mail } from 'lucide-react'
 import TopBar from '@/components/layout/TopBar'
-import StatusBadge from '@/components/ui/StatusBadge'
+import StatusBadge, { RESERVATION_STATUS_LABELS } from '@/components/ui/StatusBadge'
 import Spinner from '@/components/ui/Spinner'
 import Drawer from '@/components/ui/Drawer'
 import AuthorizedAmountEditor from '@/components/ui/AuthorizedAmountEditor'
@@ -12,8 +12,8 @@ import { ActionButton, PdfButton, ServiceFinancialBreakdown } from '@divoc/ui'
 import {
   DISPOSITION_HOURS_OPTIONS,
   PAYMENT_TYPES,
+  BOOKABLE_TRIP_CATEGORIES,
   TRIP_CATEGORY_LABELS,
-  TRIP_CATEGORIES,
   PAYMENT_METHODS, PAYMENT_METHOD_LABELS, PAYMENT_TYPE_LABELS,
   updateReservationSchema,
   type PaymentType,
@@ -43,6 +43,7 @@ import type {
 import { useOpsSocket } from '@/contexts/RealtimeContext'
 import { useNotifications } from '@/contexts/NotificationsContext'
 import { NotificationCard } from '@/components/layout/NotificationCenter'
+import Pagination from '@/components/ui/Pagination'
 
 function formatWaitingElapsed(ms: number): string {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000))
@@ -82,11 +83,8 @@ function WaitingTimeBadge({ sessionType, sessionStartedAt, marksCount }: {
 
 const STATUSES = ['pending','confirmed','assigned','in_progress','completed','cancelled','no_show','merged']
 
-const STATUS_LABELS: Record<string, string> = {
-  pending: 'Pendiente', confirmed: 'Confirmada', assigned: 'Asignada',
-  in_progress: 'En curso', completed: 'Completada', cancelled: 'Cancelada', no_show: 'No presentó',
-  merged: 'Fusionada',
-}
+// Labels come from StatusBadge so filter options never drift from the badges.
+const STATUS_LABELS = RESERVATION_STATUS_LABELS
 
 const PAYMENT_TYPE_CLASSES: Record<PaymentType, string> = {
   cxc: 'bg-slate-100 text-slate-600',
@@ -156,6 +154,7 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
   vehicles: VehicleSummary[]
   drivers: DriverSummary[]
 }) {
+  const fieldId = useId()
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState('')
   const [expandedSegments, setExpandedSegments] = useState<Set<string>>(new Set())
@@ -359,8 +358,8 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
         <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
           <div className="flex flex-wrap items-end gap-2">
             <div className="min-w-[220px] flex-1">
-              <label className="mb-1 block text-xs font-medium text-slate-500">Agregar pasajero de una sola ocasión</label>
-              <input value={newPassengerName} onChange={event => setNewPassengerName(event.target.value)}
+              <label className="mb-1 block text-xs font-medium text-slate-500" htmlFor={`${fieldId}-agregar-pasajero-de-una`}>Agregar pasajero de una sola ocasión</label>
+              <input id={`${fieldId}-agregar-pasajero-de-una`} value={newPassengerName} onChange={event => setNewPassengerName(event.target.value)}
                 className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" placeholder="Nombre completo" />
             </div>
             <button type="button" onClick={addDraftPassenger}
@@ -719,6 +718,7 @@ function toDateTimeLocal(value: string | null): string {
 }
 
 function ReservationEditForm({ reservation, clients, busy, onCancel, onSave }: ReservationEditFormProps) {
+  const fieldId = useId()
   const [values, setValues] = useState<ReservationEditValues>(() => ({
     passengerName: reservation.passengerName,
     passengerPhone: reservation.passengerPhone ?? '',
@@ -808,7 +808,7 @@ function ReservationEditForm({ reservation, clients, busy, onCancel, onSave }: R
     await onSave(parsed.data)
   }
 
-  const inputClass = 'w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-gold/40'
+  const inputClass = 'w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-navy'
   const labelClass = 'mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-400'
   const errorClass = 'mt-1 text-xs text-red-500'
 
@@ -824,23 +824,23 @@ function ReservationEditForm({ reservation, clients, busy, onCancel, onSave }: R
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <div className="md:col-span-2">
-          <label className={labelClass}>Nombre del pasajero *</label>
-          <input className={inputClass} value={values.passengerName} onChange={e => setField('passengerName', e.target.value)} />
+          <label className={labelClass} htmlFor={`${fieldId}-passenger-name`}>Nombre del pasajero *</label>
+          <input id={`${fieldId}-passenger-name`} className={inputClass} value={values.passengerName} onChange={e => setField('passengerName', e.target.value)} />
           {fieldErrors.passengerName && <p className={errorClass}>{fieldErrors.passengerName}</p>}
         </div>
         <div>
-          <label className={labelClass}>Teléfono</label>
-          <input className={inputClass} value={values.passengerPhone} onChange={e => setField('passengerPhone', e.target.value)} />
+          <label className={labelClass} htmlFor={`${fieldId}-telefono`}>Teléfono</label>
+          <input id={`${fieldId}-telefono`} className={inputClass} value={values.passengerPhone} onChange={e => setField('passengerPhone', e.target.value)} />
           {fieldErrors.passengerPhone && <p className={errorClass}>{fieldErrors.passengerPhone}</p>}
         </div>
         <div>
-          <label className={labelClass}>Correo</label>
-          <input type="email" className={inputClass} value={values.passengerEmail} onChange={e => setField('passengerEmail', e.target.value)} />
+          <label className={labelClass} htmlFor={`${fieldId}-correo`}>Correo</label>
+          <input id={`${fieldId}-correo`} type="email" className={inputClass} value={values.passengerEmail} onChange={e => setField('passengerEmail', e.target.value)} />
           {fieldErrors.passengerEmail && <p className={errorClass}>{fieldErrors.passengerEmail}</p>}
         </div>
         <div className="md:col-span-2">
-          <label className={labelClass}>Cliente</label>
-          <select className={inputClass} value={values.clientId} onChange={e => setField('clientId', e.target.value)}>
+          <label className={labelClass} htmlFor={`${fieldId}-cliente`}>Cliente</label>
+          <select id={`${fieldId}-cliente`} className={inputClass} value={values.clientId} onChange={e => setField('clientId', e.target.value)}>
             <option value="">Sin cliente asociado</option>
             {reservation.client && !clients.some(client => client.id === reservation.client?.id) && (
               <option value={reservation.client.id}>{reservation.client.name}</option>
@@ -852,8 +852,8 @@ function ReservationEditForm({ reservation, clients, busy, onCancel, onSave }: R
           {fieldErrors.clientId && <p className={errorClass}>{fieldErrors.clientId}</p>}
         </div>
         <div>
-          <label className={labelClass}>Fecha y hora de inicio *</label>
-          <input type="datetime-local" className={inputClass} value={values.scheduledAt} onChange={e => setField('scheduledAt', e.target.value)} />
+          <label className={labelClass} htmlFor={`${fieldId}-fecha-y-hora-de`}>Fecha y hora de inicio *</label>
+          <input id={`${fieldId}-fecha-y-hora-de`} type="datetime-local" className={inputClass} value={values.scheduledAt} onChange={e => setField('scheduledAt', e.target.value)} />
           {fieldErrors.scheduledAt && <p className={errorClass}>{fieldErrors.scheduledAt}</p>}
         </div>
         <div className="flex items-end pb-2">
@@ -864,23 +864,26 @@ function ReservationEditForm({ reservation, clients, busy, onCancel, onSave }: R
         </div>
         {values.isMultiDay && (
           <div>
-            <label className={labelClass}>Fecha y hora final *</label>
-            <input type="datetime-local" className={inputClass} value={values.scheduledEndAt} onChange={e => setField('scheduledEndAt', e.target.value)} />
+            <label className={labelClass} htmlFor={`${fieldId}-scheduled-end`}>Fecha y hora final *</label>
+            <input id={`${fieldId}-scheduled-end`} type="datetime-local" className={inputClass} value={values.scheduledEndAt} onChange={e => setField('scheduledEndAt', e.target.value)} />
             {fieldErrors.scheduledEndAt && <p className={errorClass}>{fieldErrors.scheduledEndAt}</p>}
           </div>
         )}
         <div className={values.isMultiDay ? '' : 'md:col-span-2'}>
-          <label className={labelClass}>Categoría</label>
-          <select className={inputClass} value={values.category} onChange={e => setField('category', e.target.value)}>
+          <label className={labelClass} htmlFor={`${fieldId}-categoria`}>Categoría</label>
+          <select id={`${fieldId}-categoria`} className={inputClass} value={values.category} onChange={e => setField('category', e.target.value)}>
             <option value="">Sin categoría</option>
-            {TRIP_CATEGORIES.map(category => <option key={category} value={category}>{TRIP_CATEGORY_LABELS[category]}</option>)}
+            {reservation.category && !BOOKABLE_TRIP_CATEGORIES.includes(reservation.category as never) && (
+              <option value={reservation.category}>{TRIP_CATEGORY_LABELS[reservation.category]} (histórico)</option>
+            )}
+            {BOOKABLE_TRIP_CATEGORIES.map(category => <option key={category} value={category}>{TRIP_CATEGORY_LABELS[category]}</option>)}
           </select>
           {fieldErrors.category && <p className={errorClass}>{fieldErrors.category}</p>}
         </div>
         {values.category === 'disposicion' && (
           <div>
-            <label className={labelClass}>Horas de disposición *</label>
-            <select className={inputClass} value={values.dispositionHours} onChange={e => setField('dispositionHours', e.target.value)}>
+            <label className={labelClass} htmlFor={`${fieldId}-horas-de-disposicion`}>Horas de disposición *</label>
+            <select id={`${fieldId}-horas-de-disposicion`} className={inputClass} value={values.dispositionHours} onChange={e => setField('dispositionHours', e.target.value)}>
               <option value="">Seleccione una duración</option>
               {DISPOSITION_HOURS_OPTIONS.map(hours => <option key={hours} value={hours}>{hours} horas</option>)}
             </select>
@@ -888,40 +891,40 @@ function ReservationEditForm({ reservation, clients, busy, onCancel, onSave }: R
           </div>
         )}
         <div className="md:col-span-2">
-          <label className={labelClass}>Origen *</label>
-          <textarea rows={2} className={`${inputClass} resize-none`} value={values.pickup} onChange={e => setField('pickup', e.target.value)} />
+          <label className={labelClass} htmlFor={`${fieldId}-origen`}>Origen *</label>
+          <textarea id={`${fieldId}-origen`} rows={2} className={`${inputClass} resize-none`} value={values.pickup} onChange={e => setField('pickup', e.target.value)} />
           {fieldErrors.pickup && <p className={errorClass}>{fieldErrors.pickup}</p>}
         </div>
         <div className="md:col-span-2">
-          <label className={labelClass}>Destino *</label>
-          <textarea rows={2} className={`${inputClass} resize-none`} value={values.dropoff} onChange={e => setField('dropoff', e.target.value)} />
+          <label className={labelClass} htmlFor={`${fieldId}-destino`}>Destino *</label>
+          <textarea id={`${fieldId}-destino`} rows={2} className={`${inputClass} resize-none`} value={values.dropoff} onChange={e => setField('dropoff', e.target.value)} />
           {fieldErrors.dropoff && <p className={errorClass}>{fieldErrors.dropoff}</p>}
         </div>
         <div>
-          <label className={labelClass}>Pasajeros *</label>
-          <input type="number" min="1" max="20" className={inputClass} value={values.passengers} onChange={e => setField('passengers', e.target.value)} />
+          <label className={labelClass} htmlFor={`${fieldId}-pasajeros`}>Pasajeros *</label>
+          <input id={`${fieldId}-pasajeros`} type="number" min="1" max="20" className={inputClass} value={values.passengers} onChange={e => setField('passengers', e.target.value)} />
           {fieldErrors.passengers && <p className={errorClass}>{fieldErrors.passengers}</p>}
         </div>
         <div>
-          <label className={labelClass}>Equipaje</label>
-          <input type="number" min="0" max="20" className={inputClass} value={values.luggage} onChange={e => setField('luggage', e.target.value)} />
+          <label className={labelClass} htmlFor={`${fieldId}-equipaje`}>Equipaje</label>
+          <input id={`${fieldId}-equipaje`} type="number" min="0" max="20" className={inputClass} value={values.luggage} onChange={e => setField('luggage', e.target.value)} />
           {fieldErrors.luggage && <p className={errorClass}>{fieldErrors.luggage}</p>}
         </div>
         <div>
-          <label className={labelClass}>Espera cotizada (horas)</label>
-          <input type="number" min="0" max="48" step="0.5" className={inputClass} value={values.waitingHours} onChange={e => setField('waitingHours', e.target.value)} />
+          <label className={labelClass} htmlFor={`${fieldId}-espera-cotizada-horas`}>Espera cotizada (horas)</label>
+          <input id={`${fieldId}-espera-cotizada-horas`} type="number" min="0" max="48" step="0.5" className={inputClass} value={values.waitingHours} onChange={e => setField('waitingHours', e.target.value)} />
           {fieldErrors.waitingHours && <p className={errorClass}>{fieldErrors.waitingHours}</p>}
         </div>
         <div>
-          <label className={labelClass}>Tipo de pago *</label>
-          <select className={inputClass} value={values.paymentType} onChange={e => setField('paymentType', e.target.value as PaymentType)}>
+          <label className={labelClass} htmlFor={`${fieldId}-tipo-de-pago`}>Tipo de pago *</label>
+          <select id={`${fieldId}-tipo-de-pago`} className={inputClass} value={values.paymentType} onChange={e => setField('paymentType', e.target.value as PaymentType)}>
             {PAYMENT_TYPES.map(type => <option key={type} value={type}>{PAYMENT_TYPE_LABELS[type]}</option>)}
           </select>
           {fieldErrors.paymentType && <p className={errorClass}>{fieldErrors.paymentType}</p>}
         </div>
         <div className="md:col-span-2">
-          <label className={labelClass}>Presupuesto del tramo (MXN)</label>
-          <input
+          <label className={labelClass} htmlFor={`${fieldId}-presupuesto-del-tramo-mxn`}>Presupuesto del tramo (MXN)</label>
+          <input id={`${fieldId}-presupuesto-del-tramo-mxn`}
             type="number"
             min="0"
             max="999999.99"
@@ -937,13 +940,13 @@ function ReservationEditForm({ reservation, clients, busy, onCancel, onSave }: R
           {fieldErrors.budgetAmount && <p className={errorClass}>{fieldErrors.budgetAmount}</p>}
         </div>
         <div className="md:col-span-2">
-          <label className={labelClass}>Notas del servicio</label>
-          <textarea rows={2} className={`${inputClass} resize-none`} value={values.notes} onChange={e => setField('notes', e.target.value)} />
+          <label className={labelClass} htmlFor={`${fieldId}-notas-del-servicio`}>Notas del servicio</label>
+          <textarea id={`${fieldId}-notas-del-servicio`} rows={2} className={`${inputClass} resize-none`} value={values.notes} onChange={e => setField('notes', e.target.value)} />
           {fieldErrors.notes && <p className={errorClass}>{fieldErrors.notes}</p>}
         </div>
         <div className="md:col-span-2">
-          <label className={labelClass}>Notas internas</label>
-          <textarea rows={2} className={`${inputClass} resize-none`} value={values.internalNotes} onChange={e => setField('internalNotes', e.target.value)} />
+          <label className={labelClass} htmlFor={`${fieldId}-notas-internas`}>Notas internas</label>
+          <textarea id={`${fieldId}-notas-internas`} rows={2} className={`${inputClass} resize-none`} value={values.internalNotes} onChange={e => setField('internalNotes', e.target.value)} />
           {fieldErrors.internalNotes && <p className={errorClass}>{fieldErrors.internalNotes}</p>}
         </div>
       </div>
@@ -964,6 +967,7 @@ function ReservationEditForm({ reservation, clients, busy, onCancel, onSave }: R
 }
 
 function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => void; onUpdated: () => void }) {
+  const fieldId = useId()
   const { notifications } = useNotifications()
   const [res, setRes] = useState<ReservationDetail | null>(null)
   const [loading, setLoading] = useState(true)
@@ -1345,17 +1349,17 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
           <p className="text-sm font-semibold text-divoc-ink">Asignar chofer y unidad</p>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs text-slate-500 mb-1">Chofer disponible</label>
-              <select value={assignDriverId} onChange={e => setAssignDriverId(e.target.value)}
-                className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-gold/40">
+              <label className="block text-xs text-slate-500 mb-1" htmlFor={`${fieldId}-chofer-disponible`}>Chofer disponible</label>
+              <select id={`${fieldId}-chofer-disponible`} value={assignDriverId} onChange={e => setAssignDriverId(e.target.value)}
+                className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-navy">
                 <option value="">— Seleccionar —</option>
                 {drivers.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
               </select>
             </div>
             <div>
-              <label className="block text-xs text-slate-500 mb-1">Unidad disponible</label>
-              <select value={assignVehicleId} onChange={e => setAssignVehicleId(e.target.value)}
-                className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-gold/40">
+              <label className="block text-xs text-slate-500 mb-1" htmlFor={`${fieldId}-unidad-disponible`}>Unidad disponible</label>
+              <select id={`${fieldId}-unidad-disponible`} value={assignVehicleId} onChange={e => setAssignVehicleId(e.target.value)}
+                className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-navy">
                 <option value="">— Seleccionar —</option>
                 {vehicles.map(v => <option key={v.id} value={v.id}>{v.plate} — {v.brand} {v.model} ({v.capacity} pax)</option>)}
               </select>
@@ -1408,21 +1412,21 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
           )}
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs text-slate-500 mb-1">Tarifa *</label>
-              <input type="number" min="0" step="0.01" value={fare} onChange={e => setFare(e.target.value)}
+              <label className="block text-xs text-slate-500 mb-1" htmlFor={`${fieldId}-tarifa`}>Tarifa *</label>
+              <input id={`${fieldId}-tarifa`} type="number" min="0" step="0.01" value={fare} onChange={e => setFare(e.target.value)}
                 placeholder="0.00"
-                className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-gold/40" />
+                className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-navy" />
             </div>
             <div>
-              <label className="block text-xs text-slate-500 mb-1">Propina</label>
-              <input type="number" min="0" step="0.01" value={tip} onChange={e => setTip(e.target.value)}
+              <label className="block text-xs text-slate-500 mb-1" htmlFor={`${fieldId}-propina`}>Propina</label>
+              <input id={`${fieldId}-propina`} type="number" min="0" step="0.01" value={tip} onChange={e => setTip(e.target.value)}
                 placeholder="0.00"
-                className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-gold/40" />
+                className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-navy" />
             </div>
             <div>
-              <label className="block text-xs text-slate-500 mb-1">Forma de pago *</label>
-              <select value={paymentMethod} onChange={e => setPaymentMethod(e.target.value)}
-                className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-gold/40">
+              <label className="block text-xs text-slate-500 mb-1" htmlFor={`${fieldId}-forma-de-pago`}>Forma de pago *</label>
+              <select id={`${fieldId}-forma-de-pago`} value={paymentMethod} onChange={e => setPaymentMethod(e.target.value)}
+                className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-navy">
                 {PAYMENT_METHODS.map(m => <option key={m} value={m}>{PAYMENT_METHOD_LABELS[m]}</option>)}
               </select>
             </div>
@@ -1685,7 +1689,7 @@ function AgendaDateNavigator({ selectedDate, onChange }: {
           onClick={toggleCalendar}
           aria-haspopup="dialog"
           aria-expanded={open}
-          className="min-w-64 rounded-2xl border border-divoc-gold/40 bg-white px-5 py-2 text-center shadow-sm transition hover:border-divoc-gold focus:outline-none focus:ring-2 focus:ring-divoc-gold/40 sm:min-w-80"
+          className="min-w-64 rounded-2xl border border-divoc-gold/40 bg-white px-5 py-2 text-center shadow-sm transition hover:border-divoc-gold focus:outline-none focus:ring-2 focus:ring-divoc-navy sm:min-w-80"
         >
           <span className="flex items-center justify-center gap-1.5 text-xs font-medium text-slate-400">
             <CalendarDays className="h-3.5 w-3.5" />
@@ -1873,12 +1877,12 @@ export default function Reservaciones() {
 
         <div className="flex flex-wrap items-center gap-3 mb-6">
           <select value={status} onChange={e => { setStatus(e.target.value); setPage(1) }}
-            className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-gold/40">
+            className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-navy">
             <option value="">Todos los estados</option>
             {STATUSES.map(s => <option key={s} value={s}>{STATUS_LABELS[s] ?? s}</option>)}
           </select>
           <select value={operationalStatus} onChange={e => { setOperationalStatus(e.target.value); setPage(1) }}
-            className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-gold/40">
+            className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-navy">
             <option value="">Todos los estados operativos</option>
             {Object.entries(OPERATIONAL_STATUS_LABELS).map(([value, label]) => (
               <option key={value} value={value}>{label}</option>
@@ -1927,7 +1931,7 @@ export default function Reservaciones() {
                   key={reservation.id}
                   type="button"
                   onClick={() => setSelectedId(reservation.id)}
-                  className="grid w-full gap-4 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-divoc-gold/50 hover:shadow-lux focus:outline-none focus:ring-2 focus:ring-divoc-gold/40 md:grid-cols-[auto_minmax(0,1.15fr)_minmax(0,1.6fr)_minmax(0,1fr)_auto] md:items-center"
+                  className="grid w-full gap-4 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-divoc-gold/50 hover:shadow-lux focus:outline-none focus:ring-2 focus:ring-divoc-navy md:grid-cols-[auto_minmax(0,1.15fr)_minmax(0,1.6fr)_minmax(0,1fr)_auto] md:items-center"
                 >
                   <span className="flex h-11 w-11 items-center justify-center rounded-full bg-teal-50 text-teal-700">
                     <Clock className="h-5 w-5" />
@@ -1957,10 +1961,10 @@ export default function Reservaciones() {
                     <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
                       <Car className="h-3.5 w-3.5" /> Chofer / Unidad
                     </span>
-                    <span className={`mt-1 block truncate text-sm ${reservation.driver ? 'text-divoc-ink' : 'text-slate-300'}`}>
+                    <span className={`mt-1 block truncate text-sm ${reservation.driver ? 'text-divoc-ink' : 'text-slate-500'}`}>
                       {reservation.driver?.name ?? 'Sin asignar'}
                     </span>
-                    <span className={`block truncate text-xs ${reservation.vehicle ? 'text-slate-400' : 'text-slate-300'}`}>
+                    <span className={`block truncate text-xs ${reservation.vehicle ? 'text-slate-400' : 'text-slate-500'}`}>
                       {reservation.vehicle
                         ? `${reservation.vehicle.plate} · ${reservation.vehicle.brand} ${reservation.vehicle.model}`
                         : 'Unidad sin asignar'}
@@ -1992,14 +1996,8 @@ export default function Reservaciones() {
           )}
         </div>
 
-        {result && result.meta.totalPages > 1 && (
-          <div className="flex items-center justify-center gap-3 mt-6">
-            <button disabled={page === 1} onClick={() => setPage(p => p - 1)}
-              className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm text-divoc-ink disabled:opacity-40 hover:border-divoc-gold transition">Anterior</button>
-            <span className="text-sm text-slate-400">Página {page} de {result.meta.totalPages}</span>
-            <button disabled={page === result.meta.totalPages} onClick={() => setPage(p => p + 1)}
-              className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm text-divoc-ink disabled:opacity-40 hover:border-divoc-gold transition">Siguiente</button>
-          </div>
+        {result && (
+          <Pagination page={page} totalPages={result.meta.totalPages} onChange={setPage} />
         )}
       </div>
 

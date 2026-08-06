@@ -21,7 +21,7 @@ import {
   Wrench,
 } from 'lucide-react'
 import Modal from '@/components/ui/Modal'
-import StatusBadge from '@/components/ui/StatusBadge'
+import StatusBadge, { VEHICLE_STATUS_LABELS } from '@/components/ui/StatusBadge'
 import { api } from '@/lib/api'
 import ExportButtons from '@/components/ui/ExportButtons'
 import { fmt } from '@/lib/format'
@@ -54,14 +54,8 @@ function toIso(date: string): string {
 }
 
 const STATUSES = ['available', 'in_service', 'maintenance', 'cleaning', 'incident', 'inactive'] as const
-const STATUS_LABELS: Record<string, string> = {
-  available: 'Disponible',
-  in_service: 'En servicio',
-  maintenance: 'Mantenimiento',
-  cleaning: 'Limpieza',
-  incident: 'Incidencia',
-  inactive: 'Inactivo',
-}
+// Labels come from StatusBadge so select options never drift from the badges.
+const STATUS_LABELS = VEHICLE_STATUS_LABELS
 const SENTRI_LABELS: Record<VehicleSentriStatus, string> = {
   pending: 'Pendiente',
   registered: 'Registrado',
@@ -225,7 +219,7 @@ function VehicleModal({
     }
   }
 
-  const input = 'w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-divoc-ink placeholder-slate-300 focus:outline-none focus:ring-2 focus:ring-divoc-gold/40'
+  const input = 'w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-divoc-ink placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-divoc-navy'
   const label = 'mb-1 block text-xs font-medium text-slate-500'
 
   return (
@@ -867,7 +861,7 @@ function FuelLogCard({ vehicleId }: { vehicleId: string }) {
     }
   }
 
-  const input = 'w-full text-xs border border-slate-200 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-divoc-gold/40 text-divoc-ink'
+  const input = 'w-full text-xs border border-slate-200 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-divoc-navy text-divoc-ink'
 
   return (
     <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-3">

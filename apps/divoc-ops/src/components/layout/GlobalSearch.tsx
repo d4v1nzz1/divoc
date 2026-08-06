@@ -168,12 +168,12 @@ export default function GlobalSearch() {
           aria-expanded={isOpen}
           aria-autocomplete="list"
           aria-controls="global-search-results"
-          className="w-full rounded-xl border border-black/10 bg-white py-2 pl-9 pr-16 text-sm text-divoc-ink placeholder-slate-400 transition focus:outline-none focus:ring-2 focus:ring-divoc-gold/40"
+          className="w-full rounded-xl border border-black/10 bg-white py-2 pl-9 pr-16 text-sm text-divoc-ink placeholder-slate-400 transition focus:outline-none focus:ring-2 focus:ring-divoc-navy"
         />
         <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
           {loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-divoc-gold" />}
           {!loading && query && (
-            <button onClick={clear} className="rounded-lg p-1 text-slate-300 transition hover:text-divoc-ink" aria-label="Limpiar búsqueda">
+            <button onClick={clear} className="rounded-lg p-1 text-slate-500 transition hover:text-divoc-ink" aria-label="Limpiar búsqueda">
               <X className="h-3.5 w-3.5" />
             </button>
           )}

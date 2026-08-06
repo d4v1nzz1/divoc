@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, useId } from 'react'
 import { AlertTriangle, Calculator, HandCoins, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
 import TopBar from '@/components/layout/TopBar'
 import ExportButtons from '@/components/ui/ExportButtons'
 import Modal from '@/components/ui/Modal'
 import SkeletonRow from '@/components/ui/SkeletonRow'
 import EmptyState from '@/components/ui/EmptyState'
+import Pagination from '@/components/ui/Pagination'
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
 import {
@@ -47,7 +48,7 @@ function rangeForPreset(preset: Preset): { from: string; to: string } {
   return { from: localDate(today), to: localDate(today) }
 }
 
-const input = 'w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-gold/40 text-divoc-ink'
+const input = 'w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-navy text-divoc-ink'
 const label = 'block text-xs font-medium text-slate-500 mb-1'
 
 function Stat({ label: statLabel, value, tone }: { label: string; value: string; tone?: 'positive' | 'negative' }) {
@@ -317,12 +318,8 @@ function MovimientosTab({ vehicles, drivers }: { vehicles: VehicleSummary[]; dri
         </table>
       </div>
 
-      {result && result.meta.totalPages > 1 && (
-        <div className="flex items-center justify-center gap-3 text-sm">
-          <button disabled={page <= 1} onClick={() => setPage(p => p - 1)} className="rounded-lg border border-slate-200 px-3 py-1.5 disabled:opacity-40">Anterior</button>
-          <span className="text-slate-500">Página {result.meta.page} de {result.meta.totalPages}</span>
-          <button disabled={page >= result.meta.totalPages} onClick={() => setPage(p => p + 1)} className="rounded-lg border border-slate-200 px-3 py-1.5 disabled:opacity-40">Siguiente</button>
-        </div>
+      {result && (
+        <Pagination page={page} totalPages={result.meta.totalPages} onChange={setPage} />
       )}
 
       {editing && (
@@ -412,6 +409,7 @@ function PeriodPicker({ preset, from, to, onPreset, onFrom, onTo }: {
   preset: Preset; from: string; to: string
   onPreset: (p: Preset) => void; onFrom: (v: string) => void; onTo: (v: string) => void
 }) {
+  const fieldId = useId()
   return (
     <div className="mb-6 flex flex-wrap items-end gap-3 rounded-2xl bg-white p-5 shadow-lux">
       <div className="flex rounded-xl border border-slate-200 bg-slate-50 p-1">
@@ -423,12 +421,12 @@ function PeriodPicker({ preset, from, to, onPreset, onFrom, onTo }: {
         ))}
       </div>
       <div>
-        <label className={label}>Desde</label>
-        <input type="date" className={input} value={from} onChange={e => { onFrom(e.target.value); onPreset('custom') }} />
+        <label className={label} htmlFor={`${fieldId}-desde`}>Desde</label>
+        <input id={`${fieldId}-desde`} type="date" className={input} value={from} onChange={e => { onFrom(e.target.value); onPreset('custom') }} />
       </div>
       <div>
-        <label className={label}>Hasta</label>
-        <input type="date" className={input} value={to} onChange={e => { onTo(e.target.value); onPreset('custom') }} />
+        <label className={label} htmlFor={`${fieldId}-hasta`}>Hasta</label>
+        <input id={`${fieldId}-hasta`} type="date" className={input} value={to} onChange={e => { onTo(e.target.value); onPreset('custom') }} />
       </div>
     </div>
   )
@@ -501,6 +499,7 @@ function ResultadosTab() {
 // ---------- Balance General tab ----------
 
 function BalanceTab() {
+  const fieldId = useId()
   const [asOf, setAsOf] = useState(localDate())
   const [balanceSheet, setBalanceSheet] = useState<BalanceSheet | null>(null)
   const [loading, setLoading] = useState(true)
@@ -518,8 +517,8 @@ function BalanceTab() {
     <div>
       <div className="mb-6 flex items-end gap-3 rounded-2xl bg-white p-5 shadow-lux">
         <div>
-          <label className={label}>Al día de</label>
-          <input type="date" className={input} value={asOf} onChange={e => setAsOf(e.target.value)} />
+          <label className={label} htmlFor={`${fieldId}-al-dia-de`}>Al día de</label>
+          <input id={`${fieldId}-al-dia-de`} type="date" className={input} value={asOf} onChange={e => setAsOf(e.target.value)} />
         </div>
       </div>
 

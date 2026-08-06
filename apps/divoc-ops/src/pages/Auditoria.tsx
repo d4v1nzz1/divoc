@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useId } from 'react'
 import { ShieldCheck } from 'lucide-react'
 import TopBar from '@/components/layout/TopBar'
 import Modal from '@/components/ui/Modal'
@@ -9,6 +9,7 @@ import { fmt } from '@/lib/format'
 import { AUDIT_ACTIONS } from '@divoc/shared-types'
 import type { AuditLog, Paginated } from '@/types'
 import ExportButtons from '@/components/ui/ExportButtons'
+import Pagination from '@/components/ui/Pagination'
 
 const ACTION_LABELS: Record<string, string> = {
   LOGIN: 'Inicio de sesión',
@@ -37,6 +38,7 @@ function toIso(date: string, endOfDay = false): string {
 }
 
 export default function Auditoria() {
+  const fieldId = useId()
   const [result, setResult] = useState<Paginated<AuditLog> | null>(null)
   const [action, setAction] = useState('')
   const [resource, setResource] = useState('')
@@ -62,7 +64,7 @@ export default function Auditoria() {
 
   useEffect(() => { load() }, [load])
 
-  const input = 'rounded-xl border border-black/10 bg-white px-4 py-2 text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-gold/40'
+  const input = 'rounded-xl border border-black/10 bg-white px-4 py-2 text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-navy'
 
   return (
     <>
@@ -76,24 +78,24 @@ export default function Auditoria() {
       <div className="p-8">
         <div className="mb-6 flex flex-wrap items-end gap-3">
           <div>
-            <label className="mb-1 block text-xs text-slate-500">Acción</label>
-            <select className={input} value={action} onChange={e => { setAction(e.target.value); setPage(1) }}>
+            <label className="mb-1 block text-xs text-slate-500" htmlFor={`${fieldId}-accion`}>Acción</label>
+            <select id={`${fieldId}-accion`} className={input} value={action} onChange={e => { setAction(e.target.value); setPage(1) }}>
               <option value="">Todas</option>
               {AUDIT_ACTIONS.map(a => <option key={a} value={a}>{ACTION_LABELS[a] ?? a}</option>)}
             </select>
           </div>
           <div>
-            <label className="mb-1 block text-xs text-slate-500">Recurso</label>
-            <input className={input} placeholder="ej. reservation, vehicle"
+            <label className="mb-1 block text-xs text-slate-500" htmlFor={`${fieldId}-recurso`}>Recurso</label>
+            <input id={`${fieldId}-recurso`} className={input} placeholder="ej. reservation, vehicle"
               value={resource} onChange={e => { setResource(e.target.value); setPage(1) }} />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-slate-500">Desde</label>
-            <input type="date" className={input} value={from} onChange={e => { setFrom(e.target.value); setPage(1) }} />
+            <label className="mb-1 block text-xs text-slate-500" htmlFor={`${fieldId}-desde`}>Desde</label>
+            <input id={`${fieldId}-desde`} type="date" className={input} value={from} onChange={e => { setFrom(e.target.value); setPage(1) }} />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-slate-500">Hasta</label>
-            <input type="date" className={input} value={to} onChange={e => { setTo(e.target.value); setPage(1) }} />
+            <label className="mb-1 block text-xs text-slate-500" htmlFor={`${fieldId}-hasta`}>Hasta</label>
+            <input id={`${fieldId}-hasta`} type="date" className={input} value={to} onChange={e => { setTo(e.target.value); setPage(1) }} />
           </div>
           {result && <span className="ml-auto text-xs text-slate-400">{result.meta.total} registros</span>}
         </div>
@@ -139,18 +141,12 @@ export default function Auditoria() {
           </div>
         </div>
 
-        {result && result.meta.totalPages > 1 && (
-          <div className="mt-6 flex items-center justify-center gap-3">
-            <button disabled={page === 1} onClick={() => setPage(p => p - 1)}
-              className="rounded-xl border border-black/10 bg-white px-4 py-2 text-sm disabled:opacity-40 hover:border-divoc-gold">Anterior</button>
-            <span className="text-sm text-slate-400">Página {page} de {result.meta.totalPages}</span>
-            <button disabled={page === result.meta.totalPages} onClick={() => setPage(p => p + 1)}
-              className="rounded-xl border border-black/10 bg-white px-4 py-2 text-sm disabled:opacity-40 hover:border-divoc-gold">Siguiente</button>
-          </div>
+        {result && (
+          <Pagination page={page} totalPages={result.meta.totalPages} onChange={setPage} />
         )}
 
         {!result?.data.length && !loading && !error && (
-          <div className="mt-6 flex items-center justify-center gap-2 text-xs text-slate-300">
+          <div className="mt-6 flex items-center justify-center gap-2 text-xs text-slate-500">
             <ShieldCheck className="h-4 w-4" /> Los registros de auditoría son de solo lectura.
           </div>
         )}
