@@ -54,8 +54,9 @@ export default function Login() {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-sm text-white/60 mb-2">Número de teléfono</label>
+            <label htmlFor="login-telefono" className="block text-sm text-white/60 mb-2">Número de teléfono</label>
             <input
+              id="login-telefono"
               type="tel"
               inputMode="numeric"
               autoComplete="tel"
@@ -71,9 +72,10 @@ export default function Login() {
           </div>
 
           <div>
-            <label className="block text-sm text-white/60 mb-2">Contraseña</label>
+            <label htmlFor="login-password" className="block text-sm text-white/60 mb-2">Contraseña</label>
             <div className="relative">
               <input
+                id="login-password"
                 type={showPassword ? 'text' : 'password'}
                 autoComplete="current-password"
                 value={password}

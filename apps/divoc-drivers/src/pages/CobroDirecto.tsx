@@ -141,16 +141,18 @@ export default function CobroDirecto() {
 
           {tipAllowed ? (
             <div className="space-y-2 rounded-2xl border border-white/10 bg-divoc-surface px-4 py-4">
-              <label className="text-xs font-semibold uppercase tracking-widest text-white/60">Propina (opcional)</label>
+              <label htmlFor="cobro-propina" className="text-xs font-semibold uppercase tracking-widest text-white/60">Propina (opcional)</label>
               <input
+                id="cobro-propina"
                 type="number" min="0" step="0.01" inputMode="decimal" value={tip}
                 onChange={e => setTip(e.target.value)}
                 aria-invalid={tipInvalid}
+                aria-describedby={tipInvalid ? 'cobro-propina-error' : undefined}
                 className={`min-h-14 w-full rounded-xl border bg-black/20 px-3 text-base text-white focus:outline-none focus:ring-2 focus:ring-divoc-gold/40
                   ${tipInvalid ? 'border-red-500/60' : 'border-white/10'}`}
               />
               {tipInvalid && (
-                <p className="text-sm text-red-300">
+                <p id="cobro-propina-error" className="text-sm text-red-300">
                   Escribe un monto en pesos igual o mayor a cero. Déjalo en 0 si no hubo propina.
                 </p>
               )}
@@ -162,8 +164,9 @@ export default function CobroDirecto() {
           )}
 
           <div className="space-y-2 rounded-2xl border border-white/10 bg-divoc-surface px-4 py-4">
-            <label className="text-xs font-semibold uppercase tracking-widest text-white/60">Forma de pago</label>
+            <label htmlFor="cobro-forma-pago" className="text-xs font-semibold uppercase tracking-widest text-white/60">Forma de pago</label>
             <select
+              id="cobro-forma-pago"
               value={paymentMethod}
               onChange={e => setPaymentMethod(e.target.value)}
               className="min-h-14 w-full rounded-xl border border-white/10 bg-black/20 px-3 text-base text-white focus:outline-none focus:ring-2 focus:ring-divoc-gold/40"
@@ -175,8 +178,9 @@ export default function CobroDirecto() {
           </div>
 
           <div className="space-y-2 rounded-2xl border border-white/10 bg-divoc-surface px-4 py-4">
-            <label className="text-xs font-semibold uppercase tracking-widest text-white/60">Notas (opcional)</label>
+            <label htmlFor="cobro-notas" className="text-xs font-semibold uppercase tracking-widest text-white/60">Notas (opcional)</label>
             <textarea
+              id="cobro-notas"
               rows={2} value={notes} onChange={e => setNotes(e.target.value)}
               className="min-h-14 w-full resize-none rounded-xl border border-white/10 bg-black/20 px-3 py-3 text-base text-white focus:outline-none focus:ring-2 focus:ring-divoc-gold/40"
             />
