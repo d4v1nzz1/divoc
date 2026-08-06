@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, MapPin } from 'lucide-react'
 import { ActionButton, PdfButton, ServiceFinancialBreakdown } from '@divoc/ui'
 import { api } from '@/lib/api'
+import { reservationStatusClass, reservationStatusLabel } from '@/lib/reservation-status'
 import type { ClientItineraryDetail } from '@/types'
 
 const mxn = (value: string | number) =>
@@ -66,7 +67,7 @@ export default function DetalleServicio() {
                   <p className="font-mono text-xs text-gray-400">Tramo {segment.itinerarySequence} · {segment.folio}</p>
                   <p className="font-semibold text-divoc-navy">{segment.passengerName}</p>
                 </div>
-                <span className="rounded-lg bg-gray-100 px-2.5 py-1 text-xs text-gray-600">{segment.status}</span>
+                <span className={`rounded-lg px-2.5 py-1 text-xs font-medium ${reservationStatusClass(segment.status)}`}>{reservationStatusLabel(segment.status)}</span>
               </div>
               <p className="mb-2 text-xs text-gray-500">{new Date(segment.scheduledAt).toLocaleString('es-MX')}</p>
               <p className="flex items-start gap-2 text-sm text-gray-600">
@@ -81,7 +82,7 @@ export default function DetalleServicio() {
               {(quoteLine || noteLine) && (
                 <div className="mt-4 grid gap-3 border-t border-gray-100 pt-3 text-sm sm:grid-cols-3">
                   {quoteLine && <div><p className="text-xs text-gray-400">Presupuesto</p><p className="font-semibold text-divoc-navy">{mxn(quoteLine.budgetAmount)}</p></div>}
-                  {noteLine?.waitingCost && <div><p className="text-xs text-gray-400">WT</p><p className="font-semibold text-divoc-navy">{mxn(noteLine.waitingCost)}</p></div>}
+                  {noteLine?.waitingCost && <div><p className="text-xs text-gray-500">Tiempo de espera</p><p className="font-semibold text-divoc-navy">{mxn(noteLine.waitingCost)}</p></div>}
                   {noteLine && <div><p className="text-xs text-gray-400">Total final</p><p className="font-bold text-divoc-navy">{mxn(noteLine.total)}</p></div>}
                 </div>
               )}

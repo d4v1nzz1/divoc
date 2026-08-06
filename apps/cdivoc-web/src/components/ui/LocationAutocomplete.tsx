@@ -14,6 +14,10 @@ interface LocationAutocompleteProps {
   placeholder?: string
   className?: string
   id?: string
+  /** Marca el control como inválido para tecnologías de asistencia. */
+  invalid?: boolean
+  /** Id del mensaje de error que renderiza el formulario contenedor. */
+  describedBy?: string
 }
 
 const GEOCODING_SEARCH_URL = '/api/public/geocoding/search'
@@ -30,12 +34,17 @@ export default function LocationAutocomplete({
   placeholder,
   className,
   id,
+  invalid,
+  describedBy,
 }: LocationAutocompleteProps) {
   const [suggestions, setSuggestions] = useState<GeocodingSuggestion[]>([])
   const [isOpen, setIsOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const [activeIndex, setActiveIndex] = useState(-1)
   const [error, setError] = useState('')
+
+  const searchErrorId = id ? `${id}-search-error` : undefined
+  const describedByIds = [describedBy, error ? searchErrorId : undefined].filter(Boolean).join(' ')
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const wrapperRef = useRef<HTMLDivElement>(null)
@@ -147,6 +156,8 @@ export default function LocationAutocomplete({
           aria-expanded={isOpen}
           aria-autocomplete="list"
           aria-controls={`${id}-suggestions`}
+          aria-invalid={invalid ? true : undefined}
+          aria-describedby={describedByIds || undefined}
           className={className}
         />
         {loading && (
@@ -156,7 +167,7 @@ export default function LocationAutocomplete({
         )}
       </div>
 
-      {error && <p className="mt-1.5 text-xs text-red-500">{error}</p>}
+      {error && <p id={searchErrorId} role="alert" className="mt-1.5 text-xs text-red-500">{error}</p>}
 
       {isOpen && suggestions.length > 0 && (
         <ul

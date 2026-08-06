@@ -78,11 +78,13 @@ export default function TripStatus({ status, passengerName }: Props) {
   const Icon = cfg.icon
   const firstName = passengerName?.trim().split(/\s+/)[0]
 
+  const urgent = status === 'cancelled' || status === 'no_show'
+
   return (
-    <section key={status} className="glass-card animate-status-in overflow-hidden rounded-3xl p-5 sm:p-6">
+    <section className="glass-card overflow-hidden rounded-3xl p-5 sm:p-6">
       <div className="mb-8 flex items-start justify-between gap-4">
         <div>
-          <p className="mb-1 text-xs font-semibold uppercase tracking-[0.2em] text-white/35">
+          <p className="mb-1 text-xs font-semibold uppercase tracking-[0.2em] text-white/60">
             Su servicio ejecutivo
           </p>
           <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
@@ -94,15 +96,24 @@ export default function TripStatus({ status, passengerName }: Props) {
         </div>
       </div>
 
-      <div className="soft-panel rounded-2xl p-4">
-        <div className="mb-2 flex items-center gap-2">
-          <span className="relative flex h-2.5 w-2.5">
-            {cfg.pulse && <span className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-50 ${cfg.glow}`} />}
-            <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${cfg.glow}`} />
-          </span>
-          <span className={`text-sm font-semibold ${cfg.color}`}>{cfg.label}</span>
+      {/* Live region: it must stay mounted across status changes for assistive
+          technology to announce them, so only the inner block is keyed. */}
+      <div
+        className="soft-panel rounded-2xl p-4"
+        role={urgent ? 'alert' : 'status'}
+        aria-live={urgent ? 'assertive' : 'polite'}
+        aria-atomic="true"
+      >
+        <div key={status} className="animate-status-in">
+          <div className="mb-2 flex items-center gap-2">
+            <span className="relative flex h-2.5 w-2.5">
+              {cfg.pulse && <span className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-50 ${cfg.glow}`} />}
+              <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${cfg.glow}`} />
+            </span>
+            <span className={`text-sm font-semibold ${cfg.color}`}>{cfg.label}</span>
+          </div>
+          <p className="max-w-md text-sm leading-6 text-white/75">{cfg.message}</p>
         </div>
-        <p className="max-w-md text-sm leading-6 text-white/55">{cfg.message}</p>
       </div>
     </section>
   )

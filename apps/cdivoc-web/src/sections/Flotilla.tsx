@@ -77,7 +77,7 @@ export default function Flotilla() {
                   <div className="w-14 h-14 mx-auto mb-2 rounded-full bg-slate-200 flex items-center justify-center">
                     <Star className="w-7 h-7 text-slate-400" />
                   </div>
-                  <p className="text-xs text-slate-400">Foto próximamente</p>
+                  <p className="text-xs text-slate-500">Foto próximamente</p>
                 </div>
               </div>
 
@@ -97,7 +97,7 @@ export default function Flotilla() {
                   </div>
                 </div>
 
-                <p className="text-slate-400 text-xs mb-5 italic">Ideal: {cat.ideal}</p>
+                <p className="text-slate-500 text-xs mb-5 italic">Ideal: {cat.ideal}</p>
 
                 <ul className="space-y-2 mt-auto mb-6">
                   {cat.features.map(feat => (

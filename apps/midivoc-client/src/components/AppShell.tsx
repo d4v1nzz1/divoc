@@ -72,10 +72,17 @@ export default function AppShell() {
       {mobileOpen && (
         <div className="fixed inset-0 z-40 lg:hidden">
           <div className="absolute inset-0 bg-black/40" onClick={() => setMobileOpen(false)} />
-          <aside className="absolute left-0 top-0 bottom-0 w-72 bg-white flex flex-col">
+          <aside id="divoc-mobile-nav" className="absolute left-0 top-0 bottom-0 w-72 max-w-[85%] bg-white flex flex-col">
             <div className="px-6 py-6 flex items-center justify-between border-b border-gray-100">
               <h1 className="text-divoc-navy font-display font-bold text-xl">DIVOC</h1>
-              <button onClick={() => setMobileOpen(false)}><X className="w-5 h-5 text-gray-400" /></button>
+              <button
+                type="button"
+                onClick={() => setMobileOpen(false)}
+                aria-label="Cerrar el menú de navegación"
+                className="-mr-2.5 grid h-11 w-11 place-items-center rounded-xl text-gray-500 transition hover:bg-gray-100 hover:text-divoc-navy"
+              >
+                <X className="w-5 h-5" />
+              </button>
             </div>
             <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto"><NavItems /></nav>
             <div className="px-3 py-4 border-t border-gray-100">
@@ -91,9 +98,18 @@ export default function AppShell() {
       <div className="flex-1 flex flex-col min-w-0">
         {/* Mobile topbar */}
         <header className="lg:hidden flex items-center justify-between px-4 py-4 bg-white border-b border-gray-100">
-          <button onClick={() => setMobileOpen(true)}><Menu className="w-5 h-5 text-gray-600" /></button>
+          <button
+            type="button"
+            onClick={() => setMobileOpen(true)}
+            aria-label="Abrir el menú de navegación"
+            aria-expanded={mobileOpen}
+            aria-controls="divoc-mobile-nav"
+            className="-ml-2.5 grid h-11 w-11 place-items-center rounded-xl text-gray-600 transition hover:bg-gray-100 hover:text-divoc-navy"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
           <h1 className="text-divoc-navy font-display font-bold text-lg">DIVOC</h1>
-          <div className="w-5" />
+          <div className="w-11" />
         </header>
         <main className="flex-1 overflow-y-auto p-6 max-w-5xl w-full mx-auto">
           <Outlet />

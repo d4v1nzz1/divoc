@@ -12,9 +12,33 @@ const CONTACT_ITEMS = [
   { icon: Clock, label: 'Disponibilidad', value: 'Servicio 24 horas\nLos 365 días del año', href: undefined },
 ]
 
-const INPUT_BASE = 'w-full bg-white border border-slate-300 hover:border-slate-400 rounded-xl px-4 py-3 text-divoc-navy placeholder-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-divoc-gold/30 focus:border-divoc-gold transition'
+const INPUT_BASE = 'w-full bg-white border rounded-xl px-4 py-3 text-divoc-navy placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-divoc-navy focus:ring-offset-1 focus:border-divoc-navy transition'
+const INPUT_OK  = 'border-slate-300 hover:border-slate-400'
+const INPUT_ERR = 'border-red-400'
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 type ContactStatus = 'idle' | 'loading' | 'success' | 'error'
+type ContactField = 'name' | 'email' | 'message'
+type ContactErrors = Partial<Record<ContactField, string>>
+
+/** Espeja el contrato de `/api/public/contact` (name 2-100, email, message 10-2000). */
+function validateContact(name: string, email: string, message: string): ContactErrors {
+  const errors: ContactErrors = {}
+  const trimmedName = name.trim()
+  const trimmedEmail = email.trim()
+  const trimmedMessage = message.trim()
+
+  if (trimmedName.length < 2) errors.name = 'Indique su nombre (mínimo 2 caracteres).'
+  else if (trimmedName.length > 100) errors.name = 'El nombre no puede exceder 100 caracteres.'
+
+  if (!EMAIL_PATTERN.test(trimmedEmail)) errors.email = 'Indique un correo electrónico válido.'
+
+  if (trimmedMessage.length < 10) errors.message = 'Escriba su mensaje (mínimo 10 caracteres).'
+  else if (trimmedMessage.length > 2000) errors.message = 'El mensaje no puede exceder 2,000 caracteres.'
+
+  return errors
+}
 
 export default function Contacto() {
   const [name, setName] = useState('')
@@ -22,10 +46,27 @@ export default function Contacto() {
   const [message, setMessage] = useState('')
   const [status, setStatus] = useState<ContactStatus>('idle')
   const [errorMsg, setErrorMsg] = useState('')
+  const [errors, setErrors] = useState<ContactErrors>({})
+
+  function clearError(field: ContactField) {
+    setErrors(prev => {
+      if (!prev[field]) return prev
+      const next = { ...prev }
+      delete next[field]
+      return next
+    })
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
-    if (!name.trim() || !email.trim() || !message.trim()) return
+    const fieldErrors = validateContact(name, email, message)
+    if (Object.keys(fieldErrors).length > 0) {
+      setErrors(fieldErrors)
+      setStatus('idle')
+      setErrorMsg('')
+      return
+    }
+    setErrors({})
     setStatus('loading'); setErrorMsg('')
     try {
       const res = await fetch('/api/public/contact', {
@@ -75,7 +116,7 @@ export default function Contacto() {
                     <Icon className="w-5 h-5 text-divoc-gold" />
                   </div>
                   <div>
-                    <p className="text-xs font-bold uppercase tracking-widest text-slate-400 mb-1">{item.label}</p>
+                    <p className="text-xs font-bold uppercase tracking-widest text-slate-500 mb-1">{item.label}</p>
                     <p className="text-divoc-navy text-sm font-medium leading-relaxed whitespace-pre-line">{item.value}</p>
                   </div>
                 </div>
@@ -102,7 +143,7 @@ export default function Contacto() {
                   Le responderemos a la brevedad posible a su correo electrónico.
                 </p>
                 <button
-                  onClick={() => { setStatus('idle'); setName(''); setEmail(''); setMessage('') }}
+                  onClick={() => { setStatus('idle'); setName(''); setEmail(''); setMessage(''); setErrors({}) }}
                   className="text-sm text-divoc-gold hover:opacity-70 transition underline underline-offset-4"
                 >
                   Enviar otro mensaje
@@ -116,28 +157,73 @@ export default function Contacto() {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                  <label htmlFor="contacto-nombre" className="block text-sm font-medium text-slate-700 mb-1.5">
                     Nombre <span className="text-divoc-gold">*</span>
                   </label>
-                  <input type="text" value={name} onChange={e => setName(e.target.value)} required placeholder="Su nombre completo" className={INPUT_BASE} />
+                  <input
+                    id="contacto-nombre"
+                    name="name"
+                    type="text"
+                    value={name}
+                    onChange={e => { setName(e.target.value); clearError('name') }}
+                    required
+                    aria-required="true"
+                    aria-invalid={errors.name ? true : undefined}
+                    aria-describedby={errors.name ? 'contacto-nombre-error' : undefined}
+                    placeholder="Su nombre completo"
+                    className={`${INPUT_BASE} ${errors.name ? INPUT_ERR : INPUT_OK}`}
+                  />
+                  {errors.name && (
+                    <p id="contacto-nombre-error" role="alert" className="mt-1.5 text-xs text-red-500">{errors.name}</p>
+                  )}
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                  <label htmlFor="contacto-email" className="block text-sm font-medium text-slate-700 mb-1.5">
                     Correo electrónico <span className="text-divoc-gold">*</span>
                   </label>
-                  <input type="email" value={email} onChange={e => setEmail(e.target.value)} required placeholder="correo@empresa.com" className={INPUT_BASE} />
+                  <input
+                    id="contacto-email"
+                    name="email"
+                    type="email"
+                    value={email}
+                    onChange={e => { setEmail(e.target.value); clearError('email') }}
+                    required
+                    aria-required="true"
+                    aria-invalid={errors.email ? true : undefined}
+                    aria-describedby={errors.email ? 'contacto-email-error' : undefined}
+                    placeholder="correo@empresa.com"
+                    className={`${INPUT_BASE} ${errors.email ? INPUT_ERR : INPUT_OK}`}
+                  />
+                  {errors.email && (
+                    <p id="contacto-email-error" role="alert" className="mt-1.5 text-xs text-red-500">{errors.email}</p>
+                  )}
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                  <label htmlFor="contacto-mensaje" className="block text-sm font-medium text-slate-700 mb-1.5">
                     Mensaje <span className="text-divoc-gold">*</span>
                   </label>
-                  <textarea value={message} onChange={e => setMessage(e.target.value)} required rows={5} placeholder="¿En qué podemos ayudarle?" className={`${INPUT_BASE} resize-none`} />
+                  <textarea
+                    id="contacto-mensaje"
+                    name="message"
+                    value={message}
+                    onChange={e => { setMessage(e.target.value); clearError('message') }}
+                    required
+                    aria-required="true"
+                    aria-invalid={errors.message ? true : undefined}
+                    aria-describedby={errors.message ? 'contacto-mensaje-error' : undefined}
+                    rows={5}
+                    placeholder="¿En qué podemos ayudarle?"
+                    className={`${INPUT_BASE} resize-none ${errors.message ? INPUT_ERR : INPUT_OK}`}
+                  />
+                  {errors.message && (
+                    <p id="contacto-mensaje-error" role="alert" className="mt-1.5 text-xs text-red-500">{errors.message}</p>
+                  )}
                 </div>
 
                 {status === 'error' && (
-                  <p className="text-sm text-red-500">{errorMsg}</p>
+                  <p role="alert" className="text-sm text-red-500">{errorMsg}</p>
                 )}
 
                 <button

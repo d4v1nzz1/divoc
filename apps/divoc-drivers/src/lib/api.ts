@@ -1,5 +1,26 @@
 const BASE = '/api'
 
+/**
+ * Carries the HTTP status so callers can tell "this trip is gone / not yours"
+ * (404/403 — navigate away) apart from "the network failed" (status 0 — stay
+ * put and offer a retry). Without it every failure looked identical.
+ */
+export class ApiError extends Error {
+  readonly status: number
+
+  constructor(message: string, status: number) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
+/** A failure that is worth retrying in place: no response, or a server fault. */
+export function isRetryableError(error: unknown): boolean {
+  if (error instanceof ApiError) return error.status === 0 || error.status >= 500
+  return true
+}
+
 function getToken(): string | null {
   return localStorage.getItem('divoc_driver_token')
 }
@@ -14,39 +35,50 @@ function clearToken(): void {
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getToken()
-  const res = await fetch(`${BASE}${path}`, {
-    ...options,
-    credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...options.headers,
-    },
-  })
+  let res: Response
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      ...options,
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...options.headers,
+      },
+    })
+  } catch {
+    // No response at all (offline, DNS, TLS, aborted): status 0.
+    throw new ApiError('NETWORK', 0)
+  }
 
   if (res.status === 401) {
     // Attempt silent refresh
     const refreshed = await tryRefresh()
     if (refreshed) {
-      const retryRes = await fetch(`${BASE}${path}`, {
-        ...options,
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${refreshed}`,
-          ...options.headers,
-        },
-      })
-      if (!retryRes.ok) throw new Error(`HTTP ${retryRes.status}`)
+      let retryRes: Response
+      try {
+        retryRes = await fetch(`${BASE}${path}`, {
+          ...options,
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${refreshed}`,
+            ...options.headers,
+          },
+        })
+      } catch {
+        throw new ApiError('NETWORK', 0)
+      }
+      if (!retryRes.ok) throw new ApiError(`HTTP ${retryRes.status}`, retryRes.status)
       return retryRes.json() as Promise<T>
     }
     clearToken()
-    throw new Error('UNAUTHORIZED')
+    throw new ApiError('UNAUTHORIZED', 401)
   }
 
   if (!res.ok) {
     const body = await res.json().catch(() => ({})) as { error?: string }
-    throw new Error(body.error ?? `HTTP ${res.status}`)
+    throw new ApiError(body.error ?? `HTTP ${res.status}`, res.status)
   }
 
   return res.json() as Promise<T>

@@ -1,7 +1,24 @@
-import { useCallback, useEffect, useState } from 'react'
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { Plus, Loader2, AlertCircle, Search, Pencil, Trash2 } from 'lucide-react'
 import { api } from '@/lib/api'
 import type { PassengerDetail, PassengerDocumentType, PassengerSummary, Paginated } from '@/types'
+
+/** Deliberately permissive: the backend Zod schema is authoritative. This only
+ * catches the malformed values the browser can reject before a round trip. */
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
+const PHONE_PATTERN = /^\+?[\d\s()-]{10,20}$/
+
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+/** Maps a validated form key to the DOM id of its control, so a failed submit
+ * can move focus to the first field that needs attention. */
+const FIELD_IDS: Record<string, string> = {
+  name: 'p-name',
+  phone: 'p-phone',
+  email: 'p-email',
+  emergencyContactPhone: 'p-emg-phone',
+}
 
 const DOCUMENT_TYPE_LABELS: Record<PassengerDocumentType, string> = {
   ine: 'INE',
@@ -43,16 +60,27 @@ function toFormData(p: PassengerDetail): FormData {
 const Field = ({ id, label, required, error, children }: { id: string; label: string; required?: boolean; error?: string; children: React.ReactNode }) => (
   <div>
     <label htmlFor={id} className="block text-sm font-medium text-gray-700 mb-1.5">
-      {label}{required && <span className="text-divoc-gold ml-1">*</span>}
+      {label}{required && <span className="text-divoc-navy ml-1" aria-hidden="true">*</span>}
     </label>
     {children}
-    {error && <p className="text-xs text-red-500 mt-1 flex items-center gap-1"><AlertCircle className="w-3 h-3" />{error}</p>}
+    {error && (
+      <p id={`${id}-error`} className="text-xs text-red-600 mt-1 flex items-start gap-1">
+        <AlertCircle className="w-3 h-3 mt-0.5 shrink-0" aria-hidden="true" />{error}
+      </p>
+    )}
   </div>
 )
 
+/** Wires a control to its own error message so assistive tech announces it. */
+const fieldAria = (id: string, error?: string, required?: boolean) => ({
+  'aria-invalid': error ? true : undefined,
+  'aria-describedby': error ? `${id}-error` : undefined,
+  'aria-required': required || undefined,
+})
+
 const inputCls = (err?: string) =>
   `w-full border rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-divoc-gold/40 focus:border-divoc-gold transition
-   ${err ? 'border-red-300' : 'border-gray-200'}`
+   ${err ? 'border-red-400' : 'border-gray-200'}`
 
 function PassengerModal({
   passenger, onClose, onSaved,
@@ -65,18 +93,77 @@ function PassengerModal({
   const [form, setForm] = useState<FormData>(passenger ? toFormData(passenger) : emptyForm)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const nameRef = useRef<HTMLInputElement>(null)
+
+  // Move focus into the dialog on open and hand it back to whatever opened it.
+  useEffect(() => {
+    const previouslyFocused = document.activeElement as HTMLElement | null
+    nameRef.current?.focus()
+    return () => previouslyFocused?.focus?.()
+  }, [])
+
+  // Escape to dismiss + focus trap, matching the behaviour of the invoice dialog.
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') { onClose(); return }
+      if (event.key !== 'Tab') return
+      const root = dialogRef.current
+      if (!root) return
+      const focusables = [...root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)]
+      if (focusables.length === 0) return
+      const first = focusables[0]
+      const last = focusables[focusables.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [onClose])
 
   function set<K extends keyof FormData>(k: K, v: FormData[K]) {
     setForm(f => ({ ...f, [k]: v }))
     setErrors(e => { const n = { ...e }; delete n[k]; return n })
   }
 
-  async function submit() {
+  function validate(): Record<string, string> {
     const errs: Record<string, string> = {}
-    if (!form.name.trim()) errs.name = 'Requerido'
-    if (!form.phone.trim()) errs.phone = 'Requerido'
-    if (!form.email.trim()) errs.email = 'Requerido'
-    if (Object.keys(errs).length > 0) { setErrors(errs); return }
+    const name = form.name.trim()
+    const phone = form.phone.trim()
+    const email = form.email.trim()
+
+    if (!name) errs.name = 'Ingrese el nombre completo del pasajero.'
+    else if (name.length < 2) errs.name = 'El nombre debe tener al menos dos caracteres.'
+
+    if (!phone) errs.phone = 'Ingrese un teléfono de contacto, por ejemplo +52 656 000 0000.'
+    else if (!PHONE_PATTERN.test(phone)) errs.phone = 'Ingrese un teléfono válido a 10 dígitos, por ejemplo +52 656 000 0000.'
+
+    if (!email) errs.email = 'Ingrese un correo electrónico, por ejemplo nombre@empresa.com.'
+    else if (!EMAIL_PATTERN.test(email)) errs.email = 'Ingrese un correo válido, por ejemplo nombre@empresa.com.'
+
+    if (form.emergencyContactPhone.trim() && !PHONE_PATTERN.test(form.emergencyContactPhone.trim())) {
+      errs.emergencyContactPhone = 'Ingrese un teléfono válido a 10 dígitos, por ejemplo +52 656 000 0000.'
+    }
+
+    return errs
+  }
+
+  async function submit(event?: FormEvent) {
+    event?.preventDefault()
+    const errs = validate()
+    if (Object.keys(errs).length > 0) {
+      setErrors(errs)
+      const firstInvalid = ['name', 'phone', 'email', 'emergencyContactPhone'].find(key => errs[key])
+      if (firstInvalid) {
+        dialogRef.current?.querySelector<HTMLElement>(`#${FIELD_IDS[firstInvalid]}`)?.focus()
+      }
+      return
+    }
 
     setBusy(true)
     const payload = {
@@ -108,25 +195,33 @@ function PassengerModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/40 backdrop-blur-sm p-5 overflow-y-auto" onClick={onClose}>
-      <div className="bg-white rounded-2xl w-full max-w-2xl shadow-2xl my-10" onClick={e => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/40 backdrop-blur-sm p-5 overflow-y-auto" onMouseDown={onClose}>
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="passenger-modal-title"
+        className="bg-white rounded-2xl w-full max-w-2xl shadow-2xl my-10"
+        onMouseDown={e => e.stopPropagation()}
+      >
         <div className="px-7 py-6 border-b border-gray-100">
-          <h3 className="text-lg font-bold text-divoc-navy">{isEdit ? 'Editar pasajero' : 'Nuevo pasajero'}</h3>
-          <p className="text-sm text-gray-500 mt-1">Los campos marcados con <span className="text-divoc-gold">*</span> son obligatorios.</p>
+          <h3 id="passenger-modal-title" className="text-lg font-bold text-divoc-navy">{isEdit ? 'Editar pasajero' : 'Nuevo pasajero'}</h3>
+          <p className="text-sm text-gray-500 mt-1">Los campos marcados con <span className="text-divoc-navy font-semibold">*</span> son obligatorios.</p>
         </div>
 
+        <form onSubmit={submit} noValidate>
         <div className="px-7 py-5 space-y-5">
           <div>
             <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 mb-4">Datos del pasajero</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Field id="p-name" label="Nombre completo" required error={errors.name}>
-                <input id="p-name" value={form.name} onChange={e => set('name', e.target.value)} className={inputCls(errors.name)} placeholder="Nombre y apellidos" />
+                <input ref={nameRef} id="p-name" {...fieldAria('p-name', errors.name, true)} value={form.name} onChange={e => set('name', e.target.value)} className={inputCls(errors.name)} placeholder="Nombre y apellidos" />
               </Field>
               <Field id="p-phone" label="Teléfono" required error={errors.phone}>
-                <input id="p-phone" type="tel" value={form.phone} onChange={e => set('phone', e.target.value)} className={inputCls(errors.phone)} placeholder="+52 656 000 0000" />
+                <input id="p-phone" type="tel" {...fieldAria('p-phone', errors.phone, true)} value={form.phone} onChange={e => set('phone', e.target.value)} className={inputCls(errors.phone)} placeholder="+52 656 000 0000" />
               </Field>
               <Field id="p-email" label="Correo" required error={errors.email}>
-                <input id="p-email" type="email" value={form.email} onChange={e => set('email', e.target.value)} className={inputCls(errors.email)} placeholder="nombre@empresa.com" />
+                <input id="p-email" type="email" {...fieldAria('p-email', errors.email, true)} value={form.email} onChange={e => set('email', e.target.value)} className={inputCls(errors.email)} placeholder="nombre@empresa.com" />
               </Field>
               <Field id="p-position" label="Puesto / cargo">
                 <input id="p-position" value={form.position} onChange={e => set('position', e.target.value)} className={inputCls()} placeholder="Ej. Gerente de operaciones" />
@@ -142,7 +237,7 @@ function PassengerModal({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <Field id="p-doctype" label="Tipo de documento">
                 <select id="p-doctype" value={form.documentType} onChange={e => set('documentType', e.target.value as FormData['documentType'])} className={inputCls()}>
-                  <option value="">Seleccioná…</option>
+                  <option value="">Seleccione…</option>
                   {Object.entries(DOCUMENT_TYPE_LABELS).map(([value, docLabel]) => (
                     <option key={value} value={value}>{docLabel}</option>
                   ))}
@@ -172,8 +267,8 @@ function PassengerModal({
               <Field id="p-emg-name" label="Nombre del contacto">
                 <input id="p-emg-name" value={form.emergencyContactName} onChange={e => set('emergencyContactName', e.target.value)} className={inputCls()} placeholder="Nombre y apellidos" />
               </Field>
-              <Field id="p-emg-phone" label="Teléfono del contacto">
-                <input id="p-emg-phone" type="tel" value={form.emergencyContactPhone} onChange={e => set('emergencyContactPhone', e.target.value)} className={inputCls()} placeholder="+52 656 000 0000" />
+              <Field id="p-emg-phone" label="Teléfono del contacto" error={errors.emergencyContactPhone}>
+                <input id="p-emg-phone" type="tel" {...fieldAria('p-emg-phone', errors.emergencyContactPhone)} value={form.emergencyContactPhone} onChange={e => set('emergencyContactPhone', e.target.value)} className={inputCls(errors.emergencyContactPhone)} placeholder="+52 656 000 0000" />
               </Field>
             </div>
           </div>
@@ -186,21 +281,22 @@ function PassengerModal({
           </div>
 
           {errors.form && (
-            <div className="flex items-center gap-2 bg-red-50 border border-red-200 rounded-xl px-4 py-3">
-              <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
+            <div role="alert" className="flex items-center gap-2 bg-red-50 border border-red-200 rounded-xl px-4 py-3">
+              <AlertCircle className="w-4 h-4 text-red-600 shrink-0" aria-hidden="true" />
               <p className="text-sm text-red-600">{errors.form}</p>
             </div>
           )}
         </div>
 
         <div className="px-7 py-5 border-t border-gray-100 flex justify-end gap-3">
-          <button onClick={onClose} className="px-5 py-2.5 rounded-xl border border-gray-200 text-sm text-gray-600 hover:bg-gray-50 transition">Cancelar</button>
-          <button onClick={submit} disabled={busy}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-divoc-navy text-white font-semibold text-sm hover:bg-divoc-navy-2 transition disabled:opacity-50">
-            {busy && <Loader2 className="w-4 h-4 animate-spin" />}
+          <button type="button" onClick={onClose} className="min-h-11 px-5 py-2.5 rounded-xl border border-gray-200 text-sm text-gray-600 hover:bg-gray-50 transition">Cancelar</button>
+          <button type="submit" disabled={busy}
+            className="flex min-h-11 items-center gap-2 px-5 py-2.5 rounded-xl bg-divoc-navy text-white font-semibold text-sm hover:bg-divoc-navy-2 transition disabled:opacity-50">
+            {busy && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
             Guardar pasajero
           </button>
         </div>
+        </form>
       </div>
     </div>
   )
@@ -212,32 +308,42 @@ export default function Pasajeros() {
   const [status, setStatus] = useState<'all' | 'true' | 'false'>('all')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [actionError, setActionError] = useState('')
   const [editing, setEditing] = useState<PassengerDetail | null | 'new'>(null)
 
   const load = useCallback(() => {
     setLoading(true)
+    setError('')
     const params: Record<string, string | number> = { page: 1, limit: 100 }
     if (search) params.search = search
     if (status !== 'all') params.active = status
     api.getMyPassengers(params)
       .then(setResult)
-      .catch(e => setError(e instanceof Error ? e.message : 'Error al cargar'))
+      .catch(() => setError('No se pudo cargar el directorio de pasajeros. Verifique su conexión e intente de nuevo.'))
       .finally(() => setLoading(false))
   }, [search, status])
 
   useEffect(() => { load() }, [load])
 
   async function openEdit(id: string) {
+    setActionError('')
     try {
       const { passenger } = await api.getMyPassenger(id)
       setEditing(passenger)
-    } catch { /* ignore */ }
+    } catch {
+      setActionError('No se pudo abrir la ficha del pasajero. Intente de nuevo.')
+    }
   }
 
   async function archive(p: PassengerSummary) {
-    if (!confirm(`¿Archivar a ${p.name} del directorio?`)) return
-    await api.updateMyPassenger(p.id, { active: false })
-    load()
+    if (!confirm(`¿Archivar a ${p.name} del directorio? Podrá reactivarlo más adelante.`)) return
+    setActionError('')
+    try {
+      await api.updateMyPassenger(p.id, { active: false })
+      load()
+    } catch {
+      setActionError(`No se pudo archivar a ${p.name}. El pasajero sigue activo en el directorio.`)
+    }
   }
 
   return (
@@ -262,11 +368,18 @@ export default function Pasajeros() {
           <option value="true">Activos</option>
           <option value="false">Inactivos</option>
         </select>
-        <button onClick={() => setEditing('new')}
-          className="ml-auto flex items-center gap-2 px-5 py-2.5 rounded-xl bg-divoc-navy text-white font-semibold text-sm hover:bg-divoc-navy-2 transition">
+        <button type="button" onClick={() => setEditing('new')}
+          className="ml-auto flex min-h-11 items-center gap-2 px-5 py-2.5 rounded-xl bg-divoc-navy text-white font-semibold text-sm hover:bg-divoc-navy-2 transition">
           <Plus className="w-4 h-4" /> Agregar pasajero
         </button>
       </div>
+
+      {actionError && (
+        <div role="alert" className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" aria-hidden="true" />
+          <p className="text-sm text-red-600">{actionError}</p>
+        </div>
+      )}
 
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
@@ -280,11 +393,14 @@ export default function Pasajeros() {
             </thead>
             <tbody className="divide-y divide-gray-50">
               {loading ? (
-                <tr><td colSpan={6} className="p-10 text-center text-gray-400 text-sm"><Loader2 className="w-5 h-5 animate-spin inline-block" /></td></tr>
+                <tr><td colSpan={6} className="p-10 text-center text-gray-500 text-sm" aria-live="polite" aria-busy="true"><Loader2 className="w-5 h-5 animate-spin inline-block" /><span className="sr-only">Cargando el directorio de pasajeros…</span></td></tr>
               ) : error ? (
-                <tr><td colSpan={6} className="p-10 text-center text-red-500 text-sm">{error}</td></tr>
+                <tr><td colSpan={6} className="p-10 text-center text-sm" role="alert">
+                  <p className="text-red-600">{error}</p>
+                  <button type="button" onClick={load} className="mt-3 inline-flex min-h-11 items-center rounded-xl border border-gray-200 px-4 py-2 text-sm font-medium text-divoc-navy transition hover:bg-gray-50">Reintentar</button>
+                </td></tr>
               ) : !result?.data.length ? (
-                <tr><td colSpan={6} className="p-10 text-center text-gray-400 text-sm">Sin resultados. Agregue un pasajero nuevo.</td></tr>
+                <tr><td colSpan={6} className="p-10 text-center text-gray-500 text-sm">Sin resultados. Agregue un pasajero nuevo.</td></tr>
               ) : result.data.map(p => (
                 <tr key={p.id} className="hover:bg-gray-50/60 transition">
                   <td className="px-5 py-4">
@@ -305,13 +421,13 @@ export default function Pasajeros() {
                   </td>
                   <td className="px-5 py-4">
                     <div className="flex gap-1.5 justify-end">
-                      <button title="Editar" onClick={() => openEdit(p.id)}
-                        className="w-8 h-8 grid place-items-center rounded-lg border border-gray-200 text-gray-500 hover:bg-gray-100 hover:text-divoc-navy transition">
-                        <Pencil className="w-3.5 h-3.5" />
+                      <button type="button" title={`Editar a ${p.name}`} aria-label={`Editar a ${p.name}`} onClick={() => openEdit(p.id)}
+                        className="h-11 w-11 grid place-items-center rounded-lg border border-gray-200 text-gray-500 hover:bg-gray-100 hover:text-divoc-navy transition">
+                        <Pencil className="w-4 h-4" aria-hidden="true" />
                       </button>
-                      <button title="Archivar" onClick={() => archive(p)}
-                        className="w-8 h-8 grid place-items-center rounded-lg border border-gray-200 text-gray-500 hover:bg-red-50 hover:text-red-600 transition">
-                        <Trash2 className="w-3.5 h-3.5" />
+                      <button type="button" title={`Archivar a ${p.name}`} aria-label={`Archivar a ${p.name}`} onClick={() => archive(p)}
+                        className="h-11 w-11 grid place-items-center rounded-lg border border-gray-200 text-gray-500 hover:bg-red-50 hover:text-red-600 transition">
+                        <Trash2 className="w-4 h-4" aria-hidden="true" />
                       </button>
                     </div>
                   </td>

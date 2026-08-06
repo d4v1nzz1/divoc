@@ -1,12 +1,17 @@
 import { useState } from 'react'
 import { ChevronDown, ChevronUp, Send, CheckCircle, SlidersHorizontal } from 'lucide-react'
-import { submitChangeRequest } from '@/lib/api'
+import { firstFieldError, submitChangeRequest } from '@/lib/api'
 
 interface Props {
   token: string
 }
 
 type State = 'idle' | 'open' | 'sending' | 'sent' | 'error'
+
+/** Mirrors `changeRequestSchema` in @divoc/shared-types. */
+const MESSAGE_MIN = 10
+const MESSAGE_MAX = 500
+const ADDRESS_MAX = 300
 
 export default function ChangeRequestForm({ token }: Props) {
   const [state, setState] = useState<State>('idle')
@@ -17,21 +22,34 @@ export default function ChangeRequestForm({ token }: Props) {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
-    if (message.trim().length < 10) {
-      setErrorMsg('Por favor describa el cambio con al menos 10 caracteres.')
+    const trimmedMessage = message.trim()
+    const trimmedPickup = newPickup.trim()
+    const trimmedDropoff = newDropoff.trim()
+
+    if (trimmedMessage.length < MESSAGE_MIN) {
+      setErrorMsg(`Por favor describa el cambio con al menos ${MESSAGE_MIN} caracteres.`)
       return
     }
+    if (trimmedMessage.length > MESSAGE_MAX) {
+      setErrorMsg(`La descripción no puede exceder ${MESSAGE_MAX} caracteres.`)
+      return
+    }
+    if (trimmedPickup.length > ADDRESS_MAX || trimmedDropoff.length > ADDRESS_MAX) {
+      setErrorMsg(`Cada dirección no puede exceder ${ADDRESS_MAX} caracteres.`)
+      return
+    }
+
     setState('sending')
     try {
       await submitChangeRequest(token, {
-        message: message.trim(),
-        ...(newPickup.trim() && { newPickup: newPickup.trim() }),
-        ...(newDropoff.trim() && { newDropoff: newDropoff.trim() }),
+        message: trimmedMessage,
+        ...(trimmedPickup && { newPickup: trimmedPickup }),
+        ...(trimmedDropoff && { newDropoff: trimmedDropoff }),
       })
       setState('sent')
     } catch (err: unknown) {
       const error = err as { message?: string }
-      setErrorMsg(error.message ?? 'Error al enviar. Intente nuevamente.')
+      setErrorMsg(firstFieldError(err) ?? error.message ?? 'No pudimos enviar su solicitud. Intente nuevamente.')
       setState('error')
     }
   }
@@ -42,7 +60,7 @@ export default function ChangeRequestForm({ token }: Props) {
         <CheckCircle className="mt-0.5 h-5 w-5 shrink-0 text-emerald-300" aria-hidden="true" />
         <div>
           <p className="text-sm font-semibold text-white">Solicitud enviada</p>
-          <p className="mt-1 text-xs leading-5 text-white/45">
+          <p className="mt-1 text-xs leading-5 text-white/75">
             Nuestro equipo de operaciones revisará su solicitud y se comunicará con usted de ser necesario.
           </p>
         </div>
@@ -50,7 +68,7 @@ export default function ChangeRequestForm({ token }: Props) {
     )
   }
 
-  const inputClass = 'w-full min-h-11 rounded-xl border border-white/10 bg-black/15 px-4 py-2.5 text-sm text-white outline-none transition placeholder:text-white/20 focus:border-divoc-gold/45 focus:ring-2 focus:ring-divoc-gold/10'
+  const inputClass = 'w-full min-h-11 rounded-xl border border-white/10 bg-black/15 px-4 py-2.5 text-sm text-white outline-none transition placeholder:text-white/60 focus:border-divoc-gold/45 focus:ring-2 focus:ring-divoc-gold/10'
   const isFormOpen = state === 'open' || state === 'error' || state === 'sending'
   const isSending = state === 'sending'
 
@@ -68,26 +86,28 @@ export default function ChangeRequestForm({ token }: Props) {
           </div>
           <div>
             <span className="block text-sm font-semibold text-white">Solicitar modificación</span>
-            <span className="mt-0.5 block text-xs text-white/35">Origen, destino o indicaciones</span>
+            <span className="mt-0.5 block text-xs text-white/75">Origen, destino o indicaciones</span>
           </div>
         </div>
         {isFormOpen
-          ? <ChevronUp className="h-4 w-4 text-white/35" aria-hidden="true" />
-          : <ChevronDown className="h-4 w-4 text-white/35" aria-hidden="true" />}
+          ? <ChevronUp className="h-4 w-4 text-white/60" aria-hidden="true" />
+          : <ChevronDown className="h-4 w-4 text-white/60" aria-hidden="true" />}
       </button>
 
       {isFormOpen && (
         <form onSubmit={submit} className="space-y-4 border-t border-white/10 px-5 pb-5 sm:px-6 sm:pb-6">
-          <p className="pt-4 text-xs leading-5 text-white/40">
+          <p className="pt-4 text-xs leading-5 text-white/75">
             Su solicitud será atendida por el equipo de operaciones y no modifica el servicio automáticamente.
           </p>
 
           <div>
-            <label className="mb-1.5 block text-xs text-white/50">
+            <label htmlFor="change-request-message" className="mb-1.5 block text-xs text-white/75">
               Descripción del cambio <span className="text-red-300">*</span>
             </label>
             <textarea
+              id="change-request-message"
               rows={3}
+              maxLength={MESSAGE_MAX}
               className={`${inputClass} resize-none`}
               placeholder="Ej.: Necesito que me recojan en la entrada principal."
               value={message}
@@ -96,28 +116,32 @@ export default function ChangeRequestForm({ token }: Props) {
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs text-white/50">
-              Nuevo punto de recogida <span className="text-white/25">(opcional)</span>
+            <label htmlFor="change-request-pickup" className="mb-1.5 block text-xs text-white/75">
+              Nuevo origen <span className="text-white/60">(opcional)</span>
             </label>
             <input
+              id="change-request-pickup"
               type="text"
+              maxLength={ADDRESS_MAX}
               className={inputClass}
               placeholder="Nueva dirección de origen"
               value={newPickup}
-              onChange={e => setNewPickup(e.target.value)}
+              onChange={e => { setNewPickup(e.target.value); setErrorMsg('') }}
             />
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs text-white/50">
-              Nuevo destino <span className="text-white/25">(opcional)</span>
+            <label htmlFor="change-request-dropoff" className="mb-1.5 block text-xs text-white/75">
+              Nuevo destino <span className="text-white/60">(opcional)</span>
             </label>
             <input
+              id="change-request-dropoff"
               type="text"
+              maxLength={ADDRESS_MAX}
               className={inputClass}
               placeholder="Nueva dirección de destino"
               value={newDropoff}
-              onChange={e => setNewDropoff(e.target.value)}
+              onChange={e => { setNewDropoff(e.target.value); setErrorMsg('') }}
             />
           </div>
 
@@ -126,7 +150,7 @@ export default function ChangeRequestForm({ token }: Props) {
           <button
             type="submit"
             disabled={isSending}
-            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-divoc-gold px-4 py-3 text-sm font-semibold text-divoc-ink transition hover:bg-[#d6b86f] disabled:opacity-50"
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-divoc-gold px-4 py-3 text-sm font-semibold text-divoc-ink transition hover:bg-divoc-gold-2 disabled:opacity-50"
           >
             {isSending
               ? <><span className="h-4 w-4 animate-spin rounded-full border-2 border-divoc-ink/25 border-t-divoc-ink" /> Enviando…</>

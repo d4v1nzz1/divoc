@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/lib/api'
 import type { ClientProfile } from '@/types'
-import { Building2 } from 'lucide-react'
+import { Building2, RefreshCw, WifiOff } from 'lucide-react'
 
 function Row({ label, value }: { label: string; value: string | null | undefined }) {
   if (!value) return null
@@ -16,17 +16,42 @@ function Row({ label, value }: { label: string; value: string | null | undefined
 export default function MiEmpresa() {
   const [profile, setProfile] = useState<ClientProfile | null>(null)
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
 
-  useEffect(() => {
-    api.getMyProfile().then(r => setProfile(r.profile)).finally(() => setLoading(false))
+  const load = useCallback(() => {
+    setLoading(true)
+    setFailed(false)
+    api.getMyProfile()
+      .then(r => setProfile(r.profile))
+      .catch(() => { setProfile(null); setFailed(true) })
+      .finally(() => setLoading(false))
   }, [])
 
-  if (loading) return <div className="h-64 rounded-2xl bg-gray-100 animate-pulse" />
+  useEffect(() => { load() }, [load])
+
+  if (loading) return <div className="h-64 rounded-2xl bg-gray-100 animate-pulse" aria-live="polite" aria-busy="true" />
+
+  // A failed request must never be reported as "there is no company profile":
+  // that would be a false statement about the client's own data (backlog UX-139).
+  if (failed) return (
+    <div role="alert" className="py-16 text-center">
+      <WifiOff className="w-8 h-8 text-red-200 mx-auto mb-2" />
+      <p className="text-sm font-semibold text-divoc-navy">No se pudieron cargar los datos de su empresa</p>
+      <p className="mt-1 text-sm text-gray-600">Verifique su conexión e intente de nuevo.</p>
+      <button
+        type="button"
+        onClick={load}
+        className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-divoc-navy px-4 py-2 text-sm font-medium text-white transition hover:bg-divoc-navy-2"
+      >
+        <RefreshCw className="w-4 h-4" /> Reintentar
+      </button>
+    </div>
+  )
 
   if (!profile) return (
     <div className="py-16 text-center">
       <Building2 className="w-8 h-8 text-gray-200 mx-auto mb-2" />
-      <p className="text-gray-400 text-sm">No se encontró perfil de empresa.</p>
+      <p className="text-gray-500 text-sm">No se encontró perfil de empresa.</p>
     </div>
   )
 

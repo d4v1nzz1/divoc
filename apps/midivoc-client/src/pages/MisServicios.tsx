@@ -1,25 +1,31 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronRight, Clock, FileText, MapPin } from 'lucide-react'
+import { ChevronRight, Clock, FileText, MapPin, RefreshCw, WifiOff } from 'lucide-react'
 import { api } from '@/lib/api'
 import type { ClientItinerarySummary } from '@/types'
 
 const mxn = (value: string | number) =>
   new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(Number(value))
 
+const limit = 20
+
 export default function MisServicios() {
   const [itineraries, setItineraries] = useState<ClientItinerarySummary[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
-  const limit = 20
+  const [failed, setFailed] = useState(false)
 
-  useEffect(() => {
+  const load = useCallback(() => {
     setLoading(true)
+    setFailed(false)
     api.getMyItineraries(page, limit)
       .then(result => { setItineraries(result.itineraries); setTotal(result.total) })
+      .catch(() => { setItineraries([]); setTotal(0); setFailed(true) })
       .finally(() => setLoading(false))
   }, [page])
+
+  useEffect(() => { load() }, [load])
 
   const pages = Math.ceil(total / limit)
   return (
@@ -30,9 +36,25 @@ export default function MisServicios() {
       </div>
       <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
         {loading ? (
-          <div className="space-y-3 p-5">{Array.from({ length: 5 }).map((_, i) => <div key={i} className="h-24 animate-pulse rounded-xl bg-gray-50" />)}</div>
+          <div className="space-y-3 p-5" aria-live="polite" aria-busy="true">{Array.from({ length: 5 }).map((_, i) => <div key={i} className="h-24 animate-pulse rounded-xl bg-gray-50" />)}</div>
+        ) : failed ? (
+          <div role="alert" className="px-5 py-16 text-center">
+            <WifiOff className="mx-auto mb-2 h-8 w-8 text-red-200" />
+            <p className="text-sm font-semibold text-divoc-navy">No se pudo cargar su historial de servicios</p>
+            <p className="mt-1 text-sm text-gray-600">Esto no significa que no tenga servicios registrados. Verifique su conexión e intente de nuevo.</p>
+            <button
+              type="button"
+              onClick={load}
+              className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-divoc-navy px-4 py-2 text-sm font-medium text-white transition hover:bg-divoc-navy-2"
+            >
+              <RefreshCw className="h-4 w-4" /> Reintentar
+            </button>
+          </div>
         ) : itineraries.length === 0 ? (
-          <div className="py-16 text-center text-sm text-gray-400">No hay servicios registrados.</div>
+          <div className="px-5 py-16 text-center">
+            <p className="text-sm text-gray-500">Aún no hay servicios registrados.</p>
+            <Link to="/solicitar" className="mt-2 inline-block text-sm font-medium text-divoc-navy underline underline-offset-2">Solicitar un servicio →</Link>
+          </div>
         ) : (
           <div className="divide-y divide-gray-50">
             {itineraries.map(itinerary => {
@@ -42,12 +64,12 @@ export default function MisServicios() {
                 ? { label: `Nota ${itinerary.note.folio}`, tone: 'green', caption: 'Total final', amount: itinerary.note.total }
                 : itinerary.quote
                   ? {
-                    label: itinerary.quote.status === 'accepted' ? 'Cotizacion aceptada' : `Cotizacion ${itinerary.quote.folio}`,
+                    label: itinerary.quote.status === 'accepted' ? 'Cotización aceptada' : `Cotización ${itinerary.quote.folio}`,
                     tone: 'blue',
                     caption: 'Presupuesto',
                     amount: itinerary.quote.budgetTotal,
                   }
-                  : { label: 'Cotizacion pendiente', tone: 'amber', caption: null, amount: null }
+                  : { label: 'Cotización pendiente', tone: 'amber', caption: null, amount: null }
               const toneClass = {
                 green: 'bg-green-50 text-green-700',
                 blue: 'bg-blue-50 text-blue-700',
@@ -85,9 +107,9 @@ export default function MisServicios() {
         )}
         {pages > 1 && (
           <div className="flex items-center justify-between border-t border-gray-50 px-5 py-4">
-            <button disabled={page === 1} onClick={() => setPage(value => value - 1)} className="text-sm text-gray-500 disabled:opacity-30">← Anterior</button>
-            <span className="text-xs text-gray-400">Página {page} de {pages}</span>
-            <button disabled={page === pages} onClick={() => setPage(value => value + 1)} className="text-sm text-gray-500 disabled:opacity-30">Siguiente →</button>
+            <button type="button" disabled={page === 1} onClick={() => setPage(value => value - 1)} className="inline-flex min-h-11 items-center rounded-xl px-4 py-2 text-sm font-medium text-divoc-navy transition hover:bg-gray-50 disabled:text-gray-400 disabled:hover:bg-transparent">← Anterior</button>
+            <span className="text-xs text-gray-500">Página {page} de {pages}</span>
+            <button type="button" disabled={page === pages} onClick={() => setPage(value => value + 1)} className="inline-flex min-h-11 items-center rounded-xl px-4 py-2 text-sm font-medium text-divoc-navy transition hover:bg-gray-50 disabled:text-gray-400 disabled:hover:bg-transparent">Siguiente →</button>
           </div>
         )}
       </div>

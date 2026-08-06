@@ -40,7 +40,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       throw new Error('Credenciales inválidas')
     }
     if (res.status === 429) {
-      throw new Error('Demasiados intentos. Espera un minuto e intenta de nuevo.')
+      throw new Error('Demasiados intentos. Espere un minuto e intente de nuevo.')
     }
     throw new Error(body.error ?? `HTTP ${res.status}`)
   }
@@ -182,17 +182,23 @@ export const api = {
       pickup: string
       pickupLat?: number | null
       pickupLng?: number | null
+      pickupCountryCode?: 'MX' | 'US' | null
+      pickupPlaceId?: string | null
+      pickupVerificationToken?: string | null
       dropoff: string
       dropoffLat?: number | null
       dropoffLng?: number | null
+      dropoffCountryCode?: 'MX' | 'US' | null
+      dropoffPlaceId?: string | null
+      dropoffVerificationToken?: string | null
       scheduledAt: string
       passengers: number
       luggage?: number
       notes?: string
       category?: string
+      requestedVehicleClass?: 'sedan' | 'suv' | 'suv_blindada' | 'van_s' | 'van_m' | 'van_l'
       dispositionHours?: 8 | 12 | null
       waitingHours?: number | null
-      budgetAmount?: number
     }[]
   }) {
     return request<{ reservations: { id: string; folio: string; status: string; scheduledAt: string }[] }>(

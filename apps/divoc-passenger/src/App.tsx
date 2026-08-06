@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { io as socketIO } from 'socket.io-client'
-import { LockKeyhole, Radio, WifiOff } from 'lucide-react'
+import { CloudOff, LockKeyhole, Radio, RotateCw, WifiOff } from 'lucide-react'
 import type { PassengerTrip } from '@divoc/shared-types'
-import { fetchTrip } from './lib/api'
+import { fetchTrip, isTokenRejected } from './lib/api'
 import LoadingScreen from './components/LoadingScreen'
 import TripStatus from './components/TripStatus'
 import TripDetails from './components/TripDetails'
@@ -10,7 +10,11 @@ import RouteMap from './components/RouteMap'
 import DriverCard from './components/DriverCard'
 import ChangeRequestForm from './components/ChangeRequestForm'
 
-type AppState = 'loading' | 'loaded' | 'invalid'
+/**
+ * `invalid` is a dead end and must be reserved for a token the API actually
+ * rejected. `error` covers every recoverable failure and always offers a retry.
+ */
+type AppState = 'loading' | 'loaded' | 'invalid' | 'error'
 type ConnectionState = 'connecting' | 'connected' | 'offline'
 
 const ACTIVE_STATUSES = ['pending', 'confirmed', 'assigned', 'in_progress']
@@ -25,20 +29,32 @@ export default function App() {
   const [state, setState] = useState<AppState>('loading')
   const [trip, setTrip] = useState<PassengerTrip | null>(null)
   const [connection, setConnection] = useState<ConnectionState>('connecting')
+  const [attempt, setAttempt] = useState(0)
   const token = extractToken()
+
+  const retry = useCallback(() => setAttempt(current => current + 1), [])
 
   useEffect(() => {
     if (!token) {
       setState('invalid')
       return
     }
+    let cancelled = false
+    setState('loading')
     fetchTrip(token)
       .then(result => {
+        if (cancelled) return
         setTrip(result)
         setState('loaded')
       })
-      .catch(() => setState('invalid'))
-  }, [token])
+      .catch((err: unknown) => {
+        if (cancelled) return
+        setState(isTokenRejected(err) ? 'invalid' : 'error')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [token, attempt])
 
   useEffect(() => {
     if (!token || state !== 'loaded') return
@@ -51,6 +67,8 @@ export default function App() {
     socket.on('disconnect', () => setConnection('offline'))
     socket.on('connect_error', () => setConnection('offline'))
     socket.on('trip:status_changed', (data: { status: PassengerTrip['status']; reason?: string }) => {
+      // Apply the transition immediately, then reload the trip so that data
+      // which only arrives with the new status (driver, vehicle) shows up too.
       setTrip(previous => previous
         ? {
             ...previous,
@@ -59,6 +77,10 @@ export default function App() {
           }
         : previous
       )
+      fetchTrip(token)
+        .then(setTrip)
+        // Keep the optimistic update on a failed refresh; the screen stays usable.
+        .catch(() => undefined)
     })
 
     return () => {
@@ -68,20 +90,36 @@ export default function App() {
 
   if (state === 'loading') return <LoadingScreen />
 
+  if (state === 'error') {
+    return (
+      <NoticeScreen
+        icon={CloudOff}
+        iconClass="text-amber-300"
+        frameClass="border border-amber-400/15 bg-amber-400/5"
+        title="No pudimos cargar su servicio"
+        description="Revise su conexión a internet e inténtelo de nuevo. Su enlace sigue siendo válido."
+      >
+        <button
+          type="button"
+          onClick={retry}
+          className="mt-6 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-divoc-gold px-4 py-3 text-sm font-semibold text-divoc-ink transition hover:bg-divoc-gold-2"
+        >
+          <RotateCw className="h-4 w-4" aria-hidden="true" />
+          Reintentar
+        </button>
+      </NoticeScreen>
+    )
+  }
+
   if (state === 'invalid' || !trip) {
     return (
-      <div className="cockpit-bg flex min-h-dvh items-center justify-center px-5 py-10">
-        <div className="glass-card w-full max-w-md rounded-3xl p-7 text-center sm:p-9">
-          <div className="font-serif text-2xl tracking-[0.12em] text-white">DIVOC</div>
-          <div className="mx-auto my-6 flex h-14 w-14 items-center justify-center rounded-2xl border border-red-400/15 bg-red-400/5">
-            <LockKeyhole className="h-6 w-6 text-red-300" aria-hidden="true" />
-          </div>
-          <p className="font-semibold text-white">Enlace no válido o expirado</p>
-          <p className="mx-auto mt-2 max-w-xs text-sm leading-6 text-white/45">
-            Este enlace de seguimiento ya no está disponible. Contacte a su coordinador de servicios si necesita asistencia.
-          </p>
-        </div>
-      </div>
+      <NoticeScreen
+        icon={LockKeyhole}
+        iconClass="text-red-300"
+        frameClass="border border-red-400/15 bg-red-400/5"
+        title="Enlace no válido o expirado"
+        description="Este enlace de seguimiento ya no está disponible. Contacte a su coordinador de servicios si necesita asistencia."
+      />
     )
   }
 
@@ -95,11 +133,11 @@ export default function App() {
           <div className="flex items-center gap-4">
             <span className="font-serif text-xl tracking-[0.12em] text-white">DIVOC</span>
             <span className="hidden h-5 w-px bg-white/10 sm:block" />
-            <span className="hidden text-xs text-white/35 sm:block">Servicio ejecutivo</span>
+            <span className="hidden text-xs text-white/60 sm:block">Servicio ejecutivo</span>
           </div>
           <div className="flex items-center gap-2">
             <ConnectionBadge state={connection} />
-            <span className="rounded-full border border-white/10 bg-white/[0.035] px-3 py-1.5 font-mono text-[10px] tracking-wide text-white/45 sm:text-xs">
+            <span className="rounded-full border border-white/10 bg-white/[0.035] px-3 py-1.5 font-mono text-[10px] tracking-wide text-white/75 sm:text-xs">
               {trip.folio}
             </span>
           </div>
@@ -133,7 +171,7 @@ export default function App() {
           )}
         </div>
 
-        <footer className="flex flex-col items-center justify-between gap-2 pb-3 pt-8 text-center text-[11px] text-white/25 sm:flex-row sm:text-left">
+        <footer className="flex flex-col items-center justify-between gap-2 pb-3 pt-8 text-center text-[11px] text-white/60 sm:flex-row sm:text-left">
           <span>Servicio ejecutivo · DIVOC</span>
           <span>Este enlace contiene información privada de su traslado.</span>
         </footer>
@@ -142,19 +180,46 @@ export default function App() {
   )
 }
 
+interface NoticeScreenProps {
+  icon: typeof LockKeyhole
+  iconClass: string
+  frameClass: string
+  title: string
+  description: string
+  children?: React.ReactNode
+}
+
+function NoticeScreen({ icon: Icon, iconClass, frameClass, title, description, children }: NoticeScreenProps) {
+  return (
+    <div className="cockpit-bg flex min-h-dvh items-center justify-center px-5 py-10">
+      <main className="glass-card w-full max-w-md rounded-3xl p-7 text-center sm:p-9">
+        <div className="font-serif text-2xl tracking-[0.12em] text-white">DIVOC</div>
+        <div className={`mx-auto my-6 flex h-14 w-14 items-center justify-center rounded-2xl ${frameClass}`}>
+          <Icon className={`h-6 w-6 ${iconClass}`} aria-hidden="true" />
+        </div>
+        <h1 className="text-base font-semibold text-white">{title}</h1>
+        <p className="mx-auto mt-2 max-w-xs text-sm leading-6 text-white/75">{description}</p>
+        {children}
+      </main>
+    </div>
+  )
+}
+
 function ConnectionBadge({ state }: { state: ConnectionState }) {
   const connected = state === 'connected'
   const Icon = connected ? Radio : WifiOff
-  const label = connected ? 'En vivo' : state === 'connecting' ? 'Conectando' : 'Sin conexión'
+  const label = connected ? 'Estado en vivo' : state === 'connecting' ? 'Conectando' : 'Sin conexión'
 
   return (
     <div
       className={`hidden items-center gap-1.5 rounded-full border px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] sm:flex ${
         connected
           ? 'border-emerald-400/15 bg-emerald-400/[0.07] text-emerald-300'
-          : 'border-white/10 bg-white/[0.035] text-white/35'
+          : 'border-white/10 bg-white/[0.035] text-white/60'
       }`}
-      title={connected ? 'Actualizaciones del servicio activas' : 'Intentando conectar con actualizaciones en vivo'}
+      title={connected
+        ? 'Actualizaciones del estado del servicio en tiempo real'
+        : 'Intentando conectar con las actualizaciones de estado'}
     >
       <Icon className={`h-3 w-3 ${connected ? 'animate-pulse-slow' : ''}`} aria-hidden="true" />
       {label}

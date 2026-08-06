@@ -9,7 +9,7 @@ const TABS = [
 
 export default function BottomNav({ pendingCount = 0 }: { pendingCount?: number }) {
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-50 bg-divoc-surface border-t border-white/8 pb-safe">
+    <nav className="fixed bottom-0 left-0 right-0 z-50 bg-divoc-surface border-t border-white/10 pb-safe">
       <div className="max-w-md mx-auto flex">
         {TABS.map(({ to, label, Icon }) => (
           <NavLink
@@ -18,7 +18,7 @@ export default function BottomNav({ pendingCount = 0 }: { pendingCount?: number 
             end={to === '/'}
             className={({ isActive }) =>
               `relative flex-1 flex flex-col items-center gap-1 py-3 text-xs font-medium transition
-               ${isActive ? 'text-divoc-gold' : 'text-white/30 hover:text-white/60'}`
+               ${isActive ? 'text-divoc-gold' : 'text-white/60 hover:text-white'}`
             }
           >
             {({ isActive }) => (

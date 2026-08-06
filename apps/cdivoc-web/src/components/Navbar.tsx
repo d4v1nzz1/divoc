@@ -64,16 +64,18 @@ export default function Navbar() {
         {/* Mobile toggle */}
         <button
           onClick={() => setOpen(v => !v)}
-          className={`lg:hidden transition p-1 ${scrolled || open ? 'text-divoc-navy' : 'text-white/80 hover:text-white'}`}
-          aria-label="Menú"
+          className={`lg:hidden transition p-2.5 -mr-2.5 rounded-lg ${scrolled || open ? 'text-divoc-navy' : 'text-white/80 hover:text-white'}`}
+          aria-label={open ? 'Cerrar menú' : 'Abrir menú'}
+          aria-expanded={open}
+          aria-controls="menu-movil"
         >
-          {open ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          {open ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
         </button>
       </div>
 
       {/* Mobile menu */}
       {open && (
-        <div className="lg:hidden bg-white border-t border-slate-100 px-6 pb-6 pt-3 space-y-1">
+        <div id="menu-movil" className="lg:hidden bg-white border-t border-slate-100 px-6 pb-6 pt-3 space-y-1">
           {LINKS.map(l => (
             <a
               key={l.href}

@@ -17,6 +17,18 @@ export default {
       boxShadow: {
         gold: '0 4px 20px -4px rgba(201,169,97,0.35)',
       },
+      // Own keyframe for the trip-assigned/cancelled banner. The previous
+      // `animate-in slide-in-from-top` classes belong to `tailwindcss-animate`,
+      // which is not installed here, so they compiled to nothing.
+      keyframes: {
+        'slide-in-top': {
+          '0%':   { opacity: '0', transform: 'translateY(-1rem)' },
+          '100%': { opacity: '1', transform: 'translateY(0)' },
+        },
+      },
+      animation: {
+        'slide-in-top': 'slide-in-top 300ms ease-out',
+      },
     },
   },
   plugins: [],

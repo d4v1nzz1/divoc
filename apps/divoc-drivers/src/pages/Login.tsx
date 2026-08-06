@@ -49,7 +49,7 @@ export default function Login() {
             <span className="text-divoc-gold font-bold text-2xl">D</span>
           </div>
           <h1 className="text-2xl font-bold text-white">DIVOC Drivers</h1>
-          <p className="text-white/40 text-sm mt-1">Accede a tu plataforma de trabajo</p>
+          <p className="text-white/60 text-sm mt-1">Accede a tu plataforma de trabajo</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -80,7 +80,7 @@ export default function Login() {
                 onChange={e => setPassword(e.target.value)}
                 placeholder="••••••••"
                 required
-                className="w-full bg-divoc-surface border border-white/10 rounded-xl px-4 py-3.5 pr-12
+                className="w-full bg-divoc-surface border border-white/10 rounded-xl px-4 py-3.5 pr-14
                            text-white placeholder-white/25 text-base
                            focus:outline-none focus:ring-2 focus:ring-divoc-gold/50 focus:border-divoc-gold/50
                            transition"
@@ -91,7 +91,8 @@ export default function Login() {
                 aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                 aria-pressed={showPassword}
                 title={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-                className="absolute right-4 top-1/2 -translate-y-1/2 text-white/40 hover:text-divoc-gold transition"
+                className="absolute right-1 top-1/2 flex h-12 w-12 -translate-y-1/2 items-center justify-center
+                           rounded-lg text-white/60 hover:text-divoc-gold transition"
               >
                 {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
               </button>
@@ -116,7 +117,7 @@ export default function Login() {
           </button>
         </form>
 
-        <p className="text-center text-xs text-white/20 mt-8">
+        <p className="text-center text-xs text-white/60 mt-8">
           © {new Date().getFullYear()} Comercializadora DIVOC
         </p>
       </div>

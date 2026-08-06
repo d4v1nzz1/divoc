@@ -21,7 +21,7 @@ export default function TripDetails({ trip }: Props) {
   return (
     <section className="glass-card rounded-3xl p-5 sm:p-6">
       <div className="mb-5">
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/35">Información</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/60">Información</p>
         <h2 className="mt-1 text-lg font-semibold text-white">Detalles del servicio</h2>
       </div>
 
@@ -38,7 +38,7 @@ export default function TripDetails({ trip }: Props) {
             <StickyNote className="h-4 w-4" aria-hidden="true" />
             <p className="text-xs font-semibold uppercase tracking-[0.14em]">Notas</p>
           </div>
-          <p className="whitespace-pre-line text-sm leading-6 text-white/55">{trip.notes}</p>
+          <p className="whitespace-pre-line text-sm leading-6 text-white/75">{trip.notes}</p>
         </div>
       )}
 
@@ -48,7 +48,7 @@ export default function TripDetails({ trip }: Props) {
             <CircleX className="h-4 w-4" aria-hidden="true" />
             <p className="text-xs font-semibold uppercase tracking-[0.14em]">Motivo de cancelación</p>
           </div>
-          <p className="text-sm leading-6 text-red-100/65">{trip.cancellationReason}</p>
+          <p className="text-sm leading-6 text-red-100">{trip.cancellationReason}</p>
         </div>
       )}
     </section>
@@ -67,8 +67,8 @@ function DataTile({ icon: Icon, label, value, mono, wide }: DataTileProps) {
   return (
     <div className={`soft-panel rounded-2xl p-4 ${wide ? 'col-span-2 sm:col-span-1' : ''}`}>
       <Icon className="mb-5 h-4 w-4 text-divoc-blue" aria-hidden="true" />
-      <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/30">{label}</p>
-      <p className={`text-sm font-medium leading-5 text-white/85 ${mono ? 'font-mono' : ''}`}>{value}</p>
+      <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/60">{label}</p>
+      <p className={`text-sm font-medium leading-5 text-white ${mono ? 'font-mono' : ''}`}>{value}</p>
     </div>
   )
 }

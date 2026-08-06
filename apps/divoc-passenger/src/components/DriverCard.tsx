@@ -11,7 +11,7 @@ export default function DriverCard({ driver, vehicle }: Props) {
     <section className="glass-card h-full rounded-3xl p-5 sm:p-6">
       <div className="mb-5 flex items-center justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/35">Equipo asignado</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/60">Equipo asignado</p>
           <h2 className="mt-1 text-lg font-semibold text-white">Conductor y unidad</h2>
         </div>
         <ShieldCheck className="h-5 w-5 text-divoc-gold" aria-hidden="true" />
@@ -23,7 +23,7 @@ export default function DriverCard({ driver, vehicle }: Props) {
         </div>
         <div>
           <p className="text-base font-semibold text-white">{driver.name}</p>
-          <p className="mt-0.5 text-xs text-white/40">Conductor asignado y verificado</p>
+          <p className="mt-0.5 text-xs text-white/75">Conductor asignado y verificado</p>
         </div>
       </div>
 
@@ -34,13 +34,13 @@ export default function DriverCard({ driver, vehicle }: Props) {
           </div>
           <div className="min-w-0">
             <p className="text-sm font-semibold text-white">{vehicle.brand} {vehicle.model}</p>
-            <p className="mt-1 text-xs text-white/40">
+            <p className="mt-1 text-xs text-white/75">
               {[vehicle.color, `${vehicle.capacity} pasajeros`].filter(Boolean).join(' · ')}
             </p>
           </div>
         </div>
         <div className="flex items-center justify-between border-t border-white/10 pt-3">
-          <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/30">Matrícula</span>
+          <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/60">Matrícula</span>
           <span className="font-mono text-sm font-semibold tracking-[0.12em] text-white">{vehicle.plate}</span>
         </div>
       </div>

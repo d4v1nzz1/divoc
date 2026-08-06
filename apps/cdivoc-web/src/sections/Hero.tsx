@@ -1,12 +1,12 @@
-import { useState, useEffect } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { useState, useEffect, useRef } from 'react'
+import { ChevronDown, Pause, Play } from 'lucide-react'
 
 const SLIDES = [
   {
     tag: 'Chofer Personal',
-    title: 'Contrata a tu nuevo',
+    title: 'Contrate a su nuevo',
     highlight: 'Chofer Personal',
-    body: 'Conductores certificados en inglés y español, altamente capacitados a tu disposición.',
+    body: 'Conductores certificados en inglés y español, altamente capacitados a su disposición.',
   },
   {
     tag: 'Valores DIVOC',
@@ -18,28 +18,51 @@ const SLIDES = [
     tag: 'Nuestra promesa',
     title: 'Garantizamos la',
     highlight: 'Satisfacción Total',
-    body: 'Tu experiencia de viaje es nuestra prioridad número uno, sin excepciones.',
+    body: 'Su experiencia de viaje es nuestra prioridad número uno, sin excepciones.',
   },
 ]
+
+const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)'
 
 export default function Hero() {
   const [current, setCurrent] = useState(0)
   const [visible, setVisible] = useState(true)
+  const [paused, setPaused] = useState(false)
+  const [reducedMotion, setReducedMotion] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia(REDUCED_MOTION_QUERY).matches,
+  )
+  const fadeRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
+    const media = window.matchMedia(REDUCED_MOTION_QUERY)
+    const handler = (e: MediaQueryListEvent) => setReducedMotion(e.matches)
+    media.addEventListener('change', handler)
+    return () => media.removeEventListener('change', handler)
+  }, [])
+
+  // WCAG 2.2.2: la rotación se detiene si el usuario la pausa o si su sistema
+  // pide movimiento reducido. `current` es dependencia a propósito: reinicia el
+  // ciclo cuando la diapositiva se elige a mano, para no descartar esa elección.
+  useEffect(() => {
+    if (paused || reducedMotion) return
     const interval = setInterval(() => {
       setVisible(false)
-      setTimeout(() => {
+      fadeRef.current = setTimeout(() => {
         setCurrent(c => (c + 1) % SLIDES.length)
         setVisible(true)
       }, 300)
     }, 4800)
     return () => clearInterval(interval)
+  }, [current, paused, reducedMotion])
+
+  useEffect(() => {
+    return () => { if (fadeRef.current) clearTimeout(fadeRef.current) }
   }, [])
 
   function goTo(i: number) {
+    if (fadeRef.current) clearTimeout(fadeRef.current)
     setVisible(false)
-    setTimeout(() => { setCurrent(i); setVisible(true) }, 300)
+    fadeRef.current = setTimeout(() => { setCurrent(i); setVisible(true) }, 300)
   }
 
   const slide = SLIDES[current]
@@ -61,8 +84,8 @@ export default function Hero() {
           {/* F1-style accent + tag */}
           <div className="flex items-center gap-4 mb-8">
             <span className="h-[3px] w-10 bg-divoc-gold rounded-full shrink-0" />
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 border border-divoc-gold/30 bg-divoc-gold/8 rounded-lg">
-              <span className="w-1.5 h-1.5 rounded-full bg-divoc-gold animate-pulse" />
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 border border-divoc-gold/30 bg-divoc-gold/10 rounded-lg">
+              <span className="w-1.5 h-1.5 rounded-full bg-divoc-gold motion-safe:animate-pulse" />
               <span className="text-divoc-gold text-xs font-bold uppercase tracking-widest">Ciudad Juárez · Empresa 100% Juarense</span>
             </div>
           </div>
@@ -97,23 +120,39 @@ export default function Hero() {
           </div>
 
           {/* Slide indicators */}
-          <div className="mt-12 flex items-center gap-3">
+          <div className="mt-7 flex items-center gap-3">
             {SLIDES.map((_, i) => (
               <button
                 key={i}
+                type="button"
                 onClick={() => goTo(i)}
-                className={`h-[3px] rounded-full transition-all duration-300 ${i === current ? 'w-10 bg-divoc-gold' : 'w-4 bg-white/20 hover:bg-white/40'}`}
-                aria-label={`Diapositiva ${i + 1}`}
-              />
+                className="group flex items-center justify-center px-1 py-5"
+                aria-label={`Ver diapositiva ${i + 1} de ${SLIDES.length}`}
+                aria-current={i === current ? 'true' : undefined}
+              >
+                <span
+                  className={`block h-[3px] rounded-full transition-all duration-300 ${i === current ? 'w-10 bg-divoc-gold' : 'w-4 bg-white/50 group-hover:bg-white/80'}`}
+                />
+              </button>
             ))}
-            <span className="ml-2 text-xs text-white/25 font-mono tabular-nums">{current + 1}/{SLIDES.length}</span>
+            {!reducedMotion && (
+              <button
+                type="button"
+                onClick={() => setPaused(p => !p)}
+                className="ml-1 p-2.5 rounded-lg text-white/70 hover:text-white hover:bg-white/10 transition"
+                aria-label={paused ? 'Reanudar la rotación de diapositivas' : 'Pausar la rotación de diapositivas'}
+              >
+                {paused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
+              </button>
+            )}
+            <span className="ml-1 text-xs text-white/50 font-mono tabular-nums">{current + 1}/{SLIDES.length}</span>
           </div>
         </div>
       </div>
 
       {/* Scroll indicator */}
       <div className="absolute bottom-8 inset-x-0 flex justify-center">
-        <a href="#acerca" className="text-white/30 hover:text-divoc-gold transition animate-bounce">
+        <a href="#acerca" aria-label="Ir a la sección Quiénes somos" className="text-white/50 hover:text-divoc-gold transition motion-safe:animate-bounce">
           <ChevronDown className="w-6 h-6" />
         </a>
       </div>

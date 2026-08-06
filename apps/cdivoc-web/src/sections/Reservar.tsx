@@ -53,13 +53,41 @@ const FIELD_GROUPS: { heading: string; fields: Field[] }[] = [
   },
 ]
 
-const INPUT_BASE = 'w-full bg-white border rounded-xl px-4 py-3 text-divoc-navy placeholder-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-divoc-gold/30 focus:border-divoc-gold transition'
+const INPUT_BASE = 'w-full bg-white border rounded-xl px-4 py-3 text-divoc-navy placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-divoc-navy focus:ring-offset-1 focus:border-divoc-navy transition'
 const INPUT_OK  = 'border-slate-300 hover:border-slate-400'
 const INPUT_ERR = 'border-red-400'
+
+/**
+ * Maps every `publicBookingSchema` path to the form field that renders it.
+ * The payload uses English keys while the form is indexed by Spanish field
+ * names, so without this map a schema rejection produces errors nobody can see.
+ */
+const SCHEMA_FIELD_ERRORS: Record<string, { field: string; message: string }> = {
+  passengerName:  { field: 'nombre',    message: 'Indique su nombre completo (entre 2 y 100 caracteres).' },
+  passengerPhone: { field: 'telefono',  message: 'Indique un teléfono válido de 7 a 20 caracteres.' },
+  passengerEmail: { field: 'email',     message: 'Indique un correo electrónico válido.' },
+  pickup:         { field: 'origen',    message: 'Indique el punto de recogida (mínimo 3 caracteres).' },
+  dropoff:        { field: 'destino',   message: 'Indique el destino (mínimo 3 caracteres).' },
+  scheduledAt:    { field: 'fecha',     message: 'Indique una fecha y hora válidas para el servicio.' },
+  passengers:     { field: 'pasajeros', message: 'Indique un número de pasajeros entre 1 y 20.' },
+  luggage:        { field: 'maletas',   message: 'Indique un número de maletas entre 0 y 20.' },
+  notes:          { field: 'notas',     message: 'Las notas no pueden exceder 1,000 caracteres.' },
+}
+
+const GENERIC_VALIDATION_ERROR =
+  'No pudimos validar su solicitud. Revise los datos capturados e intente de nuevo.'
+
+/** Fecha local de hoy en formato `YYYY-MM-DD`, para el atributo `min` del campo de fecha. */
+function todayLocalISO(): string {
+  const now = new Date()
+  const offsetMs = now.getTimezoneOffset() * 60_000
+  return new Date(now.getTime() - offsetMs).toISOString().slice(0, 10)
+}
 
 type Status = 'idle' | 'loading' | 'success' | 'error'
 
 export default function Reservar() {
+  const todayIso = todayLocalISO()
   const [form, setForm] = useState<Record<string, string>>({})
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [status, setStatus] = useState<Status>('idle')
@@ -86,9 +114,18 @@ export default function Reservar() {
     if (!form.hora) newErrors.hora = 'Seleccione una hora.'
     if (!form.pasajeros || Number(form.pasajeros) < 1) newErrors.pasajeros = 'Mínimo 1 pasajero.'
 
+    const scheduled = new Date(`${form.fecha}T${form.hora}:00`)
+    if (!newErrors.fecha && !newErrors.hora) {
+      if (Number.isNaN(scheduled.getTime())) {
+        newErrors.fecha = 'La fecha y hora capturadas no son válidas.'
+      } else if (scheduled.getTime() <= Date.now()) {
+        newErrors.fecha = 'Seleccione una fecha y hora futuras.'
+      }
+    }
+
     if (Object.keys(newErrors).length > 0) { setErrors(newErrors); return }
 
-    const scheduledAt = new Date(`${form.fecha}T${form.hora}:00`).toISOString()
+    const scheduledAt = scheduled.toISOString()
     const noteParts = [
       form.vuelo ? `Vuelo: ${form.vuelo}` : '',
       form.empresa ? `Empresa: ${form.empresa}` : '',
@@ -110,11 +147,18 @@ export default function Reservar() {
     const parsed = publicBookingSchema.safeParse(raw)
     if (!parsed.success) {
       const fieldErrs: Record<string, string> = {}
+      let hasUnmapped = false
       for (const issue of parsed.error.issues) {
-        const key = String(issue.path[0] ?? 'form')
-        fieldErrs[key] = issue.message
+        const mapped = SCHEMA_FIELD_ERRORS[String(issue.path[0] ?? '')]
+        if (mapped) fieldErrs[mapped.field] = mapped.message
+        else hasUnmapped = true
       }
       setErrors(fieldErrs)
+      // Nunca dejar un envío mudo: si ningún error pudo asociarse a un campo
+      // visible, se informa en el banner general del formulario.
+      if (hasUnmapped || Object.keys(fieldErrs).length === 0) {
+        setServerError(GENERIC_VALIDATION_ERROR)
+      }
       return
     }
 
@@ -198,43 +242,54 @@ export default function Reservar() {
                     const isTextarea = field.name === 'notas'
                     const isWide = ['nombre', 'origen', 'destino', 'notas'].includes(field.name)
                     const err = errors[field.name]
+                    const fieldId = `reserva-${field.name}`
+                    const errorId = `${fieldId}-error`
+                    const describedBy = err ? errorId : undefined
                     return (
                       <div key={field.name} className={isWide ? 'sm:col-span-2' : ''}>
-                        <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                        <label htmlFor={fieldId} className="block text-sm font-medium text-slate-700 mb-1.5">
                           {field.label}
                           {field.required && <span className="text-divoc-gold ml-1">*</span>}
                         </label>
                         {isTextarea ? (
                           <textarea
+                            id={fieldId}
                             name={field.name}
                             value={form[field.name] ?? ''}
                             onChange={ev => handleChange(field.name, ev.target.value)}
                             placeholder={field.placeholder}
                             rows={3}
+                            aria-invalid={err ? true : undefined}
+                            aria-describedby={describedBy}
                             className={`${INPUT_BASE} resize-none ${err ? INPUT_ERR : INPUT_OK}`}
                           />
                         ) : (field.name === 'origen' || field.name === 'destino') ? (
                           <LocationAutocomplete
-                            id={field.name}
+                            id={fieldId}
                             value={form[field.name] ?? ''}
                             onChange={v => handleChange(field.name, v)}
                             placeholder={field.placeholder}
+                            invalid={Boolean(err)}
+                            describedBy={describedBy}
                             className={`${INPUT_BASE} ${err ? INPUT_ERR : INPUT_OK}`}
                           />
                         ) : (
                           <input
+                            id={fieldId}
                             type={field.type}
                             name={field.name}
                             value={form[field.name] ?? ''}
                             onChange={ev => handleChange(field.name, ev.target.value)}
                             placeholder={field.placeholder}
-                            min={field.min}
+                            min={field.name === 'fecha' ? todayIso : field.min}
                             max={field.max}
+                            aria-invalid={err ? true : undefined}
+                            aria-describedby={describedBy}
                             className={`${INPUT_BASE} ${err ? INPUT_ERR : INPUT_OK}`}
                           />
                         )}
                         {err && (
-                          <p className="mt-1.5 text-xs text-red-500 flex items-center gap-1">
+                          <p id={errorId} role="alert" className="mt-1.5 text-xs text-red-500 flex items-center gap-1">
                             <AlertCircle className="w-3 h-3 shrink-0" />
                             {err}
                           </p>
@@ -247,7 +302,7 @@ export default function Reservar() {
             ))}
 
             {serverError && (
-              <div className="flex items-start gap-3 bg-red-50 border border-red-200 rounded-xl px-5 py-4">
+              <div role="alert" className="flex items-start gap-3 bg-red-50 border border-red-200 rounded-xl px-5 py-4">
                 <AlertCircle className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />
                 <p className="text-sm text-red-600">{serverError}</p>
               </div>
@@ -273,7 +328,7 @@ export default function Reservar() {
               <input id="website" name="website" type="text" tabIndex={-1} autoComplete="off" value={honeypot} onChange={e => setHoneypot(e.target.value)} />
             </div>
 
-            <p className="text-center text-xs text-slate-400">
+            <p className="text-center text-xs text-slate-500">
               Al enviar acepta nuestro aviso de privacidad. Sus datos son tratados de manera confidencial.
             </p>
           </form>

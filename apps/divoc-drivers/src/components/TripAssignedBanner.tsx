@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '@/contexts/AuthContext'
 import { getDriverSocket, disconnectDriverSocket } from '@/lib/socket'
-import { Bell, X } from 'lucide-react'
+import { Bell, X, AlertOctagon } from 'lucide-react'
 
 interface TripAssignedPayload {
   folio: string
@@ -9,9 +9,23 @@ interface TripAssignedPayload {
   pickup: string
 }
 
+interface TripRemovedPayload {
+  folio: string
+}
+
+type Notice =
+  | { kind: 'assigned'; folio: string; scheduledAt: string; pickup: string }
+  | { kind: 'cancelled' | 'unassigned'; folio: string }
+
+/** Haptic nudge for the phone sitting on the dashboard mount. Best-effort: not
+ *  every browser exposes it, and it is a no-op without a user gesture on iOS. */
+function buzz(pattern: number[]): void {
+  navigator.vibrate?.(pattern)
+}
+
 export default function TripAssignedBanner() {
   const { user } = useAuth()
-  const [notification, setNotification] = useState<TripAssignedPayload | null>(null)
+  const [notice, setNotice] = useState<Notice | null>(null)
 
   useEffect(() => {
     if (!user) return
@@ -20,17 +34,21 @@ export default function TripAssignedBanner() {
     if (!socket) return
 
     const onAssigned = (data: TripAssignedPayload) => {
-      setNotification(data)
-      window.dispatchEvent(new Event('divoc:trips-changed'))
-      // Auto-dismiss after 8 seconds
-      setTimeout(() => setNotification(null), 8000)
-    }
-    const onCancelled = () => {
-      setNotification(null)
+      setNotice({ kind: 'assigned', ...data })
+      buzz([200, 100, 200])
       window.dispatchEvent(new Event('divoc:trips-changed'))
     }
-    const onUnassigned = () => {
-      setNotification(null)
+    // A cancellation or an unassignment makes the trip vanish from the list, so
+    // it must be announced and stay on screen until the driver dismisses it —
+    // never auto-dismissed, never silent (project-overview.md:142).
+    const onCancelled = (data: TripRemovedPayload) => {
+      setNotice({ kind: 'cancelled', folio: data?.folio ?? '' })
+      buzz([300, 120, 300, 120, 300])
+      window.dispatchEvent(new Event('divoc:trips-changed'))
+    }
+    const onUnassigned = (data: TripRemovedPayload) => {
+      setNotice({ kind: 'unassigned', folio: data?.folio ?? '' })
+      buzz([300, 120, 300])
       window.dispatchEvent(new Event('divoc:trips-changed'))
     }
     const onChanged = () => window.dispatchEvent(new Event('divoc:trips-changed'))
@@ -51,30 +69,62 @@ export default function TripAssignedBanner() {
     }
   }, [user])
 
-  if (!notification) return null
+  if (!notice) return null
 
-  const time = new Date(notification.scheduledAt).toLocaleTimeString('es-MX', {
-    hour: '2-digit', minute: '2-digit', hour12: true,
-  })
+  const removed = notice.kind !== 'assigned'
 
   return (
-    <div className="fixed top-0 left-0 right-0 z-50 px-4 pt-4 max-w-md mx-auto animate-in slide-in-from-top duration-300">
-      <div className="bg-divoc-gold rounded-2xl shadow-gold px-4 py-4 flex items-start gap-3">
-        <div className="w-9 h-9 rounded-xl bg-divoc-navy/20 flex items-center justify-center shrink-0">
-          <Bell className="w-5 h-5 text-divoc-navy" />
+    <div
+      role="alert"
+      aria-live="assertive"
+      className="fixed top-0 left-0 right-0 z-50 px-4 pt-4 max-w-md mx-auto animate-slide-in-top"
+    >
+      <div className={`rounded-2xl px-4 py-4 flex items-start gap-3 ${
+        removed ? 'bg-red-600 shadow-lg' : 'bg-divoc-gold shadow-gold'
+      }`}>
+        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+          removed ? 'bg-black/20' : 'bg-divoc-navy/20'
+        }`}>
+          {removed
+            ? <AlertOctagon className="w-5 h-5 text-white" />
+            : <Bell className="w-5 h-5 text-divoc-navy" />}
         </div>
+
         <div className="flex-1 min-w-0">
-          <p className="text-divoc-navy font-bold text-sm">Nuevo viaje asignado</p>
-          <p className="text-divoc-navy/70 text-xs mt-0.5">
-            {time} · {notification.pickup}
-          </p>
-          <p className="text-divoc-navy/50 text-xs font-mono">{notification.folio}</p>
+          {notice.kind === 'assigned' ? (
+            <>
+              <p className="text-divoc-navy font-bold text-sm">Nuevo viaje asignado</p>
+              <p className="text-divoc-navy/80 text-xs mt-0.5">
+                {new Date(notice.scheduledAt).toLocaleTimeString('es-MX', {
+                  hour: '2-digit', minute: '2-digit', hour12: true,
+                })} · {notice.pickup}
+              </p>
+              <p className="text-divoc-navy/80 text-xs font-mono">{notice.folio}</p>
+            </>
+          ) : (
+            <>
+              <p className="text-white font-bold text-sm">
+                {notice.kind === 'cancelled' ? 'Viaje CANCELADO' : 'Te quitaron este viaje'}
+              </p>
+              <p className="text-white/90 text-xs mt-0.5">
+                {notice.kind === 'cancelled'
+                  ? 'Ya no lo hagas. Si vas en camino, avisa a Control.'
+                  : 'Se reasignó a otro chofer. Ya no aparece en tu lista.'}
+              </p>
+              {notice.folio && <p className="text-white/90 text-xs font-mono">{notice.folio}</p>}
+            </>
+          )}
         </div>
+
         <button
-          onClick={() => setNotification(null)}
-          className="w-7 h-7 flex items-center justify-center rounded-lg bg-divoc-navy/10 shrink-0"
+          type="button"
+          onClick={() => setNotice(null)}
+          aria-label="Descartar aviso"
+          className={`h-11 w-11 flex items-center justify-center rounded-lg shrink-0 ${
+            removed ? 'bg-black/20' : 'bg-divoc-navy/10'
+          }`}
         >
-          <X className="w-4 h-4 text-divoc-navy" />
+          <X className={`w-6 h-6 ${removed ? 'text-white' : 'text-divoc-navy'}`} />
         </button>
       </div>
     </div>

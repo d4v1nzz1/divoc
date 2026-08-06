@@ -70,8 +70,8 @@ function InvoiceDetailModal({ id, onClose }: { id: string; onClose: () => void }
               {invoice.uuid && <span className="font-mono text-xs text-gray-500">UUID: {invoice.uuid}</span>}
               <span className="text-xs text-gray-400">{invoice.currency}</span>
               <div className="ml-auto flex gap-3">
-                {invoice.pdfUrl && <a href={invoice.pdfUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-divoc-gold hover:underline">PDF <ExternalLink className="h-3 w-3" /></a>}
-                {invoice.xmlUrl && <a href={invoice.xmlUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-divoc-gold hover:underline">XML <ExternalLink className="h-3 w-3" /></a>}
+                {invoice.pdfUrl && <a href={invoice.pdfUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-divoc-navy underline underline-offset-2 hover:text-divoc-navy-2">PDF <ExternalLink className="h-3 w-3" /></a>}
+                {invoice.xmlUrl && <a href={invoice.xmlUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-divoc-navy underline underline-offset-2 hover:text-divoc-navy-2">XML <ExternalLink className="h-3 w-3" /></a>}
               </div>
             </div>
 
@@ -231,25 +231,35 @@ export default function EstadoCuenta() {
                       </td>
                       <td className="px-5 py-3.5 whitespace-nowrap">
                         <div className="flex items-center gap-1.5">
-                          {isOverdue && <AlertTriangle className="w-3.5 h-3.5 text-red-400 shrink-0" />}
-                          <span className={isOverdue ? 'text-red-600 font-medium' : 'text-gray-600'}>
+                          {isOverdue && <AlertTriangle className="w-3.5 h-3.5 text-red-600 shrink-0" aria-hidden="true" />}
+                          <span className={isOverdue ? 'text-red-700 font-medium' : 'text-gray-600'}>
                             {new Date(inv.dueAt).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })}
                           </span>
-                          {isOverdue && <span className="text-xs text-red-400">+{inv.daysOverdue}d</span>}
+                          {isOverdue && (
+                            <span className="text-xs font-medium text-red-700">
+                              +{inv.daysOverdue}<span className="sr-only"> días de vencimiento</span><span aria-hidden="true">d</span>
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td className="px-5 py-3.5 text-right font-medium text-gray-900">{mxn(Number(inv.amount))}</td>
                       <td className="px-5 py-3.5 text-right text-gray-500">{mxn(Number(inv.amountPaid))}</td>
                       <td className="px-5 py-3.5 text-center">
                         <span className={`text-xs font-medium px-2.5 py-1 rounded-lg
-                          ${inv.status === 'paid' ? 'text-green-600 bg-green-50'
-                          : inv.status === 'overdue' || isOverdue ? 'text-red-500 bg-red-50'
-                          : 'text-amber-600 bg-amber-50'}`}>
+                          ${inv.status === 'paid' ? 'text-green-700 bg-green-50'
+                          : inv.status === 'overdue' || isOverdue ? 'text-red-700 bg-red-50'
+                          : 'text-amber-700 bg-amber-50'}`}>
                           {inv.status === 'paid' ? 'Pagado' : isOverdue ? 'Vencido' : 'Por pagar'}
                         </span>
                       </td>
                       <td className="px-5 py-3.5">
-                        <button type="button" onClick={event => { event.stopPropagation(); setSelectedId(inv.id) }} className="text-xs font-medium text-divoc-gold hover:underline">Ver detalle</button>
+                        <button
+                          type="button"
+                          onClick={event => { event.stopPropagation(); setSelectedId(inv.id) }}
+                          className="inline-flex min-h-11 items-center rounded-lg px-3 text-xs font-semibold text-divoc-navy underline underline-offset-2 transition hover:bg-gray-100"
+                        >
+                          Ver detalle<span className="sr-only"> de la factura {inv.folio ?? 'sin folio'}</span>
+                        </button>
                       </td>
                     </tr>
                   )

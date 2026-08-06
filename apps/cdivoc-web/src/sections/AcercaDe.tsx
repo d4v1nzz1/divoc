@@ -22,13 +22,13 @@ export default function AcercaDe() {
             </div>
 
             <h2 className="font-display text-4xl md:text-5xl font-bold text-divoc-navy leading-tight">
-              Somos tu transporte{' '}
+              Somos su transporte{' '}
               <span className="gold-gradient-text">ejecutivo</span>
             </h2>
             <p className="mt-6 text-slate-600 leading-relaxed">
               Empresa 100% juarense dedicada a brindar soluciones de traslados profesionales
               con conductores altamente capacitados con dominio del inglés y español, listos
-              para atenderte en Ciudad Juárez y la región fronteriza.
+              para atenderle en Ciudad Juárez y la región fronteriza.
             </p>
 
             {/* Stats — KPI F1 style */}
@@ -37,7 +37,7 @@ export default function AcercaDe() {
                 <div key={s.label} className="relative bg-white border border-slate-200 rounded-xl p-5 overflow-hidden">
                   <span className={`absolute top-0 left-0 right-0 h-[3px] ${s.accent}`} />
                   <p className="text-3xl font-bold text-divoc-navy tabular-nums mt-1">{s.value}</p>
-                  <p className="text-xs text-slate-400 uppercase tracking-widest mt-1.5">{s.label}</p>
+                  <p className="text-xs text-slate-500 uppercase tracking-widest mt-1.5">{s.label}</p>
                 </div>
               ))}
             </div>

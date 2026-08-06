@@ -51,6 +51,11 @@ export default function SolicitarServicio() {
   const [manifest, setManifest] = useState<ManifestPassengerDraft[]>([])
   const [segments, setSegments] = useState<SegmentWithEstimate[]>([])
   const [step, setStep] = useState<'passengers' | 'itinerary' | 'review'>('passengers')
+  // `ItineraryBuilder` owns its segments internally and exposes them only through
+  // `onConfirm`, so `segments` is in sync with what the builder shows exactly while
+  // this flag is true. Entering the builder invalidates it until the user confirms
+  // again — that is what keeps "Revisión" from pointing at stale data (backlog UX-100).
+  const [itineraryConfirmed, setItineraryConfirmed] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [createdFolios, setCreatedFolios] = useState<string[]>([])
@@ -100,7 +105,7 @@ export default function SolicitarServicio() {
     const source = selectedSavedPassenger
     const name = (source?.name ?? passengerForm.name).trim()
     if (name.length < 2) {
-      setError('Agrega al menos un pasajero antes de construir el itinerario.')
+      setError('Agregue al menos un pasajero antes de construir el itinerario.')
       return
     }
     const alreadyAdded = manifest.some(passenger => source?.id
@@ -131,32 +136,34 @@ export default function SolicitarServicio() {
 
   function goToItinerary() {
     if (manifest.length === 0) {
-      setError('Agrega al menos un pasajero para continuar.')
+      setError('Agregue al menos un pasajero para continuar.')
       return
     }
     setError('')
+    setItineraryConfirmed(false)
     setStep('itinerary')
   }
 
   function captureSegments(nextSegments: SegmentWithEstimate[]) {
     if (nextSegments.length === 0) {
-      setError('Agrega al menos un tramo al itinerario.')
+      setError('Agregue al menos un tramo al itinerario.')
       return
     }
     setSegments(nextSegments)
+    setItineraryConfirmed(true)
     setError('')
     setStep('review')
   }
 
   async function submitRequest() {
     if (manifest.length === 0 || segments.length === 0) {
-      setError('Completa pasajeros e itinerario antes de enviar.')
+      setError('Complete pasajeros e itinerario antes de enviar.')
       return
     }
     const passengerKeys = new Set(manifest.map(passenger => passenger.key))
     if (segments.some(segment => segment.passengerKeys.length === 0
       || segment.passengerKeys.some(key => !passengerKeys.has(key)))) {
-      setError('Revisa la asignación de pasajeros por tramo.')
+      setError('Revise la asignación de pasajeros por tramo.')
       return
     }
 
@@ -175,17 +182,23 @@ export default function SolicitarServicio() {
             pickup: segment.pickup,
             pickupLat: segment.pickupLat ?? undefined,
             pickupLng: segment.pickupLng ?? undefined,
+            pickupCountryCode: segment.pickupCountryCode ?? undefined,
+            pickupPlaceId: segment.pickupPlaceId ?? undefined,
+            pickupVerificationToken: segment.pickupVerificationToken ?? undefined,
             dropoff: segment.dropoff,
             dropoffLat: segment.dropoffLat ?? undefined,
             dropoffLng: segment.dropoffLng ?? undefined,
+            dropoffCountryCode: segment.dropoffCountryCode ?? undefined,
+            dropoffPlaceId: segment.dropoffPlaceId ?? undefined,
+            dropoffVerificationToken: segment.dropoffVerificationToken ?? undefined,
             scheduledAt: new Date(`${segment.date}T${segment.time}:00`).toISOString(),
             passengers: segment.passengerKeys.length,
             luggage: segment.luggage,
             notes: notes || undefined,
             category: segment.category || undefined,
+            requestedVehicleClass: segment.vehicleClass || undefined,
             dispositionHours: segment.category === 'disposicion' ? segment.dispositionHours || null : null,
             waitingHours: segment.waitingHours || null,
-            budgetAmount: segment.estimatedAmount ?? undefined,
           }
         }),
       })
@@ -217,6 +230,7 @@ export default function SolicitarServicio() {
             setCreatedFolios([])
             setSegments([])
             setManifest([])
+            setItineraryConfirmed(false)
             setStep('passengers')
           }} className="px-5 py-2.5 rounded-xl border border-gray-200 text-sm text-gray-600 hover:bg-gray-50 transition">
             Nueva solicitud
@@ -229,7 +243,8 @@ export default function SolicitarServicio() {
     )
   }
 
-  const inputCls = 'w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-gold/40 text-divoc-ink placeholder-slate-300'
+  const reviewAvailable = itineraryConfirmed && segments.length > 0
+  const inputCls = 'w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-gold/40 text-divoc-ink placeholder-slate-500'
   const phaseCls = (id: typeof step) =>
     `flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition ${
       step === id ? 'border-divoc-navy bg-divoc-navy text-white' : 'border-slate-200 bg-white text-slate-500 hover:border-divoc-gold'
@@ -240,18 +255,25 @@ export default function SolicitarServicio() {
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-divoc-navy">Solicitar servicio</h1>
-          <p className="text-gray-500 text-sm mt-1">Construye el itinerario por tramos y envíalo directamente a DIVOC.</p>
+          <p className="text-gray-500 text-sm mt-1">Construya el itinerario por tramos y envíelo directamente a DIVOC.</p>
         </div>
         <div className="grid grid-cols-3 gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-1">
-          <button type="button" onClick={() => setStep('passengers')} className={phaseCls('passengers')}>
+          <button type="button" onClick={() => setStep('passengers')} aria-current={step === 'passengers' ? 'step' : undefined} className={phaseCls('passengers')}>
             <Users className="h-3.5 w-3.5" />
             Pasajeros
           </button>
-          <button type="button" onClick={goToItinerary} className={phaseCls('itinerary')}>
+          <button type="button" onClick={goToItinerary} aria-current={step === 'itinerary' ? 'step' : undefined} className={phaseCls('itinerary')}>
             <CalendarDays className="h-3.5 w-3.5" />
             Itinerario
           </button>
-          <button type="button" disabled={segments.length === 0} onClick={() => setStep('review')} className={`${phaseCls('review')} disabled:opacity-50`}>
+          <button
+            type="button"
+            disabled={!reviewAvailable}
+            onClick={() => setStep('review')}
+            aria-current={step === 'review' ? 'step' : undefined}
+            title={reviewAvailable ? undefined : 'Confirme el itinerario con «Revisar solicitud» para habilitar este paso.'}
+            className={`${phaseCls('review')} disabled:opacity-50`}
+          >
             <Route className="h-3.5 w-3.5" />
             Revisión
           </button>
@@ -259,8 +281,8 @@ export default function SolicitarServicio() {
       </div>
 
       {error && (
-        <div className="flex items-center gap-2 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">
-          <AlertCircle className="h-4 w-4 shrink-0" />
+        <div role="alert" className="flex items-center gap-2 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">
+          <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
           {error}
         </div>
       )}
@@ -326,8 +348,10 @@ export default function SolicitarServicio() {
         </section>
       )}
 
-      {step === 'itinerary' && (
-        <section className="space-y-4">
+      {/* Rendered unconditionally and hidden with CSS: `ItineraryBuilder` keeps its
+          segments in local state and accepts no initial value, so unmounting it on a
+          step change silently destroyed the whole itinerary (backlog UX-100). */}
+      <section className={step === 'itinerary' ? 'space-y-4' : 'hidden'}>
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
               <div className="flex items-center gap-2 text-divoc-navy">
@@ -356,8 +380,9 @@ export default function SolicitarServicio() {
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Construcción de tramos</p>
               <p className="mt-1 text-sm text-slate-500">{manifest.length} pasajero{manifest.length === 1 ? '' : 's'} disponible{manifest.length === 1 ? '' : 's'} para asignar por tramo.</p>
+              <p className="mt-1 text-xs text-slate-500">Su itinerario se conserva si regresa al padrón de pasajeros.</p>
             </div>
-            <button type="button" onClick={() => setStep('passengers')} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-600 transition hover:bg-slate-50">
+            <button type="button" onClick={() => setStep('passengers')} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-600 transition hover:bg-slate-50">
               <UserCheck className="h-4 w-4" />
               Editar pasajeros
             </button>
@@ -387,8 +412,7 @@ export default function SolicitarServicio() {
             }}
           />
           </div>
-        </section>
-      )}
+      </section>
 
       {step === 'review' && (
         <section className="rounded-2xl border border-slate-200 bg-white p-4">
@@ -397,7 +421,7 @@ export default function SolicitarServicio() {
               <p className="text-xs font-semibold uppercase tracking-widest text-gray-400">Revisión final</p>
               <h2 className="mt-1 text-lg font-bold text-divoc-navy">{segments.length} tramo{segments.length === 1 ? '' : 's'} listos para enviar</h2>
             </div>
-            <button type="button" onClick={() => setStep('itinerary')} className="rounded-xl border border-gray-200 px-3 py-2 text-sm text-gray-600 transition hover:bg-gray-50">
+            <button type="button" onClick={goToItinerary} className="inline-flex min-h-11 items-center rounded-xl border border-gray-200 px-3 py-2 text-sm text-gray-600 transition hover:bg-gray-50">
               Editar itinerario
             </button>
           </div>
@@ -435,10 +459,10 @@ export default function SolicitarServicio() {
             ))}
           </div>
           <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:justify-end">
-            <button type="button" onClick={() => setStep('itinerary')} className="rounded-xl border border-gray-200 px-5 py-2.5 text-sm text-gray-600 transition hover:bg-gray-50">
+            <button type="button" onClick={goToItinerary} className="inline-flex min-h-11 items-center justify-center rounded-xl border border-gray-200 px-5 py-2.5 text-sm text-gray-600 transition hover:bg-gray-50">
               Volver a tramos
             </button>
-            <button type="button" onClick={submitRequest} disabled={loading} className="inline-flex items-center justify-center gap-2 rounded-xl bg-divoc-navy px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-divoc-navy-2 disabled:opacity-50">
+            <button type="button" onClick={submitRequest} disabled={loading} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-divoc-navy px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-divoc-navy-2 disabled:opacity-50">
               {loading ? <><Loader2 className="h-4 w-4 animate-spin" />Enviando...</> : 'Enviar solicitud'}
             </button>
           </div>

@@ -64,11 +64,11 @@ export default function RouteMap({ trip }: Props) {
         <RouteSummary trip={trip} />
         <div className="flex min-h-72 flex-col items-center justify-center gap-3 border-t border-white/10 px-6 text-center">
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/5">
-            <MapPin className="h-5 w-5 text-white/35" aria-hidden="true" />
+            <MapPin className="h-5 w-5 text-white/60" aria-hidden="true" />
           </div>
           <div>
-            <p className="text-sm font-semibold text-white/80">Mapa no disponible</p>
-            <p className="mt-1 text-xs text-white/35">Las direcciones del servicio siguen disponibles arriba.</p>
+            <p className="text-sm font-semibold text-white">Mapa no disponible</p>
+            <p className="mt-1 text-xs text-white/75">Las direcciones del servicio siguen disponibles arriba.</p>
           </div>
         </div>
       </section>
@@ -109,6 +109,9 @@ export default function RouteMap({ trip }: Props) {
           </Marker>
         )}
       </MapContainer>
+      <p className="border-t border-white/10 px-5 py-3 text-xs leading-5 text-white/75 sm:px-6">
+        El mapa muestra el trayecto programado entre su origen y su destino. No refleja la ubicación del vehículo en tiempo real.
+      </p>
     </section>
   )
 }
@@ -118,7 +121,7 @@ function RouteSummary({ trip }: Props) {
     <div className="p-5 sm:p-6">
       <div className="mb-5 flex items-center justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/35">Trayecto programado</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/60">Trayecto programado (referencia)</p>
           <h2 className="mt-1 text-lg font-semibold text-white">Origen y destino</h2>
         </div>
         <LocateFixed className="h-5 w-5 text-divoc-blue" aria-hidden="true" />
@@ -147,8 +150,8 @@ function Address({
     <div className="soft-panel flex min-w-0 items-start gap-3 rounded-2xl p-4">
       <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${color}`} aria-hidden="true" />
       <div className="min-w-0">
-        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/30">{label}</p>
-        <p className="text-sm font-medium leading-5 text-white/80">{value}</p>
+        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/60">{label}</p>
+        <p className="text-sm font-medium leading-5 text-white">{value}</p>
       </div>
     </div>
   )
