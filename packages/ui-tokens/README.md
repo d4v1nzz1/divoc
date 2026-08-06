@@ -328,3 +328,38 @@ infrastructure. **Not implemented here.**
    splitting `@divoc/ui` into `primitives` / `back-office` are separate steps.
    This package is purely additive: creating it changes no rendered pixel
    anywhere.
+
+---
+
+## Verification record
+
+Run on 2026-08-05 against the committed source, after the agent that authored
+this package was interrupted before it could verify its own output.
+
+**Contrast claims — 49 of 49 verified.** Every ratio asserted in `semantic.ts`
+and `primitives.ts` was recomputed with the WCAG 2.1 relative-luminance formula
+against the exact surface named beside it, including the `rgba` control
+boundaries composited over their backdrops. All matched. One documentation
+imprecision, not a token defect: the `ui-context.md` `--text-muted` figure cited
+in the `driverDark.contentSecondary` comment as 3.70:1 is 3.73:1. The conclusion
+it supports — that the *documented* token fails AA on the surface the same
+document mandates (defect N-06) — is unaffected.
+
+**Tailwind compilation — verified.** The preset was compiled through
+tailwindcss 3.4.19 via a probe config. Confirmed emitted: the `content-*`,
+`surface-*`, `line-*`, `focus-*` and `status-*` semantic utilities, both dark
+theme scales, the renamed `divoc-night` / `divoc-carbon`, `pb-safe` /
+`pt-safe-top`, `font-mono`, `font-display`, `shadow-lux` and
+`animate-fade-in-up`.
+
+**SIS-04 confirmed fixed.** `border-white/8` now emits
+`border-color: rgb(255 255 255 / 0.08)` and `bg-divoc-gold/12` emits
+`background-color: rgb(201 169 97 / 0.12)`. Both emitted nothing at all before
+this preset existed.
+
+**One behaviour worth knowing when wiring the apps.** The `.theme-driver` and
+`.theme-passenger` custom-property blocks are subject to Tailwind's normal
+content scanning: they are only emitted if the class literally appears in a
+scanned file. All five apps already glob `./index.html`, so placing
+`class="theme-driver"` on `<html>` works. If an app ever narrows its `content`
+array, the theme variables would disappear silently.
