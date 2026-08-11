@@ -102,7 +102,7 @@ export default function App() {
         <button
           type="button"
           onClick={retry}
-          className="mt-6 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-divoc-gold px-4 py-3 text-sm font-semibold text-divoc-ink transition hover:bg-divoc-gold-2"
+          className="mt-6 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-divoc-gold px-4 py-3 text-sm font-semibold text-divoc-night transition hover:bg-divoc-gold-2"
         >
           <RotateCw className="h-4 w-4" aria-hidden="true" />
           Reintentar
@@ -128,7 +128,7 @@ export default function App() {
 
   return (
     <div className="cockpit-bg min-h-dvh">
-      <header className="relative z-[1000] border-b border-white/[0.07] bg-divoc-ink/65 backdrop-blur-xl">
+      <header className="relative z-[1000] border-b border-white/[0.07] bg-divoc-night/65 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-5 sm:px-6 lg:px-8">
           <div className="flex items-center gap-4">
             <span className="font-serif text-xl tracking-[0.12em] text-white">DIVOC</span>

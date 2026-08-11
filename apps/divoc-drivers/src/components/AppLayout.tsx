@@ -7,7 +7,7 @@ export default function AppLayout() {
   const pendingCount = useUnconfirmedTripsCount()
 
   return (
-    <div className="min-h-screen bg-divoc-navy-2">
+    <div className="min-h-screen bg-divoc-carbon">
       <TripAssignedBanner />
       <main className="max-w-md mx-auto pb-24">
         <Outlet />

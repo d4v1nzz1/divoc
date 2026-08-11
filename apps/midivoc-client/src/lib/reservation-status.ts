@@ -18,7 +18,7 @@ export const RESERVATION_STATUS_LABELS: Record<string, string> = {
 
 export const RESERVATION_STATUS_CLASSES: Record<string, string> = {
   pending: 'text-amber-700 bg-amber-50',
-  confirmed: 'text-blue-700 bg-blue-50',
+  confirmed: 'text-divoc-electric bg-blue-50',
   assigned: 'text-violet-700 bg-violet-50',
   in_progress: 'text-green-700 bg-green-50',
   completed: 'text-gray-600 bg-gray-100',

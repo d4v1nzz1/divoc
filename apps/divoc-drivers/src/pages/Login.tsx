@@ -40,7 +40,7 @@ export default function Login() {
   }
 
   return (
-    <div className="min-h-screen bg-divoc-navy-2 flex flex-col items-center justify-center px-6">
+    <div className="min-h-screen bg-divoc-carbon flex flex-col items-center justify-center px-6">
       <div className="w-full max-w-sm">
 
         {/* Logo area */}

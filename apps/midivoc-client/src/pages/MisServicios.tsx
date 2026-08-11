@@ -72,7 +72,7 @@ export default function MisServicios() {
                   : { label: 'Cotización pendiente', tone: 'amber', caption: null, amount: null }
               const toneClass = {
                 green: 'bg-green-50 text-green-700',
-                blue: 'bg-blue-50 text-blue-700',
+                blue: 'bg-blue-50 text-divoc-electric',
                 amber: 'bg-amber-50 text-amber-700',
               }[financial.tone]
               return (
@@ -80,7 +80,7 @@ export default function MisServicios() {
                   <div className="min-w-0 flex-1 space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-xs text-gray-400">{itinerary.folio}</span>
-                      <span className="rounded-lg bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-600">
+                      <span className="rounded-lg bg-blue-50 px-2 py-0.5 text-xs font-medium text-divoc-electric">
                         {itinerary.segmentCount} tramo{itinerary.segmentCount !== 1 ? 's' : ''}
                       </span>
                       <span className={`rounded-lg px-2 py-0.5 text-xs font-medium ${toneClass}`}>{financial.label}</span>

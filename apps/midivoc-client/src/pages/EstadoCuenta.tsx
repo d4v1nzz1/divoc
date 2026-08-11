@@ -165,7 +165,7 @@ export default function EstadoCuenta() {
           { label: 'Pagado', value: mxn(summary.totalPaid), color: 'text-green-600' },
           { label: 'Saldo', value: mxn(summary.balance), color: summary.balance > 0 ? 'text-amber-600' : 'text-green-600' },
           { label: 'Vencido', value: mxn(summary.overdueBalance), color: summary.overdueBalance > 0 ? 'text-red-600' : 'text-green-600' },
-          { label: 'Por facturar', value: mxn(summary.unbilledNotesTotal), color: 'text-blue-600' },
+          { label: 'Por facturar', value: mxn(summary.unbilledNotesTotal), color: 'text-divoc-electric' },
         ].map(({ label, value, color }) => (
           <div key={label} className="bg-white rounded-2xl border border-gray-100 p-4 shadow-sm">
             <p className="text-xs text-gray-400 mb-1">{label}</p>

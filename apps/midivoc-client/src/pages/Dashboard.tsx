@@ -87,7 +87,7 @@ export default function Dashboard() {
           <div className="bg-white rounded-2xl border border-gray-100 p-5 shadow-sm">
             <div className="flex items-center gap-3 mb-3">
               <div className="w-9 h-9 rounded-xl bg-blue-50 flex items-center justify-center">
-                <TrendingUp className="w-4 h-4 text-blue-500" />
+                <TrendingUp className="w-4 h-4 text-divoc-electric" />
               </div>
               <p className="text-sm text-gray-500">Saldo pendiente</p>
             </div>

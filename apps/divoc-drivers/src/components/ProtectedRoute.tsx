@@ -6,7 +6,7 @@ export default function ProtectedRoute({ children }: { children: React.ReactNode
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-divoc-navy-2 flex items-center justify-center">
+      <div className="min-h-screen bg-divoc-carbon flex items-center justify-center">
         <div className="w-8 h-8 border-2 border-divoc-gold border-t-transparent rounded-full animate-spin" />
       </div>
     )

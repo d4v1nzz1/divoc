@@ -4,7 +4,7 @@
 
 @layer base {
   body {
-    @apply bg-divoc-navy-2 text-white font-sans antialiased;
+    @apply bg-divoc-carbon text-white font-sans antialiased;
   }
   * {
     -webkit-tap-highlight-color: transparent;

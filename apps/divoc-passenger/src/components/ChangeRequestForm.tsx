@@ -150,10 +150,10 @@ export default function ChangeRequestForm({ token }: Props) {
           <button
             type="submit"
             disabled={isSending}
-            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-divoc-gold px-4 py-3 text-sm font-semibold text-divoc-ink transition hover:bg-divoc-gold-2 disabled:opacity-50"
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-divoc-gold px-4 py-3 text-sm font-semibold text-divoc-night transition hover:bg-divoc-gold-2 disabled:opacity-50"
           >
             {isSending
-              ? <><span className="h-4 w-4 animate-spin rounded-full border-2 border-divoc-ink/25 border-t-divoc-ink" /> Enviando…</>
+              ? <><span className="h-4 w-4 animate-spin rounded-full border-2 border-divoc-night/25 border-t-divoc-night" /> Enviando…</>
               : <><Send className="h-4 w-4" aria-hidden="true" /> Enviar solicitud</>}
           </button>
         </form>

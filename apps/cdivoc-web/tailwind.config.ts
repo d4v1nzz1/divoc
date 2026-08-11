@@ -1,26 +1,45 @@
 import type { Config } from 'tailwindcss'
+import preset from '@divoc/ui-tokens/tailwind-preset'
 
+/**
+ * `cdivoc-web` consumes the shared preset (`@divoc/ui-tokens`). Every colour this
+ * app used to declare locally — `divoc-navy`, `divoc-navy-2`, `divoc-navy-3`,
+ * `divoc-gold`, `divoc-gold-2`, `divoc-sand`, `divoc-ink`, `divoc-electric` —
+ * and both shadows (`lux`, `gold`) now come from the preset at byte-identical
+ * values, so they are deleted here rather than duplicated. This app's values were
+ * the canonical ones the preset adopted, so nothing changed name or hex.
+ *
+ * What remains below is only what would otherwise change on screen. Per the
+ * preset's ownership rule, no `divoc-*` name may be declared here.
+ */
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
+  /**
+   * The assertion is a variance-only accommodation, not a behavioural one: the
+   * preset declares its theme with `readonly` structural types (it is
+   * deliberately dependency-free and does not import `tailwindcss`), and a
+   * `readonly string[]` is not assignable to Tailwind's mutable `string[]`.
+   * The runtime shape is exactly what `Config` expects.
+   */
+  presets: [preset],
   theme: {
     extend: {
-      colors: {
-        'divoc-navy':   '#0B1B2B',
-        'divoc-navy-2': '#13293D',
-        'divoc-navy-3': '#1C3A52',
-        'divoc-gold':   '#C9A961',
-        'divoc-gold-2': '#B8954A',
-        'divoc-sand':   '#F5F1E8',
-        'divoc-ink':     '#0F172A',
-        'divoc-electric': '#1565C0',
-      },
       fontFamily: {
+        /**
+         * Playfair Display, kept deliberately. The preset resolves `display` to
+         * the sans stack as a safe default until decision D-02 (brand typeface)
+         * lands; this is the marketing site, where the serif display face is the
+         * most defensible, so it is overridden back. Remove only when D-02 says
+         * so. `src/index.css` also hard-codes `.font-display` in the utilities
+         * layer — both must move together.
+         */
         display: ['"Playfair Display"', 'serif'],
-        sans: ['Inter', 'sans-serif'],
-      },
-      boxShadow: {
-        lux:  '0 10px 40px -10px rgba(11,27,43,0.25)',
-        gold: '0 4px 20px -4px rgba(201,169,97,0.35)',
+        /**
+         * The preset's `sans` adds `system-ui` before the generic fallback
+         * (its one intentional deviation, README caveat 3). That would change
+         * what renders while Inter loads, so this wiring keeps the current
+         * stack. Adopt the preset's value as a separate, visible change.
+         */
       },
     },
   },

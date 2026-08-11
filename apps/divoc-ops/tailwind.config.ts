@@ -1,36 +1,40 @@
 import type { Config } from 'tailwindcss'
+import preset from '@divoc/ui-tokens/tailwind-preset'
 
+/**
+ * Back-office Tailwind config.
+ *
+ * Colours, shadows, motion, opacity, safe-area spacing and breakpoints all come
+ * from the shared preset (`@divoc/ui-tokens`), which adopted this app's values
+ * verbatim — so nothing below needed renaming. What stays here is only what the
+ * preset deliberately does not provide at this app's current value:
+ *
+ *  - `fontFamily.display` — Playfair Display, live in every page title, modal
+ *    and drawer. The preset points `display` at the sans stack on purpose until
+ *    decision D-02 (brand typeface) is settled; dropping the override here would
+ *    change the typeface of the whole app.
+ *  - `fontFamily.sans` — the preset adds `system-ui` before the generic
+ *    fallback. Kept local so the resolved font stack does not change.
+ *
+ * NOTE: the third `content` entry means this config also generates the CSS for
+ * the shared `@divoc/ui` components as they render inside this app. Do not
+ * remove it, and check `packages/ui/src` before deleting any token here.
+ */
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}', '../../packages/ui/src/**/*.{ts,tsx}'],
+  presets: [preset],
   theme: {
     extend: {
-      colors: {
-        'divoc-navy':   '#0B1B2B',
-        'divoc-navy-2': '#13293D',
-        'divoc-navy-3': '#1C3A52',
-        'divoc-gold':   '#C9A961',
-        'divoc-gold-2': '#B8954A',
-        'divoc-sand':   '#F5F1E8',
-        'divoc-ink':     '#0F172A',
-        'divoc-electric': '#1565C0',
-      },
       fontFamily: {
         display: ['"Playfair Display"', 'serif'],
-        sans: ['Inter', 'sans-serif'],
+        /**
+         * JetBrains Mono lives here, not in the preset: `ui-context.md` prescribes
+         * it for `divochub.com` alone, and `font-mono` is used 38 times in this
+         * app for IDs, folios and codes. The font is not loaded yet (R-24), so
+         * today this resolves to the same stack as everywhere else — the name is
+         * declared so that self-hosting it later is a one-line change.
+         */
         mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],
-      },
-      boxShadow: {
-        lux:  '0 10px 40px -10px rgba(11,27,43,0.25)',
-        gold: '0 4px 20px -4px rgba(201,169,97,0.35)',
-      },
-      keyframes: {
-        'fade-in-up': {
-          '0%':   { opacity: '0', transform: 'translateY(16px)' },
-          '100%': { opacity: '1', transform: 'translateY(0)' },
-        },
-      },
-      animation: {
-        'fade-in-up': 'fade-in-up 0.4s ease-out both',
       },
     },
   },

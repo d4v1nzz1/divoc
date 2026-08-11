@@ -1,21 +1,29 @@
 import type { Config } from 'tailwindcss'
+import preset from '@divoc/ui-tokens/tailwind-preset'
 
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
+  // Shared design tokens (SIS-06). Everything this app used to redeclare by
+  // copy-paste — `divoc-navy`, `divoc-gold`, `divoc-gold-2`, `shadow-gold`,
+  // the Inter stack — now comes from here at a byte-identical value.
+  // `divoc-navy-2` did NOT: this app meant `#0c0e14` by it while the other
+  // three meant `#13293D` (collision R-02). The value lives on in the preset
+  // as `divoc-carbon`, and every usage in this app was renamed to match.
+  // `as Partial<Config>`: the preset types its own theme deeply `readonly` (it
+  // is shared data, not any app's to mutate) while Tailwind's `Config` is
+  // mutable. The runtime object is exactly what Tailwind expects — verified by
+  // compiling this config with the tailwindcss CLI.
+  presets: [preset],
   theme: {
     extend: {
       colors: {
-        'divoc-navy':   '#0B1B2B',
-        'divoc-navy-2': '#0c0e14',
-        'divoc-surface':'#151820',
-        'divoc-gold':   '#C9A961',
-        'divoc-gold-2': '#B8954A',
-      },
-      fontFamily: {
-        sans: ['Inter', 'sans-serif'],
-      },
-      boxShadow: {
-        gold: '0 4px 20px -4px rgba(201,169,97,0.35)',
+        // Raised surface of the charcoal dark theme (`--bg-surface`,
+        // ui-context.md:145). Kept app-local for now. The preset carries the
+        // same value semantically as `dark-driver-surface-raised`; migrating
+        // the 29 usages to that name is a follow-up with zero pixel change,
+        // and it is what would retire the last `divoc-*` name declared outside
+        // the preset (README, "Ownership").
+        'divoc-surface': '#151820',
       },
       // Own keyframe for the trip-assigned/cancelled banner. The previous
       // `animate-in slide-in-from-top` classes belong to `tailwindcss-animate`,

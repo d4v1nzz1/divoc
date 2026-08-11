@@ -21,27 +21,36 @@
 import { brand, dark, neutral } from './primitives'
 import { darkStatus, driverDark, light, lightStatus, passengerDark } from './semantic'
 
-/** Minimal structural types for the subset of the Tailwind config we author. */
-type ColorScale = Readonly<Record<string, string | Readonly<Record<string, string>>>>
+/**
+ * Minimal structural types for the subset of the Tailwind config we author.
+ *
+ * These are deliberately MUTABLE (`string[]`, not `readonly string[]`). Tailwind's
+ * own `Config` type uses mutable arrays, and TypeScript will not assign a
+ * `readonly` array to a mutable one. An earlier `readonly` version of this file
+ * forced every consuming app to write its own cast — and the five apps invented
+ * three different ones (`as Config`, `as Partial<Config>`, and dodging it via
+ * `require()`). The variance belongs here, not repeated in five configs.
+ */
+type ColorScale = Record<string, string | Record<string, string>>
 
 interface PluginApi {
-  addBase: (styles: Readonly<Record<string, Readonly<Record<string, string>>>>) => void
+  addBase: (styles: Record<string, Record<string, string>>) => void
 }
 
 interface TailwindPreset {
-  readonly theme: {
-    readonly extend: {
-      readonly colors: Readonly<Record<string, string | ColorScale>>
-      readonly fontFamily: Readonly<Record<string, readonly string[]>>
-      readonly opacity: Readonly<Record<string, string>>
-      readonly spacing: Readonly<Record<string, string>>
-      readonly screens: Readonly<Record<string, string>>
-      readonly boxShadow: Readonly<Record<string, string>>
-      readonly keyframes: Readonly<Record<string, Readonly<Record<string, Readonly<Record<string, string>>>>>>
-      readonly animation: Readonly<Record<string, string>>
+  theme: {
+    extend: {
+      colors: Record<string, string | ColorScale>
+      fontFamily: Record<string, string[]>
+      opacity: Record<string, string>
+      spacing: Record<string, string>
+      screens: Record<string, string>
+      boxShadow: Record<string, string>
+      keyframes: Record<string, Record<string, Record<string, string>>>
+      animation: Record<string, string>
     }
   }
-  readonly plugins: ReadonlyArray<(api: PluginApi) => void>
+  plugins: Array<(api: PluginApi) => void>
 }
 
 /**
@@ -209,9 +218,38 @@ const preset: TailwindPreset = {
        * while the other three named it `display` (R-15).
        */
       fontFamily: {
-        sans: ['Inter', 'system-ui', 'sans-serif'],
-        display: ['Inter', 'system-ui', 'sans-serif'],
-        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],
+        /**
+         * The stack all five apps actually ship today, restated verbatim.
+         *
+         * An earlier version inserted `system-ui` before the generic fallback as
+         * a deliberate improvement — it renders closer to Inter than `sans-serif`
+         * while the webfont loads, which matters most for `divoc-drivers` on a
+         * bad connection. It was reverted here for a structural reason, not
+         * because the idea is wrong: four of the five apps overrode `sans` back
+         * to preserve their pixels, which left the preset's own token dead and
+         * re-created the per-app divergence this package exists to end.
+         *
+         * Adding `system-ui` is a good change. It should be made once, here, and
+         * land in all five at the same time — as a deliberate visual change with
+         * its own review, not as a side effect of adopting the preset.
+         */
+        sans: ['Inter', 'sans-serif'],
+        display: ['Inter', 'sans-serif'],
+        /**
+         * Tailwind's own default stack, restated verbatim.
+         *
+         * JetBrains Mono is deliberately NOT here. `divoc-adn/ui-context.md`
+         * prescribes it for `divochub.com` only, and no app loads the font today
+         * (R-24 self-hosting is still open). Naming it ecosystem-wide changed the
+         * rendered stack in four apps that never asked for it, for a font that
+         * only resolves on a machine that happens to have it installed locally —
+         * i.e. a developer's, not a user's. `divoc-ops` overrides this with
+         * JetBrains Mono first, which is where the requirement actually lives.
+         */
+        mono: [
+          'ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas',
+          '"Liberation Mono"', '"Courier New"', 'monospace',
+        ],
       },
 
       /**
