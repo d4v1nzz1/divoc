@@ -219,22 +219,21 @@ const preset: TailwindPreset = {
        */
       fontFamily: {
         /**
-         * The stack all five apps actually ship today, restated verbatim.
+         * `system-ui` sits between Inter and the generic fallback deliberately.
          *
-         * An earlier version inserted `system-ui` before the generic fallback as
-         * a deliberate improvement — it renders closer to Inter than `sans-serif`
-         * while the webfont loads, which matters most for `divoc-drivers` on a
-         * bad connection. It was reverted here for a structural reason, not
-         * because the idea is wrong: four of the five apps overrode `sans` back
-         * to preserve their pixels, which left the preset's own token dead and
-         * re-created the per-app divergence this package exists to end.
+         * It only renders while the webfont is loading or if it never arrives,
+         * and in that window it is far closer to Inter than `sans-serif` — which
+         * resolves to Times-like defaults on some platforms. The app it matters
+         * most for is `divoc-drivers`, used in a moving vehicle on cellular data.
          *
-         * Adding `system-ui` is a good change. It should be made once, here, and
-         * land in all five at the same time — as a deliberate visual change with
-         * its own review, not as a side effect of adopting the preset.
+         * This landed as its own change, applied to all five apps at once via
+         * this file, rather than as a side effect of adopting the preset. That
+         * ordering was the point: when it was bundled into the wiring, four apps
+         * overrode `sans` back to protect their pixels and the shared token went
+         * dead. Approved by Daniel 2026-08-11.
          */
-        sans: ['Inter', 'sans-serif'],
-        display: ['Inter', 'sans-serif'],
+        sans: ['Inter', 'system-ui', 'sans-serif'],
+        display: ['Inter', 'system-ui', 'sans-serif'],
         /**
          * Tailwind's own default stack, restated verbatim.
          *
