@@ -154,6 +154,7 @@ export default function GlobalSearch() {
   return (
     <div ref={wrapperRef} className="relative w-full max-w-sm">
       <div className="relative">
+        {/* Decorative: redundant with the field's own placeholder and label — no contrast minimum applies. */}
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
         <input
           ref={inputRef}
@@ -168,17 +169,17 @@ export default function GlobalSearch() {
           aria-expanded={isOpen}
           aria-autocomplete="list"
           aria-controls="global-search-results"
-          className="w-full rounded-xl border border-black/10 bg-white py-2 pl-9 pr-16 text-sm text-divoc-ink placeholder-slate-400 transition focus:outline-none focus:ring-2 focus:ring-divoc-navy"
+          className="w-full rounded-xl border border-line-control bg-white py-2 pl-9 pr-16 text-sm text-divoc-ink placeholder-content-secondary transition focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
         />
         <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
-          {loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-divoc-gold" />}
+          {loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-content-accent" />}
           {!loading && query && (
             <button onClick={clear} className="rounded-lg p-1 text-slate-500 transition hover:text-divoc-ink" aria-label="Limpiar búsqueda">
               <X className="h-3.5 w-3.5" />
             </button>
           )}
           {!loading && !query && (
-            <kbd className="hidden rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-400 sm:inline-block">
+            <kbd className="hidden rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-content-secondary sm:inline-block">
               {isMac ? '⌘K' : 'Ctrl K'}
             </kbd>
           )}
@@ -194,7 +195,7 @@ export default function GlobalSearch() {
           {error ? (
             <p className="px-4 py-6 text-center text-sm text-red-500">{error}</p>
           ) : results.length === 0 ? (
-            <p className="px-4 py-6 text-center text-sm text-slate-400">Sin resultados para “{query}”</p>
+            <p className="px-4 py-6 text-center text-sm text-content-secondary">Sin resultados para “{query}”</p>
           ) : (
             TYPE_ORDER.map(type => {
               const items = results.filter(r => r.type === type)
@@ -202,7 +203,7 @@ export default function GlobalSearch() {
               const Icon = TYPE_ICONS[type]
               return (
                 <div key={type} className="py-1.5">
-                  <p className="px-4 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                  <p className="px-4 py-1 text-[11px] font-semibold uppercase tracking-wide text-content-secondary">
                     {TYPE_LABELS[type]}
                   </p>
                   {items.map(item => {
@@ -224,7 +225,7 @@ export default function GlobalSearch() {
                         <span className="min-w-0 flex-1">
                           <span className="block truncate font-medium text-divoc-ink">{highlight(item.title, query)}</span>
                           {item.subtitle && (
-                            <span className="block truncate text-xs text-slate-400">{item.subtitle}</span>
+                            <span className="block truncate text-xs text-content-secondary">{item.subtitle}</span>
                           )}
                         </span>
                       </button>

@@ -22,7 +22,7 @@ function SectionHeader({ title, subtitle }: { title: string; subtitle?: string }
       <span className="w-[3px] h-5 bg-divoc-gold rounded-full shrink-0" />
       <div>
         <h3 className="text-xs font-bold uppercase tracking-widest text-divoc-navy">{title}</h3>
-        {subtitle && <p className="text-xs text-slate-400 mt-0.5">{subtitle}</p>}
+        {subtitle && <p className="text-xs text-content-secondary mt-0.5">{subtitle}</p>}
       </div>
     </div>
   )
@@ -113,7 +113,7 @@ export default function Dashboard() {
   return (
     <>
       <TopBar title="Dashboard" subtitle="Panorama de operaciones">
-        <div className={`flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full border ${live ? 'border-emerald-400/40 bg-emerald-50 text-emerald-600' : 'border-slate-200 bg-white text-slate-400'}`}>
+        <div className={`flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full border ${live ? 'border-emerald-400/40 bg-emerald-50 text-emerald-600' : 'border-slate-200 bg-white text-content-secondary'}`}>
           {live ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
           {live ? 'En vivo' : 'Offline'}
         </div>
@@ -196,7 +196,7 @@ export default function Dashboard() {
           <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 overflow-hidden shadow-lux">
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
               <SectionHeader title="Próximas reservaciones" />
-              <span className="text-xs text-slate-400 font-mono">{kpis.reservations.upcoming.length} pendientes</span>
+              <span className="text-xs text-content-secondary font-mono">{kpis.reservations.upcoming.length} pendientes</span>
             </div>
 
             {kpis.reservations.upcoming.length === 0 ? (
@@ -208,10 +208,10 @@ export default function Dashboard() {
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-100">
                     <th className="px-5 py-2.5 text-left text-xs font-bold uppercase tracking-widest text-divoc-navy w-8">#</th>
-                    <th className="px-3 py-2.5 text-left text-xs font-bold uppercase tracking-widest text-slate-400">Pasajero</th>
-                    <th className="px-3 py-2.5 text-left text-xs font-bold uppercase tracking-widest text-slate-400 hidden md:table-cell">Ruta</th>
-                    <th className="px-3 py-2.5 text-right text-xs font-bold uppercase tracking-widest text-slate-400">Hora</th>
-                    <th className="px-5 py-2.5 text-right text-xs font-bold uppercase tracking-widest text-slate-400">Est.</th>
+                    <th className="px-3 py-2.5 text-left text-xs font-bold uppercase tracking-widest text-content-secondary">Pasajero</th>
+                    <th className="px-3 py-2.5 text-left text-xs font-bold uppercase tracking-widest text-content-secondary hidden md:table-cell">Ruta</th>
+                    <th className="px-3 py-2.5 text-right text-xs font-bold uppercase tracking-widest text-content-secondary">Hora</th>
+                    <th className="px-5 py-2.5 text-right text-xs font-bold uppercase tracking-widest text-content-secondary">Est.</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -224,7 +224,7 @@ export default function Dashboard() {
                       </td>
                       <td className="px-3 py-3">
                         <p className="font-semibold text-divoc-navy text-sm">{r.passengerName}</p>
-                        <p className="text-xs text-slate-400 font-mono">{r.driver?.name ?? 'Sin chofer'}</p>
+                        <p className="text-xs text-content-secondary font-mono">{r.driver?.name ?? 'Sin chofer'}</p>
                       </td>
                       <td className="px-3 py-3 hidden md:table-cell max-w-xs">
                         <p className="text-xs text-slate-500 truncate">{r.pickup}</p>
@@ -232,7 +232,7 @@ export default function Dashboard() {
                       </td>
                       <td className="px-3 py-3 text-right">
                         <p className="text-sm font-bold text-divoc-navy tabular-nums">{fmt.time(r.scheduledAt)}</p>
-                        <p className="text-xs text-slate-400">{fmt.date(r.scheduledAt)}</p>
+                        <p className="text-xs text-content-secondary">{fmt.date(r.scheduledAt)}</p>
                       </td>
                       <td className="px-5 py-3 text-right">
                         <StatusBadge status={r.status} />
@@ -266,7 +266,7 @@ export default function Dashboard() {
                 </AlertRow>
               )}
               {kpis.reservations.pending === 0 && kpis.fleet.maintenance === 0 && kpis.drivers.offDuty === 0 && (
-                <p className="text-xs text-slate-400 text-center py-6">Sin alertas activas</p>
+                <p className="text-xs text-content-secondary text-center py-6">Sin alertas activas</p>
               )}
             </div>
           </div>

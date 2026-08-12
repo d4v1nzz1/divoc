@@ -23,12 +23,21 @@ export default function Navbar() {
     ? 'bg-white/95 backdrop-blur-sm shadow-sm border-b border-slate-200'
     : 'bg-transparent'
 
+  /**
+   * The header is transparent over the navy hero until the page scrolls, so the
+   * default navy focus outline from `index.css` would be invisible there.
+   * Gold gives 7.74:1 against `divoc-navy`, the gradient stop the bar sits over
+   * at the top of the page; once the bar turns white the default navy (17.41:1)
+   * is the right one, so this reverts to it.
+   */
+  const focusOutline = scrolled || open ? '' : 'focus-visible:outline-divoc-gold'
+
   return (
     <header className={`fixed top-0 inset-x-0 z-50 transition-all duration-300 ${bgClass}`}>
       <div className="max-w-7xl mx-auto px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
 
         {/* Logo */}
-        <a href="#inicio" className="flex items-center gap-3 shrink-0">
+        <a href="#inicio" className={`flex items-center gap-3 shrink-0 rounded-lg ${focusOutline}`}>
           <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-divoc-gold to-divoc-gold-2 flex items-center justify-center">
             <span className="font-display font-bold text-divoc-navy text-sm">D</span>
           </div>
@@ -43,7 +52,7 @@ export default function Navbar() {
             <a
               key={l.href}
               href={l.href}
-              className={`px-3 py-1.5 text-sm rounded-lg transition-colors duration-300
+              className={`px-3 py-1.5 text-sm rounded-lg transition-colors duration-300 ${focusOutline}
                 ${scrolled ? 'text-slate-600 hover:text-divoc-navy hover:bg-slate-50' : 'text-white/80 hover:text-white hover:bg-white/10'}`}
             >
               {l.label}
@@ -54,9 +63,9 @@ export default function Navbar() {
         {/* Desktop CTA */}
         <a
           href="#reservar"
-          className="hidden sm:flex items-center gap-2 px-5 py-2 rounded-xl
+          className={`hidden sm:flex items-center gap-2 px-5 py-2 rounded-xl
                      bg-divoc-navy text-white font-semibold text-sm
-                     hover:bg-divoc-navy-2 transition shrink-0"
+                     hover:bg-divoc-navy-2 transition shrink-0 ${focusOutline}`}
         >
           Reservar Servicio
         </a>
@@ -64,7 +73,7 @@ export default function Navbar() {
         {/* Mobile toggle */}
         <button
           onClick={() => setOpen(v => !v)}
-          className={`lg:hidden transition p-2.5 -mr-2.5 rounded-lg ${scrolled || open ? 'text-divoc-navy' : 'text-white/80 hover:text-white'}`}
+          className={`lg:hidden transition p-2.5 -mr-2.5 rounded-lg ${focusOutline} ${scrolled || open ? 'text-divoc-navy' : 'text-white/80 hover:text-white'}`}
           aria-label={open ? 'Cerrar menú' : 'Abrir menú'}
           aria-expanded={open}
           aria-controls="menu-movil"

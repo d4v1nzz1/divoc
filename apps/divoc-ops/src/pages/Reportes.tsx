@@ -54,7 +54,7 @@ function rangeForPreset(preset: Preset): { from: string; to: string } {
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-2xl bg-white p-5 shadow-lux">
-      <p className="mb-2 text-xs text-slate-400">{label}</p>
+      <p className="mb-2 text-xs text-content-secondary">{label}</p>
       <p className="text-2xl font-bold text-divoc-ink">{value}</p>
     </div>
   )
@@ -145,7 +145,7 @@ export default function Reportes() {
     return Object.entries(tripsReport.byCategory).sort(([, a], [, b]) => b - a)
   }, [tripsReport])
 
-  const input = 'rounded-xl border border-black/10 bg-white px-4 py-2 text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-navy'
+  const input = 'rounded-xl border border-line-control bg-white px-4 py-2 text-sm text-divoc-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2'
   function exportParamsFor(item: ExportCatalogItem): Record<string, string> {
     const params: Record<string, string> = {}
     if (item.filters.includes('from')) params.from = toIso(from)
@@ -168,7 +168,7 @@ export default function Reportes() {
         <section className="mb-6 rounded-2xl bg-white p-5 shadow-lux">
           <div className="mb-4">
             <h2 className="text-sm font-semibold text-divoc-ink">Centro integral de exportaciones</h2>
-            <p className="text-xs text-slate-400">PDF ejecutivo y Excel detallado. Los filtros de periodo, chofer, unidad y categoría se aplican cuando corresponden.</p>
+            <p className="text-xs text-content-secondary">PDF ejecutivo y Excel detallado. Los filtros de periodo, chofer, unidad y categoría se aplican cuando corresponden.</p>
           </div>
           <div className="space-y-5">
             {Object.entries(groupLabels).map(([group, label]) => {
@@ -176,12 +176,12 @@ export default function Reportes() {
               if (!items.length) return null
               return (
                 <div key={group}>
-                  <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">{label}</p>
+                  <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-content-secondary">{label}</p>
                   <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                     {items.map(item => (
                       <div key={item.key} className="rounded-xl border border-slate-100 bg-slate-50/60 p-4">
                         <p className="text-sm font-medium text-divoc-ink">{item.title}</p>
-                        <p className="mb-3 min-h-8 text-xs text-slate-400">{item.description}</p>
+                        <p className="mb-3 min-h-8 text-xs text-content-secondary">{item.description}</p>
                         <ExportButtons reportKey={item.key} params={exportParamsFor(item)} compact onError={setError} />
                       </div>
                     ))}
@@ -337,7 +337,7 @@ export default function Reportes() {
                       <div key={d.name} className="flex items-center justify-between text-sm">
                         <div>
                           <p className="text-divoc-ink">{d.name}</p>
-                          <p className="text-xs text-slate-400">{d.count} servicio{d.count !== 1 ? 's' : ''}</p>
+                          <p className="text-xs text-content-secondary">{d.count} servicio{d.count !== 1 ? 's' : ''}</p>
                         </div>
                         <span className="font-medium text-divoc-ink">{fmt.currency(d.revenue)}</span>
                       </div>
@@ -397,7 +397,7 @@ export default function Reportes() {
                   {passengerReport.trips.map(t => (
                     <div key={t.id} className="flex items-center justify-between text-sm">
                       <span className="text-slate-600">
-                        <span className="font-mono text-xs text-slate-400">{t.folio}</span>
+                        <span className="font-mono text-xs text-content-secondary">{t.folio}</span>
                         <span className="ml-2">{fmt.date(t.scheduledAt)}</span>
                       </span>
                       <span className="font-medium text-divoc-ink">{t.service ? fmt.currencyDecimal(t.service.total) : '—'}</span>
@@ -412,7 +412,7 @@ export default function Reportes() {
         {!hasResult && !loading && !error && (
           <div className="rounded-2xl bg-white py-16 text-center shadow-lux">
             <BarChart2 className="mx-auto mb-3 h-10 w-10 text-slate-200" />
-            <p className="text-sm text-slate-400">Selecciona el tipo de reporte y el rango, luego presiona Generar.</p>
+            <p className="text-sm text-content-secondary">Selecciona el tipo de reporte y el rango, luego presiona Generar.</p>
           </div>
         )}
 

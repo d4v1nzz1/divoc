@@ -13,6 +13,30 @@
   ::-webkit-scrollbar { width: 6px; }
   ::-webkit-scrollbar-track { background: #0B1B2B; }
   ::-webkit-scrollbar-thumb { background: #C9A961; border-radius: 3px; }
+
+  /*
+   * WCAG 2.4.7 (focus visible) + 1.4.11 (non-text contrast), applied once for
+   * every interactive element instead of per component.
+   *
+   * `--divoc-focus` is the semantic focus token emitted by the `@divoc/ui-tokens`
+   * preset (navy #0B1B2B): 17.41:1 on white and 16.64:1 on slate-50 — far above
+   * the 3:1 the criterion asks for. It is the DEFAULT because every light section
+   * of this site (Acerca de, Por qué elegirnos, Flotilla, Reservar, Contacto)
+   * sits on white or slate-50.
+   *
+   * The two dark surfaces — the navy hero gradient and the ink footer — invert it
+   * per element with `focus-visible:outline-divoc-gold` (#C9A961: 7.74:1 on navy,
+   * 7.93:1 on ink). A navy ring on a navy surface would be invisible, which is
+   * exactly the failure mode this rule exists to prevent.
+   *
+   * `:focus-visible` (not `:focus`) so pointer users do not see a ring on click.
+   * The offset keeps the ring off the control's own fill, so a navy button still
+   * shows its indicator against the page behind it.
+   */
+  :focus-visible {
+    outline: 2px solid var(--divoc-focus);
+    outline-offset: 2px;
+  }
 }
 
 @layer utilities {

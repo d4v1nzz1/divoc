@@ -56,7 +56,7 @@ export default function Proximos() {
 
   return (
     <div className="px-4 py-6 space-y-6">
-      <h1 className="text-white font-bold text-xl">Próximos viajes</h1>
+      <h1 className="text-white font-bold text-2xl">Próximos viajes</h1>
 
       {loading ? (
         <div className="space-y-3">
@@ -67,8 +67,8 @@ export default function Proximos() {
           <div className="w-16 h-16 rounded-2xl bg-red-500/10 border border-red-500/30 flex items-center justify-center mb-4">
             <WifiOff className="w-7 h-7 text-red-400" />
           </div>
-          <p className="text-white font-medium">No pudimos cargar tus próximos viajes</p>
-          <p className="text-white/60 text-sm mt-1 max-w-xs">
+          <p className="text-white font-medium text-lg">No pudimos cargar tus próximos viajes</p>
+          <p className="text-dark-driver-content-secondary text-base mt-1 max-w-xs">
             Tu agenda puede no estar vacía. Revisa tu conexión e inténtalo otra vez.
           </p>
           <button
@@ -84,13 +84,13 @@ export default function Proximos() {
           <div className="w-16 h-16 rounded-2xl bg-divoc-surface flex items-center justify-center mb-4">
             <span className="text-3xl">📅</span>
           </div>
-          <p className="text-white font-medium">Sin viajes próximos</p>
-          <p className="text-white/60 text-sm mt-1">Los próximos 7 días están libres</p>
+          <p className="text-white font-medium text-lg">Sin viajes próximos</p>
+          <p className="text-dark-driver-content-secondary text-base mt-1">Los próximos 7 días están libres</p>
         </div>
       ) : (
         Object.entries(grouped).map(([day, dayTrips]) => (
           <section key={day}>
-            <p className="text-xs font-semibold uppercase tracking-widest text-white/60 mb-3 capitalize">{day}</p>
+            <p className="text-base font-semibold uppercase tracking-widest text-dark-driver-content-secondary mb-3 capitalize">{day}</p>
             <div className="space-y-3">
               {dayTrips.map(t => <TripCard key={t.id} trip={t} onConfirmed={handleConfirmed} />)}
             </div>

@@ -48,13 +48,13 @@ function rangeForPreset(preset: Preset): { from: string; to: string } {
   return { from: localDate(today), to: localDate(today) }
 }
 
-const input = 'w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-navy text-divoc-ink'
+const input = 'w-full text-sm border border-line-control rounded-xl px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 text-divoc-ink'
 const label = 'block text-xs font-medium text-slate-500 mb-1'
 
 function Stat({ label: statLabel, value, tone }: { label: string; value: string; tone?: 'positive' | 'negative' }) {
   return (
     <div className="rounded-2xl bg-white p-5 shadow-lux">
-      <p className="mb-2 text-xs text-slate-400">{statLabel}</p>
+      <p className="mb-2 text-xs text-content-secondary">{statLabel}</p>
       <p className={`text-2xl font-bold ${tone === 'positive' ? 'text-emerald-600' : tone === 'negative' ? 'text-red-600' : 'text-divoc-ink'}`}>
         {value}
       </p>
@@ -278,7 +278,7 @@ function MovimientosTab({ vehicles, drivers }: { vehicles: VehicleSummary[]; dri
           <thead>
             <tr className="border-b border-slate-100">
               {['Tipo', 'Categoría', 'Fecha', 'Descripción', 'Monto', ''].map(h => (
-                <th key={h} className="whitespace-nowrap px-5 py-3.5 text-left text-xs font-semibold uppercase tracking-wide text-slate-400">{h}</th>
+                <th key={h} className="whitespace-nowrap px-5 py-3.5 text-left text-xs font-semibold uppercase tracking-wide text-content-secondary">{h}</th>
               ))}
             </tr>
           </thead>
@@ -303,10 +303,10 @@ function MovimientosTab({ vehicles, drivers }: { vehicles: VehicleSummary[]; dri
                   </td>
                   <td className="px-5 py-4">
                     <div className="flex items-center justify-end gap-2">
-                      <button onClick={() => setEditing(e)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-divoc-ink">
+                      <button onClick={() => setEditing(e)} className="rounded-lg p-1.5 text-content-secondary hover:bg-slate-100 hover:text-divoc-ink">
                         <Pencil className="h-4 w-4" />
                       </button>
-                      <button onClick={() => remove(e.id)} className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600">
+                      <button onClick={() => remove(e.id)} className="rounded-lg p-1.5 text-content-secondary hover:bg-red-50 hover:text-red-600">
                         <Trash2 className="h-4 w-4" />
                       </button>
                     </div>
@@ -367,7 +367,7 @@ function PropinasTab() {
   return (
     <div className="space-y-4">
       <div className="rounded-2xl bg-white p-5 shadow-lux">
-        <p className="text-xs text-slate-400">Propinas cobradas pendientes de entregar</p>
+        <p className="text-xs text-content-secondary">Propinas cobradas pendientes de entregar</p>
         <p className="text-2xl font-bold text-divoc-ink">{fmt.currency(total)}</p>
       </div>
       {error && <p className="rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-500">{error}</p>}
@@ -375,12 +375,12 @@ function PropinasTab() {
         <table className="w-full text-sm">
           <thead><tr className="border-b border-slate-100">
             {['Servicio', 'Pasajero', 'Chofer', 'Cobrado', 'Propina', ''].map(h => (
-              <th key={h} className="px-5 py-3.5 text-left text-xs font-semibold uppercase tracking-wide text-slate-400">{h}</th>
+              <th key={h} className="px-5 py-3.5 text-left text-xs font-semibold uppercase tracking-wide text-content-secondary">{h}</th>
             ))}
           </tr></thead>
           <tbody className="divide-y divide-slate-50">
             {loading ? <tr><td colSpan={6} className="p-8 text-center"><Loader2 className="mx-auto h-5 w-5 animate-spin" /></td></tr>
-            : tips.length === 0 ? <tr><td colSpan={6} className="p-8 text-center text-slate-400">No hay propinas pendientes.</td></tr>
+            : tips.length === 0 ? <tr><td colSpan={6} className="p-8 text-center text-content-secondary">No hay propinas pendientes.</td></tr>
             : tips.map(tip => (
               <tr key={tip.id}>
                 <td className="px-5 py-4 font-mono text-xs">{tip.reservation.folio}</td>
@@ -471,7 +471,7 @@ function ResultadosTab() {
       <PeriodPicker preset={preset} from={from} to={to} onPreset={applyPreset} onFrom={setFrom} onTo={setTo} />
       {error && <p className="mb-4 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-500">{error}</p>}
       {loading ? (
-        <Loader2 className="mx-auto h-6 w-6 animate-spin text-slate-300" />
+        <Loader2 className="mx-auto h-6 w-6 animate-spin text-content-secondary" />
       ) : statement && (
         <div className="space-y-6">
           <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
@@ -525,7 +525,7 @@ function BalanceTab() {
       {error && <p className="mb-4 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-500">{error}</p>}
 
       {loading ? (
-        <Loader2 className="mx-auto h-6 w-6 animate-spin text-slate-300" />
+        <Loader2 className="mx-auto h-6 w-6 animate-spin text-content-secondary" />
       ) : balanceSheet && (
         <div className="space-y-6">
           <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4">
@@ -596,7 +596,7 @@ function FlujoTab() {
       <PeriodPicker preset={preset} from={from} to={to} onPreset={applyPreset} onFrom={setFrom} onTo={setTo} />
       {error && <p className="mb-4 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-500">{error}</p>}
       {loading ? (
-        <Loader2 className="mx-auto h-6 w-6 animate-spin text-slate-300" />
+        <Loader2 className="mx-auto h-6 w-6 animate-spin text-content-secondary" />
       ) : cashFlow && (
         <div className="space-y-6">
           <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
@@ -624,7 +624,7 @@ function FlujoTab() {
               </div>
             </div>
           </div>
-          <p className="text-xs text-slate-400">{cashFlow.note}</p>
+          <p className="text-xs text-content-secondary">{cashFlow.note}</p>
         </div>
       )}
     </div>

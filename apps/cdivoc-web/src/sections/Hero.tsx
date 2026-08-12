@@ -24,6 +24,28 @@ const SLIDES = [
 
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)'
 
+/**
+ * Focus indicator for this section. The hero is a navy gradient
+ * (`divoc-navy` → `divoc-navy-2` → `divoc-navy-3`), so the default navy outline
+ * of `index.css` would be invisible. Gold renders 7.74:1 on `divoc-navy` and
+ * 5.25:1 on the lightest stop `divoc-navy-3` — over 3:1 across the whole ramp.
+ */
+const FOCUS_ON_NAVY = 'focus-visible:outline-divoc-gold'
+
+/**
+ * Minimum white alpha that carries text on this gradient.
+ *
+ * Composited and measured against all three stops: `white/70` is 8.97:1 on
+ * `divoc-navy`, 7.99:1 on `divoc-navy-2` and 6.68:1 on `divoc-navy-3`.
+ *
+ * It replaces two alphas. `white/50` genuinely failed — 4.22:1 on `divoc-navy-3`.
+ * `white/55` measured 4.77:1 there, i.e. it passed AA by 0.27; it is unified here
+ * anyway because the section is `min-h-screen` with a `to-br` gradient, so which
+ * stop actually sits under a given glyph moves with the viewport and a margin
+ * that thin is not something a screenshot can confirm.
+ */
+const TEXT_ON_NAVY = 'text-white/70'
+
 export default function Hero() {
   const [current, setCurrent] = useState(0)
   const [visible, setVisible] = useState(true)
@@ -93,27 +115,30 @@ export default function Hero() {
           {/* Headline */}
           <div className={`transition-opacity duration-300 ${visible ? 'opacity-100' : 'opacity-0'}`}>
             {/* Slide tag */}
-            <p className="text-xs font-bold uppercase tracking-[0.25em] text-divoc-gold/70 mb-3">
+            {/* `divoc-gold/70` composited to 4.40:1 on navy, 3.96:1 on navy-2 and
+                3.34:1 on navy-3 — under AA on two of the three stops for this 12px
+                label. Opaque gold is 7.74:1 / 6.61:1 / 5.25:1. */}
+            <p className="text-xs font-bold uppercase tracking-[0.25em] text-divoc-gold mb-3">
               {slide.tag}
             </p>
             <h1 className="font-display text-5xl md:text-7xl font-bold text-white leading-[1.05]">
               {slide.title}{' '}
               <span className="gold-gradient-text">{slide.highlight}</span>
             </h1>
-            <p className="mt-6 text-lg text-white/55 leading-relaxed max-w-xl">{slide.body}</p>
+            <p className={`mt-6 text-lg ${TEXT_ON_NAVY} leading-relaxed max-w-xl`}>{slide.body}</p>
           </div>
 
           {/* CTAs */}
           <div className="mt-10 flex flex-wrap gap-4">
             <a
               href="#reservar"
-              className="px-8 py-3.5 rounded-xl bg-divoc-gold text-divoc-navy font-bold text-sm uppercase tracking-wide hover:bg-divoc-gold-2 transition shadow-gold"
+              className={`px-8 py-3.5 rounded-xl bg-divoc-gold text-divoc-navy font-bold text-sm uppercase tracking-wide hover:bg-divoc-gold-2 transition shadow-gold ${FOCUS_ON_NAVY}`}
             >
               Reservar Servicio
             </a>
             <a
               href="#acerca"
-              className="px-8 py-3.5 rounded-xl border border-white/25 text-white font-medium text-sm uppercase tracking-wide hover:border-white/50 hover:bg-white/5 transition"
+              className={`px-8 py-3.5 rounded-xl border border-white/25 text-white font-medium text-sm uppercase tracking-wide hover:border-white/50 hover:bg-white/5 transition ${FOCUS_ON_NAVY}`}
             >
               Conocer Más
             </a>
@@ -126,7 +151,7 @@ export default function Hero() {
                 key={i}
                 type="button"
                 onClick={() => goTo(i)}
-                className="group flex items-center justify-center px-1 py-5"
+                className={`group flex items-center justify-center px-1 py-5 rounded-lg ${FOCUS_ON_NAVY}`}
                 aria-label={`Ver diapositiva ${i + 1} de ${SLIDES.length}`}
                 aria-current={i === current ? 'true' : undefined}
               >
@@ -139,20 +164,20 @@ export default function Hero() {
               <button
                 type="button"
                 onClick={() => setPaused(p => !p)}
-                className="ml-1 p-2.5 rounded-lg text-white/70 hover:text-white hover:bg-white/10 transition"
+                className={`ml-1 p-2.5 rounded-lg ${TEXT_ON_NAVY} hover:text-white hover:bg-white/10 transition ${FOCUS_ON_NAVY}`}
                 aria-label={paused ? 'Reanudar la rotación de diapositivas' : 'Pausar la rotación de diapositivas'}
               >
                 {paused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
               </button>
             )}
-            <span className="ml-1 text-xs text-white/50 font-mono tabular-nums">{current + 1}/{SLIDES.length}</span>
+            <span className={`ml-1 text-xs ${TEXT_ON_NAVY} font-mono tabular-nums`}>{current + 1}/{SLIDES.length}</span>
           </div>
         </div>
       </div>
 
       {/* Scroll indicator */}
       <div className="absolute bottom-8 inset-x-0 flex justify-center">
-        <a href="#acerca" aria-label="Ir a la sección Quiénes somos" className="text-white/50 hover:text-divoc-gold transition motion-safe:animate-bounce">
+        <a href="#acerca" aria-label="Ir a la sección Quiénes somos" className={`rounded-lg ${TEXT_ON_NAVY} hover:text-divoc-gold transition motion-safe:animate-bounce ${FOCUS_ON_NAVY}`}>
           <ChevronDown className="w-6 h-6" />
         </a>
       </div>

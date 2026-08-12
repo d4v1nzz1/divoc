@@ -31,7 +31,7 @@ export default function ErrorState({
         <button
           type="button"
           onClick={onRetry}
-          className="mt-1 inline-flex items-center gap-2 rounded-xl bg-divoc-navy px-4 py-2 text-sm font-semibold text-white transition hover:bg-divoc-navy-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-divoc-navy focus-visible:ring-offset-2"
+          className="mt-1 inline-flex items-center gap-2 rounded-xl bg-divoc-navy px-4 py-2 text-sm font-semibold text-white transition hover:bg-divoc-navy-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
         >
           <RefreshCw className="h-4 w-4" aria-hidden="true" /> Reintentar
         </button>
@@ -56,7 +56,7 @@ export function InlineError({ message, onRetry, className = '' }: Props) {
         <button
           type="button"
           onClick={onRetry}
-          className="shrink-0 rounded-md border border-amber-400 px-2 py-0.5 font-semibold transition hover:bg-amber-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-divoc-navy focus-visible:ring-offset-1"
+          className="shrink-0 rounded-md border border-amber-400 px-2 py-0.5 font-semibold transition hover:bg-amber-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-1"
         >
           Reintentar
         </button>

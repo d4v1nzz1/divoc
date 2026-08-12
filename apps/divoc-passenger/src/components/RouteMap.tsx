@@ -64,7 +64,7 @@ export default function RouteMap({ trip }: Props) {
         <RouteSummary trip={trip} />
         <div className="flex min-h-72 flex-col items-center justify-center gap-3 border-t border-white/10 px-6 text-center">
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/5">
-            <MapPin className="h-5 w-5 text-white/60" aria-hidden="true" />
+            <MapPin className="h-5 w-5 text-dark-passenger-content-secondary" aria-hidden="true" />
           </div>
           <div>
             <p className="text-sm font-semibold text-white">Mapa no disponible</p>
@@ -121,7 +121,7 @@ function RouteSummary({ trip }: Props) {
     <div className="p-5 sm:p-6">
       <div className="mb-5 flex items-center justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/60">Trayecto programado (referencia)</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-dark-passenger-content-secondary">Trayecto programado (referencia)</p>
           <h2 className="mt-1 text-lg font-semibold text-white">Origen y destino</h2>
         </div>
         <LocateFixed className="h-5 w-5 text-divoc-blue" aria-hidden="true" />
@@ -150,7 +150,7 @@ function Address({
     <div className="soft-panel flex min-w-0 items-start gap-3 rounded-2xl p-4">
       <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${color}`} aria-hidden="true" />
       <div className="min-w-0">
-        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/60">{label}</p>
+        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-dark-passenger-content-secondary">{label}</p>
         <p className="text-sm font-medium leading-5 text-white">{value}</p>
       </div>
     </div>

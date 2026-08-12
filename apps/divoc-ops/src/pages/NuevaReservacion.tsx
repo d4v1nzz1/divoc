@@ -279,7 +279,7 @@ export default function NuevaReservacion() {
     }
   }
 
-  const inputClass = 'w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-navy text-divoc-ink placeholder-slate-400'
+  const inputClass = 'w-full text-sm border border-line-control rounded-xl px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 text-divoc-ink placeholder-content-secondary'
   const labelClass = 'block text-xs font-medium text-slate-500 mb-1'
   const today = new Date().toISOString().slice(0, 10)
 
@@ -324,7 +324,7 @@ export default function NuevaReservacion() {
                           idx === passengerActiveIndex ? 'bg-divoc-gold/10' : 'hover:bg-slate-50'
                         }`}>
                         <span className="text-divoc-ink">{p.name}</span>
-                        <span className="text-xs text-slate-400">{p.phone ?? p.email ?? ''}</span>
+                        <span className="text-xs text-content-secondary">{p.phone ?? p.email ?? ''}</span>
                       </button>
                     ))}
                   </div>
@@ -357,7 +357,7 @@ export default function NuevaReservacion() {
                         {passenger.name}
                         <button type="button" aria-label={`Quitar a ${passenger.name}`}
                           onClick={() => setManifest(current => current.filter(item => item.key !== passenger.key))}
-                          className="text-slate-400 hover:text-red-500">×</button>
+                          className="text-content-secondary hover:text-red-500">×</button>
                       </span>
                     ))}
                   </div>
@@ -392,7 +392,7 @@ export default function NuevaReservacion() {
                           idx === clientActiveIndex ? 'bg-divoc-gold/10' : 'hover:bg-slate-50'
                         }`}>
                         <span className="text-divoc-ink">{c.commercialName ?? c.name}</span>
-                        <span className="text-xs text-slate-400">{c.rfc}</span>
+                        <span className="text-xs text-content-secondary">{c.rfc}</span>
                       </button>
                     ))}
                   </div>
@@ -410,7 +410,7 @@ export default function NuevaReservacion() {
                   {PAYMENT_TYPES.map(pt => (
                     <button key={pt} type="button" onClick={() => setPaymentType(pt)}
                       aria-pressed={paymentType === pt}
-                      className={`px-3 py-1.5 rounded-lg text-sm border transition focus:outline-none focus-visible:ring-2 focus-visible:ring-divoc-navy focus-visible:ring-offset-1 ${
+                      className={`px-3 py-1.5 rounded-lg text-sm border transition focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-1 ${
                         paymentType === pt ? 'bg-divoc-navy text-white border-divoc-navy' : 'border-slate-200 text-divoc-ink hover:border-divoc-gold'
                       }`}>
                       {PAYMENT_TYPE_LABELS[pt]}

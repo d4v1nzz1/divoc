@@ -84,7 +84,7 @@ export default function TripStatus({ status, passengerName }: Props) {
     <section className="glass-card overflow-hidden rounded-3xl p-5 sm:p-6">
       <div className="mb-8 flex items-start justify-between gap-4">
         <div>
-          <p className="mb-1 text-xs font-semibold uppercase tracking-[0.2em] text-white/60">
+          <p className="mb-1 text-xs font-semibold uppercase tracking-[0.2em] text-dark-passenger-content-secondary">
             Su servicio ejecutivo
           </p>
           <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">

@@ -86,7 +86,7 @@ function DriverModal({
     }
   }
 
-  const input = 'w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-navy text-divoc-ink placeholder-slate-400'
+  const input = 'w-full text-sm border border-line-control rounded-xl px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 text-divoc-ink placeholder-content-secondary'
   const label = 'block text-xs font-medium text-slate-500 mb-1'
 
   return (
@@ -215,11 +215,11 @@ export default function Choferes() {
       <div className="p-8">
         <div className="flex flex-wrap items-center gap-3 mb-6">
           <select value={status} onChange={e => { setStatus(e.target.value); setPage(1) }}
-            className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-navy">
+            className="px-4 py-2 rounded-xl border border-line-control bg-white text-sm text-divoc-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2">
             <option value="">Todos los estados</option>
             {STATUSES.map(s => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
           </select>
-          {result && <span className="text-xs text-slate-400">{result.meta.total} choferes</span>}
+          {result && <span className="text-xs text-content-secondary">{result.meta.total} choferes</span>}
           <button onClick={() => setEditing('new')}
             className="ml-auto flex items-center gap-2 px-5 py-2 rounded-xl bg-gradient-to-r from-divoc-gold to-divoc-gold-2 text-divoc-navy font-semibold text-sm hover:opacity-90 transition shadow-gold">
             <Plus className="w-4 h-4" /> Nuevo chofer
@@ -232,7 +232,7 @@ export default function Choferes() {
               <thead>
                 <tr className="border-b border-slate-100">
                   {['Chofer','Teléfono','Licencia','Modalidad','Rating','Estado','Cambio rápido'].map(h => (
-                    <th key={h} className="px-5 py-3.5 text-left text-xs font-semibold text-slate-400 uppercase tracking-wide whitespace-nowrap">{h}</th>
+                    <th key={h} className="px-5 py-3.5 text-left text-xs font-semibold text-content-secondary uppercase tracking-wide whitespace-nowrap">{h}</th>
                   ))}
                 </tr>
               </thead>
@@ -270,7 +270,7 @@ export default function Choferes() {
                             <button key={s}
                               disabled={statusBusy === d.id}
                               onClick={e => quickStatus(d.id, s, e)}
-                              className={`text-xs px-2 py-0.5 rounded-full font-medium transition hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-divoc-navy focus-visible:ring-offset-1 ${STATUS_COLORS[s]}`}>
+                              className={`text-xs px-2 py-0.5 rounded-full font-medium transition hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-1 ${STATUS_COLORS[s]}`}>
                               {STATUS_LABELS[s]}
                             </button>
                           ))}

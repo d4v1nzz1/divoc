@@ -7,7 +7,7 @@ function Row({ label, value }: { label: string; value: string | null | undefined
   if (!value) return null
   return (
     <div className="flex items-start justify-between py-3 border-b border-gray-50 last:border-0 gap-4">
-      <span className="text-sm text-gray-400 shrink-0">{label}</span>
+      <span className="text-sm text-content-secondary shrink-0">{label}</span>
       <span className="text-sm font-medium text-gray-900 text-right">{value}</span>
     </div>
   )
@@ -74,7 +74,7 @@ export default function MiEmpresa() {
         </div>
 
         <div className="px-5 py-2">
-          <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 py-3">Datos generales</p>
+          <p className="text-xs font-semibold uppercase tracking-widest text-content-secondary py-3">Datos generales</p>
           <Row label="Razón social" value={profile.name} />
           <Row label="RFC" value={profile.rfc} />
           <Row label="Domicilio" value={profile.address} />
@@ -83,13 +83,13 @@ export default function MiEmpresa() {
         </div>
 
         <div className="px-5 py-2 border-t border-gray-50">
-          <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 py-3">Contacto</p>
+          <p className="text-xs font-semibold uppercase tracking-widest text-content-secondary py-3">Contacto</p>
           <Row label="Nombre" value={profile.contactName} />
           <Row label="Cargo" value={profile.contactRole} />
         </div>
 
         <div className="px-5 py-2 border-t border-gray-50">
-          <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 py-3">Condiciones comerciales</p>
+          <p className="text-xs font-semibold uppercase tracking-widest text-content-secondary py-3">Condiciones comerciales</p>
           <Row label="Días de crédito" value={`${profile.creditDays} días`} />
           {profile.creditLimit && (
             <Row label="Límite de crédito"
@@ -99,13 +99,13 @@ export default function MiEmpresa() {
         </div>
 
         <div className="px-5 py-2 border-t border-gray-50">
-          <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 py-3">Usuario</p>
+          <p className="text-xs font-semibold uppercase tracking-widest text-content-secondary py-3">Usuario</p>
           <Row label="Nombre" value={profile.userName} />
           <Row label="Correo de acceso" value={profile.userEmail} />
         </div>
       </div>
 
-      <p className="text-xs text-gray-400 text-center">
+      <p className="text-xs text-content-secondary text-center">
         Para modificar estos datos, contacte a su ejecutivo DIVOC.
       </p>
     </div>

@@ -157,7 +157,7 @@ function ClientModal({
     }
   }
 
-  const input = 'w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-navy text-divoc-ink placeholder-slate-400'
+  const input = 'w-full text-sm border border-line-control rounded-xl px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 text-divoc-ink placeholder-content-secondary'
   const label = 'block text-xs font-medium text-slate-500 mb-1'
 
   return (
@@ -166,7 +166,7 @@ function ClientModal({
         <div className="flex border-b border-slate-100 mb-6 -mt-2">
           {(['info', 'billing', 'tariff', 'statement'] as const).map(t => (
             <button key={t} onClick={() => setTab(t)}
-              className={`px-5 py-2.5 text-sm font-medium border-b-2 transition -mb-px ${tab === t ? 'border-divoc-gold text-divoc-ink' : 'border-transparent text-slate-400 hover:text-divoc-ink'}`}>
+              className={`px-5 py-2.5 text-sm font-medium border-b-2 transition -mb-px ${tab === t ? 'border-divoc-gold text-divoc-ink' : 'border-transparent text-content-secondary hover:text-divoc-ink'}`}>
               {t === 'info' ? 'Información' : t === 'billing' ? 'Datos de cobranza' : t === 'tariff' ? 'Tarifario' : 'Estado de cuenta'}
             </button>
           ))}
@@ -225,7 +225,7 @@ function ClientModal({
           <div className="col-span-2 flex items-center justify-between rounded-xl border border-slate-200 px-4 py-3">
             <div>
               <p className="text-sm font-medium text-divoc-ink">¿Permite propina?</p>
-              <p className="text-xs text-slate-400">Si está desactivado, el chofer no podrá capturar propina en cobros directos de este cliente.</p>
+              <p className="text-xs text-content-secondary">Si está desactivado, el chofer no podrá capturar propina en cobros directos de este cliente.</p>
             </div>
             <button type="button" onClick={() => setForm(f => ({ ...f, tipAllowed: !f.tipAllowed }))}
               className={`relative h-6 w-11 shrink-0 rounded-full transition ${form.tipAllowed ? 'bg-divoc-gold' : 'bg-slate-200'}`}>
@@ -260,7 +260,7 @@ function ClientModal({
       {tab === 'billing' && (
         <div className="grid grid-cols-2 gap-4">
           <div className="col-span-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-1">Contacto de cuentas por pagar</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-1">Contacto de cuentas por pagar</p>
           </div>
           <div>
             <label className={label} htmlFor={`${fieldId}-nombre`}>Nombre</label>
@@ -292,7 +292,7 @@ function ClientModal({
           </div>
 
           <div className="col-span-2 pt-2 border-t border-slate-100">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-1 mt-3">Proceso interno de pago del cliente</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-1 mt-3">Proceso interno de pago del cliente</p>
           </div>
           <div>
             <label className={label} htmlFor={`${fieldId}-a-quien-se-envia`}>A quién se envía la factura</label>
@@ -327,7 +327,7 @@ function ClientModal({
       {tab === 'statement' && (
         <div>
           {stmtLoading ? <Spinner className="py-12" />
-          : !statement ? <p className="text-sm text-slate-400 text-center py-8">Sin datos de cuenta</p>
+          : !statement ? <p className="text-sm text-content-secondary text-center py-8">Sin datos de cuenta</p>
           : (
             <div className="space-y-5">
               <div className="flex justify-end">
@@ -345,8 +345,9 @@ function ClientModal({
                   return (
                     <div key={item.label} className="bg-slate-50 rounded-xl p-4">
                       <div className="flex items-center gap-2 mb-2">
+                        {/* Decorative: the icon restates the adjacent label, so no contrast minimum applies. */}
                         <Icon className="w-4 h-4 text-slate-400" />
-                        <p className="text-xs text-slate-400 font-medium">{item.label}</p>
+                        <p className="text-xs text-content-secondary font-medium">{item.label}</p>
                       </div>
                       <p className={`text-lg font-bold font-display ${item.color}`}>{item.value}</p>
                     </div>
@@ -426,7 +427,7 @@ function TariffCell({
           type="number" min="0" step="0.01" autoFocus
           value={value} onChange={e => setValue(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setEditing(false) }}
-          className="w-20 rounded-md border border-divoc-gold/40 px-1.5 py-0.5 text-xs text-right focus:outline-none focus:ring-1 focus:ring-divoc-gold"
+          className="w-20 rounded-md border border-line-control px-1.5 py-0.5 text-xs text-right focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
         />
         <button onClick={save} disabled={busy} className="text-emerald-600 disabled:opacity-40">
           {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
@@ -445,7 +446,7 @@ function TariffCell({
       className="group flex w-full items-center justify-end gap-1 rounded-md px-1.5 py-0.5 text-right text-xs text-divoc-ink hover:bg-divoc-gold/10"
     >
       {fmt.currencyDecimal(rate.amount)}
-      <Pencil className="w-3 h-3 text-slate-300 opacity-0 group-hover:opacity-100" />
+      <Pencil className="w-3 h-3 text-content-secondary opacity-0 group-hover:opacity-100" />
     </button>
   )
 }
@@ -470,7 +471,7 @@ function TariffTab({ client, canEditTariffs }: { client: ClientDetail; canEditTa
   if (loading) return <Spinner className="py-12" />
   if (!client.rateGroup) {
     return (
-      <div className="py-10 text-center text-sm text-slate-400">
+      <div className="py-10 text-center text-sm text-content-secondary">
         Este cliente no tiene un grupo de tarifa asignado.
       </div>
     )
@@ -488,7 +489,7 @@ function TariffTab({ client, canEditTariffs }: { client: ClientDetail; canEditTa
     <div className="space-y-6">
       <div>
         <p className="text-sm font-semibold text-divoc-ink">{group.name}</p>
-        {group.notes && <p className="mt-0.5 text-xs text-slate-400">{group.notes}</p>}
+        {group.notes && <p className="mt-0.5 text-xs text-content-secondary">{group.notes}</p>}
       </div>
 
       {currencies.map(currency => (
@@ -496,11 +497,11 @@ function TariffTab({ client, canEditTariffs }: { client: ClientDetail; canEditTa
           <table className="w-full text-xs">
             <thead>
               <tr className="bg-slate-50">
-                <th className="px-3 py-2 text-left font-semibold text-slate-400 uppercase tracking-wide">
+                <th className="px-3 py-2 text-left font-semibold text-content-secondary uppercase tracking-wide">
                   Unidad · {currency}
                 </th>
                 {serviceTypes.map(st => (
-                  <th key={st} className="px-3 py-2 text-right font-semibold text-slate-400 uppercase tracking-wide whitespace-nowrap">
+                  <th key={st} className="px-3 py-2 text-right font-semibold text-content-secondary uppercase tracking-wide whitespace-nowrap">
                     {SERVICE_TYPE_LABELS[st]}
                   </th>
                 ))}
@@ -581,14 +582,14 @@ export default function Clientes() {
         <div className="flex flex-wrap items-center gap-3 mb-6">
           <input type="search" placeholder="Buscar por nombre o RFC…"
             value={search} onChange={e => { setSearch(e.target.value); setPage(1) }}
-            className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm text-divoc-ink placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-divoc-navy w-64" />
+            className="px-4 py-2 rounded-xl border border-line-control bg-white text-sm text-divoc-ink placeholder-content-secondary focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 w-64" />
           <select value={active} onChange={e => { setActive(e.target.value as '' | 'true' | 'false'); setPage(1) }}
-            className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-navy">
+            className="px-4 py-2 rounded-xl border border-line-control bg-white text-sm text-divoc-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2">
             <option value="">Todos</option>
             <option value="true">Activos</option>
             <option value="false">Inactivos</option>
           </select>
-          {result && <span className="text-xs text-slate-400">{result.meta.total} clientes</span>}
+          {result && <span className="text-xs text-content-secondary">{result.meta.total} clientes</span>}
           <button onClick={() => setEditing('new')}
             className="ml-auto flex items-center gap-2 px-5 py-2 rounded-xl bg-gradient-to-r from-divoc-gold to-divoc-gold-2 text-divoc-navy font-semibold text-sm hover:opacity-90 transition shadow-gold">
             <Plus className="w-4 h-4" /> Nuevo cliente
@@ -601,7 +602,7 @@ export default function Clientes() {
               <thead>
                 <tr className="border-b border-slate-100">
                   {['Cliente','RFC','Contacto','Crédito','Límite','Estado'].map(h => (
-                    <th key={h} className="px-5 py-3.5 text-left text-xs font-semibold text-slate-400 uppercase tracking-wide whitespace-nowrap">{h}</th>
+                    <th key={h} className="px-5 py-3.5 text-left text-xs font-semibold text-content-secondary uppercase tracking-wide whitespace-nowrap">{h}</th>
                   ))}
                 </tr>
               </thead>
@@ -617,18 +618,18 @@ export default function Clientes() {
                         <td className="px-5 py-4">
                           <p className="font-medium text-divoc-ink">{c.name}</p>
                           {c.commercialName && c.commercialName !== c.name && (
-                            <p className="text-xs text-slate-400">{c.commercialName}</p>
+                            <p className="text-xs text-content-secondary">{c.commercialName}</p>
                           )}
                         </td>
                         <td className="px-5 py-4 font-mono text-xs text-slate-500">{c.rfc}</td>
                         <td className="px-5 py-4">
                           <p className="text-divoc-ink">{c.contactName ?? '—'}</p>
-                          {c.email && <p className="text-xs text-slate-400">{c.email}</p>}
+                          {c.email && <p className="text-xs text-content-secondary">{c.email}</p>}
                         </td>
                         <td className="px-5 py-4 text-slate-600">{c.creditDays} días</td>
                         <td className="px-5 py-4 text-slate-600">{c.creditLimit ? fmt.currency(parseFloat(c.creditLimit)) : '—'}</td>
                         <td className="px-5 py-4">
-                          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${c.active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'}`}>
+                          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${c.active ? 'bg-emerald-100 text-emerald-800' : 'bg-status-neutral-bg text-status-neutral'}`}>
                             {c.active ? 'Activo' : 'Inactivo'}
                           </span>
                         </td>

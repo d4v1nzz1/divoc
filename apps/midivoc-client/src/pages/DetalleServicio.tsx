@@ -52,7 +52,7 @@ export default function DetalleServicio() {
         <ArrowLeft className="h-4 w-4" /> Mis servicios
       </button>
       <div>
-        <p className="font-mono text-xs text-gray-400">{itinerary.folio}</p>
+        <p className="font-mono text-xs text-content-secondary">{itinerary.folio}</p>
         <h1 className="text-2xl font-bold text-divoc-navy">Detalle del servicio</h1>
       </div>
 
@@ -64,7 +64,7 @@ export default function DetalleServicio() {
             <div key={segment.id} className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="font-mono text-xs text-gray-400">Tramo {segment.itinerarySequence} · {segment.folio}</p>
+                  <p className="font-mono text-xs text-content-secondary">Tramo {segment.itinerarySequence} · {segment.folio}</p>
                   <p className="font-semibold text-divoc-navy">{segment.passengerName}</p>
                 </div>
                 <span className={`rounded-lg px-2.5 py-1 text-xs font-medium ${reservationStatusClass(segment.status)}`}>{reservationStatusLabel(segment.status)}</span>
@@ -75,15 +75,15 @@ export default function DetalleServicio() {
                 {segment.pickup} → {segment.dropoff}
               </p>
               {(segment.driver || segment.vehicle) && (
-                <p className="mt-3 text-xs text-gray-400">
+                <p className="mt-3 text-xs text-content-secondary">
                   {segment.driver?.name ?? 'Chofer pendiente'} · {segment.vehicle ? `${segment.vehicle.brand} ${segment.vehicle.model} · ${segment.vehicle.plate}` : 'Unidad pendiente'}
                 </p>
               )}
               {(quoteLine || noteLine) && (
                 <div className="mt-4 grid gap-3 border-t border-gray-100 pt-3 text-sm sm:grid-cols-3">
-                  {quoteLine && <div><p className="text-xs text-gray-400">Presupuesto</p><p className="font-semibold text-divoc-navy">{mxn(quoteLine.budgetAmount)}</p></div>}
+                  {quoteLine && <div><p className="text-xs text-content-secondary">Presupuesto</p><p className="font-semibold text-divoc-navy">{mxn(quoteLine.budgetAmount)}</p></div>}
                   {noteLine?.waitingCost && <div><p className="text-xs text-gray-500">Tiempo de espera</p><p className="font-semibold text-divoc-navy">{mxn(noteLine.waitingCost)}</p></div>}
-                  {noteLine && <div><p className="text-xs text-gray-400">Total final</p><p className="font-bold text-divoc-navy">{mxn(noteLine.total)}</p></div>}
+                  {noteLine && <div><p className="text-xs text-content-secondary">Total final</p><p className="font-bold text-divoc-navy">{mxn(noteLine.total)}</p></div>}
                 </div>
               )}
             </div>

@@ -219,7 +219,7 @@ function VehicleModal({
     }
   }
 
-  const input = 'w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-divoc-ink placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-divoc-navy'
+  const input = 'w-full rounded-lg border border-line-control px-3 py-2 text-sm text-divoc-ink placeholder-content-secondary focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2'
   const label = 'mb-1 block text-xs font-medium text-slate-500'
 
   return (
@@ -287,7 +287,7 @@ function VehicleModal({
 
       <div className="mt-4 grid gap-4 border-t border-slate-100 pt-4 md:grid-cols-2">
         <div className="space-y-3 rounded-lg border border-slate-100 p-3">
-          <p className="text-xs font-semibold uppercase tracking-widest text-slate-400">Seguro México</p>
+          <p className="text-xs font-semibold uppercase tracking-widest text-content-secondary">Seguro México</p>
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label="Aseguradora" className={label}>
               <input className={input} value={form.mxProvider} onChange={e => set('mxProvider', e.target.value)} placeholder="GNP" />
@@ -301,7 +301,7 @@ function VehicleModal({
           </div>
         </div>
         <div className="space-y-3 rounded-lg border border-slate-100 p-3">
-          <p className="text-xs font-semibold uppercase tracking-widest text-slate-400">Seguro EUA</p>
+          <p className="text-xs font-semibold uppercase tracking-widest text-content-secondary">Seguro EUA</p>
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label="Aseguradora" className={label}>
               <input className={input} value={form.usProvider} onChange={e => set('usProvider', e.target.value)} placeholder="National Unity" />
@@ -435,7 +435,7 @@ export default function Flotilla() {
       <header className="shrink-0 border-b border-slate-200 bg-white px-5 py-3 lg:px-6">
         <div className="mx-auto flex max-w-7xl flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-slate-400">Operación</p>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-content-secondary">Operación</p>
             <h1 className="mt-0.5 font-display text-xl font-semibold text-divoc-ink">Flotilla</h1>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -443,7 +443,7 @@ export default function Flotilla() {
             <select
               value={status}
               onChange={e => setStatus(e.target.value)}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-divoc-ink outline-none transition focus:border-divoc-gold focus:ring-2 focus:ring-divoc-gold/20"
+              className="rounded-lg border border-line-control bg-white px-3 py-2 text-sm text-divoc-ink outline-none transition focus:border-focus focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
             >
               <option value="">Todos los estados</option>
               {STATUSES.map(s => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
@@ -494,10 +494,11 @@ export default function Flotilla() {
 
         {loading ? (
           <div className="flex min-h-[28rem] items-center justify-center rounded-lg border border-slate-200 bg-white shadow-sm lg:min-h-0 lg:flex-1">
-            <Loader2 className="h-8 w-8 animate-spin text-divoc-gold" />
+            <Loader2 className="h-8 w-8 animate-spin text-content-accent" />
           </div>
         ) : !vehicles.length ? (
           <div className="rounded-lg border border-slate-200 bg-white p-10 text-center shadow-sm lg:flex-1">
+            {/* Decorative empty-state illustration: the message below carries the information. */}
             <Car className="mx-auto h-10 w-10 text-slate-300" />
             <p className="mt-3 font-semibold text-divoc-ink">Sin vehículos registrados</p>
             <p className="mt-1 text-sm text-slate-500">Agrega la primera unidad al inventario operativo.</p>
@@ -531,14 +532,14 @@ export default function Flotilla() {
                 <div className="flex gap-1.5">
                   <button
                     onClick={() => moveSelection(-1)}
-                    className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-divoc-gold hover:text-divoc-gold"
+                    className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-divoc-gold hover:text-content-accent"
                     title="Unidad anterior"
                   >
                     <ChevronLeft className="h-4 w-4" />
                   </button>
                   <button
                     onClick={() => moveSelection(1)}
-                    className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-divoc-gold hover:text-divoc-gold"
+                    className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-divoc-gold hover:text-content-accent"
                     title="Unidad siguiente"
                   >
                     <ChevronRight className="h-4 w-4" />
@@ -618,7 +619,7 @@ function KpiTile({
         </div>
         <CircleDot className="h-2.5 w-2.5 text-emerald-500" />
       </div>
-      <p className="mt-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">{label}</p>
+      <p className="mt-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-content-secondary">{label}</p>
       <p className="mt-0.5 truncate text-xl font-semibold text-divoc-ink">{value}</p>
       <p className="mt-0.5 truncate text-[11px] text-slate-500">{sublabel}</p>
     </div>
@@ -652,7 +653,7 @@ function VehicleHero({
         </div>
         <button
           onClick={onEdit}
-          className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-divoc-gold hover:text-divoc-gold"
+          className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-divoc-gold hover:text-content-accent"
           title="Editar unidad"
         >
           {detailLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Edit3 className="h-4 w-4" />}
@@ -663,7 +664,7 @@ function VehicleHero({
         <div className="relative flex h-24 w-full max-w-md items-center justify-center">
           <div className="absolute bottom-5 h-2 w-56 rounded-full bg-slate-300/70 blur-md" />
           <Car className="h-20 w-20 text-slate-500" strokeWidth={1.15} />
-          <div className="absolute left-1/2 top-2 -translate-x-1/2 rounded-full border border-divoc-gold/30 bg-divoc-gold/10 px-3 py-1 font-mono text-[11px] font-semibold text-divoc-gold-2">
+          <div className="absolute left-1/2 top-2 -translate-x-1/2 rounded-full border border-divoc-gold/30 bg-divoc-gold/10 px-3 py-1 font-mono text-[11px] font-semibold text-content-accent">
             {vehicle.plate}
           </div>
         </div>
@@ -709,7 +710,7 @@ function MiniMetric({ icon, label, value }: { icon: ReactElement; label: string;
   return (
     <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5">
       <div className="mb-1 text-divoc-gold [&_svg]:h-4 [&_svg]:w-4">{icon}</div>
-      <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-slate-400">{label}</p>
+      <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-content-secondary">{label}</p>
       <p className="mt-0.5 truncate text-xs font-semibold text-divoc-ink">{value}</p>
     </div>
   )
@@ -745,7 +746,7 @@ function VehicleProfile({
     <section className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
       <div className="mb-3 flex shrink-0 items-start justify-between gap-4">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">Perfil del vehículo</p>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-content-secondary">Perfil del vehículo</p>
           <h2 className="mt-0.5 text-lg font-semibold text-divoc-ink">Ficha administrativa</h2>
         </div>
         <ShieldCheck className="h-5 w-5 text-divoc-gold" />
@@ -759,11 +760,11 @@ function VehicleProfile({
 
       <div className="mt-3 grid min-h-0 gap-2 md:grid-cols-2">
         <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">Estado operativo</p>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-content-secondary">Estado operativo</p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <StatusBadge status={vehicle.status} variant="vehicle" />
             {activeRecord ? (
-              <span className="rounded-full bg-divoc-gold/10 px-2.5 py-0.5 text-xs font-medium text-divoc-gold-2">
+              <span className="rounded-full bg-divoc-gold/10 px-2.5 py-0.5 text-xs font-medium text-content-accent">
                 {PATRIMONIAL_TYPE_LABELS[activeRecord.type]}
               </span>
             ) : (
@@ -774,7 +775,7 @@ function VehicleProfile({
           </div>
         </div>
         <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">Notas</p>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-content-secondary">Notas</p>
           <p className="mt-2 line-clamp-2 min-h-5 text-sm leading-5 text-slate-600">{valueOrPending(notes)}</p>
         </div>
       </div>
@@ -802,18 +803,18 @@ function VehicleBalanceCard({ vehicleId }: { vehicleId: string }) {
 
   return (
     <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">Balance operativo</p>
+      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-content-secondary">Balance operativo</p>
       <div className="mt-2 grid grid-cols-3 gap-2 text-xs">
         <div>
-          <p className="text-slate-400">Ingresos</p>
+          <p className="text-content-secondary">Ingresos</p>
           <p className="font-semibold text-divoc-ink">{fmt.currency(balance.revenue)}</p>
         </div>
         <div>
-          <p className="text-slate-400">Costos</p>
+          <p className="text-content-secondary">Costos</p>
           <p className="font-semibold text-divoc-ink">{fmt.currency(balance.costs)}</p>
         </div>
         <div>
-          <p className="text-slate-400">Utilidad</p>
+          <p className="text-content-secondary">Utilidad</p>
           <p className={`font-semibold ${balance.utility >= 0 ? 'text-emerald-700' : 'text-red-600'}`}>
             {fmt.currency(balance.utility)}
           </p>
@@ -861,11 +862,11 @@ function FuelLogCard({ vehicleId }: { vehicleId: string }) {
     }
   }
 
-  const input = 'w-full text-xs border border-slate-200 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-divoc-navy text-divoc-ink'
+  const input = 'w-full text-xs border border-line-control rounded-lg px-2 py-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 text-divoc-ink'
 
   return (
     <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">Combustible</p>
+      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-content-secondary">Combustible</p>
       {error && <p className="mt-1.5 text-xs text-red-500">{error}</p>}
       <div className="mt-2 grid grid-cols-4 gap-1.5">
         <input type="number" min="0" step="0.1" className={input} placeholder="Litros" value={liters} onChange={e => setLiters(e.target.value)} />
@@ -896,7 +897,7 @@ function FuelLogCard({ vehicleId }: { vehicleId: string }) {
 function InsurancePolicyCard({ title, policy }: { title: string; policy?: VehiclePolicy }) {
   return (
     <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">{title}</p>
+      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-content-secondary">{title}</p>
       {policy && (policy.provider || policy.policyNumber || policy.expiresAt) ? (
         <div className="mt-2 space-y-0.5 text-xs text-slate-600">
           <p className="font-semibold text-divoc-ink">{valueOrPending(policy.provider)}</p>
@@ -904,7 +905,7 @@ function InsurancePolicyCard({ title, policy }: { title: string; policy?: Vehicl
           <p>Vence: {policy.expiresAt ? fmt.date(policy.expiresAt) : 'Pendiente'}</p>
         </div>
       ) : (
-        <p className="mt-2 text-xs text-slate-400">Sin datos</p>
+        <p className="mt-2 text-xs text-content-secondary">Sin datos</p>
       )}
     </div>
   )
@@ -913,7 +914,7 @@ function InsurancePolicyCard({ title, policy }: { title: string; policy?: Vehicl
 function DetailTile({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-h-[52px] rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-      <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-slate-400">{label}</p>
+      <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-content-secondary">{label}</p>
       <p className="mt-0.5 line-clamp-1 break-words text-xs font-semibold text-divoc-ink">{value}</p>
     </div>
   )
@@ -946,7 +947,7 @@ function VehicleCarouselCard({
         <div className="min-w-0">
           <p className="truncate font-mono text-xs font-semibold text-divoc-ink">
             {vehicle.econNumber ?? vehicle.plate}
-            {vehicle.econNumber && <span className="font-sans font-medium text-slate-400"> · {vehicle.plate}</span>}
+            {vehicle.econNumber && <span className="font-sans font-medium text-content-secondary"> · {vehicle.plate}</span>}
           </p>
         </div>
         <StatusBadge status={vehicle.status} variant="vehicle" />
@@ -954,7 +955,7 @@ function VehicleCarouselCard({
       <div className="mt-1 flex items-center gap-1.5 overflow-hidden">
         <p className="min-w-0 flex-1 truncate text-[11px] font-semibold text-divoc-ink">{vehicle.brand} {vehicle.model}</p>
         {activeRecord && (
-          <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${overdue ? 'bg-red-50 text-red-700' : 'bg-divoc-gold/10 text-divoc-gold-2'}`}>
+          <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${overdue ? 'bg-red-50 text-red-700' : 'bg-divoc-gold/10 text-content-accent'}`}>
             {overdue ? 'Vencida' : 'Intervención'}
           </span>
         )}

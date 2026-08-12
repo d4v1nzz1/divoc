@@ -49,13 +49,38 @@ export const light = {
   /** Primary text. 17.85:1 on `surface`, 17.06:1 on `surfaceRaised`. */
   content: brand.ink,
   /**
-   * Secondary / informative text. 4.76:1 on `surface`, 4.55:1 on `surfaceRaised`.
-   * This is the floor: `slate-400` (2.56:1) and `slate-300` (1.48:1) are for
-   * decorative iconography only and must never carry text (SIS-01, R-09).
-   * NOTE: on surfaces darker than `surfaceRaised` this drops below AA
-   * (4.34:1 on slate-100), which is why `surfaceSunken` is deliberately absent.
+   * Secondary / informative text — but ONLY on `surface` (4.76:1) and
+   * `surfaceRaised` (4.55:1). Those are the only two surfaces where it clears AA.
+   *
+   * ── IT FAILS ON EVERY TINTED SURFACE ─────────────────────────────────────
+   * Measured against the tints the apps actually use:
+   *   sand / surfaceBrand #F5F1E8  4.22:1  ✗
+   *   slate-100           #F1F5F9  4.34:1  ✗
+   *   gray-100            #F3F4F6  4.32:1  ✗
+   *   blue-50             #EFF6FF  4.37:1  ✗
+   *   red-50              #FEF2F2  4.35:1  ✗
+   * Use `contentSecondaryOnTint` there. This matters most where a surface is
+   * CONDITIONAL: a caption that sits on white normally and on `red-50` in an
+   * overdue state would pass in the calm case and fail in the alarming one.
+   *
+   * This boundary was found by three Ola 2 agents measuring their own screens,
+   * not by this file — an earlier version documented only the two passing
+   * surfaces and silently implied the rest. That is precisely the defect this
+   * audit found in `ui-context.md` (N-01, N-06), and it had been reproduced here.
+   *
+   * The floor still holds in the other direction: `slate-400` (2.56:1) and
+   * `slate-300` (1.48:1) are decorative-iconography only and must never carry
+   * text (SIS-01, R-09).
    */
   contentSecondary: neutral.muted,
+  /**
+   * Secondary text on any tinted or brand surface. slate-600.
+   * 7.58:1 on white · 7.24:1 on slate-50 · 6.72:1 on sand · 6.92:1 on slate-100 ·
+   * 6.89:1 on gray-100 · 6.96:1 on blue-50 · 6.93:1 on red-50.
+   * Passes everywhere, so it is also the safe choice when the backing surface
+   * is unknown or varies with state.
+   */
+  contentSecondaryOnTint: neutral.mutedStrong,
   /**
    * Gold-flavoured text on light surfaces. 5.60:1 on `surface`,
    * 5.35:1 on `surfaceRaised`, 4.97:1 on `surfaceBrand`.
@@ -195,7 +220,23 @@ export const passengerDark = {
 
   /** Primary text. 18.99:1 on `surface`, 15.55:1 on `surfacePanelRaised`. */
   content: neutral.white,
-  /** Secondary text. 8.42:1 on `surface`, 7.56:1 on panel, 6.90:1 on raised panel. */
+  /**
+   * Secondary text. 8.42:1 on `surface`, 7.56:1 on panel, 6.90:1 on raised panel
+   * — but those are the ratios against the FLAT surface values named above, and
+   * this app never renders them flat. Its `cockpit-bg` lays a blue radial
+   * (rgba(64,113,183,0.20)) over the page, and `glass-card` / `soft-panel` are
+   * themselves gradients, so the real backing colour varies across every panel.
+   *
+   * Measured against the actual composites, the honest floor is **5.66:1**, at
+   * the lightest corner of a `soft-panel` sitting on a `glass-card`. Still clears
+   * AA with margin — but quote 5.66, not 6.90, when reasoning about this app.
+   *
+   * The general lesson, found the hard way: a layer opacity applied ABOVE this
+   * text (an `opacity-50` wrapper, a translucent overlay) re-composites whatever
+   * ratio the token had settled, silently undoing it downstream. `divoc-drivers`
+   * had exactly that — an `opacity-50` group wrapper dragging compliant text to
+   * 2.84:1. Recede a section with hierarchy, not with layer opacity.
+   */
   contentSecondary: neutral.darkMuted,
   /** Gold as text is legal here. 8.44:1 on `surface`, 6.91:1 on raised panel. */
   contentAccent: brand.gold,

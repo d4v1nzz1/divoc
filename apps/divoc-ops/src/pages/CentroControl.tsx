@@ -34,9 +34,9 @@ const PAYMENT_CLASSES: Record<string, string> = {
 function KpiTile({ label, value, sublabel }: { label: string; value: string | number; sublabel?: string }) {
   return (
     <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 shadow-sm">
-      <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">{label}</p>
+      <p className="text-[10px] font-semibold uppercase tracking-wide text-content-secondary">{label}</p>
       <p className="mt-1 text-xl font-bold text-divoc-ink font-display">{value}</p>
-      {sublabel && <p className="mt-0.5 text-[11px] text-slate-400">{sublabel}</p>}
+      {sublabel && <p className="mt-0.5 text-[11px] text-content-secondary">{sublabel}</p>}
     </div>
   )
 }
@@ -53,7 +53,7 @@ function TripTable({ title, rows }: { title: string; rows: TodayTripRow[] }) {
         ) : (
           <table className="w-full text-xs">
             <thead>
-              <tr className="bg-slate-50 text-slate-400 uppercase tracking-wide">
+              <tr className="bg-slate-50 text-content-secondary uppercase tracking-wide">
                 {['Hora', 'Tipo', 'Cliente', 'Ruta', 'Chofer', 'Unidad', 'Pax', 'Estatus', 'Tarifa', 'Pago', 'Comentarios'].map(h => (
                   <th key={h} className="px-2.5 py-2 text-left font-semibold whitespace-nowrap">{h}</th>
                 ))}
@@ -82,7 +82,7 @@ function TripTable({ title, rows }: { title: string; rows: TodayTripRow[] }) {
                       {r.payment}
                     </span>
                   </td>
-                  <td className="px-2.5 py-2 max-w-[10rem] truncate text-slate-400">{r.comments ?? '—'}</td>
+                  <td className="px-2.5 py-2 max-w-[10rem] truncate text-content-secondary">{r.comments ?? '—'}</td>
                 </tr>
               ))}
             </tbody>
@@ -143,7 +143,7 @@ function AlertsPanel({ summary, onChanged }: { summary: TodaySummary; onChanged:
     <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
       <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-100">
         <p className="text-xs font-bold uppercase tracking-widest text-divoc-navy">Alertas operativas</p>
-        <button onClick={() => setAdding(a => !a)} className="text-slate-400 hover:text-divoc-gold">
+        <button onClick={() => setAdding(a => !a)} className="text-content-secondary hover:text-content-accent">
           <Plus className="w-4 h-4" />
         </button>
       </div>
@@ -153,11 +153,11 @@ function AlertsPanel({ summary, onChanged }: { summary: TodaySummary; onChanged:
             <textarea
               rows={2} value={message} onChange={e => setMessage(e.target.value)}
               placeholder="Ej. Vuelo WN1795 requiere gestión INM"
-              className="w-full resize-none rounded-md border border-slate-200 px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-divoc-navy"
+              className="w-full resize-none rounded-md border border-line-control px-2 py-1.5 text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
             />
             <div className="flex items-center gap-2">
               <select value={severity} onChange={e => setSeverity(e.target.value as typeof severity)}
-                className="rounded-md border border-slate-200 px-2 py-1 text-xs">
+                className="rounded-md border border-line-control px-2 py-1 text-xs">
                 <option value="info">Info</option>
                 <option value="warning">Atención</option>
                 <option value="urgent">Urgente</option>
@@ -174,7 +174,7 @@ function AlertsPanel({ summary, onChanged }: { summary: TodaySummary; onChanged:
         {summary.alerts.auto.map(a => <AlertRow key={a.id} alert={a} />)}
         {sharedAlerts.length > 0 && (
           <>
-            <p className="pt-2 text-[10px] font-bold uppercase tracking-widest text-slate-400">
+            <p className="pt-2 text-[10px] font-bold uppercase tracking-widest text-content-secondary">
               Pendientes compartidos
             </p>
             {sharedAlerts.map(notification => (
@@ -289,10 +289,10 @@ export default function CentroControl() {
   return (
     <>
       <TopBar title="Centro de Control Operativo" subtitle="Resumen operativo del día">
-        <div className="flex items-center gap-3 text-xs text-slate-400">
+        <div className="flex items-center gap-3 text-xs text-content-secondary">
           <span className="flex items-center gap-1"><CalendarDays className="w-3.5 h-3.5" /> {fmt.date(summary.generatedAt)}</span>
           <span className="flex items-center gap-1"><Clock className="w-3.5 h-3.5" /> {fmt.time(summary.generatedAt)}</span>
-          <button onClick={load} className="text-slate-400 hover:text-divoc-gold"><RefreshCw className="w-3.5 h-3.5" /></button>
+          <button onClick={load} className="text-content-secondary hover:text-content-accent"><RefreshCw className="w-3.5 h-3.5" /></button>
         </div>
       </TopBar>
 
@@ -321,13 +321,13 @@ export default function CentroControl() {
             <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
               <p className="mb-3 text-xs font-bold uppercase tracking-widest text-divoc-navy">Resumen financiero</p>
               <div className="space-y-2 text-sm">
-                <div className="flex justify-between"><span className="text-slate-400">Total ingresos</span><span className="font-semibold text-divoc-ink">{fmt.currency(financial.totalRevenue)}</span></div>
-                <div className="flex justify-between"><span className="text-slate-400">Cobros directos</span><span className="font-semibold text-divoc-ink">{fmt.currency(financial.directPaymentRevenue)}</span></div>
-                <div className="flex justify-between"><span className="text-slate-400">CxC</span><span className="font-semibold text-divoc-ink">{fmt.currency(financial.cxcRevenue)}</span></div>
-                <div className="flex justify-between"><span className="text-slate-400">Cortesía</span><span className="font-semibold text-divoc-ink">{fmt.currency(financial.courtesyRevenue)}</span></div>
-                <div className="flex justify-between"><span className="text-slate-400">Cobro pendiente</span><span className="font-semibold text-amber-600">{financial.pendingCollectionCount}</span></div>
-                <div className="flex justify-between border-t border-slate-100 pt-2"><span className="text-slate-400">Prom. por viaje</span><span className="font-semibold text-divoc-ink">{fmt.currency(financial.avgPerTrip)}</span></div>
-                <div className="flex justify-between"><span className="text-slate-400">Prom. por pasajero</span><span className="font-semibold text-divoc-ink">{fmt.currency(financial.avgPerPassenger)}</span></div>
+                <div className="flex justify-between"><span className="text-content-secondary">Total ingresos</span><span className="font-semibold text-divoc-ink">{fmt.currency(financial.totalRevenue)}</span></div>
+                <div className="flex justify-between"><span className="text-content-secondary">Cobros directos</span><span className="font-semibold text-divoc-ink">{fmt.currency(financial.directPaymentRevenue)}</span></div>
+                <div className="flex justify-between"><span className="text-content-secondary">CxC</span><span className="font-semibold text-divoc-ink">{fmt.currency(financial.cxcRevenue)}</span></div>
+                <div className="flex justify-between"><span className="text-content-secondary">Cortesía</span><span className="font-semibold text-divoc-ink">{fmt.currency(financial.courtesyRevenue)}</span></div>
+                <div className="flex justify-between"><span className="text-content-secondary">Cobro pendiente</span><span className="font-semibold text-amber-600">{financial.pendingCollectionCount}</span></div>
+                <div className="flex justify-between border-t border-slate-100 pt-2"><span className="text-content-secondary">Prom. por viaje</span><span className="font-semibold text-divoc-ink">{fmt.currency(financial.avgPerTrip)}</span></div>
+                <div className="flex justify-between"><span className="text-content-secondary">Prom. por pasajero</span><span className="font-semibold text-divoc-ink">{fmt.currency(financial.avgPerPassenger)}</span></div>
               </div>
             </div>
           </div>
@@ -403,7 +403,7 @@ export default function CentroControl() {
           ) : (
             <table className="w-full text-sm">
               <thead>
-                <tr className="bg-slate-50 text-xs text-slate-400 uppercase tracking-wide">
+                <tr className="bg-slate-50 text-xs text-content-secondary uppercase tracking-wide">
                   <th className="px-4 py-2 text-left">Cliente</th>
                   <th className="px-4 py-2 text-left">Vence</th>
                   <th className="px-4 py-2 text-right">Monto</th>
@@ -432,7 +432,7 @@ export default function CentroControl() {
           ) : (
             <table className="w-full text-sm">
               <thead>
-                <tr className="bg-slate-50 text-xs text-slate-400 uppercase tracking-wide">
+                <tr className="bg-slate-50 text-xs text-content-secondary uppercase tracking-wide">
                   <th className="px-4 py-2 text-left">Folio</th>
                   <th className="px-4 py-2 text-left">Cliente</th>
                   <th className="px-4 py-2 text-left">Fecha programada</th>

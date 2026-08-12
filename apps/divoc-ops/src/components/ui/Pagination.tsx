@@ -10,7 +10,7 @@ interface Props {
 const BUTTON =
   'rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm text-divoc-ink transition ' +
   'hover:border-divoc-navy disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-slate-300 ' +
-  'focus:outline-none focus-visible:ring-2 focus-visible:ring-divoc-navy focus-visible:ring-offset-2'
+  'focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2'
 
 /**
  * Single pagination control for every paginated table in the app.

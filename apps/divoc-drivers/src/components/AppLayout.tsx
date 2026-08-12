@@ -9,7 +9,10 @@ export default function AppLayout() {
   return (
     <div className="min-h-screen bg-divoc-carbon">
       <TripAssignedBanner />
-      <main className="max-w-md mx-auto pb-24">
+      {/* pb-28 (112px) clears the tab bar, which is 77px tall since its labels
+          moved to text-base and its icons to h-6 (UX-207/UX-221), plus the
+          iPhone home-indicator inset the bar adds via pb-safe. */}
+      <main className="max-w-md mx-auto pb-28">
         <Outlet />
       </main>
       <BottomNav pendingCount={pendingCount} />

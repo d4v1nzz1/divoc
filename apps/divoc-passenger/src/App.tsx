@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import { io as socketIO } from 'socket.io-client'
 import { CloudOff, LockKeyhole, Radio, RotateCw, WifiOff } from 'lucide-react'
 import type { PassengerTrip } from '@divoc/shared-types'
@@ -6,9 +6,17 @@ import { fetchTrip, isTokenRejected } from './lib/api'
 import LoadingScreen from './components/LoadingScreen'
 import TripStatus from './components/TripStatus'
 import TripDetails from './components/TripDetails'
-import RouteMap from './components/RouteMap'
 import DriverCard from './components/DriverCard'
 import ChangeRequestForm from './components/ChangeRequestForm'
+
+/**
+ * Leaflet + react-leaflet is the single heaviest dependency in this bundle and
+ * nothing above the fold needs it. Splitting it out lets the status block, the
+ * trip details and the socket connection render on the first payload; the map
+ * arrives on a second request (UX-193). The realtime wiring below is unaffected
+ * — the socket lives in this component and never touches the map.
+ */
+const RouteMap = lazy(() => import('./components/RouteMap'))
 
 /**
  * `invalid` is a dead end and must be reserved for a token the API actually
@@ -133,7 +141,7 @@ export default function App() {
           <div className="flex items-center gap-4">
             <span className="font-serif text-xl tracking-[0.12em] text-white">DIVOC</span>
             <span className="hidden h-5 w-px bg-white/10 sm:block" />
-            <span className="hidden text-xs text-white/60 sm:block">Servicio ejecutivo</span>
+            <span className="hidden text-xs text-dark-passenger-content-secondary sm:block">Servicio ejecutivo</span>
           </div>
           <div className="flex items-center gap-2">
             <ConnectionBadge state={connection} />
@@ -151,7 +159,9 @@ export default function App() {
           </div>
 
           <div className="workspace-route">
-            <RouteMap trip={trip} />
+            <Suspense fallback={<MapPlaceholder />}>
+              <RouteMap trip={trip} />
+            </Suspense>
           </div>
 
           {showDriver && (
@@ -171,12 +181,29 @@ export default function App() {
           )}
         </div>
 
-        <footer className="flex flex-col items-center justify-between gap-2 pb-3 pt-8 text-center text-[11px] text-white/60 sm:flex-row sm:text-left">
+        <footer className="flex flex-col items-center justify-between gap-2 pb-3 pt-8 text-center text-[11px] text-dark-passenger-content-secondary sm:flex-row sm:text-left">
           <span>Servicio ejecutivo · DIVOC</span>
           <span>Este enlace contiene información privada de su traslado.</span>
         </footer>
       </main>
     </div>
+  )
+}
+
+/**
+ * Suspense fallback for the lazily loaded map. Reserves the map viewport's own
+ * height at each breakpoint so the second payload does not shove the details
+ * card down the page, and announces itself so the wait is not silent.
+ */
+function MapPlaceholder() {
+  return (
+    <section
+      className="glass-card flex min-h-[22rem] items-center justify-center rounded-3xl sm:min-h-[27rem] lg:min-h-[32rem]"
+      role="status"
+      aria-busy="true"
+    >
+      <span className="text-sm text-dark-passenger-content-secondary">Cargando el mapa del trayecto…</span>
+    </section>
   )
 }
 
@@ -215,7 +242,7 @@ function ConnectionBadge({ state }: { state: ConnectionState }) {
       className={`hidden items-center gap-1.5 rounded-full border px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] sm:flex ${
         connected
           ? 'border-emerald-400/15 bg-emerald-400/[0.07] text-emerald-300'
-          : 'border-white/10 bg-white/[0.035] text-white/60'
+          : 'border-white/10 bg-white/[0.035] text-dark-passenger-content-secondary'
       }`}
       title={connected
         ? 'Actualizaciones del estado del servicio en tiempo real'

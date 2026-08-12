@@ -49,12 +49,14 @@ export default function Login() {
             <span className="text-divoc-gold font-bold text-2xl">D</span>
           </div>
           <h1 className="text-2xl font-bold text-white">DIVOC Drivers</h1>
-          <p className="text-white/60 text-sm mt-1">Accede a tu plataforma de trabajo</p>
+          <p className="text-dark-driver-content-secondary text-base mt-1">Accede a tu plataforma de trabajo</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label htmlFor="login-telefono" className="block text-sm text-white/60 mb-2">Número de teléfono</label>
+            <label htmlFor="login-telefono" className="block text-base text-dark-driver-content-secondary mb-2">Número de teléfono</label>
+            {/* min-h-14: py-3.5 around a 24px line-box gave 54px, just under the
+                56px this app sets for itself. py-4 lands it exactly on 56. */}
             <input
               id="login-telefono"
               type="tel"
@@ -64,15 +66,15 @@ export default function Login() {
               onChange={e => setPhone(e.target.value)}
               placeholder="657 101 5307"
               required
-              className="w-full bg-divoc-surface border border-white/10 rounded-xl px-4 py-3.5
-                         text-white placeholder-white/25 text-base
-                         focus:outline-none focus:ring-2 focus:ring-divoc-gold/50 focus:border-divoc-gold/50
+              className="w-full min-h-14 bg-divoc-surface border border-dark-driver-line-control rounded-xl px-4 py-4
+                         text-white placeholder-dark-driver-content-secondary text-base
+                         focus:outline-none focus:ring-2 focus:ring-divoc-gold/50 focus:border-divoc-gold
                          transition"
             />
           </div>
 
           <div>
-            <label htmlFor="login-password" className="block text-sm text-white/60 mb-2">Contraseña</label>
+            <label htmlFor="login-password" className="block text-base text-dark-driver-content-secondary mb-2">Contraseña</label>
             <div className="relative">
               <input
                 id="login-password"
@@ -82,9 +84,9 @@ export default function Login() {
                 onChange={e => setPassword(e.target.value)}
                 placeholder="••••••••"
                 required
-                className="w-full bg-divoc-surface border border-white/10 rounded-xl px-4 py-3.5 pr-14
-                           text-white placeholder-white/25 text-base
-                           focus:outline-none focus:ring-2 focus:ring-divoc-gold/50 focus:border-divoc-gold/50
+                className="w-full min-h-14 bg-divoc-surface border border-dark-driver-line-control rounded-xl px-4 py-4 pr-16
+                           text-white placeholder-dark-driver-content-secondary text-base
+                           focus:outline-none focus:ring-2 focus:ring-divoc-gold/50 focus:border-divoc-gold
                            transition"
               />
               <button
@@ -93,18 +95,18 @@ export default function Login() {
                 aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                 aria-pressed={showPassword}
                 title={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-                className="absolute right-1 top-1/2 flex h-12 w-12 -translate-y-1/2 items-center justify-center
-                           rounded-lg text-white/60 hover:text-divoc-gold transition"
+                className="absolute right-0 top-1/2 flex h-14 w-14 -translate-y-1/2 items-center justify-center
+                           rounded-lg text-dark-driver-content hover:text-divoc-gold transition"
               >
-                {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                {showPassword ? <EyeOff className="w-6 h-6" /> : <Eye className="w-6 h-6" />}
               </button>
             </div>
           </div>
 
           {error && (
-            <div className="flex items-center gap-2 bg-red-500/10 border border-red-500/30 rounded-xl px-4 py-3">
-              <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
-              <p className="text-sm text-red-300">{error}</p>
+            <div role="alert" className="flex items-center gap-2 bg-red-500/10 border border-red-500/30 rounded-xl px-4 py-3">
+              <AlertCircle className="w-6 h-6 text-red-400 shrink-0" />
+              <p className="text-base text-red-300">{error}</p>
             </div>
           )}
 
@@ -119,7 +121,10 @@ export default function Login() {
           </button>
         </form>
 
-        <p className="text-center text-xs text-white/60 mt-8">
+        {/* text-sm, not text-base: a copyright line is the one thing on this
+            screen a driver never needs to read to do his job, and at text-base
+            it competes with the "Entrar" button for attention. */}
+        <p className="text-center text-sm text-dark-driver-content-secondary mt-8">
           © {new Date().getFullYear()} Comercializadora DIVOC
         </p>
       </div>

@@ -306,15 +306,15 @@ export default function MergeWizard({
             <h3 className="font-display text-lg font-semibold text-divoc-ink">
               {targetSegmentId ? 'Fusionar tramo' : 'Fusionar servicio'}
             </h3>
-            <p className="text-xs text-slate-400">Servicio principal {itinerary.folio}</p>
+            <p className="text-xs text-content-secondary">Servicio principal {itinerary.folio}</p>
           </div>
-          <button type="button" onClick={onClose}><X className="h-5 w-5 text-slate-400" /></button>
+          <button type="button" onClick={onClose}><X className="h-5 w-5 text-content-secondary" /></button>
         </div>
         <div className="flex-1 space-y-5 overflow-y-auto p-6">
           {error && <p className="rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">{error}</p>}
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-500" htmlFor={`${fieldId}-servicio-secundario`}>Servicio secundario</label>
-            <select id={`${fieldId}-servicio-secundario`} className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+            <select id={`${fieldId}-servicio-secundario`} className="w-full rounded-xl border border-line-control px-3 py-2 text-sm"
               value={candidateId} onChange={event => selectCandidate(event.target.value)}>
               <option value="">Seleccione un servicio compatible…</option>
               {candidates.map(item => <option key={item.id} value={item.id}>{item.folio} · {item.reservations.length} tramos</option>)}
@@ -327,13 +327,13 @@ export default function MergeWizard({
               <section key={target.id} className="space-y-4 rounded-2xl border border-slate-200 p-4">
                 <div className="grid gap-3 md:grid-cols-2">
                   <div>
-                    <p className="text-xs uppercase text-slate-400">Tramo principal</p>
+                    <p className="text-xs uppercase text-content-secondary">Tramo principal</p>
                     <p className="font-semibold text-divoc-ink">{target.folio}</p>
                     <p className="text-xs text-slate-500">{fmt.datetime(target.scheduledAt)} · {target.pickup} → {target.dropoff}</p>
                   </div>
                   <div>
-                    <label className="text-xs uppercase text-slate-400" htmlFor={`${fieldId}-tramo-a-absorber`}>Tramo a absorber</label>
-                    <select id={`${fieldId}-tramo-a-absorber`} className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm"
+                    <label className="text-xs uppercase text-content-secondary" htmlFor={`${fieldId}-tramo-a-absorber`}>Tramo a absorber</label>
+                    <select id={`${fieldId}-tramo-a-absorber`} className="mt-1 w-full rounded-lg border border-line-control px-2 py-1.5 text-sm"
                       value={config?.sourceId ?? ''} onChange={event => setSource(target, event.target.value)}>
                       <option value="">Sin pareja</option>
                       {candidate.reservations.map(item => (
@@ -347,7 +347,7 @@ export default function MergeWizard({
                     <div className="grid gap-3 md:grid-cols-3">
                       <div>
                         <label className="mb-1 block text-xs text-slate-500" htmlFor={`${fieldId}-unidad-obligatoria`}>Unidad obligatoria</label>
-                        <select id={`${fieldId}-unidad-obligatoria`} className="w-full rounded-lg border border-slate-200 px-2 py-2 text-sm"
+                        <select id={`${fieldId}-unidad-obligatoria`} className="w-full rounded-lg border border-line-control px-2 py-2 text-sm"
                           value={config.vehicleId} onChange={event => updateSetting(target.id, { vehicleId: event.target.value })}>
                           <option value="">Seleccione…</option>
                           {vehicles.map(vehicle => (
@@ -359,7 +359,7 @@ export default function MergeWizard({
                       </div>
                       <div>
                         <label className="mb-1 block text-xs text-slate-500" htmlFor={`${fieldId}-chofer`}>Chofer</label>
-                        <select id={`${fieldId}-chofer`} className="w-full rounded-lg border border-slate-200 px-2 py-2 text-sm"
+                        <select id={`${fieldId}-chofer`} className="w-full rounded-lg border border-line-control px-2 py-2 text-sm"
                           value={config.driverId} onChange={event => updateSetting(target.id, { driverId: event.target.value })}>
                           <option value="">Pendiente de chofer</option>
                           {drivers.map(driver => <option key={driver.id} value={driver.id}>{driver.name}</option>)}
@@ -370,28 +370,28 @@ export default function MergeWizard({
                           Presupuesto nuevo · originales {fmt.currencyDecimal(String(Number(target.budgetAmount ?? 0) + Number(source.budgetAmount ?? 0)))}
                         </label>
                         <input id={`${fieldId}-presupuesto-nuevo-originales-fmt`} type="number" min={0} step="0.01"
-                          className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                          className="w-full rounded-lg border border-line-control px-3 py-2 text-sm"
                           value={config.budgetAmount}
                           onChange={event => updateSetting(target.id, { budgetAmount: event.target.value })} />
                       </div>
                     </div>
                     <div>
-                      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Orden y horario de paradas</p>
+                      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-content-secondary">Orden y horario de paradas</p>
                       <div className="space-y-2">
                         {config.stops.map((stop, index) => (
                           <div key={stop.key} className="grid items-center gap-2 rounded-lg bg-slate-50 p-2 md:grid-cols-[auto_1fr_190px]">
                             <div className="flex">
                               <button type="button" onClick={() => moveStop(target.id, index, -1)} disabled={index === 0}
-                                className="p-1 text-slate-400 disabled:opacity-20"><ArrowUp className="h-4 w-4" /></button>
+                                className="p-1 text-content-secondary disabled:opacity-20"><ArrowUp className="h-4 w-4" /></button>
                               <button type="button" onClick={() => moveStop(target.id, index, 1)} disabled={index === config.stops.length - 1}
-                                className="p-1 text-slate-400 disabled:opacity-20"><ArrowDown className="h-4 w-4" /></button>
+                                className="p-1 text-content-secondary disabled:opacity-20"><ArrowDown className="h-4 w-4" /></button>
                             </div>
-                            <input className="rounded-lg border border-slate-200 px-2 py-1.5 text-sm"
+                            <input className="rounded-lg border border-line-control px-2 py-1.5 text-sm"
                               value={stop.address}
                               onChange={event => updateSetting(target.id, {
                                 stops: config.stops.map(item => item.key === stop.key ? { ...item, address: event.target.value } : item),
                               })} />
-                            <input type="datetime-local" className="rounded-lg border border-slate-200 px-2 py-1.5 text-sm"
+                            <input type="datetime-local" className="rounded-lg border border-line-control px-2 py-1.5 text-sm"
                               value={localDateTime(stop.plannedAt)}
                               onChange={event => updateSetting(target.id, {
                                 stops: config.stops.map(item => item.key === stop.key

@@ -44,7 +44,7 @@ export default function Flotilla() {
         <div className="text-center max-w-2xl mx-auto mb-16">
           <div className="flex items-center justify-center gap-3 mb-6">
             <span className="w-[3px] h-5 bg-divoc-gold rounded-full shrink-0" />
-            <p className="text-xs font-bold uppercase tracking-widest text-divoc-gold">Nuestra flotilla</p>
+            <p className="text-xs font-bold uppercase tracking-widest text-content-accent">Nuestra flotilla</p>
             <span className="w-[3px] h-5 bg-divoc-gold rounded-full shrink-0" />
           </div>
           <h2 className="font-display text-4xl md:text-5xl font-bold text-divoc-navy leading-tight">
@@ -77,14 +77,16 @@ export default function Flotilla() {
                   <div className="w-14 h-14 mx-auto mb-2 rounded-full bg-slate-200 flex items-center justify-center">
                     <Star className="w-7 h-7 text-slate-400" />
                   </div>
-                  <p className="text-xs text-slate-500">Foto próximamente</p>
+                  {/* On slate-100 `content-secondary`/slate-500 drops to 4.34:1 and fails
+                      AA; slate-600 is 6.92:1 on the same tint. */}
+                  <p className="text-xs text-slate-600">Foto próximamente</p>
                 </div>
               </div>
 
               {/* Content */}
               <div className="p-7 flex flex-col flex-1">
                 <h3 className="font-display font-bold text-divoc-navy text-xl mb-1">{cat.tier}</h3>
-                <p className="text-divoc-gold text-sm font-medium mb-4">{cat.models}</p>
+                <p className="text-content-accent text-sm font-medium mb-4">{cat.models}</p>
 
                 <div className="flex items-center gap-4 mb-4">
                   <div className="flex items-center gap-1.5 text-slate-500 text-sm">
@@ -112,6 +114,7 @@ export default function Flotilla() {
                   href="#reservar"
                   className="block w-full py-3 rounded-xl text-center text-sm font-bold uppercase tracking-wide
                              bg-divoc-navy text-white hover:bg-divoc-navy-2 transition"
+                  aria-label={`Reservar ${cat.tier}`}
                 >
                   Reservar este servicio
                 </a>

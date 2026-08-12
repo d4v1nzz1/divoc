@@ -316,7 +316,7 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Servicio</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary">Servicio</p>
           <p className="font-medium text-divoc-ink">{itinerary.folio}</p>
         </div>
         <div className="flex items-center gap-2">
@@ -360,7 +360,7 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
             <div className="min-w-[220px] flex-1">
               <label className="mb-1 block text-xs font-medium text-slate-500" htmlFor={`${fieldId}-agregar-pasajero-de-una`}>Agregar pasajero de una sola ocasión</label>
               <input id={`${fieldId}-agregar-pasajero-de-una`} value={newPassengerName} onChange={event => setNewPassengerName(event.target.value)}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" placeholder="Nombre completo" />
+                className="w-full rounded-lg border border-line-control px-3 py-2 text-sm" placeholder="Nombre completo" />
             </div>
             <button type="button" onClick={addDraftPassenger}
               className="rounded-lg bg-divoc-navy px-3 py-2 text-xs font-semibold text-white">Agregar</button>
@@ -370,7 +370,7 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
               <span key={passenger.key} className="flex items-center gap-2 rounded-full bg-white px-3 py-1.5 text-sm">
                 {passenger.name}
                 <button type="button" onClick={() => removeDraftPassenger(passenger.key)}
-                  className="text-slate-400 hover:text-red-500">×</button>
+                  className="text-content-secondary hover:text-red-500">×</button>
               </span>
             ))}
           </div>
@@ -422,7 +422,7 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
       <div className="overflow-x-auto -mx-2">
         <table className="w-full text-sm">
           <thead>
-            <tr className="text-left text-xs text-slate-400 uppercase tracking-wide">
+            <tr className="text-left text-xs text-content-secondary uppercase tracking-wide">
               <th className="px-2 py-1.5">#</th>
               <th className="w-8 px-1 py-1.5"><span className="sr-only">Desglose</span></th>
               <th className="px-2 py-1.5">Folio</th>
@@ -448,14 +448,14 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
                     if (next.has(seg.id)) next.delete(seg.id)
                     else next.add(seg.id)
                     return next
-                  })} className="rounded p-1 text-slate-400 hover:bg-slate-100" aria-label="Mostrar desglose por pasajero">
+                  })} className="rounded p-1 text-content-secondary hover:bg-slate-100" aria-label="Mostrar desglose por pasajero">
                     {expandedSegments.has(seg.id) ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
                   </button>
                 </td>
                 <td className="px-2 py-2 font-mono text-xs text-divoc-ink">{seg.folio}</td>
                 <td className="px-2 py-2 text-slate-600 whitespace-nowrap">{fmt.datetime(seg.scheduledAt)}</td>
                 <td className="px-2 py-2">
-                  <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium whitespace-nowrap ${seg.isClosed ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
+                  <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium whitespace-nowrap ${seg.isClosed ? 'bg-emerald-50 text-emerald-700' : 'bg-status-neutral-bg text-status-neutral'}`}>
                     {seg.isClosed ? 'Cerrado' : 'Abierto'}
                   </span>
                 </td>
@@ -478,7 +478,7 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
                 <tr className="bg-slate-50/70">
                   <td colSpan={12} className="px-10 py-3">
                     <table className="w-full text-xs">
-                      <thead><tr className="text-left uppercase tracking-wide text-slate-400">
+                      <thead><tr className="text-left uppercase tracking-wide text-content-secondary">
                         <th className="py-1">Pasajero</th>
                         <th className="py-1 text-right">Presupuesto asignado</th>
                         <th className="py-1 text-right">Total final asignado</th>
@@ -505,10 +505,10 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
       <div className="overflow-hidden rounded-xl border border-slate-200">
         <div className="bg-slate-50 px-4 py-3">
           <p className="text-sm font-semibold text-divoc-ink">Acumulado por pasajero</p>
-          <p className="text-xs text-slate-400">Presupuesto planeado y total final cerrado en todo el servicio.</p>
+          <p className="text-xs text-content-secondary">Presupuesto planeado y total final cerrado en todo el servicio.</p>
         </div>
         <table className="w-full text-sm">
-          <thead><tr className="border-t border-slate-200 text-left text-xs uppercase tracking-wide text-slate-400">
+          <thead><tr className="border-t border-slate-200 text-left text-xs uppercase tracking-wide text-content-secondary">
             <th className="px-4 py-2">Pasajero</th><th className="px-4 py-2 text-center">Tramos</th>
             <th className="px-4 py-2 text-right">Presupuesto</th><th className="px-4 py-2 text-right">Total final</th>
           </tr></thead>
@@ -590,7 +590,7 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
             )}
           </div>
           <div className="text-right">
-            <p className="text-xs text-slate-400">Total presupuesto</p>
+            <p className="text-xs text-content-secondary">Total presupuesto</p>
             <p className="text-lg font-bold text-divoc-ink">
               {itinerary.quote ? fmt.currencyDecimal(itinerary.quote.budgetTotal) : itinerary.totals.budgetTotal ? fmt.currencyDecimal(itinerary.totals.budgetTotal) : '—'}
             </p>
@@ -634,12 +634,12 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
             : 'Cierre del Servicio'}
         </p>
         <div className="grid grid-cols-2 gap-2 text-sm md:grid-cols-6">
-          <div><p className="text-xs text-slate-400">Presupuesto</p><p className="font-medium">{itinerary.totals.budgetTotal ? fmt.currencyDecimal(itinerary.totals.budgetTotal) : '—'}</p></div>
-          <div><p className="text-xs text-slate-400">WT</p><p className="font-medium">{fmt.currencyDecimal(itinerary.totals.waitingCostTotal)}</p></div>
-          <div><p className="text-xs text-slate-400">Ajuste</p><p className="font-medium">{itinerary.totals.adjustmentTotal ? fmt.currencyDecimal(itinerary.totals.adjustmentTotal) : '—'}</p></div>
-          <div><p className="text-xs text-slate-400">Tarifa cerrada</p><p className="font-medium">{fmt.currencyDecimal(itinerary.totals.fareTotal)}</p></div>
-          <div><p className="text-xs text-slate-400">Propinas</p><p className="font-medium">{fmt.currencyDecimal(itinerary.totals.tipTotal)}</p></div>
-          <div><p className="text-xs text-slate-400">Nota</p><p className="text-lg font-bold">{fmt.currencyDecimal(itinerary.totals.noteTotal)}</p></div>
+          <div><p className="text-xs text-content-secondary">Presupuesto</p><p className="font-medium">{itinerary.totals.budgetTotal ? fmt.currencyDecimal(itinerary.totals.budgetTotal) : '—'}</p></div>
+          <div><p className="text-xs text-content-secondary">WT</p><p className="font-medium">{fmt.currencyDecimal(itinerary.totals.waitingCostTotal)}</p></div>
+          <div><p className="text-xs text-content-secondary">Ajuste</p><p className="font-medium">{itinerary.totals.adjustmentTotal ? fmt.currencyDecimal(itinerary.totals.adjustmentTotal) : '—'}</p></div>
+          <div><p className="text-xs text-content-secondary">Tarifa cerrada</p><p className="font-medium">{fmt.currencyDecimal(itinerary.totals.fareTotal)}</p></div>
+          <div><p className="text-xs text-content-secondary">Propinas</p><p className="font-medium">{fmt.currencyDecimal(itinerary.totals.tipTotal)}</p></div>
+          <div><p className="text-xs text-content-secondary">Nota</p><p className="text-lg font-bold">{fmt.currencyDecimal(itinerary.totals.noteTotal)}</p></div>
         </div>
         <p className="mt-2 text-xs text-slate-500">Presupuesto + WT + Ajuste + Propinas = Nota</p>
         {actionError && <p className="mt-2 text-xs text-red-600">{actionError}</p>}
@@ -808,8 +808,8 @@ function ReservationEditForm({ reservation, clients, busy, onCancel, onSave }: R
     await onSave(parsed.data)
   }
 
-  const inputClass = 'w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-navy'
-  const labelClass = 'mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-400'
+  const inputClass = 'w-full rounded-lg border border-line-control px-3 py-2 text-sm text-divoc-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2'
+  const labelClass = 'mb-1 block text-xs font-semibold uppercase tracking-wide text-content-secondary'
   const errorClass = 'mt-1 text-xs text-red-500'
 
   return (
@@ -819,7 +819,7 @@ function ReservationEditForm({ reservation, clients, busy, onCancel, onSave }: R
           <p className="text-sm font-semibold text-divoc-ink">Editar reservación</p>
           <p className="text-xs text-slate-500">Los cambios se aplicarán únicamente a este tramo.</p>
         </div>
-        <span className="text-xs font-medium text-slate-400">{reservation.folio}</span>
+        <span className="text-xs font-medium text-content-secondary">{reservation.folio}</span>
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -934,7 +934,7 @@ function ReservationEditForm({ reservation, clients, busy, onCancel, onSave }: R
             onChange={e => setField('budgetAmount', e.target.value)}
             placeholder="Capture la cotización para evaluar el límite de crédito"
           />
-          <p className="mt-1 text-xs text-slate-400">
+          <p className="mt-1 text-xs text-content-secondary">
             En servicios CxC, guardar este importe revisa el crédito del cliente sin bloquear la reservación.
           </p>
           {fieldErrors.budgetAmount && <p className={errorClass}>{fieldErrors.budgetAmount}</p>}
@@ -1130,7 +1130,7 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
             {OPERATIONAL_STATUS_LABELS[res.operationalStatus]}
           </span>
         )}
-        <span className="text-xs px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-500 font-medium uppercase">
+        <span className="text-xs px-2.5 py-0.5 rounded-full bg-status-neutral-bg text-status-neutral font-medium uppercase">
           {res.channel}
         </span>
         {res.channel === 'web' && (
@@ -1175,30 +1175,30 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
       {/* Two-column info */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4 text-sm mb-6">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-0.5">Pasajero</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-0.5">Pasajero</p>
           <p className="font-medium text-divoc-ink">{res.passengerName}</p>
           {res.passengerPhone && <p className="text-slate-500">{res.passengerPhone}</p>}
           {res.passengerEmail && <p className="text-slate-500">{res.passengerEmail}</p>}
         </div>
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-0.5">Fecha y hora</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-0.5">Fecha y hora</p>
           <p className="font-medium text-divoc-ink">{fmt.datetime(res.scheduledAt)}</p>
         </div>
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-0.5">Origen</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-0.5">Origen</p>
           <p className="text-divoc-ink">{res.pickup}</p>
         </div>
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-0.5">Destino</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-0.5">Destino</p>
           <p className="text-divoc-ink">{res.dropoff}</p>
         </div>
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-0.5">Pasajeros / Equipaje</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-0.5">Pasajeros / Equipaje</p>
           <p className="text-divoc-ink">{res.passengers} pax · {res.luggage} maletas</p>
         </div>
         {res.budgetAmount !== null && (
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-0.5">Presupuesto del tramo</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-0.5">Presupuesto del tramo</p>
             <p className="text-divoc-ink">{fmt.currencyDecimal(res.budgetAmount)}</p>
           </div>
         )}
@@ -1237,31 +1237,31 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
         )}
         {res.client && (
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-0.5">Cliente</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-0.5">Cliente</p>
             <p className="text-divoc-ink">{res.client.name}</p>
           </div>
         )}
         {res.driver && (
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-0.5">Chofer</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-0.5">Chofer</p>
             <p className="text-divoc-ink">{res.driver.name}</p>
           </div>
         )}
         {res.vehicle && (
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-0.5">Unidad</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-0.5">Unidad</p>
             <p className="text-divoc-ink">{res.vehicle.plate} — {res.vehicle.brand} {res.vehicle.model}</p>
           </div>
         )}
         {res.notes && (
           <div className="md:col-span-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-0.5">Notas</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-0.5">Notas</p>
             <p className="text-slate-600">{res.notes}</p>
           </div>
         )}
         {res.internalNotes && (
           <div className="md:col-span-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-0.5">Notas internas</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-0.5">Notas internas</p>
             <p className="text-slate-600">{res.internalNotes}</p>
           </div>
         )}
@@ -1291,9 +1291,9 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
             {showTramosTab && <ExportButtons itineraryId={res.itinerary.id} compact onError={setError} />}
           </div>
         </div>
-        {showTramosTab && <p className="mb-3 text-[11px] text-slate-400">El segundo par de botones exporta la bitácora completa del servicio {res.itinerary.folio}.</p>}
+        {showTramosTab && <p className="mb-3 text-[11px] text-content-secondary">El segundo par de botones exporta la bitácora completa del servicio {res.itinerary.folio}.</p>}
         {events.length === 0 ? (
-          <p className="text-xs text-slate-400">Sin eventos registrados.</p>
+          <p className="text-xs text-content-secondary">Sin eventos registrados.</p>
         ) : (
           <ol className="space-y-3">
             {events.map(event => (
@@ -1302,7 +1302,7 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
                 <div className="min-w-0">
                   <p className="text-xs font-semibold text-divoc-ink">
                     {OPERATIONAL_EVENT_LABELS[event.type] ?? event.type}
-                    {event.actorName && <span className="font-normal text-slate-400"> · {event.actorName}</span>}
+                    {event.actorName && <span className="font-normal text-content-secondary"> · {event.actorName}</span>}
                   </p>
                   {event.type === 'operational_status_changed' && event.newValue && (
                     <p className="text-xs text-slate-500">
@@ -1320,7 +1320,7 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
                     </p>
                   )}
                   {event.reason && <p className="text-xs text-amber-700">Motivo: {event.reason}</p>}
-                  <p className="text-xs text-slate-400">{fmt.datetime(event.createdAt)}</p>
+                  <p className="text-xs text-content-secondary">{fmt.datetime(event.createdAt)}</p>
                 </div>
               </li>
             ))}
@@ -1351,7 +1351,7 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
             <div>
               <label className="block text-xs text-slate-500 mb-1" htmlFor={`${fieldId}-chofer-disponible`}>Chofer disponible</label>
               <select id={`${fieldId}-chofer-disponible`} value={assignDriverId} onChange={e => setAssignDriverId(e.target.value)}
-                className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-navy">
+                className="w-full text-sm border border-line-control rounded-lg px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2">
                 <option value="">— Seleccionar —</option>
                 {drivers.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
               </select>
@@ -1359,7 +1359,7 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
             <div>
               <label className="block text-xs text-slate-500 mb-1" htmlFor={`${fieldId}-unidad-disponible`}>Unidad disponible</label>
               <select id={`${fieldId}-unidad-disponible`} value={assignVehicleId} onChange={e => setAssignVehicleId(e.target.value)}
-                className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-navy">
+                className="w-full text-sm border border-line-control rounded-lg px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2">
                 <option value="">— Seleccionar —</option>
                 {vehicles.map(v => <option key={v.id} value={v.id}>{v.plate} — {v.brand} {v.model} ({v.capacity} pax)</option>)}
               </select>
@@ -1415,18 +1415,18 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
               <label className="block text-xs text-slate-500 mb-1" htmlFor={`${fieldId}-tarifa`}>Tarifa *</label>
               <input id={`${fieldId}-tarifa`} type="number" min="0" step="0.01" value={fare} onChange={e => setFare(e.target.value)}
                 placeholder="0.00"
-                className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-navy" />
+                className="w-full text-sm border border-line-control rounded-lg px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2" />
             </div>
             <div>
               <label className="block text-xs text-slate-500 mb-1" htmlFor={`${fieldId}-propina`}>Propina</label>
               <input id={`${fieldId}-propina`} type="number" min="0" step="0.01" value={tip} onChange={e => setTip(e.target.value)}
                 placeholder="0.00"
-                className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-navy" />
+                className="w-full text-sm border border-line-control rounded-lg px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2" />
             </div>
             <div>
               <label className="block text-xs text-slate-500 mb-1" htmlFor={`${fieldId}-forma-de-pago`}>Forma de pago *</label>
               <select id={`${fieldId}-forma-de-pago`} value={paymentMethod} onChange={e => setPaymentMethod(e.target.value)}
-                className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-navy">
+                className="w-full text-sm border border-line-control rounded-lg px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2">
                 {PAYMENT_METHODS.map(m => <option key={m} value={m}>{PAYMENT_METHOD_LABELS[m]}</option>)}
               </select>
             </div>
@@ -1458,7 +1458,7 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
           <p className="text-sm font-semibold text-red-700">Cancelar reservación</p>
           <textarea rows={2} value={cancelReason} onChange={e => setCancelReason(e.target.value)}
             placeholder="Motivo de cancelación (requerido)"
-            className="w-full text-sm border border-red-200 rounded-lg px-3 py-2 resize-none focus:outline-none focus:ring-2 focus:ring-red-300" />
+            className="w-full text-sm border border-status-danger rounded-lg px-3 py-2 resize-none focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2" />
           <div className="flex gap-2">
             <button
               onClick={() => action(() => api.reservations.cancel(res.id, cancelReason))}
@@ -1546,7 +1546,7 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
             value={correctionReason}
             onChange={event => setCorrectionReason(event.target.value)}
             placeholder="Motivo de corrección (requerido)"
-            className="min-w-64 flex-1 rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-300"
+            className="min-w-64 flex-1 rounded-lg border border-status-warning bg-white px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
           />
           <button
             onClick={() => action(() => api.reservations.operationalStatus(
@@ -1689,9 +1689,9 @@ function AgendaDateNavigator({ selectedDate, onChange }: {
           onClick={toggleCalendar}
           aria-haspopup="dialog"
           aria-expanded={open}
-          className="min-w-64 rounded-2xl border border-divoc-gold/40 bg-white px-5 py-2 text-center shadow-sm transition hover:border-divoc-gold focus:outline-none focus:ring-2 focus:ring-divoc-navy sm:min-w-80"
+          className="min-w-64 rounded-2xl border border-divoc-gold/40 bg-white px-5 py-2 text-center shadow-sm transition hover:border-divoc-gold focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 sm:min-w-80"
         >
-          <span className="flex items-center justify-center gap-1.5 text-xs font-medium text-slate-400">
+          <span className="flex items-center justify-center gap-1.5 text-xs font-medium text-content-secondary">
             <CalendarDays className="h-3.5 w-3.5" />
             Orden del día
           </span>
@@ -1709,7 +1709,7 @@ function AgendaDateNavigator({ selectedDate, onChange }: {
                 type="button"
                 onClick={() => setVisibleMonth(month => addLocalMonths(month, -1))}
                 aria-label="Mostrar mes anterior"
-                className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-50 hover:text-divoc-gold"
+                className="rounded-lg p-2 text-content-secondary transition hover:bg-slate-50 hover:text-content-accent"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
@@ -1718,7 +1718,7 @@ function AgendaDateNavigator({ selectedDate, onChange }: {
                 type="button"
                 onClick={() => setVisibleMonth(month => addLocalMonths(month, 1))}
                 aria-label="Mostrar mes siguiente"
-                className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-50 hover:text-divoc-gold"
+                className="rounded-lg p-2 text-content-secondary transition hover:bg-slate-50 hover:text-content-accent"
               >
                 <ChevronRight className="h-4 w-4" />
               </button>
@@ -1726,7 +1726,7 @@ function AgendaDateNavigator({ selectedDate, onChange }: {
 
             <div className="grid grid-cols-7">
               {CALENDAR_WEEKDAYS.map(weekday => (
-                <span key={weekday} className="py-1 text-center text-[11px] font-semibold text-slate-400">
+                <span key={weekday} className="py-1 text-center text-[11px] font-semibold text-content-secondary">
                   {weekday}
                 </span>
               ))}
@@ -1750,10 +1750,10 @@ function AgendaDateNavigator({ selectedDate, onChange }: {
                       isSelected
                         ? 'bg-divoc-gold font-semibold text-divoc-navy shadow-sm'
                         : isToday
-                          ? 'border border-divoc-gold/60 font-semibold text-divoc-gold hover:bg-divoc-gold/10'
+                          ? 'border border-divoc-gold/60 font-semibold text-content-accent hover:bg-divoc-gold/10'
                           : day.inMonth
-                            ? 'text-divoc-ink hover:bg-divoc-gold/10 hover:text-divoc-gold'
-                            : 'text-slate-300 hover:bg-slate-50'
+                            ? 'text-divoc-ink hover:bg-divoc-gold/10 hover:text-content-accent'
+                            : 'text-content-secondary hover:bg-slate-50'
                     }`}
                   >
                     {fromLocalDateValue(day.date).getDate()}
@@ -1877,21 +1877,21 @@ export default function Reservaciones() {
 
         <div className="flex flex-wrap items-center gap-3 mb-6">
           <select value={status} onChange={e => { setStatus(e.target.value); setPage(1) }}
-            className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-navy">
+            className="px-4 py-2 rounded-xl border border-line-control bg-white text-sm text-divoc-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2">
             <option value="">Todos los estados</option>
             {STATUSES.map(s => <option key={s} value={s}>{STATUS_LABELS[s] ?? s}</option>)}
           </select>
           <select value={operationalStatus} onChange={e => { setOperationalStatus(e.target.value); setPage(1) }}
-            className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-navy">
+            className="px-4 py-2 rounded-xl border border-line-control bg-white text-sm text-divoc-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2">
             <option value="">Todos los estados operativos</option>
             {Object.entries(OPERATIONAL_STATUS_LABELS).map(([value, label]) => (
               <option key={value} value={value}>{label}</option>
             ))}
           </select>
-          <button onClick={load} className="p-2 rounded-xl border border-black/10 bg-white text-slate-400 hover:text-divoc-ink hover:border-divoc-gold transition">
+          <button onClick={load} className="p-2 rounded-xl border border-black/10 bg-white text-content-secondary hover:text-divoc-ink hover:border-divoc-gold transition">
             <RefreshCw className="w-4 h-4" />
           </button>
-          {result && <span className="text-xs text-slate-400">{result.meta.total} reservaciones</span>}
+          {result && <span className="text-xs text-content-secondary">{result.meta.total} reservaciones</span>}
           <button onClick={() => navigate('/reservaciones/nueva')}
             className="ml-auto flex items-center gap-2 px-5 py-2 rounded-xl bg-gradient-to-r from-divoc-gold to-divoc-gold-2 text-divoc-navy font-semibold text-sm hover:opacity-90 transition shadow-gold">
             <Plus className="w-4 h-4" /> Nueva Reservación
@@ -1918,7 +1918,7 @@ export default function Reservaciones() {
             <div className="rounded-2xl border border-slate-100 bg-white px-6 py-16 text-center shadow-sm">
               <CalendarDays className="mx-auto mb-4 h-12 w-12 text-slate-200" />
               <p className="text-sm font-semibold text-slate-500">Sin reservaciones para este día</p>
-              <p className="mt-1 text-xs text-slate-400">Selecciona otra fecha o ajusta los filtros de búsqueda.</p>
+              <p className="mt-1 text-xs text-content-secondary">Selecciona otra fecha o ajusta los filtros de búsqueda.</p>
             </div>
           ) : (
             <div className="space-y-8">
@@ -1931,7 +1931,7 @@ export default function Reservaciones() {
                   key={reservation.id}
                   type="button"
                   onClick={() => setSelectedId(reservation.id)}
-                  className="grid w-full gap-4 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-divoc-gold/50 hover:shadow-lux focus:outline-none focus:ring-2 focus:ring-divoc-navy md:grid-cols-[auto_minmax(0,1.15fr)_minmax(0,1.6fr)_minmax(0,1fr)_auto] md:items-center"
+                  className="grid w-full gap-4 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-divoc-gold/50 hover:shadow-lux focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 md:grid-cols-[auto_minmax(0,1.15fr)_minmax(0,1.6fr)_minmax(0,1fr)_auto] md:items-center"
                 >
                   <span className="flex h-11 w-11 items-center justify-center rounded-full bg-teal-50 text-teal-700">
                     <Clock className="h-5 w-5" />
@@ -1950,21 +1950,21 @@ export default function Reservaciones() {
                   </span>
 
                   <span className="min-w-0">
-                    <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                    <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-content-secondary">
                       <MapPin className="h-3.5 w-3.5" /> Ruta
                     </span>
                     <span className="mt-1 block truncate text-sm text-divoc-ink">{reservation.pickup}</span>
-                    <span className="block truncate text-xs text-slate-400">→ {reservation.dropoff}</span>
+                    <span className="block truncate text-xs text-content-secondary">→ {reservation.dropoff}</span>
                   </span>
 
                   <span className="min-w-0">
-                    <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                    <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-content-secondary">
                       <Car className="h-3.5 w-3.5" /> Chofer / Unidad
                     </span>
                     <span className={`mt-1 block truncate text-sm ${reservation.driver ? 'text-divoc-ink' : 'text-slate-500'}`}>
                       {reservation.driver?.name ?? 'Sin asignar'}
                     </span>
-                    <span className={`block truncate text-xs ${reservation.vehicle ? 'text-slate-400' : 'text-slate-500'}`}>
+                    <span className="block truncate text-xs text-content-secondary">
                       {reservation.vehicle
                         ? `${reservation.vehicle.plate} · ${reservation.vehicle.brand} ${reservation.vehicle.model}`
                         : 'Unidad sin asignar'}

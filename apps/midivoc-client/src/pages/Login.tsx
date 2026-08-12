@@ -67,7 +67,7 @@ export default function Login() {
                 onChange={e => setEmail(e.target.value)}
                 placeholder="usuario@empresa.com"
                 required
-                className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-divoc-gold/40 focus:border-divoc-gold transition"
+                className="w-full border border-line-control rounded-xl px-4 py-3 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 transition"
               />
             </div>
             <div>
@@ -81,7 +81,7 @@ export default function Login() {
                   onChange={e => setPassword(e.target.value)}
                   placeholder="••••••••"
                   required
-                  className="w-full border border-gray-200 rounded-xl px-4 py-3 pr-12 text-sm focus:outline-none focus:ring-2 focus:ring-divoc-gold/40 focus:border-divoc-gold transition"
+                  className="w-full border border-line-control rounded-xl px-4 py-3 pr-12 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 transition"
                 />
                 <button
                   type="button"
@@ -113,7 +113,7 @@ export default function Login() {
             </button>
           </form>
 
-          <p className="text-center text-xs text-gray-400 mt-8">
+          <p className="text-center text-xs text-content-secondary mt-8">
             ¿Problemas para acceder? Contacte a su ejecutivo DIVOC.
           </p>
         </div>

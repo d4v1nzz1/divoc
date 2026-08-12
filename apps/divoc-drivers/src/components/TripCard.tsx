@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { MapPin, Clock, Users, ChevronRight, Loader2 } from 'lucide-react'
+import { AlertTriangle, MapPin, Clock, Users, ChevronRight, Loader2 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import type { Trip } from '@/types'
 import { OPERATIONAL_STATUS_LABELS } from '@divoc/shared-types'
@@ -38,17 +38,32 @@ export default function TripCard({ trip, highlight = false, onConfirmed }: {
 }) {
   const navigate = useNavigate()
   const [confirming, setConfirming] = useState(false)
+  const [confirmFailed, setConfirmFailed] = useState(false)
 
-  async function confirm(e: React.MouseEvent) {
-    e.stopPropagation()
+  // UX-237: this used to swallow the error — the spinner stopped, the "Nuevo"
+  // badge stayed, and the driver had no way to tell a confirmed trip from a
+  // failed request. Confirming is an acknowledgement, not a money operation, so
+  // a plain retry is safe here (unlike CobroDirecto, which has no idempotency
+  // key yet and therefore must never offer one).
+  async function runConfirm() {
     setConfirming(true)
+    setConfirmFailed(false)
     try {
       await api.confirmTrip(trip.id)
       window.dispatchEvent(new Event('divoc:trips-changed'))
       onConfirmed?.(trip.id)
+    } catch {
+      setConfirmFailed(true)
     } finally {
       setConfirming(false)
     }
+  }
+
+  // The card itself navigates on click, so every control inside it has to stop
+  // the event from bubbling up to the card.
+  function onControlClick(e: React.MouseEvent, action: () => void) {
+    e.stopPropagation()
+    action()
   }
 
   function openDetail() {
@@ -74,64 +89,98 @@ export default function TripCard({ trip, highlight = false, onConfirmed }: {
         focus:outline-none focus-visible:ring-2 focus-visible:ring-divoc-gold/60
         ${highlight
           ? 'bg-divoc-gold/5 border-divoc-gold/30'
-          : 'bg-divoc-surface border-white/10 hover:border-white/20'
+          : 'bg-divoc-surface border-dark-driver-line hover:border-dark-driver-line-control'
         }`}
     >
       {!trip.driverConfirmedAt && (
-        <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-divoc-gold/30 bg-divoc-gold/10 px-3 py-2">
-          <span className="text-xs font-bold uppercase tracking-wide text-divoc-gold">Nuevo</span>
+        // UX-207: the badge and the button no longer share a line. At text-base
+        // and min-h-14 they would fight for width on a 360px screen, so the row
+        // was split instead of the control being shrunk back to 44px.
+        <div className="mb-3 space-y-2 rounded-xl border border-divoc-gold/30 bg-divoc-gold/10 px-3 py-3">
+          <span className="block text-base font-bold uppercase tracking-wide text-divoc-gold">Nuevo</span>
           <button
             type="button"
-            onClick={confirm}
+            onClick={e => onControlClick(e, () => void runConfirm())}
             disabled={confirming}
-            className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-divoc-gold px-5 text-base font-semibold text-divoc-navy disabled:opacity-50"
+            className="flex min-h-14 w-full items-center justify-center gap-1.5 rounded-lg bg-divoc-gold px-5 text-base font-semibold text-divoc-navy disabled:opacity-50"
           >
-            {confirming ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Confirmar'}
+            {confirming ? <Loader2 className="h-6 w-6 animate-spin" /> : 'Confirmar'}
           </button>
+          {confirmFailed && (
+            <div role="alert" className="rounded-lg border border-red-500/40 bg-red-500/15 px-3 py-3">
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="mt-0.5 h-6 w-6 shrink-0 text-red-300" />
+                <p className="flex-1 text-base text-red-200">
+                  No se pudo confirmar el viaje {trip.folio}. Sigue sin confirmar.
+                </p>
+              </div>
+              <div className="mt-2 flex gap-2">
+                <button
+                  type="button"
+                  disabled={confirming}
+                  onClick={e => onControlClick(e, () => void runConfirm())}
+                  className="min-h-14 flex-1 rounded-lg bg-red-500 text-base font-semibold text-white disabled:opacity-50"
+                >
+                  Reintentar
+                </button>
+                <button
+                  type="button"
+                  onClick={e => onControlClick(e, () => setConfirmFailed(false))}
+                  className="min-h-14 rounded-lg border border-red-500/40 px-4 text-base font-medium text-red-200"
+                >
+                  Cerrar
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
-      <div className="flex items-start justify-between gap-3 mb-3">
+      <div className="flex items-center justify-between gap-3 mb-2">
         <div className="flex items-center gap-2">
-          <Clock className="w-4 h-4 text-divoc-gold shrink-0" />
-          <span className="text-white font-semibold text-lg tabular-nums">
+          <Clock className="w-6 h-6 text-divoc-gold shrink-0" />
+          <span className="text-white font-semibold text-xl tabular-nums">
             {formatTime(trip.scheduledAt)}
           </span>
         </div>
-        <div className="flex items-center gap-2">
-          <span className={`text-xs font-medium px-2.5 py-1 rounded-lg ${STATUS_CLASS[trip.status]}`}>
-            {trip.operationalStatus
-              ? OPERATIONAL_STATUS_LABELS[trip.operationalStatus]
-              : STATUS_LABEL[trip.status]}
-          </span>
-          <ChevronRight className="w-4 h-4 text-white/60" />
-        </div>
+        <ChevronRight className="w-6 h-6 shrink-0 text-dark-driver-content-secondary" />
       </div>
 
-      <p className="text-white font-medium text-base mb-3">{trip.passengerName}</p>
+      {/* UX-221: the status is the second thing a driver looks for. At text-base
+          it no longer fits beside the time, so it gets its own line. */}
+      <p className="mb-3">
+        <span className={`inline-block text-base font-medium px-2.5 py-1 rounded-lg ${STATUS_CLASS[trip.status]}`}>
+          {trip.operationalStatus
+            ? OPERATIONAL_STATUS_LABELS[trip.operationalStatus]
+            : STATUS_LABEL[trip.status]}
+        </span>
+      </p>
+
+      <p className="text-white font-medium text-lg mb-3">{trip.passengerName}</p>
 
       <div className="space-y-1.5">
         <div className="flex items-start gap-2">
-          <div className="w-2 h-2 rounded-full bg-divoc-gold mt-1.5 shrink-0" />
-          <p className="text-white/60 text-sm leading-snug">{trip.pickup}</p>
+          <div className="w-2 h-2 rounded-full bg-divoc-gold mt-2 shrink-0" />
+          <p className="text-dark-driver-content-secondary text-base leading-snug">{trip.pickup}</p>
         </div>
         <div className="flex items-start gap-2">
-          <div className="w-2 h-2 rounded-full bg-white/30 mt-1.5 shrink-0" />
-          <p className="text-white/60 text-sm leading-snug">{trip.dropoff}</p>
+          <div className="w-2 h-2 rounded-full bg-dark-driver-content-secondary mt-2 shrink-0" />
+          <p className="text-dark-driver-content-secondary text-base leading-snug">{trip.dropoff}</p>
         </div>
       </div>
 
-      <div className="flex items-center gap-4 mt-3 pt-3 border-t border-white/5">
-        <div className="flex items-center gap-1.5 text-white/60 text-xs">
-          <Users className="w-3.5 h-3.5" />
+      {/* Wraps instead of truncating: three 16px chips do not fit one 296px line. */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-3 pt-3 border-t border-dark-driver-line">
+        <div className="flex items-center gap-1.5 text-dark-driver-content-secondary text-base">
+          <Users className="w-5 h-5" />
           <span>{trip.passengers} pax</span>
         </div>
         {trip.vehicle && (
-          <div className="flex items-center gap-1.5 text-white/60 text-xs">
-            <MapPin className="w-3.5 h-3.5" />
+          <div className="flex items-center gap-1.5 text-dark-driver-content-secondary text-base">
+            <MapPin className="w-5 h-5" />
             <span>{trip.vehicle.plate}</span>
           </div>
         )}
-        <span className="ml-auto text-white/60 text-xs font-mono">{trip.folio}</span>
+        <span className="ml-auto text-dark-driver-content-secondary text-base font-mono">{trip.folio}</span>
       </div>
     </div>
   )

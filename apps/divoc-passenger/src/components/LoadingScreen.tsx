@@ -1,7 +1,14 @@
+/**
+ * UX-166. The skeleton is purely visual, so without a live region a screen
+ * reader lands on an empty page and hears nothing at all while the trip loads.
+ * `role="status"` announces the wait; the skeleton blocks themselves are hidden
+ * from the accessibility tree so they do not read out as a list of empty boxes.
+ */
 export default function LoadingScreen() {
   return (
-    <div className="cockpit-bg min-h-dvh px-5 py-6">
-      <div className="mx-auto max-w-7xl">
+    <div className="cockpit-bg min-h-dvh px-5 py-6" role="status" aria-busy="true">
+      <span className="sr-only">Cargando la información de su servicio…</span>
+      <div className="mx-auto max-w-7xl" aria-hidden="true">
         <div className="mb-8 flex items-center justify-between">
           <div className="h-7 w-24 animate-pulse rounded-lg bg-white/10" />
           <div className="h-7 w-32 animate-pulse rounded-full bg-white/5" />

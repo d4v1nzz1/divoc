@@ -45,16 +45,20 @@ export default function Login() {
         <p className="text-white/20 text-xs">© 2026 DIVOC · Todos los derechos reservados</p>
       </div>
 
-      {/* Right panel */}
+      {/*
+        Right panel sits on `divoc-sand`, where `content-secondary` renders 4.22:1 and misses AA
+        (the token is verified down to slate-50 / 4.55:1 only). slate-600 (`neutral.mutedStrong`)
+        is the next step of the same scale and gives 6.72:1 on sand.
+      */}
       <div className="flex-1 flex items-center justify-center p-8 bg-divoc-sand">
         <div className="w-full max-w-md">
           <div className="lg:hidden mb-8">
             <p className="font-display text-2xl font-bold text-divoc-navy">DIVOC</p>
-            <p className="text-slate-400 text-sm">Panel Operativo</p>
+            <p className="text-slate-600 text-sm">Panel Operativo</p>
           </div>
 
           <h2 className="font-display text-2xl font-semibold text-divoc-ink">Bienvenido</h2>
-          <p className="text-slate-400 text-sm mt-1 mb-8">Ingrese sus credenciales para continuar</p>
+          <p className="text-slate-600 text-sm mt-1 mb-8">Ingrese sus credenciales para continuar</p>
 
           {error && (
             <div className="flex items-center gap-3 p-4 mb-6 bg-red-50 border border-red-200 rounded-xl text-red-700 text-sm">
@@ -74,9 +78,9 @@ export default function Login() {
                 onChange={e => setEmail(e.target.value)}
                 required
                 placeholder="usuario@divoc.mx"
-                className="w-full px-4 py-3 rounded-xl border border-black/10 bg-white text-divoc-ink
-                           placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-divoc-navy
-                           focus:border-divoc-gold transition text-sm"
+                className="w-full px-4 py-3 rounded-xl border border-line-control bg-white text-divoc-ink
+                           placeholder-content-secondary focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2
+                           focus:border-focus transition text-sm"
               />
             </div>
 
@@ -93,9 +97,9 @@ export default function Login() {
                   onChange={e => setPassword(e.target.value)}
                   required
                   placeholder="••••••••"
-                  className="w-full px-4 py-3 pr-11 rounded-xl border border-black/10 bg-white text-divoc-ink
-                             placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-divoc-navy
-                             focus:border-divoc-gold transition text-sm"
+                  className="w-full px-4 py-3 pr-11 rounded-xl border border-line-control bg-white text-divoc-ink
+                             placeholder-content-secondary focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2
+                             focus:border-focus transition text-sm"
                 />
                 <button
                   type="button"
@@ -103,7 +107,7 @@ export default function Login() {
                   aria-label={showPwd ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                   aria-pressed={showPwd}
                   title={showPwd ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-divoc-ink transition"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-content-secondary hover:text-divoc-ink transition"
                 >
                   {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>

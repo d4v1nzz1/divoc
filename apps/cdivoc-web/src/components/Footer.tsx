@@ -9,6 +9,13 @@ const NAV = [
   { href: '#contacto', label: 'Contacto' },
 ]
 
+/**
+ * Focus indicator for this section. The footer sits on `divoc-ink` (#0F172A),
+ * so the default navy outline of `index.css` would be invisible; gold renders
+ * 7.93:1 against ink, well over the 3:1 of SC 1.4.11.
+ */
+const FOCUS_ON_INK = 'focus-visible:outline-divoc-gold rounded-sm'
+
 export default function Footer() {
   return (
     <footer className="bg-divoc-ink text-white">
@@ -23,10 +30,11 @@ export default function Footer() {
               </div>
               <div>
                 <p className="font-display font-semibold text-white">DIVOC</p>
-                <p className="text-xs text-white/40">Transporte Ejecutivo</p>
+                {/* white/40 rendered 3.80:1 on ink and failed AA; /70 gives 9.13:1. */}
+                <p className="text-xs text-white/70">Transporte Ejecutivo</p>
               </div>
             </div>
-            <p className="text-sm text-white/50 leading-relaxed">
+            <p className="text-sm text-white/70 leading-relaxed">
               Empresa 100% juarense dedicada a brindar soluciones de traslados profesionales
               en Ciudad Juárez y la región fronteriza.
             </p>
@@ -34,11 +42,12 @@ export default function Footer() {
 
           {/* Navigation */}
           <div>
-            <p className="text-xs font-semibold uppercase tracking-widest text-white/30 mb-5">Navegación</p>
+            {/* white/30 rendered 2.69:1 on ink; /70 gives 9.13:1. */}
+            <p className="text-xs font-semibold uppercase tracking-widest text-white/70 mb-5">Navegación</p>
             <ul className="space-y-3">
               {NAV.map(l => (
                 <li key={l.href}>
-                  <a href={l.href} className="text-sm text-white/50 hover:text-divoc-gold transition">
+                  <a href={l.href} className={`text-sm text-white/70 hover:text-divoc-gold transition ${FOCUS_ON_INK}`}>
                     {l.label}
                   </a>
                 </li>
@@ -48,22 +57,22 @@ export default function Footer() {
 
           {/* Contact */}
           <div>
-            <p className="text-xs font-semibold uppercase tracking-widest text-white/30 mb-5">Contacto</p>
+            <p className="text-xs font-semibold uppercase tracking-widest text-white/70 mb-5">Contacto</p>
             <ul className="space-y-4">
               <li>
-                <a href="tel:6566114296" className="flex items-start gap-3 text-sm text-white/50 hover:text-divoc-gold transition">
+                <a href="tel:6566114296" className={`flex items-start gap-3 text-sm text-white/70 hover:text-divoc-gold transition ${FOCUS_ON_INK}`}>
                   <Phone className="w-4 h-4 mt-0.5 shrink-0 text-divoc-gold" />
                   (656) 611 4296
                 </a>
               </li>
               <li>
-                <a href="mailto:reservaciones@cdivoc.com" className="flex items-start gap-3 text-sm text-white/50 hover:text-divoc-gold transition break-all">
+                <a href="mailto:reservaciones@cdivoc.com" className={`flex items-start gap-3 text-sm text-white/70 hover:text-divoc-gold transition break-all ${FOCUS_ON_INK}`}>
                   <Mail className="w-4 h-4 mt-0.5 shrink-0 text-divoc-gold" />
                   reservaciones@cdivoc.com
                 </a>
               </li>
               <li>
-                <div className="flex items-start gap-3 text-sm text-white/50">
+                <div className="flex items-start gap-3 text-sm text-white/70">
                   <MapPin className="w-4 h-4 mt-0.5 shrink-0 text-divoc-gold" />
                   <span>Calle Jardín #9585, Local C<br />Col. Partido Senecú<br />Parque Industrial Bermúdez<br />Cd. Juárez, Chihuahua</span>
                 </div>
@@ -72,7 +81,8 @@ export default function Footer() {
           </div>
         </div>
 
-        <div className="mt-16 pt-8 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-white/25">
+        {/* white/25 rendered 2.25:1 on ink — the worst text on the page; /60 gives 7.00:1. */}
+        <div className="mt-16 pt-8 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-white/60">
           <p>© 2022–2026 DIVOC Transporte Ejecutivo · Todos los derechos reservados</p>
           <p>www.cdivoc.com</p>
         </div>

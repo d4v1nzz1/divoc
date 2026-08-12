@@ -9,7 +9,7 @@ const TABS = [
 
 export default function BottomNav({ pendingCount = 0 }: { pendingCount?: number }) {
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-50 bg-divoc-surface border-t border-white/10 pb-safe">
+    <nav className="fixed bottom-0 left-0 right-0 z-50 bg-divoc-surface border-t border-dark-driver-line pb-safe">
       <div className="max-w-md mx-auto flex">
         {TABS.map(({ to, label, Icon }) => (
           <NavLink
@@ -17,16 +17,19 @@ export default function BottomNav({ pendingCount = 0 }: { pendingCount?: number 
             to={to}
             end={to === '/'}
             className={({ isActive }) =>
-              `relative flex-1 flex flex-col items-center gap-1 py-3 text-xs font-medium transition
-               ${isActive ? 'text-divoc-gold' : 'text-white/60 hover:text-white'}`
+              // UX-207/UX-221: 12px top+bottom padding + 24px icon + 4px gap +
+              // 24px label line-box = 76px tall. Above the 56px floor with room
+              // to spare, so the row keeps its stacked icon-over-label shape.
+              `relative flex-1 flex min-h-14 flex-col items-center justify-center gap-1 py-3 text-base font-medium transition
+               ${isActive ? 'text-divoc-gold' : 'text-dark-driver-content-secondary hover:text-white'}`
             }
           >
             {({ isActive }) => (
               <>
                 <span className="relative">
-                  <Icon className={`w-5 h-5 ${isActive ? 'stroke-[2.5]' : ''}`} />
+                  <Icon className={`w-6 h-6 ${isActive ? 'stroke-[2.5]' : ''}`} />
                   {to === '/proximos' && pendingCount > 0 && (
-                    <span className="absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
+                    <span className="absolute -right-2 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-sm font-bold tabular-nums text-white">
                       {pendingCount}
                     </span>
                   )}

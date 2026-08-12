@@ -126,7 +126,7 @@ function PassengerModal({
     }
   }
 
-  const input = 'w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-navy text-divoc-ink placeholder-slate-400'
+  const input = 'w-full text-sm border border-line-control rounded-xl px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 text-divoc-ink placeholder-content-secondary'
   const label = 'block text-xs font-medium text-slate-500 mb-1'
 
   const totalSpent = trips?.reduce((sum, t) => sum + (t.service ? parseFloat(t.service.total) : 0), 0) ?? 0
@@ -137,7 +137,7 @@ function PassengerModal({
         <div className="flex border-b border-slate-100 mb-6 -mt-2">
           {(['info', 'history'] as const).map(t => (
             <button key={t} onClick={() => setTab(t)}
-              className={`px-5 py-2.5 text-sm font-medium border-b-2 transition -mb-px ${tab === t ? 'border-divoc-gold text-divoc-ink' : 'border-transparent text-slate-400 hover:text-divoc-ink'}`}>
+              className={`px-5 py-2.5 text-sm font-medium border-b-2 transition -mb-px ${tab === t ? 'border-divoc-gold text-divoc-ink' : 'border-transparent text-content-secondary hover:text-divoc-ink'}`}>
               {t === 'info' ? 'Información' : 'Historial de viajes'}
             </button>
           ))}
@@ -191,7 +191,7 @@ function PassengerModal({
           </div>
 
           <div className="col-span-2 border-t border-slate-100 pt-4 mt-1">
-            <p className="text-xs font-semibold uppercase tracking-widest text-slate-400 mb-3">Identificación</p>
+            <p className="text-xs font-semibold uppercase tracking-widest text-content-secondary mb-3">Identificación</p>
           </div>
           <div>
             <label className={label} htmlFor="passenger-doctype">Tipo de documento</label>
@@ -212,7 +212,7 @@ function PassengerModal({
           </div>
 
           <div className="col-span-2 border-t border-slate-100 pt-4 mt-1">
-            <p className="text-xs font-semibold uppercase tracking-widest text-slate-400 mb-3">Administración y emergencia</p>
+            <p className="text-xs font-semibold uppercase tracking-widest text-content-secondary mb-3">Administración y emergencia</p>
           </div>
           <div>
             <label className={label} htmlFor="passenger-cc">Centro de costos / código interno</label>
@@ -244,16 +244,16 @@ function PassengerModal({
       {tab === 'history' && (
         <div>
           {tripsLoading ? <Spinner className="py-12" />
-          : !trips?.length ? <p className="text-sm text-slate-400 text-center py-8">Sin viajes registrados</p>
+          : !trips?.length ? <p className="text-sm text-content-secondary text-center py-8">Sin viajes registrados</p>
           : (
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div className="bg-slate-50 rounded-xl p-4">
-                  <p className="text-xs text-slate-400 font-medium mb-1">Viajes realizados</p>
+                  <p className="text-xs text-content-secondary font-medium mb-1">Viajes realizados</p>
                   <p className="text-lg font-bold font-display text-divoc-ink">{trips.length}</p>
                 </div>
                 <div className="bg-slate-50 rounded-xl p-4">
-                  <p className="text-xs text-slate-400 font-medium mb-1">Inversión total</p>
+                  <p className="text-xs text-content-secondary font-medium mb-1">Inversión total</p>
                   <p className="text-lg font-bold font-display text-divoc-ink">{fmt.currency(totalSpent)}</p>
                 </div>
               </div>
@@ -261,9 +261,9 @@ function PassengerModal({
                 {trips.map(t => (
                   <div key={t.id} className="py-3 flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-xs font-mono text-slate-400">{t.folio}</p>
+                      <p className="text-xs font-mono text-content-secondary">{t.folio}</p>
                       <p className="text-sm text-divoc-ink truncate">{t.pickup} → {t.dropoff}</p>
-                      <p className="text-xs text-slate-400">{fmt.datetime(t.scheduledAt)}</p>
+                      <p className="text-xs text-content-secondary">{fmt.datetime(t.scheduledAt)}</p>
                     </div>
                     <div className="text-right shrink-0">
                       <StatusBadge status={t.status} />
@@ -331,20 +331,20 @@ export default function Pasajeros() {
         <div className="flex flex-wrap items-center gap-3 mb-6">
           <input type="search" placeholder="Buscar por nombre, teléfono o correo…" aria-label="Buscar pasajeros"
             value={search} onChange={e => { setSearch(e.target.value); setPage(1) }}
-            className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm text-divoc-ink placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-divoc-navy w-72" />
+            className="px-4 py-2 rounded-xl border border-line-control bg-white text-sm text-divoc-ink placeholder-content-secondary focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 w-72" />
           <select value={frequent} onChange={e => { setFrequent(e.target.value as '' | 'true' | 'false'); setPage(1) }}
-            className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-navy">
+            className="px-4 py-2 rounded-xl border border-line-control bg-white text-sm text-divoc-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2">
             <option value="">Todos</option>
             <option value="true">Frecuentes</option>
             <option value="false">Únicos</option>
           </select>
           <select value={active} onChange={e => { setActive(e.target.value as '' | 'true' | 'false'); setPage(1) }}
-            className="px-4 py-2 rounded-xl border border-black/10 bg-white text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-navy">
+            className="px-4 py-2 rounded-xl border border-line-control bg-white text-sm text-divoc-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2">
             <option value="">Todos los estados</option>
             <option value="true">Activos</option>
             <option value="false">Inactivos</option>
           </select>
-          {result && <span className="text-xs text-slate-400">{result.meta.total} pasajeros</span>}
+          {result && <span className="text-xs text-content-secondary">{result.meta.total} pasajeros</span>}
           <button onClick={() => setEditing('new')}
             className="ml-auto flex items-center gap-2 px-5 py-2 rounded-xl bg-gradient-to-r from-divoc-gold to-divoc-gold-2 text-divoc-navy font-semibold text-sm hover:opacity-90 transition shadow-gold">
             <Plus className="w-4 h-4" /> Nuevo pasajero
@@ -357,7 +357,7 @@ export default function Pasajeros() {
               <thead>
                 <tr className="border-b border-slate-100">
                   {['Pasajero','Teléfono / Correo','Puesto · Área','Cliente','Tipo','Estado'].map(h => (
-                    <th key={h} className="px-5 py-3.5 text-left text-xs font-semibold text-slate-400 uppercase tracking-wide whitespace-nowrap">{h}</th>
+                    <th key={h} className="px-5 py-3.5 text-left text-xs font-semibold text-content-secondary uppercase tracking-wide whitespace-nowrap">{h}</th>
                   ))}
                 </tr>
               </thead>
@@ -378,20 +378,20 @@ export default function Pasajeros() {
                         </td>
                         <td className="px-5 py-4">
                           <p className="text-divoc-ink">{p.phone ?? '—'}</p>
-                          {p.email && <p className="text-xs text-slate-400">{p.email}</p>}
+                          {p.email && <p className="text-xs text-content-secondary">{p.email}</p>}
                         </td>
                         <td className="px-5 py-4">
                           <p className="text-divoc-ink">{p.position ?? '—'}</p>
-                          {p.department && <p className="text-xs text-slate-400">{p.department}</p>}
+                          {p.department && <p className="text-xs text-content-secondary">{p.department}</p>}
                         </td>
                         <td className="px-5 py-4 text-slate-600">{p.client?.name ?? '—'}</td>
                         <td className="px-5 py-4">
-                          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${p.frequent ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-500'}`}>
+                          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${p.frequent ? 'bg-amber-100 text-amber-800' : 'bg-status-neutral-bg text-status-neutral'}`}>
                             {p.frequent ? 'Frecuente' : 'Único'}
                           </span>
                         </td>
                         <td className="px-5 py-4">
-                          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${p.active ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-500'}`}>
+                          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${p.active ? 'bg-green-100 text-green-700' : 'bg-status-neutral-bg text-status-neutral'}`}>
                             {p.active ? 'Activo' : 'Inactivo'}
                           </span>
                         </td>

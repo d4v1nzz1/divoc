@@ -222,7 +222,7 @@ export default function SolicitarServicio() {
           Nuestro equipo confirmará disponibilidad y seguimiento a la brevedad.
         </p>
         <div className="mt-4 rounded-xl border border-gray-100 bg-white px-4 py-3 text-left">
-          <p className="text-xs font-semibold uppercase tracking-widest text-gray-400">Folios</p>
+          <p className="text-xs font-semibold uppercase tracking-widest text-content-secondary">Folios</p>
           <p className="mt-1 font-mono text-sm text-divoc-navy">{createdFolios.join(', ')}</p>
         </div>
         <div className="flex gap-3 mt-6 justify-center">
@@ -244,7 +244,10 @@ export default function SolicitarServicio() {
   }
 
   const reviewAvailable = itineraryConfirmed && segments.length > 0
-  const inputCls = 'w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-gold/40 text-divoc-ink placeholder-slate-500'
+  // `slate-200` is a decorative divider (1.23:1), not a control boundary; `line-control`
+  // is 4.76:1. Focus moves to the navy `focus` token on `:focus-visible` (17.42:1 on
+  // white) — `ring-divoc-gold/40` rendered 1.36:1 and was effectively invisible (UX-114).
+  const inputCls = 'w-full text-sm border border-line-control rounded-xl px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 text-divoc-ink placeholder-slate-500'
   const phaseCls = (id: typeof step) =>
     `flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition ${
       step === id ? 'border-divoc-navy bg-divoc-navy text-white' : 'border-slate-200 bg-white text-slate-500 hover:border-divoc-gold'
@@ -290,7 +293,7 @@ export default function SolicitarServicio() {
       {step === 'passengers' && (
         <section className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
           <form onSubmit={addPassenger} className="rounded-2xl border border-slate-200 bg-white p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-4">Padrón del servicio</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-4">Padrón del servicio</p>
             <div className="space-y-4">
               <label className="block">
                 <span className="mb-1 block text-xs font-medium text-slate-500">Pasajero del directorio</span>
@@ -325,18 +328,18 @@ export default function SolicitarServicio() {
           </form>
 
           <aside className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Pasajeros incluidos</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary">Pasajeros incluidos</p>
             <div className="mt-4 space-y-2">
               {manifest.length === 0 ? (
-                <p className="rounded-xl bg-white px-4 py-6 text-center text-sm text-slate-400">Aún no hay pasajeros en esta solicitud.</p>
+                <p className="rounded-xl bg-white px-4 py-6 text-center text-sm text-content-secondary">Aún no hay pasajeros en esta solicitud.</p>
               ) : manifest.map(passenger => (
                 <div key={passenger.key} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2">
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-divoc-navy">{passenger.name}</p>
-                    <p className="truncate text-xs text-gray-400">{passenger.phone || passenger.email || (passenger.passengerId ? 'Directorio' : 'Manual')}</p>
+                    <p className="truncate text-xs text-content-secondary">{passenger.phone || passenger.email || (passenger.passengerId ? 'Directorio' : 'Manual')}</p>
                   </div>
-                  <button type="button" onClick={() => removePassenger(passenger.key)} className="rounded-lg p-1.5 text-gray-400 transition hover:bg-red-50 hover:text-red-500">
-                    <Trash2 className="h-4 w-4" />
+                  <button type="button" onClick={() => removePassenger(passenger.key)} aria-label={`Quitar a ${passenger.name} de la solicitud`} className="rounded-lg p-1.5 text-content-secondary transition hover:bg-red-50 hover:text-red-500">
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
               ))}
@@ -356,21 +359,21 @@ export default function SolicitarServicio() {
             <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
               <div className="flex items-center gap-2 text-divoc-navy">
                 <Users className="h-4 w-4" />
-                <p className="text-xs font-medium text-slate-400">Pasajeros</p>
+                <p className="text-xs font-medium text-content-secondary">Pasajeros</p>
               </div>
               <p className="mt-1 text-lg font-bold text-divoc-ink">{manifest.length}</p>
             </div>
             <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
               <div className="flex items-center gap-2 text-divoc-navy">
                 <CalendarDays className="h-4 w-4" />
-                <p className="text-xs font-medium text-slate-400">Flujo</p>
+                <p className="text-xs font-medium text-content-secondary">Flujo</p>
               </div>
               <p className="mt-1 text-sm font-semibold text-divoc-ink">Itinerario por fechas</p>
             </div>
             <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
               <div className="flex items-center gap-2 text-divoc-navy">
                 <Route className="h-4 w-4" />
-                <p className="text-xs font-medium text-slate-400">Modo de envío</p>
+                <p className="text-xs font-medium text-content-secondary">Modo de envío</p>
               </div>
               <p className="mt-1 text-sm font-semibold text-divoc-ink">Solicitud a validar</p>
             </div>
@@ -378,7 +381,7 @@ export default function SolicitarServicio() {
           <div className="rounded-2xl border border-slate-200 bg-white p-4">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Construcción de tramos</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary">Construcción de tramos</p>
               <p className="mt-1 text-sm text-slate-500">{manifest.length} pasajero{manifest.length === 1 ? '' : 's'} disponible{manifest.length === 1 ? '' : 's'} para asignar por tramo.</p>
               <p className="mt-1 text-xs text-slate-500">Su itinerario se conserva si regresa al padrón de pasajeros.</p>
             </div>
@@ -418,7 +421,7 @@ export default function SolicitarServicio() {
         <section className="rounded-2xl border border-slate-200 bg-white p-4">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-widest text-gray-400">Revisión final</p>
+              <p className="text-xs font-semibold uppercase tracking-widest text-content-secondary">Revisión final</p>
               <h2 className="mt-1 text-lg font-bold text-divoc-navy">{segments.length} tramo{segments.length === 1 ? '' : 's'} listos para enviar</h2>
             </div>
             <button type="button" onClick={goToItinerary} className="inline-flex min-h-11 items-center rounded-xl border border-gray-200 px-3 py-2 text-sm text-gray-600 transition hover:bg-gray-50">
@@ -430,18 +433,18 @@ export default function SolicitarServicio() {
               <div key={day} className="overflow-hidden rounded-xl border border-slate-200">
                 <div className="flex items-center justify-between bg-slate-50 px-4 py-2.5">
                   <p className="text-sm font-semibold capitalize text-divoc-ink">{formatReviewDay(day)}</p>
-                  <p className="text-xs font-medium text-slate-400">{daySegments.length} tramo{daySegments.length === 1 ? '' : 's'}</p>
+                  <p className="text-xs font-medium text-content-secondary">{daySegments.length} tramo{daySegments.length === 1 ? '' : 's'}</p>
                 </div>
                 <div className="divide-y divide-slate-100">
                   {daySegments.map((segment, index) => (
                     <div key={segment.localId} className="grid gap-3 px-4 py-3 lg:grid-cols-[96px_minmax(0,1fr)_220px] lg:items-center">
                       <div>
-                        <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Tramo {index + 1}</p>
+                        <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary">Tramo {index + 1}</p>
                         <p className="text-sm font-bold text-divoc-navy">{formatSegmentDate(segment).split(',').at(-1)?.trim() ?? segment.time}</p>
                       </div>
                       <div className="min-w-0">
                         <p className="truncate text-sm font-medium text-divoc-ink">{segment.pickup} → {segment.dropoff}</p>
-                        <p className="mt-1 text-xs text-slate-400">
+                        <p className="mt-1 text-xs text-content-secondary">
                           {segment.passengerKeys.length} pax · {segment.luggage} maletas
                           {segment.vehicleClass ? ` · ${RATE_VEHICLE_CLASS_LABELS[segment.vehicleClass]}` : ''}
                         </p>

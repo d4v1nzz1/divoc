@@ -197,7 +197,7 @@ function InterventionModal({
     }
   }
 
-  const input = 'w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-navy text-divoc-ink'
+  const input = 'w-full text-sm border border-line-control rounded-xl px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 text-divoc-ink'
   const label = 'block text-xs font-medium text-slate-500 mb-1'
   const finalized = record?.status === 'released' || record?.status === 'cancelled'
 
@@ -373,7 +373,7 @@ function ExpenseModal({
     }
   }
 
-  const input = 'w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-navy text-divoc-ink'
+  const input = 'w-full text-sm border border-line-control rounded-xl px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 text-divoc-ink'
   const label = 'block text-xs font-medium text-slate-500 mb-1'
 
   return (
@@ -445,7 +445,7 @@ function ExpensesSection({ vehicleId, refreshKey }: { vehicleId: string; refresh
         <thead>
           <tr className="border-b border-slate-100">
             {['Unidad', 'Categoría', 'Fecha', 'Descripción', 'Monto'].map(header => (
-              <th key={header} className="whitespace-nowrap px-5 py-3.5 text-left text-xs font-semibold uppercase tracking-wide text-slate-400">
+              <th key={header} className="whitespace-nowrap px-5 py-3.5 text-left text-xs font-semibold uppercase tracking-wide text-content-secondary">
                 {header}
               </th>
             ))}
@@ -456,7 +456,7 @@ function ExpensesSection({ vehicleId, refreshKey }: { vehicleId: string; refresh
             <tr key={expense.id}>
               <td className="px-5 py-4">
                 <p className="font-mono font-medium text-divoc-ink">{expense.vehicle.plate}</p>
-                <p className="text-xs text-slate-400">{expense.vehicle.brand} {expense.vehicle.model}</p>
+                <p className="text-xs text-content-secondary">{expense.vehicle.brand} {expense.vehicle.model}</p>
               </td>
               <td className="px-5 py-4 text-divoc-ink">{VEHICLE_EXPENSE_CATEGORY_LABELS[expense.category]}</td>
               <td className="px-5 py-4 text-xs text-slate-500">{fmt.date(expense.incurredAt)}</td>
@@ -570,7 +570,7 @@ export default function Patrimonial() {
               </div>
               <div>
                 <p className="text-2xl font-semibold text-divoc-ink">{value}</p>
-                <p className="text-xs text-slate-400">{label}</p>
+                <p className="text-xs text-content-secondary">{label}</p>
               </div>
             </div>
           ))}
@@ -631,7 +631,7 @@ export default function Patrimonial() {
             ))}
           </div>
           <select value={type} onChange={event => { setType(event.target.value); setPage(1) }}
-            className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-navy">
+            className="rounded-xl border border-line-control bg-white px-4 py-2 text-sm text-divoc-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2">
             <option value="">Todos los tipos</option>
             {PATRIMONIAL_TYPES.map(item => <option key={item} value={item}>{PATRIMONIAL_TYPE_LABELS[item]}</option>)}
           </select>
@@ -642,7 +642,7 @@ export default function Patrimonial() {
               <X className="h-4 w-4" />
             </button>
           )}
-          {result && <span className="text-xs text-slate-400">{result.meta.total} registros</span>}
+          {result && <span className="text-xs text-content-secondary">{result.meta.total} registros</span>}
           <button onClick={() => setEditing('new')}
             className="ml-auto flex items-center gap-2 rounded-xl bg-gradient-to-r from-divoc-gold to-divoc-gold-2 px-5 py-2 text-sm font-semibold text-divoc-navy shadow-gold hover:opacity-90">
             <Plus className="h-4 w-4" /> Nueva intervención
@@ -655,7 +655,7 @@ export default function Patrimonial() {
               <thead>
                 <tr className="border-b border-slate-100">
                   {['Unidad', 'Intervención', 'Ingreso', 'Salida estimada', 'Responsable', 'Prioridad', 'Estado'].map(header => (
-                    <th key={header} className="whitespace-nowrap px-5 py-3.5 text-left text-xs font-semibold uppercase tracking-wide text-slate-400">
+                    <th key={header} className="whitespace-nowrap px-5 py-3.5 text-left text-xs font-semibold uppercase tracking-wide text-content-secondary">
                       {header}
                     </th>
                   ))}
@@ -674,7 +674,7 @@ export default function Patrimonial() {
                             className="cursor-pointer transition hover:bg-slate-50">
                             <td className="px-5 py-4">
                               <p className="font-mono font-medium text-divoc-ink">{record.vehicle.plate}</p>
-                              <p className="text-xs text-slate-400">{record.vehicle.brand} {record.vehicle.model}</p>
+                              <p className="text-xs text-content-secondary">{record.vehicle.brand} {record.vehicle.model}</p>
                             </td>
                             <td className="px-5 py-4 font-medium text-divoc-ink">{PATRIMONIAL_TYPE_LABELS[record.type]}</td>
                             <td className="px-5 py-4 text-xs text-slate-500">{fmt.date(record.startedAt)}</td>
@@ -713,7 +713,7 @@ export default function Patrimonial() {
             <DollarSign className="h-5 w-5 text-divoc-gold" /> Gastos de unidad
           </h2>
           {vehicleId && filteredVehicle && (
-            <span className="text-xs text-slate-400">Filtrado por {filteredVehicle.plate}</span>
+            <span className="text-xs text-content-secondary">Filtrado por {filteredVehicle.plate}</span>
           )}
           <button onClick={() => setShowExpenseModal(true)}
             className="ml-auto flex items-center gap-2 rounded-xl bg-gradient-to-r from-divoc-gold to-divoc-gold-2 px-5 py-2 text-sm font-semibold text-divoc-navy shadow-gold hover:opacity-90">

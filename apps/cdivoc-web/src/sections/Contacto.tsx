@@ -12,9 +12,15 @@ const CONTACT_ITEMS = [
   { icon: Clock, label: 'Disponibilidad', value: 'Servicio 24 horas\nLos 365 días del año', href: undefined },
 ]
 
-const INPUT_BASE = 'w-full bg-white border rounded-xl px-4 py-3 text-divoc-navy placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-divoc-navy focus:ring-offset-1 focus:border-divoc-navy transition'
-const INPUT_OK  = 'border-slate-300 hover:border-slate-400'
-const INPUT_ERR = 'border-red-400'
+const INPUT_BASE = 'w-full bg-white border rounded-xl px-4 py-3 text-divoc-navy placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-focus focus:ring-offset-2 focus:border-focus transition'
+/**
+ * SC 1.4.11 asks 3:1 of the visual boundary of a control. `slate-300` gave
+ * 1.48:1 and its `slate-400` hover 2.56:1 — both fail. `line-control` (#64748B)
+ * is 4.76:1 on the white field, and `content` (#0F172A) 17.85:1 on hover.
+ */
+const INPUT_OK  = 'border-line-control hover:border-content'
+/** `red-400` was 2.77:1 on white and failed 1.4.11; `status-danger` (#B91C1C) is 6.47:1. */
+const INPUT_ERR = 'border-status-danger'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -92,7 +98,7 @@ export default function Contacto() {
         <div className="text-center max-w-2xl mx-auto mb-16">
           <div className="flex items-center justify-center gap-3 mb-6">
             <span className="w-[3px] h-5 bg-divoc-gold rounded-full shrink-0" />
-            <p className="text-xs font-bold uppercase tracking-widest text-divoc-gold">Contáctenos</p>
+            <p className="text-xs font-bold uppercase tracking-widest text-content-accent">Contáctenos</p>
             <span className="w-[3px] h-5 bg-divoc-gold rounded-full shrink-0" />
           </div>
           <h2 className="font-display text-4xl md:text-5xl font-bold text-divoc-navy leading-tight">
@@ -122,7 +128,7 @@ export default function Contacto() {
                 </div>
               )
               return item.href ? (
-                <a key={item.label} href={item.href} className="block">
+                <a key={item.label} href={item.href} className="block rounded-xl">
                   {card}
                 </a>
               ) : (
@@ -144,7 +150,7 @@ export default function Contacto() {
                 </p>
                 <button
                   onClick={() => { setStatus('idle'); setName(''); setEmail(''); setMessage(''); setErrors({}) }}
-                  className="text-sm text-divoc-gold hover:opacity-70 transition underline underline-offset-4"
+                  className="text-sm text-content-accent hover:text-divoc-navy transition underline underline-offset-4 rounded-sm"
                 >
                   Enviar otro mensaje
                 </button>
@@ -158,7 +164,7 @@ export default function Contacto() {
 
                 <div>
                   <label htmlFor="contacto-nombre" className="block text-sm font-medium text-slate-700 mb-1.5">
-                    Nombre <span className="text-divoc-gold">*</span>
+                    Nombre <span className="text-content-accent">*</span>
                   </label>
                   <input
                     id="contacto-nombre"
@@ -174,13 +180,13 @@ export default function Contacto() {
                     className={`${INPUT_BASE} ${errors.name ? INPUT_ERR : INPUT_OK}`}
                   />
                   {errors.name && (
-                    <p id="contacto-nombre-error" role="alert" className="mt-1.5 text-xs text-red-500">{errors.name}</p>
+                    <p id="contacto-nombre-error" role="alert" className="mt-1.5 text-xs text-status-danger">{errors.name}</p>
                   )}
                 </div>
 
                 <div>
                   <label htmlFor="contacto-email" className="block text-sm font-medium text-slate-700 mb-1.5">
-                    Correo electrónico <span className="text-divoc-gold">*</span>
+                    Correo electrónico <span className="text-content-accent">*</span>
                   </label>
                   <input
                     id="contacto-email"
@@ -196,13 +202,13 @@ export default function Contacto() {
                     className={`${INPUT_BASE} ${errors.email ? INPUT_ERR : INPUT_OK}`}
                   />
                   {errors.email && (
-                    <p id="contacto-email-error" role="alert" className="mt-1.5 text-xs text-red-500">{errors.email}</p>
+                    <p id="contacto-email-error" role="alert" className="mt-1.5 text-xs text-status-danger">{errors.email}</p>
                   )}
                 </div>
 
                 <div>
                   <label htmlFor="contacto-mensaje" className="block text-sm font-medium text-slate-700 mb-1.5">
-                    Mensaje <span className="text-divoc-gold">*</span>
+                    Mensaje <span className="text-content-accent">*</span>
                   </label>
                   <textarea
                     id="contacto-mensaje"
@@ -218,12 +224,12 @@ export default function Contacto() {
                     className={`${INPUT_BASE} resize-none ${errors.message ? INPUT_ERR : INPUT_OK}`}
                   />
                   {errors.message && (
-                    <p id="contacto-mensaje-error" role="alert" className="mt-1.5 text-xs text-red-500">{errors.message}</p>
+                    <p id="contacto-mensaje-error" role="alert" className="mt-1.5 text-xs text-status-danger">{errors.message}</p>
                   )}
                 </div>
 
                 {status === 'error' && (
-                  <p role="alert" className="text-sm text-red-500">{errorMsg}</p>
+                  <p role="alert" className="text-sm text-status-danger">{errorMsg}</p>
                 )}
 
                 <button

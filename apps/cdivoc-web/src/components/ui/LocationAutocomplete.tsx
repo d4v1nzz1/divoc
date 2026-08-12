@@ -162,12 +162,15 @@ export default function LocationAutocomplete({
         />
         {loading && (
           <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none">
-            <Loader2 className="w-3.5 h-3.5 text-divoc-gold animate-spin" />
+            {/* This spinner is the only sign that a search is running — it carries
+                meaning alone, so SC 1.4.11 applies. `divoc-gold` was 2.25:1 on the
+                white field; `content-accent` is 5.60:1. */}
+            <Loader2 className="w-3.5 h-3.5 text-content-accent animate-spin" />
           </div>
         )}
       </div>
 
-      {error && <p id={searchErrorId} role="alert" className="mt-1.5 text-xs text-red-500">{error}</p>}
+      {error && <p id={searchErrorId} role="alert" className="mt-1.5 text-xs text-status-danger">{error}</p>}
 
       {isOpen && suggestions.length > 0 && (
         <ul

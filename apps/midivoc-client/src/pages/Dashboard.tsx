@@ -92,7 +92,7 @@ export default function Dashboard() {
               <p className="text-sm text-gray-500">Saldo pendiente</p>
             </div>
             <p className="text-2xl font-bold text-divoc-navy">{mxn(summary.balance)}</p>
-            <p className="text-xs text-gray-400 mt-1">{mxn(summary.totalInvoiced)} facturado en total</p>
+            <p className="text-xs text-content-secondary mt-1">{mxn(summary.totalInvoiced)} facturado en total</p>
           </div>
 
           <div className={`rounded-2xl border p-5 shadow-sm ${overdue > 0 ? 'bg-red-50 border-red-100' : 'bg-white border-gray-100'}`}>
@@ -105,7 +105,10 @@ export default function Dashboard() {
             <p className={`text-2xl font-bold ${overdue > 0 ? 'text-red-600' : 'text-green-600'}`}>
               {mxn(overdue)}
             </p>
-            <p className="text-xs text-gray-400 mt-1">{overdue > 0 ? 'Requiere atención' : 'Sin vencimientos'}</p>
+            {/* The caption sits on `bg-red-50` when there is overdue balance, where
+                `content-secondary` measures 4.35:1 and misses AA; `content` is 16.32:1
+                there. On the white variant `content-secondary` is 4.76:1. */}
+            <p className={`text-xs mt-1 ${overdue > 0 ? 'text-content' : 'text-content-secondary'}`}>{overdue > 0 ? 'Requiere atención' : 'Sin vencimientos'}</p>
           </div>
 
           <div className="bg-white rounded-2xl border border-gray-100 p-5 shadow-sm">
@@ -116,7 +119,7 @@ export default function Dashboard() {
               <p className="text-sm text-gray-500">Servicios completados</p>
             </div>
             <p className="text-2xl font-bold text-divoc-navy">{summary.reservationCount}</p>
-            <p className="text-xs text-gray-400 mt-1">En total con DIVOC</p>
+            <p className="text-xs text-content-secondary mt-1">En total con DIVOC</p>
           </div>
         </div>
       )}
@@ -159,7 +162,7 @@ export default function Dashboard() {
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium text-gray-900 truncate">{r.passengerName}</p>
-                  <p className="text-xs text-gray-400 truncate">{fmt(r.scheduledAt)} · {r.pickup}</p>
+                  <p className="text-xs text-content-secondary truncate">{fmt(r.scheduledAt)} · {r.pickup}</p>
                 </div>
                 <span className={`text-xs font-medium px-2.5 py-1 rounded-lg shrink-0 ${reservationStatusClass(r.status)}`}>
                   {reservationStatusLabel(r.status)}

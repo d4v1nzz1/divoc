@@ -21,7 +21,7 @@ export default function TripDetails({ trip }: Props) {
   return (
     <section className="glass-card rounded-3xl p-5 sm:p-6">
       <div className="mb-5">
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/60">Información</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-dark-passenger-content-secondary">Información</p>
         <h2 className="mt-1 text-lg font-semibold text-white">Detalles del servicio</h2>
       </div>
 
@@ -67,7 +67,7 @@ function DataTile({ icon: Icon, label, value, mono, wide }: DataTileProps) {
   return (
     <div className={`soft-panel rounded-2xl p-4 ${wide ? 'col-span-2 sm:col-span-1' : ''}`}>
       <Icon className="mb-5 h-4 w-4 text-divoc-blue" aria-hidden="true" />
-      <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/60">{label}</p>
+      <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-dark-passenger-content-secondary">{label}</p>
       <p className={`text-sm font-medium leading-5 text-white ${mono ? 'font-mono' : ''}`}>{value}</p>
     </div>
   )

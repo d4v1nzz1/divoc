@@ -47,9 +47,9 @@ export default function Drawer({
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 shrink-0">
           <div className="min-w-0">
             <h2 className="font-display font-semibold text-divoc-ink text-lg truncate">{title}</h2>
-            {subtitle && <p className="text-xs text-slate-400 mt-0.5">{subtitle}</p>}
+            {subtitle && <p className="text-xs text-content-secondary mt-0.5">{subtitle}</p>}
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-divoc-ink transition p-1 rounded-lg hover:bg-slate-100 shrink-0 ml-3">
+          <button onClick={onClose} className="text-content-secondary hover:text-divoc-ink transition p-1 rounded-lg hover:bg-slate-100 shrink-0 ml-3">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -62,8 +62,10 @@ export default function Drawer({
                 onClick={() => onTabChange?.(tab.key)}
                 className={`px-4 py-2.5 text-xs font-semibold whitespace-nowrap transition border-b-2 -mb-px ${
                   activeTab === tab.key
-                    ? 'border-divoc-gold text-divoc-gold'
-                    : 'border-transparent text-slate-400 hover:text-slate-600'
+                    /* Gold stays as the underline (non-text accent); the label uses the
+                       gold-flavoured text token — 5.60:1 on white vs 2.25:1 for raw gold. */
+                    ? 'border-divoc-gold text-content-accent'
+                    : 'border-transparent text-content-secondary hover:text-slate-600'
                 }`}
               >
                 {tab.label}

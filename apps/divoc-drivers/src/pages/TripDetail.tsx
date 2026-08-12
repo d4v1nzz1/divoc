@@ -40,6 +40,13 @@ const SEVERITY_CLASSES: Record<SeverityLevel, string> = {
   naranja: 'bg-orange-400/10 text-orange-300',
   rojo: 'bg-red-500/10 text-red-300',
 }
+type StopUpdate = 'arrived' | 'completed'
+
+const STOP_UPDATE_LABELS: Record<StopUpdate, string> = {
+  arrived: 'Llegué a la parada',
+  completed: 'Completar parada',
+}
+
 const SEVERITY_LABELS: Record<SeverityLevel, string> = {
   verde: 'A tiempo',
   amarillo: 'Atención',
@@ -53,13 +60,13 @@ function InfoRow({ icon, label, value }: {
   value: string
 }) {
   return (
-    <div className="flex items-start gap-3">
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-divoc-surface">
+    <div className="flex min-h-14 items-center gap-3">
+      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-divoc-carbon">
         {icon}
       </div>
       <div>
-        <p className="text-xs text-white/60">{label}</p>
-        <p className="text-sm font-medium leading-snug text-white">{value}</p>
+        <p className="text-base text-dark-driver-content-secondary">{label}</p>
+        <p className="text-base font-medium leading-snug text-white">{value}</p>
       </div>
     </div>
   )
@@ -90,7 +97,7 @@ function ActionButton({
       className={`flex min-h-14 w-full items-center justify-center gap-2 rounded-xl text-base font-semibold
                   transition active:scale-[0.98] disabled:opacity-50 ${styles}`}
     >
-      {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : children}
+      {busy ? <Loader2 className="h-6 w-6 animate-spin" /> : children}
     </button>
   )
 }
@@ -109,6 +116,8 @@ export default function TripDetail() {
   const [stopLoading, setStopLoading] = useState<string | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
   const [failedAction, setFailedAction] = useState<OperationalStatus | null>(null)
+  const [failedStop, setFailedStop] = useState<{ id: string; status: StopUpdate } | null>(null)
+  const [confirmFailed, setConfirmFailed] = useState(false)
 
   // A transient network failure must not look like "this trip doesn't exist":
   // only a definitive answer from the server (404/403/401) sends the driver back.
@@ -204,24 +213,35 @@ export default function TripDetail() {
     }
   }
 
-  async function handleStop(stopId: string, status: 'arrived' | 'completed') {
+  // UX-237: a failed stop update used to leave the button back at its idle
+  // label with the stop still marked as planned — indistinguishable from "I
+  // never pressed it". A stop update carries no money, so retrying is safe.
+  async function handleStop(stopId: string, status: StopUpdate) {
     if (!trip) return
     setStopLoading(stopId)
+    setFailedStop(null)
     try {
       const { trip: updated } = await api.updateTripStop(trip.id, stopId, status)
       setTrip(updated)
+    } catch {
+      setFailedStop({ id: stopId, status })
     } finally {
       setStopLoading(null)
     }
   }
 
+  // UX-237: same silent failure as the stop update. Confirming is an
+  // acknowledgement, not a charge, so a retry cannot double-register anything.
   async function handleConfirm() {
     if (!trip) return
     setConfirmLoading(true)
+    setConfirmFailed(false)
     try {
       const { trip: updated } = await api.confirmTrip(trip.id)
       setTrip(updated)
       window.dispatchEvent(new Event('divoc:trips-changed'))
+    } catch {
+      setConfirmFailed(true)
     } finally {
       setConfirmLoading(false)
     }
@@ -244,8 +264,8 @@ export default function TripDetail() {
         <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border border-red-500/30 bg-red-500/10">
           <WifiOff className="h-7 w-7 text-red-400" />
         </div>
-        <p className="font-medium text-white">No pudimos cargar el viaje</p>
-        <p className="mt-1 max-w-xs text-sm text-white/60">
+        <p className="text-lg font-medium text-white">No pudimos cargar el viaje</p>
+        <p className="mt-1 max-w-xs text-base text-dark-driver-content-secondary">
           El viaje sigue ahí. Revisa tu conexión e inténtalo otra vez.
         </p>
         <button
@@ -258,7 +278,7 @@ export default function TripDetail() {
         <button
           type="button"
           onClick={() => navigate('/', { replace: true })}
-          className="mt-3 min-h-14 w-full max-w-xs rounded-xl border border-white/10 text-base font-medium text-white/60"
+          className="mt-3 min-h-14 w-full max-w-xs rounded-xl border border-dark-driver-line-control text-base font-medium text-dark-driver-content-secondary"
         >
           Volver a Hoy
         </button>
@@ -285,37 +305,75 @@ export default function TripDetail() {
   )
 
   return (
-    <div className="space-y-5 px-4 py-6 pb-28">
-      <div className="flex items-center gap-3">
-        <button type="button" onClick={() => navigate(-1)} aria-label="Volver"
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-divoc-surface">
-          <ArrowLeft className="h-6 w-6 text-white/60" />
-        </button>
-        <div className="min-w-0 flex-1">
-          <p className="font-mono text-xs text-white/60">{trip.folio}</p>
-          <h1 className="truncate text-lg font-bold leading-tight text-white">{trip.passengerName}</h1>
+    <div className="space-y-5 px-4 py-6 pb-40">
+      {/* UX-207: the back button is 56×56 now. Two status chips could not share
+          that line at text-base on a 360px screen, so they moved to their own
+          row below the title rather than the button being kept at 44px. */}
+      <div className="space-y-3">
+        <div className="flex items-center gap-3">
+          <button type="button" onClick={() => navigate(-1)} aria-label="Volver"
+            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-dark-driver-line-control bg-divoc-surface">
+            <ArrowLeft className="h-6 w-6 text-dark-driver-content" />
+          </button>
+          <div className="min-w-0 flex-1">
+            <p className="font-mono text-base text-dark-driver-content-secondary">{trip.folio}</p>
+            <h1 className="truncate text-xl font-bold leading-tight text-white">{trip.passengerName}</h1>
+          </div>
         </div>
-        {operationalStatus && (
-          <span className="shrink-0 rounded-lg bg-divoc-gold/10 px-2.5 py-1 text-xs font-medium text-divoc-gold">
-            {OPERATIONAL_STATUS_LABELS[operationalStatus]}
-          </span>
-        )}
-        {severity && (
-          <span className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-medium ${SEVERITY_CLASSES[severity]}`}>
-            {SEVERITY_LABELS[severity]}
-          </span>
+        {(operationalStatus || severity) && (
+          <div className="flex flex-wrap gap-2">
+            {operationalStatus && (
+              <span className="rounded-lg bg-divoc-gold/10 px-2.5 py-1 text-base font-medium text-divoc-gold">
+                {OPERATIONAL_STATUS_LABELS[operationalStatus]}
+              </span>
+            )}
+            {severity && (
+              <span className={`rounded-lg px-2.5 py-1 text-base font-medium ${SEVERITY_CLASSES[severity]}`}>
+                {SEVERITY_LABELS[severity]}
+              </span>
+            )}
+          </div>
         )}
       </div>
 
       {!trip.driverConfirmedAt && (
-        <button
-          onClick={handleConfirm}
-          disabled={confirmLoading}
-          className="flex min-h-14 w-full items-center justify-center gap-2 rounded-xl border border-divoc-gold bg-divoc-gold px-4 text-base font-semibold text-divoc-navy transition active:scale-[0.98] disabled:opacity-50"
-        >
-          {confirmLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Bell className="h-5 w-5" />}
-          Confirmar viaje
-        </button>
+        <div className="space-y-2">
+          <button
+            onClick={handleConfirm}
+            disabled={confirmLoading}
+            className="flex min-h-14 w-full items-center justify-center gap-2 rounded-xl border border-divoc-gold bg-divoc-gold px-4 text-base font-semibold text-divoc-navy transition active:scale-[0.98] disabled:opacity-50"
+          >
+            {confirmLoading ? <Loader2 className="h-6 w-6 animate-spin" /> : <Bell className="h-6 w-6" />}
+            Confirmar viaje
+          </button>
+          {confirmFailed && (
+            <div role="alert" className="rounded-xl border border-red-500/40 bg-red-500/15 px-4 py-3">
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="mt-0.5 h-6 w-6 shrink-0 text-red-300" />
+                <p className="flex-1 text-base text-red-200">
+                  No se pudo registrar «Confirmar viaje». El viaje sigue sin confirmar.
+                </p>
+              </div>
+              <div className="mt-2 flex gap-2">
+                <button
+                  type="button"
+                  disabled={confirmLoading}
+                  onClick={() => void handleConfirm()}
+                  className="min-h-14 flex-1 rounded-lg bg-red-500 text-base font-semibold text-white disabled:opacity-50"
+                >
+                  Reintentar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmFailed(false)}
+                  className="min-h-14 rounded-lg border border-red-500/40 px-4 text-base font-medium text-red-200"
+                >
+                  Cerrar
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
       )}
 
       {canContact && (
@@ -324,139 +382,183 @@ export default function TripDetail() {
           disabled={contactLoading}
           className="flex min-h-14 w-full items-center justify-center gap-2 rounded-xl border border-divoc-gold/30 bg-divoc-gold/10 px-4 text-base font-semibold text-divoc-gold transition active:scale-[0.98] disabled:opacity-50"
         >
-          {contactLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : <UserCheck className="h-5 w-5" />}
+          {contactLoading ? <Loader2 className="h-6 w-6 animate-spin" /> : <UserCheck className="h-6 w-6" />}
           Registrar contacto con pasajero
         </button>
       )}
 
-      <div className="rounded-2xl border border-white/10 bg-divoc-surface px-4 py-4">
+      <div className="rounded-2xl border border-dark-driver-line bg-divoc-surface px-4 py-4">
         <p className="text-3xl font-bold tabular-nums text-divoc-gold">{time}</p>
-        <p className="text-sm capitalize text-white/60">{date}</p>
+        <p className="text-base capitalize text-dark-driver-content-secondary">{date}</p>
       </div>
 
       {trip.waitingTimeSessionType && (
         <div className={`space-y-1 rounded-2xl border px-4 py-4 transition-colors ${
           justRegistered ? 'border-amber-400 bg-amber-400/20' : 'border-amber-400/30 bg-amber-400/10'
         }`}>
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-amber-300">
-            <Clock className="h-3.5 w-3.5" />
+          <div className="flex items-center gap-2 text-base font-semibold uppercase tracking-widest text-amber-300">
+            <Clock className="h-5 w-5 shrink-0" />
             {trip.waitingTimeSessionType === 'pre_transit' ? 'Espera antes de iniciar' : 'Tiempo de espera'}
           </div>
           <p className="text-2xl font-bold tabular-nums text-amber-200">{formatElapsed(elapsedMs)}</p>
-          <p className="text-xs text-amber-300/70">
+          {/* amber-300 at full opacity, not /70: waiting-time marks are billable
+              minutes. The /70 composite read 6.22:1 on the idle tint and less on
+              the `justRegistered` one — i.e. its real ratio moved with the state.
+              Opaque amber-300 is 11.29:1 and does not move. */}
+          <p className="text-base text-amber-300">
             {trip.waitingTimeMarksCount > 0
               ? `${trip.waitingTimeMarksCount} marca${trip.waitingTimeMarksCount !== 1 ? 's' : ''} registrada${trip.waitingTimeMarksCount !== 1 ? 's' : ''} en bitácora`
               : `Primera marca en ${waitingTimeMarkThresholdMin(1)} min`}
           </p>
           {justRegistered && (
-            <p className="text-xs font-semibold text-amber-200">Nueva marca de tiempo de espera registrada</p>
+            <p className="text-base font-semibold text-amber-200">Nueva marca de tiempo de espera registrada</p>
           )}
         </div>
       )}
 
-      <div className="space-y-4 rounded-2xl border border-white/10 bg-divoc-surface px-4 py-4">
-        <p className="text-xs font-semibold uppercase tracking-widest text-white/60">Ruta</p>
+      <div className="space-y-4 rounded-2xl border border-dark-driver-line bg-divoc-surface px-4 py-4">
+        <p className="text-base font-semibold uppercase tracking-widest text-dark-driver-content-secondary">Ruta</p>
         {trip.stops.length > 2 ? trip.stops.map((stop, index) => {
           const previousCompleted = trip.stops.slice(0, index).every(item => item.status === 'completed')
           const canUpdateStop = trip.status === 'in_progress' && previousCompleted
+          const nextStopStatus: StopUpdate = stop.status === 'planned' ? 'arrived' : 'completed'
+          const stopFailed = failedStop?.id === stop.id
           return (
-          <div key={stop.id} className="flex w-full items-start gap-3">
-            <div className="mt-1 flex flex-col items-center gap-1">
-              <div className={`h-3 w-3 rounded-full ${
-                stop.status === 'completed' ? 'bg-emerald-400'
-                  : stop.status === 'arrived' ? 'bg-sky-400' : 'bg-divoc-gold'
-              }`} />
-              {index < trip.stops.length - 1 && <div className="h-8 w-0.5 bg-white/10" />}
+          <div key={stop.id} className="space-y-2">
+            <div className="flex w-full items-stretch gap-3">
+              <div className="flex flex-col items-center gap-1 pt-1">
+                <div className={`h-3 w-3 shrink-0 rounded-full ${
+                  stop.status === 'completed' ? 'bg-emerald-400'
+                    : stop.status === 'arrived' ? 'bg-sky-400' : 'bg-divoc-gold'
+                }`} />
+                {index < trip.stops.length - 1 && <div className="min-h-8 w-0.5 flex-1 bg-dark-driver-line" />}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-base text-dark-driver-content-secondary">
+                  Parada {index + 1} · {new Date(stop.plannedAt).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}
+                </p>
+                <p className="text-lg font-medium leading-snug text-white">{stop.address}</p>
+                {stop.dropoffs.length > 0 && <p className="text-base text-sky-300">Bajan: {stop.dropoffs.map(item => item.itineraryPassenger.name).join(', ')}</p>}
+                {stop.pickups.length > 0 && <p className="text-base text-emerald-300">Suben: {stop.pickups.map(item => item.itineraryPassenger.name).join(', ')}</p>}
+              </div>
+              <button type="button" onClick={() => openMaps(stop.address)} aria-label={`Abrir mapa de parada ${index + 1}`}
+                className="flex h-14 w-14 shrink-0 items-center justify-center self-start rounded-xl border border-dark-driver-line-control text-dark-driver-content transition hover:text-divoc-gold">
+                <Navigation className="h-6 w-6" />
+              </button>
             </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-xs text-white/60">
-                Parada {index + 1} · {new Date(stop.plannedAt).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}
-              </p>
-              <p className="text-sm font-medium leading-snug text-white">{stop.address}</p>
-              {stop.dropoffs.length > 0 && <p className="text-xs text-sky-300">Bajan: {stop.dropoffs.map(item => item.itineraryPassenger.name).join(', ')}</p>}
-              {stop.pickups.length > 0 && <p className="text-xs text-emerald-300">Suben: {stop.pickups.map(item => item.itineraryPassenger.name).join(', ')}</p>}
-              {canUpdateStop && stop.status !== 'completed' && (
+            {/* UX-207: the stop action used to be an inline 44px chip wedged
+                under the address, sharing its line-width with the map button.
+                It is a primary action taken while parked with a passenger
+                boarding, so it gets its own full-width 56px line. */}
+            {canUpdateStop && stop.status !== 'completed' && (
+              <div className="space-y-2 pl-6">
                 <button type="button"
                   disabled={stopLoading === stop.id}
-                  onClick={() => handleStop(stop.id, stop.status === 'planned' ? 'arrived' : 'completed')}
-                  className="mt-2 inline-flex min-h-11 items-center rounded-lg border border-divoc-gold/30 px-4 text-base font-semibold text-divoc-gold disabled:opacity-50">
-                  {stopLoading === stop.id
-                    ? 'Guardando…'
-                    : stop.status === 'planned' ? 'Llegué a la parada' : 'Completar parada'}
+                  onClick={() => void handleStop(stop.id, nextStopStatus)}
+                  className="flex min-h-14 w-full items-center justify-center rounded-xl border border-divoc-gold/30 bg-divoc-gold/10 px-4 text-base font-semibold text-divoc-gold disabled:opacity-50">
+                  {stopLoading === stop.id ? 'Guardando…' : STOP_UPDATE_LABELS[nextStopStatus]}
                 </button>
-              )}
-            </div>
-            <button type="button" onClick={() => openMaps(stop.address)} aria-label={`Abrir mapa de parada ${index + 1}`}
-              className="flex h-12 w-12 shrink-0 items-center justify-center text-white/60 transition hover:text-divoc-gold">
-              <Navigation className="h-6 w-6" />
-            </button>
+                {stopFailed && failedStop && (
+                  <div role="alert" className="rounded-xl border border-red-500/40 bg-red-500/15 px-4 py-3">
+                    <div className="flex items-start gap-2">
+                      <AlertTriangle className="mt-0.5 h-6 w-6 shrink-0 text-red-300" />
+                      <p className="flex-1 text-base text-red-200">
+                        No se pudo registrar «{STOP_UPDATE_LABELS[failedStop.status]}» en la parada {index + 1}. Sigue como estaba.
+                      </p>
+                    </div>
+                    <div className="mt-2 flex gap-2">
+                      <button
+                        type="button"
+                        disabled={stopLoading === stop.id}
+                        onClick={() => void handleStop(failedStop.id, failedStop.status)}
+                        className="min-h-14 flex-1 rounded-lg bg-red-500 text-base font-semibold text-white disabled:opacity-50"
+                      >
+                        Reintentar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFailedStop(null)}
+                        className="min-h-14 rounded-lg border border-red-500/40 px-4 text-base font-medium text-red-200"
+                      >
+                        Cerrar
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
           )
         }) : (
         <>
-        <button onClick={() => openMaps(trip.pickup)} className="group flex w-full items-start gap-3 text-left">
-          <div className="mt-1 flex flex-col items-center gap-1">
-            <div className="h-3 w-3 rounded-full bg-divoc-gold" />
-            <div className="h-6 w-0.5 bg-white/10" />
+        <button onClick={() => openMaps(trip.pickup)}
+          className="group flex min-h-14 w-full items-center gap-3 text-left">
+          <div className="flex flex-col items-center gap-1 self-stretch pt-2">
+            <div className="h-3 w-3 shrink-0 rounded-full bg-divoc-gold" />
+            <div className="min-h-6 w-0.5 flex-1 bg-dark-driver-line" />
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-xs text-white/60">Recogida</p>
-            <p className="text-sm font-medium leading-snug text-white transition group-hover:text-divoc-gold">{trip.pickup}</p>
+            <p className="text-base text-dark-driver-content-secondary">Recogida</p>
+            <p className="text-lg font-medium leading-snug text-white transition group-hover:text-divoc-gold">{trip.pickup}</p>
           </div>
-          <Navigation className="mt-1 h-4 w-4 shrink-0 text-white/60 transition group-hover:text-divoc-gold" />
+          <Navigation className="h-6 w-6 shrink-0 self-start text-dark-driver-content transition group-hover:text-divoc-gold" />
         </button>
-        <button onClick={() => openMaps(trip.dropoff)} className="group flex w-full items-start gap-3 text-left">
-          <div className="mt-1 h-3 w-3 rounded-full bg-white/30" />
-          <div className="min-w-0 flex-1">
-            <p className="text-xs text-white/60">Destino</p>
-            <p className="text-sm font-medium leading-snug text-white transition group-hover:text-divoc-gold">{trip.dropoff}</p>
+        <button onClick={() => openMaps(trip.dropoff)}
+          className="group flex min-h-14 w-full items-center gap-3 text-left">
+          <div className="flex w-3 justify-center self-stretch pt-2">
+            <div className="h-3 w-3 shrink-0 rounded-full bg-dark-driver-content-secondary" />
           </div>
-          <Navigation className="mt-1 h-4 w-4 shrink-0 text-white/60 transition group-hover:text-divoc-gold" />
+          <div className="min-w-0 flex-1">
+            <p className="text-base text-dark-driver-content-secondary">Destino</p>
+            <p className="text-lg font-medium leading-snug text-white transition group-hover:text-divoc-gold">{trip.dropoff}</p>
+          </div>
+          <Navigation className="h-6 w-6 shrink-0 self-start text-dark-driver-content transition group-hover:text-divoc-gold" />
         </button>
         </>
         )}
       </div>
 
-      <div className="space-y-4 rounded-2xl border border-white/10 bg-divoc-surface px-4 py-4">
-        <p className="text-xs font-semibold uppercase tracking-widest text-white/60">Pasajero</p>
-        <InfoRow icon={<Users className="h-4 w-4 text-white/50" />} label="Nombre" value={trip.passengerName} />
+      <div className="space-y-4 rounded-2xl border border-dark-driver-line bg-divoc-surface px-4 py-4">
+        <p className="text-base font-semibold uppercase tracking-widest text-dark-driver-content-secondary">Pasajero</p>
+        <InfoRow icon={<Users className="h-6 w-6 text-dark-driver-content-secondary" />} label="Nombre" value={trip.passengerName} />
         {trip.passengerPhone && (
-          <a href={`tel:${trip.passengerPhone}`} className="flex items-start gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10">
-              <Phone className="h-4 w-4 text-divoc-gold" />
+          // A phone link is a tap target: 56px, not the 40px the text alone gave it.
+          <a href={`tel:${trip.passengerPhone}`} className="flex min-h-14 items-center gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-dark-driver-line-control">
+              <Phone className="h-6 w-6 text-divoc-gold" />
             </div>
             <div>
-              <p className="text-xs text-white/60">Teléfono</p>
-              <p className="text-sm font-medium text-divoc-gold">{trip.passengerPhone}</p>
+              <p className="text-base text-dark-driver-content-secondary">Teléfono</p>
+              <p className="text-lg font-medium text-divoc-gold">{trip.passengerPhone}</p>
             </div>
           </a>
         )}
-        <InfoRow icon={<Users className="h-4 w-4 text-white/50" />} label="Pasajeros" value={`${trip.passengers} persona${trip.passengers !== 1 ? 's' : ''}`} />
+        <InfoRow icon={<Users className="h-6 w-6 text-dark-driver-content-secondary" />} label="Pasajeros" value={`${trip.passengers} persona${trip.passengers !== 1 ? 's' : ''}`} />
         {trip.luggage > 0 && (
-          <InfoRow icon={<MapPin className="h-4 w-4 text-white/50" />} label="Equipaje" value={`${trip.luggage} bulto${trip.luggage !== 1 ? 's' : ''}`} />
+          <InfoRow icon={<MapPin className="h-6 w-6 text-dark-driver-content-secondary" />} label="Equipaje" value={`${trip.luggage} bulto${trip.luggage !== 1 ? 's' : ''}`} />
         )}
         <InfoRow
-          icon={<HandCoins className="h-4 w-4 text-white/50" />}
+          icon={<HandCoins className="h-6 w-6 text-dark-driver-content-secondary" />}
           label="Propina"
           value={trip.client?.tipAllowed === false ? 'Este cliente no permite propina' : 'Este cliente permite propina'}
         />
       </div>
 
       {trip.vehicle && (
-        <div className="space-y-4 rounded-2xl border border-white/10 bg-divoc-surface px-4 py-4">
-          <p className="text-xs font-semibold uppercase tracking-widest text-white/60">Vehículo asignado</p>
-          <InfoRow icon={<Car className="h-4 w-4 text-white/50" />} label="Unidad"
+        <div className="space-y-4 rounded-2xl border border-dark-driver-line bg-divoc-surface px-4 py-4">
+          <p className="text-base font-semibold uppercase tracking-widest text-dark-driver-content-secondary">Vehículo asignado</p>
+          <InfoRow icon={<Car className="h-6 w-6 text-dark-driver-content-secondary" />} label="Unidad"
             value={`${trip.vehicle.brand} ${trip.vehicle.model} ${trip.vehicle.year}${trip.vehicle.color ? ` · ${trip.vehicle.color}` : ''}`} />
-          <InfoRow icon={<MapPin className="h-4 w-4 text-white/50" />} label="Placas" value={trip.vehicle.plate} />
+          <InfoRow icon={<MapPin className="h-6 w-6 text-dark-driver-content-secondary" />} label="Placas" value={trip.vehicle.plate} />
         </div>
       )}
 
       {trip.notes && (
-        <div className="space-y-2 rounded-2xl border border-white/10 bg-divoc-surface px-4 py-4">
-          <p className="text-xs font-semibold uppercase tracking-widest text-white/60">Notas</p>
+        <div className="space-y-2 rounded-2xl border border-dark-driver-line bg-divoc-surface px-4 py-4">
+          <p className="text-base font-semibold uppercase tracking-widest text-dark-driver-content-secondary">Notas</p>
           <div className="flex items-start gap-2">
-            <FileText className="mt-0.5 h-4 w-4 shrink-0 text-white/60" />
-            <p className="text-sm leading-relaxed text-white/70">{trip.notes}</p>
+            <FileText className="mt-0.5 h-6 w-6 shrink-0 text-dark-driver-content-secondary" />
+            <p className="text-base leading-relaxed text-dark-driver-content">{trip.notes}</p>
           </div>
         </div>
       )}
@@ -465,20 +567,22 @@ export default function TripDetail() {
         <div className="flex items-center gap-3 rounded-2xl border border-green-500/30 bg-green-500/10 px-4 py-4">
           <CheckCircle2 className="h-6 w-6 shrink-0 text-green-400" />
           <div>
-            <p className="font-semibold text-green-300">Servicio completado</p>
-            <p className="text-sm text-green-300/60">Buen trabajo.</p>
+            <p className="text-lg font-semibold text-green-300">Servicio completado</p>
+            <p className="text-base text-green-300">Buen trabajo.</p>
           </div>
         </div>
       )}
 
       {operationalStatus && !['completed', 'cancelled'].includes(operationalStatus) && (
-        <div className="fixed bottom-20 left-0 right-0 px-4 pb-2">
+        // bottom-24 (96px), not bottom-20: the tab bar grew to 77px when its
+        // labels moved to text-base and its icons to h-6 (UX-207/UX-221).
+        <div className="fixed bottom-24 left-0 right-0 px-4 pb-2">
           <div className="mx-auto max-w-md space-y-2">
             {failedAction && (
               <div role="alert" className="rounded-xl border border-red-500/40 bg-red-500/15 px-4 py-3 backdrop-blur">
                 <div className="flex items-start gap-2">
-                  <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-300" />
-                  <p className="flex-1 text-sm text-red-200">
+                  <AlertTriangle className="mt-0.5 h-6 w-6 shrink-0 text-red-300" />
+                  <p className="flex-1 text-base text-red-200">
                     No se pudo registrar «{OPERATIONAL_STATUS_LABELS[failedAction]}». El estado sigue como estaba.
                   </p>
                 </div>
@@ -487,14 +591,14 @@ export default function TripDetail() {
                     type="button"
                     disabled={actionLoading}
                     onClick={() => void handleAction(failedAction)}
-                    className="min-h-11 flex-1 rounded-lg bg-red-500 text-base font-semibold text-white disabled:opacity-50"
+                    className="min-h-14 flex-1 rounded-lg bg-red-500 text-base font-semibold text-white disabled:opacity-50"
                   >
                     Reintentar
                   </button>
                   <button
                     type="button"
                     onClick={() => setFailedAction(null)}
-                    className="min-h-11 rounded-lg border border-red-500/40 px-4 text-base font-medium text-red-200"
+                    className="min-h-14 rounded-lg border border-red-500/40 px-4 text-base font-medium text-red-200"
                   >
                     Cerrar
                   </button>

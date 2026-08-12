@@ -156,7 +156,7 @@ function NewInvoiceModal({
     }
   }
 
-  const input = 'w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-navy text-divoc-ink'
+  const input = 'w-full text-sm border border-line-control rounded-xl px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 text-divoc-ink'
   const label = 'block text-xs font-medium text-slate-500 mb-1'
 
   return (
@@ -174,34 +174,34 @@ function NewInvoiceModal({
 
         {clientId && (
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-content-secondary">
               Notas emitidas pendientes de facturar
             </p>
             {loadingServices ? (
-              <p className="py-4 text-center text-sm text-slate-400">Cargando…</p>
+              <p className="py-4 text-center text-sm text-content-secondary">Cargando…</p>
             ) : serviceNotes.length === 0 && services.length === 0 ? (
-              <p className="py-4 text-center text-sm text-slate-400">Este cliente no tiene Notas ni servicios históricos pendientes de facturar.</p>
+              <p className="py-4 text-center text-sm text-content-secondary">Este cliente no tiene Notas ni servicios históricos pendientes de facturar.</p>
             ) : (
               <div className="max-h-48 space-y-1.5 overflow-y-auto">
                 {serviceNotes.map(note => (
                   <label key={note.id} className="flex items-center gap-3 rounded-lg bg-white px-3 py-2 text-sm hover:ring-1 hover:ring-divoc-gold/40">
                     <input type="checkbox" checked={selected.has(note.id)} onChange={() => toggle(note.id)} />
                     <span className="flex-1 truncate">
-                      <span className="font-mono text-xs text-slate-400">{note.folio}</span>
+                      <span className="font-mono text-xs text-content-secondary">{note.folio}</span>
                       <span className="ml-2 text-divoc-ink">Servicio {note.itinerary.folio}</span>
-                      <span className="ml-2 text-xs text-slate-400">{fmt.date(note.issuedAt)}</span>
+                      <span className="ml-2 text-xs text-content-secondary">{fmt.date(note.issuedAt)}</span>
                     </span>
                     <span className="font-semibold text-divoc-ink">{fmt.currencyDecimal(note.total)}</span>
                   </label>
                 ))}
-                {services.length > 0 && <p className="px-1 pt-2 text-[11px] font-semibold uppercase text-slate-400">Servicios históricos sin Nota</p>}
+                {services.length > 0 && <p className="px-1 pt-2 text-[11px] font-semibold uppercase text-content-secondary">Servicios históricos sin Nota</p>}
                 {services.map(s => (
                   <label key={s.id} className="flex items-center gap-3 rounded-lg bg-white px-3 py-2 text-sm hover:ring-1 hover:ring-divoc-gold/40">
                     <input type="checkbox" checked={selected.has(s.id)} onChange={() => toggle(s.id)} />
                     <span className="flex-1 truncate">
-                      <span className="font-mono text-xs text-slate-400">{s.reservation.folio}</span>
+                      <span className="font-mono text-xs text-content-secondary">{s.reservation.folio}</span>
                       <span className="ml-2 text-divoc-ink">{s.reservation.passengerName}</span>
-                      <span className="ml-2 text-xs text-slate-400">{fmt.date(s.reservation.scheduledAt)}</span>
+                      <span className="ml-2 text-xs text-content-secondary">{fmt.date(s.reservation.scheduledAt)}</span>
                     </span>
                     <span className="font-semibold text-divoc-ink">{fmt.currencyDecimal(s.total)}</span>
                   </label>
@@ -340,10 +340,10 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
     }
   }
 
-  if (loading) return <Modal title="Factura" onClose={onClose}><p className="py-12 text-center text-sm text-slate-400">Cargando…</p></Modal>
+  if (loading) return <Modal title="Factura" onClose={onClose}><p className="py-12 text-center text-sm text-content-secondary">Cargando…</p></Modal>
   if (!invoice) return <Modal title="Error" onClose={onClose}><p className="text-sm text-red-500">{error}</p></Modal>
 
-  const input = 'w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-divoc-navy text-divoc-ink'
+  const input = 'w-full text-sm border border-line-control rounded-xl px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 text-divoc-ink'
   const balance = Number(invoice.amount) - Number(invoice.amountPaid)
 
   return (
@@ -357,28 +357,28 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
       <div className="mb-6 flex flex-wrap items-center gap-3">
         <StatusBadge status={invoice.isOverdue ? 'overdue' : invoice.status} variant="invoice" />
         <span className="text-sm text-slate-500">{invoice.client.name}</span>
-        {invoice.uuid && <span className="font-mono text-xs text-slate-400">UUID: {invoice.uuid}</span>}
+        {invoice.uuid && <span className="font-mono text-xs text-content-secondary">UUID: {invoice.uuid}</span>}
       </div>
 
       <div className="mb-6 grid grid-cols-2 gap-x-8 gap-y-4 text-sm md:grid-cols-5">
         <div>
-          <p className="mb-0.5 text-xs font-semibold uppercase tracking-wide text-slate-400">Monto</p>
+          <p className="mb-0.5 text-xs font-semibold uppercase tracking-wide text-content-secondary">Monto</p>
           <p className="font-medium text-divoc-ink">{fmt.currencyDecimal(invoice.amount)}</p>
         </div>
         <div>
-          <p className="mb-0.5 text-xs font-semibold uppercase tracking-wide text-slate-400">Pagado</p>
+          <p className="mb-0.5 text-xs font-semibold uppercase tracking-wide text-content-secondary">Pagado</p>
           <p className="font-medium text-divoc-ink">{fmt.currencyDecimal(invoice.amountPaid)}</p>
         </div>
         <div>
-          <p className="mb-0.5 text-xs font-semibold uppercase tracking-wide text-slate-400">Saldo</p>
+          <p className="mb-0.5 text-xs font-semibold uppercase tracking-wide text-content-secondary">Saldo</p>
           <p className={balance > 0 ? 'font-semibold text-red-600' : 'font-medium text-emerald-600'}>{fmt.currencyDecimal(balance)}</p>
         </div>
         <div>
-          <p className="mb-0.5 text-xs font-semibold uppercase tracking-wide text-slate-400">Emisión</p>
+          <p className="mb-0.5 text-xs font-semibold uppercase tracking-wide text-content-secondary">Emisión</p>
           <p className="font-medium text-divoc-ink">{fmt.date(invoice.issuedAt)}</p>
         </div>
         <div>
-          <p className="mb-0.5 text-xs font-semibold uppercase tracking-wide text-slate-400">Vencimiento</p>
+          <p className="mb-0.5 text-xs font-semibold uppercase tracking-wide text-content-secondary">Vencimiento</p>
           <p className="font-medium text-divoc-ink">{fmt.date(invoice.dueAt)}</p>
         </div>
       </div>
@@ -386,8 +386,8 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
       {(invoice.notes || invoice.pdfUrl || invoice.xmlUrl) && (
         <div className="mb-4 rounded-xl border border-slate-200 bg-white p-4">
           <div className="flex flex-wrap items-center gap-3">
-            {invoice.pdfUrl && <a href={invoice.pdfUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm font-medium text-divoc-navy hover:text-divoc-gold">PDF <ExternalLink className="h-3.5 w-3.5" /></a>}
-            {invoice.xmlUrl && <a href={invoice.xmlUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm font-medium text-divoc-navy hover:text-divoc-gold">XML <ExternalLink className="h-3.5 w-3.5" /></a>}
+            {invoice.pdfUrl && <a href={invoice.pdfUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm font-medium text-divoc-navy hover:text-content-accent">PDF <ExternalLink className="h-3.5 w-3.5" /></a>}
+            {invoice.xmlUrl && <a href={invoice.xmlUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm font-medium text-divoc-navy hover:text-content-accent">XML <ExternalLink className="h-3.5 w-3.5" /></a>}
           </div>
           {invoice.notes && <p className="mt-2 whitespace-pre-wrap text-sm text-slate-600">{invoice.notes}</p>}
         </div>
@@ -397,12 +397,12 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
         <p className="mb-3 text-sm font-semibold text-divoc-ink">Notas y servicios incluidos</p>
         <div className="space-y-1.5">
           {invoice.serviceNotes.length === 0 && invoice.services.length === 0 && (
-            <p className="text-xs text-slate-400">Esta factura no tiene Notas ni servicios vinculados.</p>
+            <p className="text-xs text-content-secondary">Esta factura no tiene Notas ni servicios vinculados.</p>
           )}
           {invoice.serviceNotes.map(note => (
             <div key={note.id} className="flex items-center justify-between text-sm">
               <span className="text-slate-600">
-                <span className="font-mono text-xs text-slate-400">{note.folio}</span>
+                <span className="font-mono text-xs text-content-secondary">{note.folio}</span>
                 <span className="ml-2">Servicio {note.itinerary.folio}</span>
               </span>
               <span className="font-medium text-divoc-ink">{fmt.currencyDecimal(note.total)}</span>
@@ -411,7 +411,7 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
           {invoice.services.map(s => (
             <div key={s.id} className="flex items-center justify-between text-sm">
               <span className="text-slate-600">
-                <span className="font-mono text-xs text-slate-400">{s.reservation.folio}</span>
+                <span className="font-mono text-xs text-content-secondary">{s.reservation.folio}</span>
                 <span className="ml-2">{s.reservation.passengerName}</span>
               </span>
               <span className="font-medium text-divoc-ink">{fmt.currencyDecimal(s.total)}</span>
@@ -423,15 +423,15 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
       <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
         <p className="mb-3 text-sm font-semibold text-divoc-ink">Pagos registrados</p>
         {invoice.payments.length === 0 ? (
-          <p className="text-xs text-slate-400">{Number(invoice.amountPaid) > 0 ? 'El monto pagado fue liquidado por estado; no hay movimientos desglosados.' : 'Sin movimientos de pago desglosados.'}</p>
+          <p className="text-xs text-content-secondary">{Number(invoice.amountPaid) > 0 ? 'El monto pagado fue liquidado por estado; no hay movimientos desglosados.' : 'Sin movimientos de pago desglosados.'}</p>
         ) : (
           <div className="space-y-2">
             {invoice.payments.map(payment => (
               <div key={payment.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
                 <div>
                   <span className="text-slate-600">{fmt.datetime(payment.receivedAt)} · {PAYMENT_LABELS[payment.method] ?? payment.method}</span>
-                  {payment.reference && <span className="ml-2 font-mono text-xs text-slate-400">{payment.reference}</span>}
-                  {payment.notes && <p className="text-xs text-slate-400">{payment.notes}</p>}
+                  {payment.reference && <span className="ml-2 font-mono text-xs text-content-secondary">{payment.reference}</span>}
+                  {payment.notes && <p className="text-xs text-content-secondary">{payment.notes}</p>}
                 </div>
                 <span className="font-medium text-divoc-ink">{fmt.currencyDecimal(payment.amount)}</span>
               </div>
@@ -474,7 +474,7 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
         )}
 
         {invoice.reminders.length === 0 ? (
-          <p className="text-xs text-slate-400">Sin recordatorios registrados.</p>
+          <p className="text-xs text-content-secondary">Sin recordatorios registrados.</p>
         ) : (
           <ul className="space-y-2">
             {invoice.reminders.map(r => (
@@ -482,7 +482,7 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
                 <span className="font-medium text-divoc-ink">{REMINDER_CHANNEL_LABELS[r.channel] ?? r.channel}</span>
                 {' · '}{fmt.datetime(r.sentAt)}
                 {r.sentBy && ` · ${r.sentBy.name}`}
-                {r.notes && <span className="block text-slate-400">{r.notes}</span>}
+                {r.notes && <span className="block text-content-secondary">{r.notes}</span>}
               </li>
             ))}
           </ul>
@@ -584,11 +584,11 @@ export default function Facturacion() {
 
         <div className="mb-6 flex flex-wrap items-center gap-3">
           <select value={status} onChange={e => { setStatus(e.target.value); setPage(1) }}
-            className="rounded-xl border border-black/10 bg-white px-4 py-2 text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-navy">
+            className="rounded-xl border border-line-control bg-white px-4 py-2 text-sm text-divoc-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2">
             <option value="">Todos los estados</option>
             {INVOICE_STATUSES.map(s => <option key={s} value={s}>{INVOICE_STATUS_LABELS[s]}</option>)}
           </select>
-          {result && <span className="text-xs text-slate-400">{result.meta.total} facturas</span>}
+          {result && <span className="text-xs text-content-secondary">{result.meta.total} facturas</span>}
           <button onClick={() => setShowNew(true)}
             className="ml-auto flex items-center gap-2 rounded-xl bg-gradient-to-r from-divoc-gold to-divoc-gold-2 px-5 py-2 text-sm font-semibold text-divoc-navy shadow-gold hover:opacity-90">
             <Plus className="h-4 w-4" /> Nueva factura
@@ -601,7 +601,7 @@ export default function Facturacion() {
               <thead>
                 <tr className="border-b border-slate-100">
                   {['Folio', 'Cliente', 'Emisión', 'Vencimiento', 'Monto', 'Estado'].map(h => (
-                    <th key={h} className="whitespace-nowrap px-5 py-3.5 text-left text-xs font-semibold uppercase tracking-wide text-slate-400">{h}</th>
+                    <th key={h} className="whitespace-nowrap px-5 py-3.5 text-left text-xs font-semibold uppercase tracking-wide text-content-secondary">{h}</th>
                   ))}
                 </tr>
               </thead>

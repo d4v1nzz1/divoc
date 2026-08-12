@@ -87,7 +87,12 @@
   .workspace-details { grid-area: details; }
   .workspace-request { grid-area: request; }
 
-  @media (min-width: 1024px) {
+  /* UX-172. The layout below is named grid areas that reshuffle at `lg`, which
+     Tailwind utilities cannot express without unreadable arbitrary values — so
+     the CSS stays imperative. What is removed is the hand-typed `1024px`: the
+     breakpoint now resolves from `theme.screens.lg` in the shared preset, so
+     there is one source of truth for the number instead of two. */
+  @media (min-width: theme('screens.lg')) {
     .trip-workspace {
       grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
       grid-template-areas:
@@ -112,7 +117,10 @@
 .leaflet-top { top: 8px; }
 .leaflet-container {
   background: #0b1723;
-  font-family: Inter, sans-serif;
+  /* Was a literal `Inter, sans-serif`. The preset owns the sans stack (and adds
+     `system-ui` between Inter and the generic fallback), so this defers to it
+     rather than restating a second, now-divergent copy. */
+  @apply font-sans;
 }
 .leaflet-tile-pane {
   filter: invert(92%) hue-rotate(178deg) brightness(58%) contrast(118%) saturate(65%);

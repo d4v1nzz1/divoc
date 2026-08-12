@@ -79,39 +79,43 @@ export default function TripAssignedBanner() {
       aria-live="assertive"
       className="fixed top-0 left-0 right-0 z-50 px-4 pt-4 max-w-md mx-auto animate-slide-in-top"
     >
+      {/* red-700 (#B91C1C), not red-600: white on red-600 is 4.83:1 and the
+          `text-white/90` it used to carry composited to 4.14:1, i.e. below AA on
+          the loudest message the app can show. red-700 puts pure white at
+          6.47:1 — same reasoning as the green-700 note in TripDetail. */}
       <div className={`rounded-2xl px-4 py-4 flex items-start gap-3 ${
-        removed ? 'bg-red-600 shadow-lg' : 'bg-divoc-gold shadow-gold'
+        removed ? 'bg-red-700 shadow-lg' : 'bg-divoc-gold shadow-gold'
       }`}>
-        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+        <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
           removed ? 'bg-black/20' : 'bg-divoc-navy/20'
         }`}>
           {removed
-            ? <AlertOctagon className="w-5 h-5 text-white" />
-            : <Bell className="w-5 h-5 text-divoc-navy" />}
+            ? <AlertOctagon className="w-6 h-6 text-white" />
+            : <Bell className="w-6 h-6 text-divoc-navy" />}
         </div>
 
         <div className="flex-1 min-w-0">
           {notice.kind === 'assigned' ? (
             <>
-              <p className="text-divoc-navy font-bold text-sm">Nuevo viaje asignado</p>
-              <p className="text-divoc-navy/80 text-xs mt-0.5">
+              <p className="text-divoc-navy font-bold text-lg leading-snug">Nuevo viaje asignado</p>
+              <p className="text-divoc-navy text-base mt-1 leading-snug">
                 {new Date(notice.scheduledAt).toLocaleTimeString('es-MX', {
                   hour: '2-digit', minute: '2-digit', hour12: true,
                 })} · {notice.pickup}
               </p>
-              <p className="text-divoc-navy/80 text-xs font-mono">{notice.folio}</p>
+              <p className="text-divoc-navy text-base font-mono">{notice.folio}</p>
             </>
           ) : (
             <>
-              <p className="text-white font-bold text-sm">
+              <p className="text-white font-bold text-lg leading-snug">
                 {notice.kind === 'cancelled' ? 'Viaje CANCELADO' : 'Te quitaron este viaje'}
               </p>
-              <p className="text-white/90 text-xs mt-0.5">
+              <p className="text-white text-base mt-1 leading-snug">
                 {notice.kind === 'cancelled'
                   ? 'Ya no lo hagas. Si vas en camino, avisa a Control.'
                   : 'Se reasignó a otro chofer. Ya no aparece en tu lista.'}
               </p>
-              {notice.folio && <p className="text-white/90 text-xs font-mono">{notice.folio}</p>}
+              {notice.folio && <p className="text-white text-base font-mono">{notice.folio}</p>}
             </>
           )}
         </div>
@@ -120,7 +124,7 @@ export default function TripAssignedBanner() {
           type="button"
           onClick={() => setNotice(null)}
           aria-label="Descartar aviso"
-          className={`h-11 w-11 flex items-center justify-center rounded-lg shrink-0 ${
+          className={`h-14 w-14 flex items-center justify-center rounded-lg shrink-0 ${
             removed ? 'bg-black/20' : 'bg-divoc-navy/10'
           }`}
         >

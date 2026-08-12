@@ -140,6 +140,13 @@ const preset: TailwindPreset = {
         content: {
           DEFAULT: light.content,
           secondary: light.contentSecondary,
+          /**
+           * Secondary text on a tinted or brand surface, or on one that changes
+           * with state. `secondary` clears AA on white and slate-50 only; it
+           * fails on sand, slate-100, gray-100, blue-50 and red-50. See
+           * `semantic.ts` for the measured table.
+           */
+          'secondary-on-tint': light.contentSecondaryOnTint,
           accent: light.contentAccent,
           inverse: light.contentInverse,
         },

@@ -79,14 +79,14 @@ export default function MisServicios() {
                 <Link key={itinerary.id} to={`/servicios/${itinerary.id}`} className="group flex items-start gap-4 px-5 py-4 transition hover:bg-gray-50">
                   <div className="min-w-0 flex-1 space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs text-gray-400">{itinerary.folio}</span>
+                      <span className="font-mono text-xs text-content-secondary">{itinerary.folio}</span>
                       <span className="rounded-lg bg-blue-50 px-2 py-0.5 text-xs font-medium text-divoc-electric">
                         {itinerary.segmentCount} tramo{itinerary.segmentCount !== 1 ? 's' : ''}
                       </span>
                       <span className={`rounded-lg px-2 py-0.5 text-xs font-medium ${toneClass}`}>{financial.label}</span>
                     </div>
                     <p className="text-sm font-semibold text-gray-900">{first?.passengerName ?? 'Servicio corporativo'}</p>
-                    <div className="flex flex-wrap items-center gap-4 text-xs text-gray-400">
+                    <div className="flex flex-wrap items-center gap-4 text-xs text-content-secondary">
                       <span className="flex items-center gap-1"><Clock className="h-3 w-3" />{new Date(itinerary.scheduledFrom).toLocaleDateString('es-MX')}</span>
                       {first && last && <span className="flex min-w-0 items-center gap-1"><MapPin className="h-3 w-3" /><span className="truncate">{first.pickup} → {last.dropoff}</span></span>}
                     </div>
@@ -94,7 +94,7 @@ export default function MisServicios() {
                   <div className="flex shrink-0 items-center gap-2">
                     {financial.amount && (
                       <span className="text-right text-sm font-semibold text-divoc-navy">
-                        <span className="block text-[11px] font-medium text-gray-400">{financial.caption}</span>
+                        <span className="block text-[11px] font-medium text-content-secondary">{financial.caption}</span>
                         <span className="flex items-center gap-1"><FileText className="h-4 w-4" />{mxn(financial.amount)}</span>
                       </span>
                     )}

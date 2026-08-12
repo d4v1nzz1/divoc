@@ -41,7 +41,8 @@ export default function PorQueElegirnos() {
         <div className="text-center max-w-2xl mx-auto mb-16">
           <div className="flex items-center justify-center gap-3 mb-6">
             <span className="w-[3px] h-5 bg-divoc-gold rounded-full shrink-0" />
-            <p className="text-xs font-bold uppercase tracking-widest text-divoc-gold">Nuestras ventajas</p>
+            {/* On slate-50: gold is 2.15:1 as text, `content-accent` is 5.35:1. */}
+            <p className="text-xs font-bold uppercase tracking-widest text-content-accent">Nuestras ventajas</p>
             <span className="w-[3px] h-5 bg-divoc-gold rounded-full shrink-0" />
           </div>
           <h2 className="font-display text-4xl md:text-5xl font-bold text-divoc-navy leading-tight">

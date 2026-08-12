@@ -25,11 +25,11 @@ const ACTION_LABELS: Record<string, string> = {
 const ACTION_BADGE: Record<string, string> = {
   LOGIN: 'bg-emerald-50 text-emerald-600',
   LOGIN_FAILED: 'bg-red-50 text-red-600',
-  LOGOUT: 'bg-slate-100 text-slate-500',
+  LOGOUT: 'bg-status-neutral-bg text-status-neutral',
   CREATE: 'bg-emerald-50 text-emerald-600',
   UPDATE: 'bg-amber-50 text-amber-600',
   DELETE: 'bg-red-50 text-red-600',
-  ACCESS: 'bg-slate-100 text-slate-500',
+  ACCESS: 'bg-status-neutral-bg text-status-neutral',
   EXPORT: 'bg-sky-50 text-sky-600',
 }
 
@@ -64,7 +64,7 @@ export default function Auditoria() {
 
   useEffect(() => { load() }, [load])
 
-  const input = 'rounded-xl border border-black/10 bg-white px-4 py-2 text-sm text-divoc-ink focus:outline-none focus:ring-2 focus:ring-divoc-navy'
+  const input = 'rounded-xl border border-line-control bg-white px-4 py-2 text-sm text-divoc-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2'
 
   return (
     <>
@@ -97,7 +97,7 @@ export default function Auditoria() {
             <label className="mb-1 block text-xs text-slate-500" htmlFor={`${fieldId}-hasta`}>Hasta</label>
             <input id={`${fieldId}-hasta`} type="date" className={input} value={to} onChange={e => { setTo(e.target.value); setPage(1) }} />
           </div>
-          {result && <span className="ml-auto text-xs text-slate-400">{result.meta.total} registros</span>}
+          {result && <span className="ml-auto text-xs text-content-secondary">{result.meta.total} registros</span>}
         </div>
 
         <div className="overflow-hidden rounded-2xl bg-white shadow-lux">
@@ -106,7 +106,7 @@ export default function Auditoria() {
               <thead>
                 <tr className="border-b border-slate-100">
                   {['Fecha', 'Usuario', 'Acción', 'Recurso', 'IP'].map(h => (
-                    <th key={h} className="whitespace-nowrap px-5 py-3.5 text-left text-xs font-semibold uppercase tracking-wide text-slate-400">{h}</th>
+                    <th key={h} className="whitespace-nowrap px-5 py-3.5 text-left text-xs font-semibold uppercase tracking-wide text-content-secondary">{h}</th>
                   ))}
                 </tr>
               </thead>
@@ -122,17 +122,17 @@ export default function Auditoria() {
                         <td className="whitespace-nowrap px-5 py-4 text-xs text-slate-500">{fmt.datetime(log.timestamp)}</td>
                         <td className="px-5 py-4">
                           <p className="font-medium text-divoc-ink">{log.user?.name ?? log.userEmail ?? 'Sistema'}</p>
-                          {log.user?.role && <p className="text-xs capitalize text-slate-400">{log.user.role}</p>}
+                          {log.user?.role && <p className="text-xs capitalize text-content-secondary">{log.user.role}</p>}
                         </td>
                         <td className="px-5 py-4">
-                          <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${ACTION_BADGE[log.action] ?? 'bg-slate-100 text-slate-500'}`}>
+                          <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${ACTION_BADGE[log.action] ?? 'bg-status-neutral-bg text-status-neutral'}`}>
                             {ACTION_LABELS[log.action] ?? log.action}
                           </span>
                         </td>
                         <td className="px-5 py-4 text-xs text-slate-500">
-                          {log.resource}{log.resourceId && <span className="ml-1 font-mono text-slate-400">#{log.resourceId.slice(0, 8)}</span>}
+                          {log.resource}{log.resourceId && <span className="ml-1 font-mono text-content-secondary">#{log.resourceId.slice(0, 8)}</span>}
                         </td>
-                        <td className="px-5 py-4 font-mono text-xs text-slate-400">{log.ip ?? '—'}</td>
+                        <td className="px-5 py-4 font-mono text-xs text-content-secondary">{log.ip ?? '—'}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -155,20 +155,20 @@ export default function Auditoria() {
       {selected && (
         <Modal title="Detalle del evento" onClose={() => setSelected(null)}>
           <div className="space-y-3 text-sm">
-            <div className="flex justify-between"><span className="text-slate-400">Fecha</span><span className="text-divoc-ink">{fmt.datetime(selected.timestamp)}</span></div>
-            <div className="flex justify-between"><span className="text-slate-400">Usuario</span><span className="text-divoc-ink">{selected.user?.name ?? selected.userEmail ?? 'Sistema'}</span></div>
-            <div className="flex justify-between"><span className="text-slate-400">Acción</span><span className="text-divoc-ink">{ACTION_LABELS[selected.action] ?? selected.action}</span></div>
-            <div className="flex justify-between"><span className="text-slate-400">Recurso</span><span className="text-divoc-ink">{selected.resource}</span></div>
+            <div className="flex justify-between"><span className="text-content-secondary">Fecha</span><span className="text-divoc-ink">{fmt.datetime(selected.timestamp)}</span></div>
+            <div className="flex justify-between"><span className="text-content-secondary">Usuario</span><span className="text-divoc-ink">{selected.user?.name ?? selected.userEmail ?? 'Sistema'}</span></div>
+            <div className="flex justify-between"><span className="text-content-secondary">Acción</span><span className="text-divoc-ink">{ACTION_LABELS[selected.action] ?? selected.action}</span></div>
+            <div className="flex justify-between"><span className="text-content-secondary">Recurso</span><span className="text-divoc-ink">{selected.resource}</span></div>
             {selected.resourceId && (
-              <div className="flex justify-between"><span className="text-slate-400">ID de recurso</span><span className="font-mono text-xs text-divoc-ink">{selected.resourceId}</span></div>
+              <div className="flex justify-between"><span className="text-content-secondary">ID de recurso</span><span className="font-mono text-xs text-divoc-ink">{selected.resourceId}</span></div>
             )}
-            <div className="flex justify-between"><span className="text-slate-400">IP</span><span className="font-mono text-xs text-divoc-ink">{selected.ip ?? '—'}</span></div>
+            <div className="flex justify-between"><span className="text-content-secondary">IP</span><span className="font-mono text-xs text-divoc-ink">{selected.ip ?? '—'}</span></div>
             {selected.userAgent && (
-              <div className="flex justify-between gap-4"><span className="shrink-0 text-slate-400">Navegador</span><span className="truncate text-right text-xs text-divoc-ink">{selected.userAgent}</span></div>
+              <div className="flex justify-between gap-4"><span className="shrink-0 text-content-secondary">Navegador</span><span className="truncate text-right text-xs text-divoc-ink">{selected.userAgent}</span></div>
             )}
             {selected.payload != null && (
               <div>
-                <p className="mb-1 text-slate-400">Detalle</p>
+                <p className="mb-1 text-content-secondary">Detalle</p>
                 <pre className="max-h-64 overflow-auto rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
                   {JSON.stringify(selected.payload, null, 2)}
                 </pre>

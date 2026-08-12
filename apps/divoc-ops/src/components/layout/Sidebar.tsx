@@ -64,7 +64,7 @@ export default function Sidebar() {
         <button
           onClick={toggleCollapsed}
           title={collapsed ? 'Expandir menú' : 'Colapsar menú'}
-          className="shrink-0 w-8 h-8 flex items-center justify-center rounded-lg text-slate-400
+          className="shrink-0 w-8 h-8 flex items-center justify-center rounded-lg text-content-secondary
                      hover:text-divoc-navy hover:bg-slate-50 transition"
         >
           {collapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
@@ -72,7 +72,7 @@ export default function Sidebar() {
         {!collapsed && (
           <div className="min-w-0">
             <p className="font-display text-xl font-bold text-divoc-navy tracking-wide truncate">DIVOC</p>
-            <p className="text-xs text-slate-400 mt-0.5 font-normal truncate">Panel Operativo</p>
+            <p className="text-xs text-content-secondary mt-0.5 font-normal truncate">Panel Operativo</p>
           </div>
         )}
       </div>
@@ -110,7 +110,7 @@ export default function Sidebar() {
           >
             {({ isActive }) => (
               <>
-                <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-divoc-gold' : 'text-slate-400'}`} />
+                <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-divoc-gold' : 'text-content-secondary'}`} />
                 {!collapsed && <span className="flex-1">{label}</span>}
                 {live && !collapsed && (
                   <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
@@ -137,7 +137,7 @@ export default function Sidebar() {
             {!collapsed && (
               <div className="flex-1 min-w-0">
                 <p className="text-divoc-navy text-sm font-semibold truncate">{user.name}</p>
-                <p className="text-slate-400 text-xs capitalize">{user.role}</p>
+                <p className="text-content-secondary text-xs capitalize">{user.role}</p>
               </div>
             )}
             <button

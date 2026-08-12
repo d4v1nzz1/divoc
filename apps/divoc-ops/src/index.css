@@ -10,6 +10,22 @@
     color: #0F172A;
     -webkit-font-smoothing: antialiased;
   }
+  /**
+   * Baseline keyboard focus indicator (WCAG 2.4.7 / 1.4.11).
+   *
+   * Many controls in this app — icon-only buttons, tabs, table rows — carry no
+   * focus utility of their own, so without this rule a keyboard user loses the
+   * cursor entirely. `--divoc-focus` is the `focus` token (#0B1B2B navy), which
+   * renders 17.41:1 on white, 16.64:1 on slate-50 and 15.45:1 on sand — far
+   * above the 3:1 that SC 1.4.11 requires of a focus indicator.
+   *
+   * Wrapped in `:where()` so its specificity is 0: any component that declares
+   * its own `focus-visible:ring-focus` still wins, and so does `focus:outline-none`.
+   */
+  :where(a[href], area, button, input, label[for], select, summary, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--divoc-focus, #0B1B2B);
+    outline-offset: 2px;
+  }
   ::-webkit-scrollbar { width: 6px; height: 6px; }
   ::-webkit-scrollbar-track { background: transparent; }
   ::-webkit-scrollbar-thumb { background: #C9A961; border-radius: 3px; }

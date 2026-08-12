@@ -68,7 +68,16 @@ export default function ChangeRequestForm({ token }: Props) {
     )
   }
 
-  const inputClass = 'w-full min-h-11 rounded-xl border border-white/10 bg-black/15 px-4 py-2.5 text-sm text-white outline-none transition placeholder:text-white/60 focus:border-divoc-gold/45 focus:ring-2 focus:ring-divoc-gold/10'
+  /**
+   * UX-163. `border-white/10` renders 1.30–1.35:1 against this input's own fill
+   * and fails SC 1.4.11, which asks 3:1 of the visual boundary of an interactive
+   * control. `dark-passenger-line-control` (white at 40%) renders 3.70–3.81:1 on
+   * the same fill. The focus border was `divoc-gold/45` — 2.50–2.59:1, i.e. the
+   * boundary got *weaker* on focus; opaque gold (`dark-passenger-focus`) renders
+   * 7.01–8.28:1. The decorative hairlines elsewhere in this file stay as they
+   * are: they are dividers, not control boundaries.
+   */
+  const inputClass = 'w-full min-h-11 rounded-xl border border-dark-passenger-line-control bg-black/15 px-4 py-2.5 text-sm text-white outline-none transition placeholder:text-dark-passenger-content-secondary focus:border-dark-passenger-focus focus:ring-2 focus:ring-divoc-gold/10'
   const isFormOpen = state === 'open' || state === 'error' || state === 'sending'
   const isSending = state === 'sending'
 
@@ -90,8 +99,8 @@ export default function ChangeRequestForm({ token }: Props) {
           </div>
         </div>
         {isFormOpen
-          ? <ChevronUp className="h-4 w-4 text-white/60" aria-hidden="true" />
-          : <ChevronDown className="h-4 w-4 text-white/60" aria-hidden="true" />}
+          ? <ChevronUp className="h-4 w-4 text-dark-passenger-content-secondary" aria-hidden="true" />
+          : <ChevronDown className="h-4 w-4 text-dark-passenger-content-secondary" aria-hidden="true" />}
       </button>
 
       {isFormOpen && (
@@ -117,7 +126,7 @@ export default function ChangeRequestForm({ token }: Props) {
 
           <div>
             <label htmlFor="change-request-pickup" className="mb-1.5 block text-xs text-white/75">
-              Nuevo origen <span className="text-white/60">(opcional)</span>
+              Nuevo origen <span className="text-dark-passenger-content-secondary">(opcional)</span>
             </label>
             <input
               id="change-request-pickup"
@@ -132,7 +141,7 @@ export default function ChangeRequestForm({ token }: Props) {
 
           <div>
             <label htmlFor="change-request-dropoff" className="mb-1.5 block text-xs text-white/75">
-              Nuevo destino <span className="text-white/60">(opcional)</span>
+              Nuevo destino <span className="text-dark-passenger-content-secondary">(opcional)</span>
             </label>
             <input
               id="change-request-dropoff"

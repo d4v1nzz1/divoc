@@ -17,8 +17,10 @@ export default function AcercaDe() {
           <div>
             {/* F1-style section marker */}
             <div className="flex items-center gap-3 mb-6">
+              {/* The bar keeps `divoc-gold` — it is a non-text accent. The label does not:
+                  gold renders 2.25:1 as text on white, `content-accent` renders 5.60:1. */}
               <span className="w-[3px] h-5 bg-divoc-gold rounded-full shrink-0" />
-              <p className="text-xs font-bold uppercase tracking-widest text-divoc-gold">Quiénes somos</p>
+              <p className="text-xs font-bold uppercase tracking-widest text-content-accent">Quiénes somos</p>
             </div>
 
             <h2 className="font-display text-4xl md:text-5xl font-bold text-divoc-navy leading-tight">

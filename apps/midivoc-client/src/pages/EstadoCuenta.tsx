@@ -35,15 +35,18 @@ function InvoiceDetailModal({ id, onClose }: { id: string; onClose: () => void }
       <div role="dialog" aria-modal="true" aria-label="Detalle de factura" className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white shadow-2xl" onMouseDown={event => event.stopPropagation()}>
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-gray-100 bg-white px-6 py-4">
           <div>
-            <p className="text-xs font-medium uppercase tracking-wide text-gray-400">Factura</p>
+            <p className="text-xs font-medium uppercase tracking-wide text-content-secondary">Factura</p>
             <h2 className="font-semibold text-divoc-navy">{invoice?.folio ?? 'Cargando…'}</h2>
           </div>
-          <button type="button" onClick={onClose} className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-600" aria-label="Cerrar detalle">
+          <button type="button" onClick={onClose} className="rounded-lg p-2 text-content-secondary hover:bg-gray-100 hover:text-gray-600" aria-label="Cerrar detalle">
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        {!invoice && !error && <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-divoc-gold" /></div>}
+        {/* The spinner is the only indication that the dialog is loading, so it is a
+            meaningful non-text graphic: `divoc-gold` rendered 2.25:1 on white, under the
+            3:1 of SC 1.4.11. `content-accent` keeps the gold flavour at 5.60:1. */}
+        {!invoice && !error && <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-content-accent" aria-hidden="true" /><span className="sr-only">Cargando la factura…</span></div>}
         {error && <p className="m-6 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600">No se pudo cargar la factura: {error}</p>}
 
         {invoice && (
@@ -57,7 +60,7 @@ function InvoiceDetailModal({ id, onClose }: { id: string; onClose: () => void }
                 ['Vencimiento', date(invoice.dueAt)],
               ].map(([label, value]) => (
                 <div key={label}>
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">{label}</p>
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-content-secondary">{label}</p>
                   <p className={`mt-1 text-sm font-semibold ${label === 'Saldo' && Number(invoice.balance) > 0 ? 'text-red-600' : 'text-divoc-navy'}`}>{value}</p>
                 </div>
               ))}
@@ -68,7 +71,7 @@ function InvoiceDetailModal({ id, onClose }: { id: string; onClose: () => void }
                 {invoice.status === 'paid' ? 'Pagada' : invoice.isOverdue ? `Vencida · ${invoice.daysOverdue} días` : 'Por pagar'}
               </span>
               {invoice.uuid && <span className="font-mono text-xs text-gray-500">UUID: {invoice.uuid}</span>}
-              <span className="text-xs text-gray-400">{invoice.currency}</span>
+              <span className="text-xs text-content-secondary">{invoice.currency}</span>
               <div className="ml-auto flex gap-3">
                 {invoice.pdfUrl && <a href={invoice.pdfUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-divoc-navy underline underline-offset-2 hover:text-divoc-navy-2">PDF <ExternalLink className="h-3 w-3" /></a>}
                 {invoice.xmlUrl && <a href={invoice.xmlUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-divoc-navy underline underline-offset-2 hover:text-divoc-navy-2">XML <ExternalLink className="h-3 w-3" /></a>}
@@ -78,11 +81,11 @@ function InvoiceDetailModal({ id, onClose }: { id: string; onClose: () => void }
             <section className="rounded-xl border border-gray-100 p-4">
               <h3 className="mb-3 text-sm font-semibold text-divoc-navy">Conceptos facturados</h3>
               {invoice.serviceNotes.length === 0 && invoice.services.length === 0 ? (
-                <p className="text-xs text-gray-400">Esta factura no tiene Notas ni servicios vinculados.</p>
+                <p className="text-xs text-content-secondary">Esta factura no tiene Notas ni servicios vinculados.</p>
               ) : (
                 <div className="divide-y divide-gray-50">
-                  {invoice.serviceNotes.map(note => <div key={note.id} className="flex justify-between gap-3 py-2 text-sm"><span><span className="font-mono text-xs text-gray-400">{note.folio}</span> · Servicio {note.itinerary.folio}</span><strong>{mxn(Number(note.total))}</strong></div>)}
-                  {invoice.services.map(service => <div key={service.id} className="flex justify-between gap-3 py-2 text-sm"><span><span className="font-mono text-xs text-gray-400">{service.reservation.folio}</span> · {service.reservation.passengerName}</span><strong>{mxn(Number(service.total))}</strong></div>)}
+                  {invoice.serviceNotes.map(note => <div key={note.id} className="flex justify-between gap-3 py-2 text-sm"><span><span className="font-mono text-xs text-content-secondary">{note.folio}</span> · Servicio {note.itinerary.folio}</span><strong>{mxn(Number(note.total))}</strong></div>)}
+                  {invoice.services.map(service => <div key={service.id} className="flex justify-between gap-3 py-2 text-sm"><span><span className="font-mono text-xs text-content-secondary">{service.reservation.folio}</span> · {service.reservation.passengerName}</span><strong>{mxn(Number(service.total))}</strong></div>)}
                 </div>
               )}
             </section>
@@ -90,12 +93,12 @@ function InvoiceDetailModal({ id, onClose }: { id: string; onClose: () => void }
             <section className="rounded-xl border border-gray-100 p-4">
               <h3 className="mb-3 text-sm font-semibold text-divoc-navy">Pagos aplicados</h3>
               {invoice.payments.length === 0 ? (
-                <p className="text-xs text-gray-400">{Number(invoice.amountPaid) > 0 ? 'El pago fue aplicado al saldo; no existe un desglose de movimientos.' : 'No hay movimientos de pago desglosados.'}</p>
+                <p className="text-xs text-content-secondary">{Number(invoice.amountPaid) > 0 ? 'El pago fue aplicado al saldo; no existe un desglose de movimientos.' : 'No hay movimientos de pago desglosados.'}</p>
               ) : (
                 <div className="divide-y divide-gray-50">
                   {invoice.payments.map(payment => (
                     <div key={payment.id} className="flex justify-between gap-3 py-2 text-sm">
-                      <div><p>{date(payment.receivedAt)} · {PAYMENT_LABELS[payment.method] ?? payment.method}</p>{payment.reference && <p className="font-mono text-xs text-gray-400">{payment.reference}</p>}</div>
+                      <div><p>{date(payment.receivedAt)} · {PAYMENT_LABELS[payment.method] ?? payment.method}</p>{payment.reference && <p className="font-mono text-xs text-content-secondary">{payment.reference}</p>}</div>
                       <strong>{mxn(Number(payment.amount))}</strong>
                     </div>
                   ))}
@@ -168,7 +171,7 @@ export default function EstadoCuenta() {
           { label: 'Por facturar', value: mxn(summary.unbilledNotesTotal), color: 'text-divoc-electric' },
         ].map(({ label, value, color }) => (
           <div key={label} className="bg-white rounded-2xl border border-gray-100 p-4 shadow-sm">
-            <p className="text-xs text-gray-400 mb-1">{label}</p>
+            <p className="text-xs text-content-secondary mb-1">{label}</p>
             <p className={`text-xl font-bold ${color}`}>{value}</p>
           </div>
         ))}
@@ -177,17 +180,17 @@ export default function EstadoCuenta() {
       <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
         <div className="border-b border-gray-50 px-5 py-4">
           <h2 className="text-sm font-semibold text-divoc-navy">Notas por facturar</h2>
-          <p className="mt-1 text-xs text-gray-400">Importe informativo; no forma parte del saldo facturado hasta emitir CFDI.</p>
+          <p className="mt-1 text-xs text-content-secondary">Importe informativo; no forma parte del saldo facturado hasta emitir CFDI.</p>
         </div>
         {unbilledNotes.length === 0 ? (
-          <p className="py-8 text-center text-sm text-gray-400">No hay Notas pendientes de facturar.</p>
+          <p className="py-8 text-center text-sm text-content-secondary">No hay Notas pendientes de facturar.</p>
         ) : (
           <div className="divide-y divide-gray-50">
             {unbilledNotes.map(note => (
               <div key={note.id} className="flex items-center justify-between px-5 py-3 text-sm">
                 <div>
                   <p className="font-mono text-xs text-gray-500">{note.folio}</p>
-                  <p className="text-xs text-gray-400">Servicio {note.itinerary.folio} · {new Date(note.issuedAt).toLocaleDateString('es-MX')}</p>
+                  <p className="text-xs text-content-secondary">Servicio {note.itinerary.folio} · {new Date(note.issuedAt).toLocaleDateString('es-MX')}</p>
                 </div>
                 <p className="font-semibold text-divoc-navy">{mxn(Number(note.total))}</p>
               </div>
@@ -204,19 +207,19 @@ export default function EstadoCuenta() {
         {invoices.length === 0 ? (
           <div className="py-12 text-center">
             <FileText className="w-8 h-8 text-gray-200 mx-auto mb-2" />
-            <p className="text-gray-400 text-sm">No hay facturas registradas</p>
+            <p className="text-content-secondary text-sm">No hay facturas registradas</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-gray-50">
-                  <th className="text-left px-5 py-3 text-xs font-semibold text-gray-400 uppercase tracking-wide">Folio</th>
-                  <th className="text-left px-5 py-3 text-xs font-semibold text-gray-400 uppercase tracking-wide">Emisión</th>
-                  <th className="text-left px-5 py-3 text-xs font-semibold text-gray-400 uppercase tracking-wide">Vencimiento</th>
-                  <th className="text-right px-5 py-3 text-xs font-semibold text-gray-400 uppercase tracking-wide">Importe</th>
-                  <th className="text-right px-5 py-3 text-xs font-semibold text-gray-400 uppercase tracking-wide">Pagado</th>
-                  <th className="text-center px-5 py-3 text-xs font-semibold text-gray-400 uppercase tracking-wide">Estado</th>
+                  <th className="text-left px-5 py-3 text-xs font-semibold text-content-secondary uppercase tracking-wide">Folio</th>
+                  <th className="text-left px-5 py-3 text-xs font-semibold text-content-secondary uppercase tracking-wide">Emisión</th>
+                  <th className="text-left px-5 py-3 text-xs font-semibold text-content-secondary uppercase tracking-wide">Vencimiento</th>
+                  <th className="text-right px-5 py-3 text-xs font-semibold text-content-secondary uppercase tracking-wide">Importe</th>
+                  <th className="text-right px-5 py-3 text-xs font-semibold text-content-secondary uppercase tracking-wide">Pagado</th>
+                  <th className="text-center px-5 py-3 text-xs font-semibold text-content-secondary uppercase tracking-wide">Estado</th>
                   <th className="px-5 py-3" />
                 </tr>
               </thead>
