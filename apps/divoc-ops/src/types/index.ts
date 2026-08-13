@@ -117,7 +117,13 @@ export interface ReservationSummary {
   budgetAmount: string | null
   itinerarySequence: number
   itinerary: { id: string; folio: string; segmentCount: number }
-  driver: { id: string; name: string } | null
+  driver: {
+    id: string
+    name: string
+    lastLat?: string | null
+    lastLng?: string | null
+    lastLocationAt?: string | null
+  } | null
   vehicle: { id: string; plate: string; brand: string; model: string } | null
   client: { id: string; name: string; creditDays: number | null } | null
   passenger: { id: string; name: string; frequent: boolean } | null

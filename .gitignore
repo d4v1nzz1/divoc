@@ -71,3 +71,6 @@ Desktop.ini
 # Temporales
 tmp/
 temp/
+
+# Local browser profile used for UI inspection (may contain sensitive session data)
+.chrome-copy-ui/

@@ -46,7 +46,7 @@ Todo dentro de contenedores Docker · Caddy como reverse proxy
 |------|-----------|-------|
 | Frontend | React 18 + Vite + TypeScript + Tailwind CSS | Estándar moderno, sin lock-in |
 | Estado servidor | TanStack Query | Líder absoluto en 2026 |
-| Backend | Node.js 22 LTS + Fastify + TypeScript | Más rápido que Express |
+| Backend | Node.js 22.23.2 + Fastify + TypeScript | Más rápido que Express |
 | ORM | Prisma | Type-safety + migraciones versionadas |
 | Base de datos | PostgreSQL 17 | Portable a cualquier infraestructura |
 | Auth | JWT con refresh tokens + Argon2 | Estándar moderno de seguridad |

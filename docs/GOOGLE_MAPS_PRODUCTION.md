@@ -30,9 +30,11 @@ GEOCODING_RATE_LIMIT_MAX=10
 GEOCODING_RATE_LIMIT_WINDOW=1000
 GEOCODING_CACHE_TTL_MS=300000
 GOOGLE_MAPS_RESULT_LIMIT=6
+GEOCODING_VERIFICATION_SECRET=GENERATE_WITH_OPENSSL_RAND_BASE64_64
+GEOCODING_VERIFICATION_TOKEN_TTL_SECONDS=900
 ```
 
-`GEOCODING_CACHE_TTL_MS` reduce llamadas repetidas para la misma busqueda. No es una base de datos de lugares; solo protege costo y latencia.
+`GEOCODING_CACHE_TTL_MS` reduce llamadas repetidas para la misma busqueda. No es una base de datos de lugares; solo protege costo y latencia. `GEOCODING_VERIFICATION_SECRET` debe ser distinto de los secretos JWT y nunca debe exponerse al frontend.
 
 ## Validacion previa al despliegue
 

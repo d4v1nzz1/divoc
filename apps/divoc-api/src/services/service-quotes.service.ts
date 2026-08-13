@@ -2,6 +2,8 @@ import crypto from 'crypto'
 import { prisma, Prisma } from '@divoc/db'
 import type { RateVehicleClass, ReservationStatus, ServiceQuoteView, TripCategory } from '@divoc/shared-types'
 import { resolveVehicleClass } from '@divoc/shared-types'
+import { emitDashboardUpdate, emitToOps } from '../realtime/socket'
+import { notificationSelect } from './notifications.service'
 import {
   QUOTE_DOCUMENT_SCHEMA_VERSION,
   QUOTE_DOCUMENT_TEMPLATE_VERSION,
@@ -544,7 +546,24 @@ export async function acceptServiceQuoteForClient(
 ): Promise<ServiceQuoteView> {
   const existing = await prisma.serviceQuote.findFirst({
     where: { id: quoteId, clientId },
-    select: { id: true, status: true, itineraryId: true, version: true, validUntil: true, snapshot: true },
+    select: {
+      id: true,
+      folio: true,
+      status: true,
+      itineraryId: true,
+      itinerary: { select: { folio: true } },
+      clientId: true,
+      currency: true,
+      budgetTotal: true,
+      version: true,
+      validUntil: true,
+      snapshot: true,
+      lines: {
+        orderBy: { sequence: 'asc' },
+        take: 1,
+        select: { reservationId: true },
+      },
+    },
   })
   if (!existing) throw Object.assign(new Error('Cotización no encontrada'), { statusCode: 404 })
   if (existing.status === 'cancelled') throw Object.assign(new Error('La cotización está cancelada'), { statusCode: 409 })
@@ -567,7 +586,7 @@ export async function acceptServiceQuoteForClient(
   }
   const acceptedPdf = await renderQuoteDocument(acceptedDocument)
   const acceptedPdfSha256 = pdfHash(acceptedPdf)
-  const quote = await prisma.$transaction(async tx => {
+  const result = await prisma.$transaction(async tx => {
     const claimed = await tx.serviceQuote.updateMany({
       where: { id: quoteId, status: 'published', acceptedAt: null },
       data: {
@@ -591,9 +610,35 @@ export async function acceptServiceQuoteForClient(
         payload: { status: 'accepted', documentSha256: acceptedPdfSha256 } satisfies Prisma.InputJsonObject,
       },
     })
-    return tx.serviceQuote.findUniqueOrThrow({ where: { id: quoteId }, select: quoteSelect })
+    const notification = await tx.notification.create({
+      data: {
+        type: 'service_quote_accepted',
+        status: 'pending',
+        severity: 'info',
+        title: 'Cotización aceptada',
+        message: `El cliente aceptó la cotización ${existing.folio} del servicio ${existing.itinerary.folio}.`,
+        dedupeKey: `service-quote-accepted:${quoteId}`,
+        reservationId: existing.lines[0]?.reservationId ?? null,
+        clientId: existing.clientId,
+        data: {
+          quoteId,
+          quoteFolio: existing.folio,
+          quoteVersion: existing.version,
+          itineraryId: existing.itineraryId,
+          itineraryFolio: existing.itinerary.folio,
+          budgetTotal: existing.budgetTotal.toFixed(2),
+          currency: existing.currency,
+          acceptedAt: acceptedAt.toISOString(),
+        } satisfies Prisma.InputJsonObject,
+      },
+      select: notificationSelect,
+    })
+    const quote = await tx.serviceQuote.findUniqueOrThrow({ where: { id: quoteId }, select: quoteSelect })
+    return { quote, notification }
   })
-  return serializeServiceQuote(quote)
+  emitToOps('notification:created', result.notification)
+  emitDashboardUpdate('service_quote:accepted')
+  return serializeServiceQuote(result.quote)
 }
 
 type ProviderResult = { ok: boolean; error?: string }

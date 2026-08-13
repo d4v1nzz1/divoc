@@ -34,6 +34,7 @@ export function NotificationCard({ notification }: { notification: OpsNotificati
   const canManage = isMine || user?.role === 'admin'
   const isChange = notification.type === 'passenger_change_request'
   const isClientRequest = notification.type === 'client_service_request'
+  const isQuoteAccepted = notification.type === 'service_quote_accepted'
 
   async function run(action: () => Promise<void>) {
     setBusy(true)
@@ -63,6 +64,8 @@ export function NotificationCard({ notification }: { notification: OpsNotificati
           ? <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
           : isClientRequest
             ? <ClipboardList className="mt-0.5 h-5 w-5 shrink-0 text-blue-600" />
+            : isQuoteAccepted
+              ? <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
             : <CircleDollarSign className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -78,7 +81,7 @@ export function NotificationCard({ notification }: { notification: OpsNotificati
             </span>
           </div>
           <p className="mt-1 text-xs text-slate-600">{notification.message}</p>
-          <p className="mt-1 text-[11px] text-slate-400">{fmt.datetime(notification.createdAt)}</p>
+          <p className="mt-1 text-[11px] text-content-secondary">{fmt.datetime(notification.createdAt)}</p>
         </div>
       </div>
 
@@ -92,18 +95,28 @@ export function NotificationCard({ notification }: { notification: OpsNotificati
 
       {isClientRequest && (
         <div className="mt-3 grid grid-cols-2 gap-2 rounded-lg bg-white/80 p-3 text-xs">
-          <div><span className="text-slate-400">Servicio</span><p className="font-semibold">{String(notification.data?.itineraryFolio ?? '—')}</p></div>
-          <div><span className="text-slate-400">Tramos</span><p className="font-semibold">{String(notification.data?.segmentCount ?? '—')}</p></div>
-          <div className="col-span-2"><span className="text-slate-400">Folios</span><p className="font-semibold">{Array.isArray(notification.data?.reservationFolios) ? notification.data.reservationFolios.join(', ') : '—'}</p></div>
+          <div><span className="text-content-secondary">Servicio</span><p className="font-semibold">{String(notification.data?.itineraryFolio ?? '—')}</p></div>
+          <div><span className="text-content-secondary">Tramos</span><p className="font-semibold">{String(notification.data?.segmentCount ?? '—')}</p></div>
+          <div className="col-span-2"><span className="text-content-secondary">Folios</span><p className="font-semibold">{Array.isArray(notification.data?.reservationFolios) ? notification.data.reservationFolios.join(', ') : '—'}</p></div>
+          <div className="col-span-2"><span className="text-content-secondary">Presupuesto calculado</span><p className="font-semibold">{notification.data?.budgetTotal ? money(notification.data, 'budgetTotal') : 'Requiere revisión manual'}</p></div>
         </div>
       )}
 
-      {!isChange && !isClientRequest && (
+      {isQuoteAccepted && (
         <div className="mt-3 grid grid-cols-2 gap-2 rounded-lg bg-white/80 p-3 text-xs">
-          <div><span className="text-slate-400">Límite</span><p className="font-semibold">{money(notification.data, 'creditLimit')}</p></div>
-          <div><span className="text-slate-400">Exposición</span><p className="font-semibold">{money(notification.data, 'exposure')}</p></div>
-          <div><span className="text-slate-400">Tramo</span><p className="font-semibold">{money(notification.data, 'segmentAmount')}</p></div>
-          <div><span className="text-slate-400">Excedente</span><p className="font-semibold text-red-600">{money(notification.data, 'exceededBy')}</p></div>
+          <div><span className="text-content-secondary">Servicio</span><p className="font-semibold">{String(notification.data?.itineraryFolio ?? '—')}</p></div>
+          <div><span className="text-content-secondary">Cotización</span><p className="font-semibold">{String(notification.data?.quoteFolio ?? '—')}</p></div>
+          <div><span className="text-content-secondary">Versión</span><p className="font-semibold">{String(notification.data?.quoteVersion ?? '—')}</p></div>
+          <div><span className="text-content-secondary">Total aceptado</span><p className="font-semibold text-emerald-700">{money(notification.data, 'budgetTotal')}</p></div>
+        </div>
+      )}
+
+      {!isChange && !isClientRequest && !isQuoteAccepted && (
+        <div className="mt-3 grid grid-cols-2 gap-2 rounded-lg bg-white/80 p-3 text-xs">
+          <div><span className="text-content-secondary">Límite</span><p className="font-semibold">{money(notification.data, 'creditLimit')}</p></div>
+          <div><span className="text-content-secondary">Exposición</span><p className="font-semibold">{money(notification.data, 'exposure')}</p></div>
+          <div><span className="text-content-secondary">Tramo</span><p className="font-semibold">{money(notification.data, 'segmentAmount')}</p></div>
+          <div><span className="text-content-secondary">Excedente</span><p className="font-semibold text-red-600">{money(notification.data, 'exceededBy')}</p></div>
         </div>
       )}
 
@@ -134,7 +147,7 @@ export function NotificationCard({ notification }: { notification: OpsNotificati
               Abrir reservación
             </button>
           )}
-          {!isChange && !isClientRequest && (
+          {!isChange && !isClientRequest && !isQuoteAccepted && (
             <button onClick={() => navigate('/facturacion')} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:border-divoc-gold">
               Ir a Facturación
             </button>
@@ -154,20 +167,20 @@ export function NotificationCard({ notification }: { notification: OpsNotificati
               </button>
             </>
           )}
-          {busy && <Loader2 className="h-4 w-4 animate-spin text-slate-400" />}
+          {busy && <Loader2 className="h-4 w-4 animate-spin text-content-secondary" />}
         </div>
       )}
 
       {resolving && notification.status === 'in_progress' && (
         <div className="mt-3 space-y-2 border-t border-slate-200 pt-3">
           {isChange && (
-            <select value={outcome} onChange={event => setOutcome(event.target.value as ChangeRequestResolution | '')} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
+            <select value={outcome} onChange={event => setOutcome(event.target.value as ChangeRequestResolution | '')} className="w-full rounded-lg border border-line-control bg-white px-3 py-2 text-xs">
               <option value="">Seleccione el resultado…</option>
               <option value="applied">Cambio aplicado</option>
               <option value="not_possible">No fue posible</option>
             </select>
           )}
-          <textarea value={note} onChange={event => setNote(event.target.value)} rows={3} placeholder="Nota de resolución obligatoria" className="w-full resize-none rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs" />
+          <textarea value={note} onChange={event => setNote(event.target.value)} rows={3} placeholder="Nota de resolución obligatoria" className="w-full resize-none rounded-lg border border-line-control bg-white px-3 py-2 text-xs" />
           <button disabled={busy || note.trim().length < 3 || (isChange && !outcome)} onClick={submitResolution} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">
             Confirmar resolución
           </button>
@@ -183,7 +196,7 @@ export function NotificationBell() {
     <button
       onClick={() => setDrawerOpen(!drawerOpen)}
       title={`${openCount} alerta${openCount === 1 ? '' : 's'} pendiente${openCount === 1 ? '' : 's'}`}
-      className="relative flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 transition hover:bg-black/5 hover:text-divoc-ink"
+      className="relative flex h-9 w-9 items-center justify-center rounded-xl text-content-secondary transition hover:bg-black/5 hover:text-divoc-ink"
     >
       <Bell className="h-4 w-4" />
       {openCount > 0 && (
@@ -205,20 +218,25 @@ export function NotificationDrawer() {
 
   return (
     <Drawer title="Alertas de Ops" subtitle="Bandeja compartida del equipo" onClose={() => setDrawerOpen(false)} width="lg">
+      {/*
+        Inactive tab sits on slate-100, where `content-secondary` renders 4.34:1 and misses AA.
+        slate-600 (`neutral.mutedStrong`) is the next step of the same scale and gives 6.92:1.
+      */}
       <div className="mb-4 flex rounded-lg bg-slate-100 p-1">
-        <button onClick={() => setShowResolved(false)} className={`flex-1 rounded-md px-3 py-2 text-xs font-semibold ${!showResolved ? 'bg-white text-divoc-ink shadow-sm' : 'text-slate-400'}`}>
+        <button onClick={() => setShowResolved(false)} className={`flex-1 rounded-md px-3 py-2 text-xs font-semibold ${!showResolved ? 'bg-white text-divoc-ink shadow-sm' : 'text-slate-600'}`}>
           Pendientes
         </button>
-        <button onClick={() => setShowResolved(true)} className={`flex-1 rounded-md px-3 py-2 text-xs font-semibold ${showResolved ? 'bg-white text-divoc-ink shadow-sm' : 'text-slate-400'}`}>
+        <button onClick={() => setShowResolved(true)} className={`flex-1 rounded-md px-3 py-2 text-xs font-semibold ${showResolved ? 'bg-white text-divoc-ink shadow-sm' : 'text-slate-600'}`}>
           Resueltas
         </button>
       </div>
       {loading ? (
-        <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-divoc-gold" /></div>
+        <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-content-accent" /></div>
       ) : visible.length === 0 ? (
         <div className="py-12 text-center">
+          {/* Decorative empty-state illustration: the message below carries the information. */}
           {showResolved ? <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-300" /> : <AlertTriangle className="mx-auto h-8 w-8 text-slate-300" />}
-          <p className="mt-2 text-sm text-slate-400">{showResolved ? 'Sin alertas resueltas recientes' : 'No hay alertas pendientes'}</p>
+          <p className="mt-2 text-sm text-content-secondary">{showResolved ? 'Sin alertas resueltas recientes' : 'No hay alertas pendientes'}</p>
         </div>
       ) : (
         <div className="space-y-3">

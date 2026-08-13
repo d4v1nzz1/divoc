@@ -3,16 +3,18 @@ import { X } from 'lucide-react'
 import {
   RATE_VEHICLE_CLASSES,
   RATE_VEHICLE_CLASS_LABELS,
-  TRIP_CATEGORIES,
+  BOOKABLE_TRIP_CATEGORIES,
   TRIP_CATEGORY_LABELS,
+  inferGeographicTripCategory,
+  type LocationCountryCode,
 } from '@divoc/shared-types'
 import LocationAutocomplete from '../LocationAutocomplete'
 import TimeWheelPicker from './TimeWheelPicker'
-import type { ItineraryPassengerOption, SegmentDraft } from './types'
+import type { ItineraryPassengerOption, SegmentDraft, SegmentLocation } from './types'
 
 interface SegmentFormModalProps {
   initial?: SegmentDraft
-  suggestedPickup: string | null
+  suggestedPickup: SegmentLocation | null
   onSave: (segment: Omit<SegmentDraft, 'localId' | 'date'>) => void
   onClose: () => void
   geocodingSearchUrl?: string
@@ -51,11 +53,17 @@ export default function SegmentFormModal({
   const [pickupCoords, setPickupCoords] = useState<{ lat: number; lng: number } | null>(
     initial?.pickupLat != null && initial?.pickupLng != null ? { lat: initial.pickupLat, lng: initial.pickupLng } : null,
   )
+  const [pickupCountryCode, setPickupCountryCode] = useState<LocationCountryCode | null>(initial?.pickupCountryCode ?? null)
+  const [pickupPlaceId, setPickupPlaceId] = useState<string | null>(initial?.pickupPlaceId ?? null)
+  const [pickupVerificationToken, setPickupVerificationToken] = useState<string | null>(initial?.pickupVerificationToken ?? null)
   const [useSuggestedPickup, setUseSuggestedPickup] = useState(false)
   const [dropoff, setDropoff] = useState(initial?.dropoff ?? '')
   const [dropoffCoords, setDropoffCoords] = useState<{ lat: number; lng: number } | null>(
     initial?.dropoffLat != null && initial?.dropoffLng != null ? { lat: initial.dropoffLat, lng: initial.dropoffLng } : null,
   )
+  const [dropoffCountryCode, setDropoffCountryCode] = useState<LocationCountryCode | null>(initial?.dropoffCountryCode ?? null)
+  const [dropoffPlaceId, setDropoffPlaceId] = useState<string | null>(initial?.dropoffPlaceId ?? null)
+  const [dropoffVerificationToken, setDropoffVerificationToken] = useState<string | null>(initial?.dropoffVerificationToken ?? null)
   const [passengerKeys, setPassengerKeys] = useState<string[]>(initial?.passengerKeys ?? passengers.map(passenger => passenger.key))
   const [luggage, setLuggage] = useState(initial?.luggage ?? 0)
   const [vehicleClass, setVehicleClass] = useState(initial?.vehicleClass ?? '')
@@ -67,19 +75,44 @@ export default function SegmentFormModal({
 
   useEffect(() => {
     if (useSuggestedPickup && suggestedPickup) {
-      setPickup(suggestedPickup)
-      setPickupCoords(null)
+      setPickup(suggestedPickup.address)
+      setPickupCoords(suggestedPickup.lat != null && suggestedPickup.lng != null
+        ? { lat: suggestedPickup.lat, lng: suggestedPickup.lng }
+        : null)
+      setPickupCountryCode(suggestedPickup.countryCode ?? null)
+      setPickupPlaceId(suggestedPickup.placeId ?? null)
+      setPickupVerificationToken(suggestedPickup.verificationToken ?? null)
+      applyAutomaticCategory(suggestedPickup.countryCode ?? null, dropoffCountryCode)
     }
+    // `applyAutomaticCategory` deliberately uses the current destination when
+    // the chained origin is enabled.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [useSuggestedPickup, suggestedPickup])
+
+  function applyAutomaticCategory(
+    nextPickupCountry: LocationCountryCode | null,
+    nextDropoffCountry: LocationCountryCode | null,
+  ) {
+    if (category === 'disposicion' || category === 'cruce_express') return
+    setCategory(inferGeographicTripCategory(nextPickupCountry, nextDropoffCountry) ?? '')
+  }
 
   function updatePickup(value: string) {
     setPickup(value)
     setPickupCoords(null)
+    setPickupCountryCode(null)
+    setPickupPlaceId(null)
+    setPickupVerificationToken(null)
+    applyAutomaticCategory(null, dropoffCountryCode)
   }
 
   function updateDropoff(value: string) {
     setDropoff(value)
     setDropoffCoords(null)
+    setDropoffCountryCode(null)
+    setDropoffPlaceId(null)
+    setDropoffVerificationToken(null)
+    applyAutomaticCategory(pickupCountryCode, null)
   }
 
   function submit() {
@@ -100,9 +133,15 @@ export default function SegmentFormModal({
       pickup: pickup.trim(),
       pickupLat: pickupCoords?.lat ?? null,
       pickupLng: pickupCoords?.lng ?? null,
+      pickupCountryCode,
+      pickupPlaceId,
+      pickupVerificationToken,
       dropoff: dropoff.trim(),
       dropoffLat: dropoffCoords?.lat ?? null,
       dropoffLng: dropoffCoords?.lng ?? null,
+      dropoffCountryCode,
+      dropoffPlaceId,
+      dropoffVerificationToken,
       passengerKeys,
       luggage,
       vehicleClass: vehicleClass as SegmentDraft['vehicleClass'],
@@ -168,7 +207,13 @@ export default function SegmentFormModal({
               id="segment-pickup"
               value={pickup}
               onChange={updatePickup}
-              onSelect={suggestion => setPickupCoords({ lat: suggestion.lat, lng: suggestion.lon })}
+              onSelect={suggestion => {
+                setPickupCoords({ lat: suggestion.lat, lng: suggestion.lon })
+                setPickupCountryCode(suggestion.countryCode)
+                setPickupPlaceId(suggestion.placeId)
+                setPickupVerificationToken(suggestion.verificationToken)
+                applyAutomaticCategory(suggestion.countryCode, dropoffCountryCode)
+              }}
               placeholder="Punto de recogida"
               className={inputCls}
               searchUrl={geocodingSearchUrl}
@@ -181,7 +226,13 @@ export default function SegmentFormModal({
               id="segment-dropoff"
               value={dropoff}
               onChange={updateDropoff}
-              onSelect={suggestion => setDropoffCoords({ lat: suggestion.lat, lng: suggestion.lon })}
+              onSelect={suggestion => {
+                setDropoffCoords({ lat: suggestion.lat, lng: suggestion.lon })
+                setDropoffCountryCode(suggestion.countryCode)
+                setDropoffPlaceId(suggestion.placeId)
+                setDropoffVerificationToken(suggestion.verificationToken)
+                applyAutomaticCategory(pickupCountryCode, suggestion.countryCode)
+              }}
               placeholder="Punto de llegada"
               className={inputCls}
               searchUrl={geocodingSearchUrl}
@@ -225,7 +276,7 @@ export default function SegmentFormModal({
                 if (next !== 'disposicion') setDispositionHours('')
               }}>
                 <option value="">— Sin categoría —</option>
-                {TRIP_CATEGORIES.map(c => <option key={c} value={c}>{TRIP_CATEGORY_LABELS[c]}</option>)}
+                {BOOKABLE_TRIP_CATEGORIES.map(c => <option key={c} value={c}>{TRIP_CATEGORY_LABELS[c]}</option>)}
               </select>
             </div>
             {category === 'disposicion' && (

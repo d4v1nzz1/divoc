@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { daysInRange } from './dateUtils'
-import type { IsoDate, SegmentDraft, SegmentsByDay } from './types'
+import type { IsoDate, SegmentDraft, SegmentLocation, SegmentsByDay } from './types'
 
 function makeLocalId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID()
@@ -76,10 +76,19 @@ export function useItineraryBuilder() {
     })
   }, [])
 
-  const lastDropoffOf = useCallback((day: IsoDate): string | null => {
+  const lastDropoffOf = useCallback((day: IsoDate): SegmentLocation | null => {
     const segs = segmentsByDay[day]
     if (!segs || segs.length === 0) return null
-    return segs[segs.length - 1]?.dropoff || null
+    const segment = segs[segs.length - 1]
+    if (!segment?.dropoff) return null
+    return {
+      address: segment.dropoff,
+      lat: segment.dropoffLat,
+      lng: segment.dropoffLng,
+      countryCode: segment.dropoffCountryCode,
+      placeId: segment.dropoffPlaceId,
+      verificationToken: segment.dropoffVerificationToken,
+    }
   }, [segmentsByDay])
 
   const totalSegmentCount = useMemo(

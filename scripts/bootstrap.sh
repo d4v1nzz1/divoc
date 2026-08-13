@@ -22,14 +22,20 @@ echo ""
 # Verificar prerequisitos
 echo -e "${YELLOW}🔍 Verificando prerequisitos...${NC}"
 
-command -v node >/dev/null 2>&1 || { echo -e "${RED}✗ Node.js no instalado. Instala Node 22 LTS${NC}"; exit 1; }
-command -v pnpm >/dev/null 2>&1 || { echo -e "${RED}✗ pnpm no instalado. Ejecuta: npm i -g pnpm${NC}"; exit 1; }
+command -v node >/dev/null 2>&1 || { echo -e "${RED}✗ Node.js no instalado. Instala Node 22.23.2${NC}"; exit 1; }
+command -v pnpm >/dev/null 2>&1 || { echo -e "${RED}✗ pnpm no instalado. Instala pnpm 9.12.0${NC}"; exit 1; }
 command -v docker >/dev/null 2>&1 || { echo -e "${RED}✗ Docker no instalado${NC}"; exit 1; }
 command -v git >/dev/null 2>&1 || { echo -e "${RED}✗ Git no instalado${NC}"; exit 1; }
 
-NODE_VERSION=$(node -v | sed 's/v//' | cut -d. -f1)
-if [ "$NODE_VERSION" -lt 22 ]; then
-  echo -e "${RED}✗ Node.js debe ser versión 22+. Versión actual: $(node -v)${NC}"
+NODE_VERSION=$(node -v | sed 's/^v//')
+if [ "$NODE_VERSION" != "22.23.2" ]; then
+  echo -e "${RED}✗ Node.js debe ser exactamente 22.23.2. Versión actual: $(node -v)${NC}"
+  exit 1
+fi
+
+PNPM_VERSION=$(pnpm -v)
+if [ "$PNPM_VERSION" != "9.12.0" ]; then
+  echo -e "${RED}✗ pnpm debe ser exactamente 9.12.0. Versión actual: $PNPM_VERSION${NC}"
   exit 1
 fi
 

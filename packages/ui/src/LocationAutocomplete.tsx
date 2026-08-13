@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { Loader2, MapPin } from 'lucide-react'
 
-interface GeocodingSuggestion {
+export interface GeocodingSuggestion {
   id: string
+  placeId: string
   label: string
   lat: number
   lon: number
+  countryCode: 'MX' | 'US'
+  verificationToken: string
 }
 
 interface LocationAutocompleteProps {

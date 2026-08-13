@@ -116,9 +116,19 @@ const reservationSummarySelect = {
   luggage: true,
   createdAt: true,
   budgetAmount: true,
+  pricingStatus: true,
+  requestedVehicleClass: true,
   itinerarySequence: true,
   itinerary: { select: { id: true, folio: true, _count: { select: { reservations: true } } } },
-  driver: { select: { id: true, name: true } },
+  driver: {
+    select: {
+      id: true,
+      name: true,
+      lastLat: true,
+      lastLng: true,
+      lastLocationAt: true,
+    },
+  },
   vehicle: { select: { id: true, plate: true, brand: true, model: true } },
   client: { select: { id: true, name: true, creditDays: true } },
   passenger: { select: { id: true, name: true, frequent: true } },
@@ -210,6 +220,8 @@ export async function createReservation(
             itineraryId: itinerary.id,
             itinerarySequence: 1,
             budgetAmount: data.budgetAmount != null ? new Prisma.Decimal(data.budgetAmount) : undefined,
+            pricingStatus: data.budgetAmount != null ? 'manual_override' : 'requires_review',
+            requestedVehicleClass: data.requestedVehicleClass,
             passengerId: data.passengerId,
             passengerName: data.passengerName,
             passengerPhone: data.passengerPhone,
@@ -217,9 +229,13 @@ export async function createReservation(
             pickup: data.pickup,
             pickupLat: data.pickupLat ?? undefined,
             pickupLng: data.pickupLng ?? undefined,
+            pickupPlaceId: data.pickupPlaceId ?? undefined,
+            pickupCountryCode: data.pickupCountryCode ?? undefined,
             dropoff: data.dropoff,
             dropoffLat: data.dropoffLat ?? undefined,
             dropoffLng: data.dropoffLng ?? undefined,
+            dropoffPlaceId: data.dropoffPlaceId ?? undefined,
+            dropoffCountryCode: data.dropoffCountryCode ?? undefined,
             scheduledAt: new Date(data.scheduledAt),
             scheduledEndAt: data.scheduledEndAt ? new Date(data.scheduledEndAt) : undefined,
             isMultiDay: data.isMultiDay ?? false,
@@ -254,6 +270,8 @@ export async function createReservation(
             address: data.pickup,
             lat: data.pickupLat ?? undefined,
             lng: data.pickupLng ?? undefined,
+            placeId: data.pickupPlaceId ?? undefined,
+            countryCode: data.pickupCountryCode ?? undefined,
             plannedAt: new Date(data.scheduledAt),
           },
         })
@@ -264,6 +282,8 @@ export async function createReservation(
             address: data.dropoff,
             lat: data.dropoffLat ?? undefined,
             lng: data.dropoffLng ?? undefined,
+            placeId: data.dropoffPlaceId ?? undefined,
+            countryCode: data.dropoffCountryCode ?? undefined,
             plannedAt: data.scheduledEndAt
               ? new Date(data.scheduledEndAt)
               : new Date(new Date(data.scheduledAt).getTime() + 75 * 60_000),
@@ -323,7 +343,14 @@ export async function createReservation(
 // all tramos of a multi-day itinerary in one shot. If any item fails, the whole
 // batch rolls back (no partially-created itinerary).
 export async function createReservationsBulk(
-  payload: CreateReservationsBulkPayload,
+  payload: Omit<CreateReservationsBulkPayload, 'reservations'> & {
+    reservations: Array<CreateReservationsBulkPayload['reservations'][number] & {
+      pricingMetadata?: Prisma.InputJsonObject
+      pricingStatus?: 'calculated' | 'requires_review' | 'manual_override'
+      pricingSnapshot?: Prisma.InputJsonObject
+      requestedVehicleClass?: 'sedan' | 'suv' | 'suv_blindada' | 'van_s' | 'van_m' | 'van_l'
+    }>
+  },
   createdById: string | null,
   ip: string | null,
   source: ReservationEventSource = createdById ? 'ops' : 'public',
@@ -381,6 +408,9 @@ export async function createReservationsBulk(
           itineraryId: itinerary.id,
           itinerarySequence: i + 1,
           budgetAmount: data.budgetAmount != null ? new Prisma.Decimal(data.budgetAmount) : undefined,
+          pricingStatus: data.pricingStatus ?? (data.budgetAmount != null ? 'manual_override' : 'requires_review'),
+          pricingSnapshot: data.pricingSnapshot,
+          requestedVehicleClass: data.requestedVehicleClass,
           passengerId: primary.passengerId,
           passengerName: primary.name,
           passengerPhone: primary.phone,
@@ -388,9 +418,13 @@ export async function createReservationsBulk(
           pickup: data.pickup,
           pickupLat: data.pickupLat ?? undefined,
           pickupLng: data.pickupLng ?? undefined,
+          pickupPlaceId: data.pickupPlaceId ?? undefined,
+          pickupCountryCode: data.pickupCountryCode ?? undefined,
           dropoff: data.dropoff,
           dropoffLat: data.dropoffLat ?? undefined,
           dropoffLng: data.dropoffLng ?? undefined,
+          dropoffPlaceId: data.dropoffPlaceId ?? undefined,
+          dropoffCountryCode: data.dropoffCountryCode ?? undefined,
           scheduledAt: new Date(data.scheduledAt),
           scheduledEndAt: data.scheduledEndAt ? new Date(data.scheduledEndAt) : undefined,
           isMultiDay: data.isMultiDay ?? false,
@@ -415,6 +449,8 @@ export async function createReservationsBulk(
           address: data.pickup,
           lat: data.pickupLat ?? undefined,
           lng: data.pickupLng ?? undefined,
+          placeId: data.pickupPlaceId ?? undefined,
+          countryCode: data.pickupCountryCode ?? undefined,
           plannedAt: new Date(data.scheduledAt),
         },
       })
@@ -425,6 +461,8 @@ export async function createReservationsBulk(
           address: data.dropoff,
           lat: data.dropoffLat ?? undefined,
           lng: data.dropoffLng ?? undefined,
+          placeId: data.dropoffPlaceId ?? undefined,
+          countryCode: data.dropoffCountryCode ?? undefined,
           plannedAt: data.scheduledEndAt
             ? new Date(data.scheduledEndAt)
             : new Date(new Date(data.scheduledAt).getTime() + 75 * 60_000),
@@ -447,6 +485,7 @@ export async function createReservationsBulk(
         metadata: {
           channel: data.channel, bulk: true, bulkIndex: i,
           itineraryId: itinerary.id, itineraryFolio: itinerary.folio, budgetAmount: data.budgetAmount ?? null,
+          ...(data.pricingMetadata && { pricing: data.pricingMetadata }),
         },
       })
       results.push(withItinerary(reservation))

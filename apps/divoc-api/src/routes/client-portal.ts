@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import {
+  RATE_VEHICLE_CLASSES,
   TRIP_CATEGORIES,
   createPassengerSchema,
   passengerFiltersSchema,
@@ -58,7 +59,13 @@ const itineraryBookingSchema = z.object({
     category: z.enum(TRIP_CATEGORIES).optional(),
     dispositionHours: z.union([z.literal(8), z.literal(12)]).nullable().optional(),
     waitingHours: z.number().min(0).max(48).nullable().optional(),
-    budgetAmount: z.number().min(0).max(999999.99).optional(),
+    requestedVehicleClass: z.enum(RATE_VEHICLE_CLASSES).optional(),
+    pickupCountryCode: z.enum(['MX', 'US']).nullable().optional(),
+    pickupPlaceId: z.string().min(1).max(255).nullable().optional(),
+    pickupVerificationToken: z.string().min(1).max(4096).nullable().optional(),
+    dropoffCountryCode: z.enum(['MX', 'US']).nullable().optional(),
+    dropoffPlaceId: z.string().min(1).max(255).nullable().optional(),
+    dropoffVerificationToken: z.string().min(1).max(4096).nullable().optional(),
   }).strict()).min(1).max(20),
 }).strict().superRefine((data, ctx) => {
   const keys = new Set(data.passengers.map(passenger => passenger.key))

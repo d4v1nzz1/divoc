@@ -1,24 +1,38 @@
-import { Fragment, useMemo, useEffect, useState } from 'react'
-import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { LocateFixed } from 'lucide-react'
+import { MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from 'react-leaflet'
 import L from 'leaflet'
+import {
+  getLocationFreshness,
+  parseCoordinates,
+  type DriverLocation,
+  type LocationFreshness,
+} from '@/lib/operations'
 import type { ReservationSummary } from '@/types'
 
-// Leaflet's default icon resolution breaks in Vite — override with inline SVG divIcons
-const makeCircleIcon = (color: string, size = 14, border = '#fff') =>
+type Coordinates = [number, number]
+
+const JUAREZ_EL_PASO: Coordinates = [31.755, -106.485]
+const DEFAULT_MAP_ZOOM = 11
+
+// The 44 px canvas is the interaction target; the smaller inner circle is the
+// visual marker. This keeps Leaflet markers operable without making the map noisy.
+const makeCircleIcon = (color: string, size = 14, border = '#fff', hollow = false) =>
   L.divIcon({
     className: '',
-    html: `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${color};border:2.5px solid ${border};box-shadow:0 1px 6px rgba(0,0,0,.5);transition:transform .15s"></div>`,
-    iconSize: [size, size],
-    iconAnchor: [size / 2, size / 2],
-    popupAnchor: [0, -(size / 2 + 4)],
+    html: `<div style="width:44px;height:44px;display:flex;align-items:center;justify-content:center"><div style="width:${size}px;height:${size}px;border-radius:50%;background:${hollow ? '#fff' : color};border:${hollow ? 3 : 2.5}px solid ${border};box-shadow:0 1px 6px rgba(15,23,42,.45)"></div></div>`,
+    iconSize: [44, 44],
+    iconAnchor: [22, 22],
+    popupAnchor: [0, -18],
   })
 
-const ICON_PICKUP    = makeCircleIcon('#10b981', 14)
-const ICON_DROPOFF   = makeCircleIcon('#ef4444', 14)
-const ICON_SELECTED  = makeCircleIcon('#C9A961', 22, '#0B1B2B')
-const ICON_INACTIVE  = makeCircleIcon('#94a3b8', 14)
-
-const MTY: [number, number] = [25.6866, -100.3161]
+const ICON_PICKUP = makeCircleIcon('#059669', 14)
+const ICON_DROPOFF = makeCircleIcon('#dc2626', 14)
+const ICON_REFERENCE = makeCircleIcon('#64748b', 13, '#64748b', true)
+const ICON_GPS_LIVE = makeCircleIcon('#059669', 16, '#fff')
+const ICON_GPS_LIVE_SELECTED = makeCircleIcon('#059669', 21, '#0B1B2B')
+const ICON_GPS_STALE = makeCircleIcon('#d97706', 16, '#fff')
+const ICON_GPS_STALE_SELECTED = makeCircleIcon('#d97706', 21, '#0B1B2B')
 
 type TileProvider = {
   id: string
@@ -41,70 +55,12 @@ const TILE_PROVIDERS: TileProvider[] = [
   },
 ]
 
-const LOCATIONS: Array<{ keys: string[]; coords: [number, number] }> = [
-  { keys: ['aeropuerto', 'airport', 'terminal a', 'terminal b'], coords: [25.7785, -100.1068] },
-  { keys: ['torre koi'],                                          coords: [25.6570, -100.3786] },
-  { keys: ['torre acero'],                                        coords: [25.6527, -100.3697] },
-  { keys: ['cintermex'],                                          coords: [25.7190, -100.2987] },
-  { keys: ['camino real'],                                        coords: [25.6752, -100.3189] },
-  { keys: ['westin'],                                             coords: [25.6612, -100.3731] },
-  { keys: ['safi royal', 'safi'],                                 coords: [25.6523, -100.4048] },
-  { keys: ['stiva', 'apodaca'],                                   coords: [25.7853, -100.0432] },
-  { keys: ['fiesta san agustín', 'san agustín'],                  coords: [25.6580, -100.3730] },
-  { keys: ['constitución 1200'],                                  coords: [25.6699, -100.3133] },
-  { keys: ['fiesta americana'],                                   coords: [25.6680, -100.3100] },
-  { keys: ['fundidora'],                                          coords: [25.6785, -100.2785] },
-  { keys: ['novotel'],                                            coords: [25.6675, -100.3090] },
-  { keys: ['galerías'],                                           coords: [25.7204, -100.3119] },
-  { keys: ['krystal'],                                            coords: [25.6765, -100.3127] },
-  { keys: ['torre líderes', 'torre lideres'],                     coords: [25.7530, -100.3520] },
-  { keys: ['parque industrial stiva'],                            coords: [25.7853, -100.0432] },
-  { keys: ['hotel camino real'],                                  coords: [25.6752, -100.3189] },
-]
-
-// Fallback only for reservations created before geocoding was wired up (no
-// pickupLat/Lng saved) — approximates from known landmarks or, failing that,
-// a deterministic offset near Monterrey so the pin is at least stable.
-function guessCoords(address: string): [number, number] {
-  const lower = address.toLowerCase()
-  for (const loc of LOCATIONS) {
-    if (loc.keys.some(k => lower.includes(k))) return loc.coords
-  }
-  let h = 0
-  for (let i = 0; i < address.length; i++) h = (h * 31 + address.charCodeAt(i)) & 0xfffffff
-  return [MTY[0] + ((h % 100) - 50) * 0.001, MTY[1] + (((h >> 4) % 100) - 50) * 0.001]
-}
-
-function resolveCoords(address: string, lat: string | null, lng: string | null): [number, number] {
-  if (lat && lng) {
-    const parsedLat = parseFloat(lat)
-    const parsedLng = parseFloat(lng)
-    if (!Number.isNaN(parsedLat) && !Number.isNaN(parsedLng)) return [parsedLat, parsedLng]
-  }
-  return guessCoords(address)
-}
-
-function midpoint(a: [number, number], b: [number, number]): [number, number] {
-  return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
-}
-
-// Smooth pan to selected vehicle without re-mounting the whole map
-function MapFlyTo({ position }: { position: [number, number] | null }) {
-  const map = useMap()
-  useEffect(() => {
-    if (position) map.flyTo(position, 13, { duration: 0.7 })
-  }, [position, map])
-  return null
-}
-
 function MapResizeObserver() {
   const map = useMap()
 
   useEffect(() => {
     const container = map.getContainer()
-    const invalidate = () => {
-      window.requestAnimationFrame(() => map.invalidateSize())
-    }
+    const invalidate = () => window.requestAnimationFrame(() => map.invalidateSize())
 
     invalidate()
     const timeout = window.setTimeout(invalidate, 250)
@@ -120,108 +76,261 @@ function MapResizeObserver() {
   return null
 }
 
+function FitSelectedOperation({
+  selectionId,
+  points,
+}: {
+  selectionId: string | null
+  points: Coordinates[]
+}) {
+  const map = useMap()
+  const lastSelectionId = useRef<string | null>(null)
+
+  // Deliberately keyed only by the selected operation. GPS updates change
+  // `points`, but must not take control away from an operator panning the map.
+  useEffect(() => {
+    if (!selectionId) {
+      lastSelectionId.current = null
+      return
+    }
+    if (lastSelectionId.current === selectionId) return
+    lastSelectionId.current = selectionId
+
+    if (points.length === 1) {
+      map.flyTo(points[0], 14, { duration: 0.6 })
+      return
+    }
+    if (points.length > 1) {
+      map.fitBounds(L.latLngBounds(points), {
+        animate: true,
+        duration: 0.6,
+        maxZoom: 14,
+        paddingTopLeft: [56, 56],
+        paddingBottomRight: [56, 56],
+      })
+    }
+  }, [selectionId, map])
+
+  return null
+}
+
+function ReturnToBorderControl() {
+  const map = useMap()
+
+  return (
+    <button
+      type="button"
+      onClick={() => map.flyTo(JUAREZ_EL_PASO, DEFAULT_MAP_ZOOM, { duration: 0.6 })}
+      className="absolute right-3 top-3 z-[1000] inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-divoc-navy shadow-md transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
+      aria-label="Volver a la vista de la frontera entre Ciudad Juárez y El Paso"
+    >
+      <LocateFixed className="h-4 w-4" aria-hidden="true" />
+      <span className="hidden sm:inline">Volver a la frontera</span>
+    </button>
+  )
+}
+
 interface Props {
   reservations: ReservationSummary[]
   selectedId: string | null
   onSelect: (id: string) => void
-  driverLocations: Record<string, [number, number]>
+  driverLocations: Record<string, DriverLocation>
+  now: number
 }
 
-export default function OperationsMap({ reservations, selectedId, onSelect, driverLocations }: Props) {
+export default function OperationsMap({
+  reservations,
+  selectedId,
+  onSelect,
+  driverLocations,
+  now,
+}: Props) {
   const [tileProviderIndex, setTileProviderIndex] = useState(0)
+  const [tilesUnavailable, setTilesUnavailable] = useState(false)
   const tileProvider = TILE_PROVIDERS[tileProviderIndex]
 
-  const positions = useMemo(() => {
-    return reservations.map(r => {
-      const pickup  = resolveCoords(r.pickup, r.pickupLat, r.pickupLng)
-      const dropoff = resolveCoords(r.dropoff, r.dropoffLat, r.dropoffLng)
-      const live = r.driver?.id ? driverLocations[r.driver.id] : undefined
-      return { r, pickup, dropoff, vehicle: live ?? midpoint(pickup, dropoff), isLive: !!live }
-    })
-  }, [reservations, driverLocations])
+  const operations = useMemo(() => reservations.map(reservation => {
+    const pickup = parseCoordinates(reservation.pickupLat, reservation.pickupLng)
+    const dropoff = parseCoordinates(reservation.dropoffLat, reservation.dropoffLng)
+    const location = reservation.driver?.id ? driverLocations[reservation.driver.id] : undefined
+    const freshness = location ? getLocationFreshness(location, now) : null
+    const gps = location && freshness !== 'expired'
+      ? parseCoordinates(location.lat, location.lng)
+      : null
 
-  const selected = positions.find(p => p.r.id === selectedId) ?? null
+    return { reservation, pickup, dropoff, location, freshness, gps }
+  }), [driverLocations, now, reservations])
+
+  const selected = operations.find(operation => operation.reservation.id === selectedId) ?? null
+  const selectedPoints = useMemo(() => {
+    if (!selected) return []
+    return [selected.pickup, selected.dropoff, selected.gps].filter(
+      (point): point is Coordinates => point !== null,
+    )
+  }, [selected])
+
+  const gpsLabel = (freshness: LocationFreshness | null, reportedAt?: string) => {
+    if (freshness === 'live') return 'GPS en vivo'
+    if (freshness === 'stale') {
+      const minutes = reportedAt
+        ? Math.max(1, Math.floor((now - new Date(reportedAt).getTime()) / 60_000))
+        : null
+      return minutes ? `Última ubicación GPS · hace ${minutes} min` : 'Última ubicación GPS'
+    }
+    return 'Sin ubicación GPS reciente'
+  }
 
   return (
-    <MapContainer
-      center={MTY}
-      zoom={12}
-      style={{ height: '100%', width: '100%' }}
+    <div
+      className="relative h-full w-full"
+      role="region"
+      aria-label="Mapa operativo de servicios en Ciudad Juárez y El Paso"
+      aria-describedby="operations-map-description"
     >
-      <TileLayer
-        key={tileProvider.id}
-        attribution={tileProvider.attribution}
-        url={tileProvider.url}
-        subdomains={tileProvider.subdomains ?? 'abc'}
-        eventHandlers={{
-          tileerror: () => {
-            setTileProviderIndex(current =>
-              Math.min(current + 1, TILE_PROVIDERS.length - 1),
-            )
-          },
-        }}
-      />
+      <p id="operations-map-description" className="sr-only">
+        El mapa distingue ubicaciones GPS reales de puntos de referencia. La cola operativa contiene la alternativa textual completa.
+      </p>
 
-      <MapResizeObserver />
-      <MapFlyTo position={selected?.vehicle ?? null} />
+      <MapContainer
+        center={JUAREZ_EL_PASO}
+        zoom={DEFAULT_MAP_ZOOM}
+        style={{ height: '100%', width: '100%' }}
+      >
+        <TileLayer
+          key={tileProvider.id}
+          attribution={tileProvider.attribution}
+          url={tileProvider.url}
+          subdomains={tileProvider.subdomains ?? 'abc'}
+          eventHandlers={{
+            tileerror: () => {
+              if (tileProviderIndex < TILE_PROVIDERS.length - 1) {
+                setTileProviderIndex(current => Math.min(current + 1, TILE_PROVIDERS.length - 1))
+                return
+              }
+              setTilesUnavailable(true)
+            },
+            tileload: () => setTilesUnavailable(false),
+          }}
+        />
 
-      {positions.map(({ r, pickup, dropoff, vehicle, isLive }) => {
-        const isSelected = r.id === selectedId
-        return (
-          <Fragment key={r.id}>
-            {/* Route line — only for selected trip */}
-            {isSelected && (
-              <Polyline
-                positions={[pickup, dropoff]}
-                pathOptions={{ color: '#C9A961', weight: 2.5, dashArray: '6 4', opacity: 0.8 }}
-              />
-            )}
+        <MapResizeObserver />
+        <FitSelectedOperation
+          selectionId={selected?.reservation.id ?? null}
+          points={selectedPoints}
+        />
+        <ReturnToBorderControl />
 
-            {/* Pickup + Dropoff markers — only for selected trip */}
-            {isSelected && (
-              <>
-                <Marker position={pickup} icon={ICON_PICKUP}>
+        {operations.map(({ reservation, pickup, dropoff, location, freshness, gps }) => {
+          const isSelected = reservation.id === selectedId
+          const markerLabel = gpsLabel(freshness, location?.reportedAt)
+
+          return (
+            <Fragment key={reservation.id}>
+              {isSelected && pickup && dropoff && (
+                <Polyline
+                  positions={[pickup, dropoff]}
+                  pathOptions={{ color: '#9a7b28', weight: 3, dashArray: '7 5', opacity: 0.9 }}
+                />
+              )}
+
+              {isSelected && pickup && (
+                <Marker
+                  position={pickup}
+                  icon={ICON_PICKUP}
+                  alt={`Origen de ${reservation.folio}`}
+                  title={`Origen de ${reservation.folio}`}
+                >
                   <Popup>
                     <span className="font-semibold text-emerald-700">Origen</span>
-                    <br />{r.pickup}
+                    <br />{reservation.pickup}
                   </Popup>
                 </Marker>
-                <Marker position={dropoff} icon={ICON_DROPOFF}>
+              )}
+
+              {isSelected && dropoff && (
+                <Marker
+                  position={dropoff}
+                  icon={ICON_DROPOFF}
+                  alt={`Destino de ${reservation.folio}`}
+                  title={`Destino de ${reservation.folio}`}
+                >
                   <Popup>
-                    <span className="font-semibold text-red-600">Destino</span>
-                    <br />{r.dropoff}
+                    <span className="font-semibold text-red-700">Destino</span>
+                    <br />{reservation.dropoff}
                   </Popup>
                 </Marker>
-              </>
-            )}
+              )}
 
-            {/* Vehicle marker — all trips, gold if selected, grey otherwise */}
-            <Marker
-              position={vehicle}
-              icon={isSelected ? ICON_SELECTED : ICON_INACTIVE}
-              eventHandlers={{ click: () => onSelect(r.id) }}
-            >
-              <Popup>
-                <p className="font-semibold" style={{ color: '#C9A961' }}>{r.folio}</p>
-                <p className="text-xs text-slate-600">{r.driver?.name ?? 'Sin chofer asignado'}</p>
-                {r.vehicle && (
-                  <p className="text-xs text-slate-500">{r.vehicle.brand} {r.vehicle.model} · {r.vehicle.plate}</p>
-                )}
-                <p className="text-xs text-slate-400 mt-1 truncate max-w-[180px]">{r.pickup} → {r.dropoff}</p>
-                <p className={`text-[10px] mt-1 font-medium ${isLive ? 'text-emerald-600' : 'text-slate-400'}`}>
-                  {isLive ? '● GPS en vivo' : '○ Posición aproximada'}
-                </p>
-              </Popup>
-            </Marker>
-          </Fragment>
-        )
-      })}
+              {gps && (freshness === 'live' || freshness === 'stale') && (
+                <Marker
+                  position={gps}
+                  icon={freshness === 'live'
+                    ? (isSelected ? ICON_GPS_LIVE_SELECTED : ICON_GPS_LIVE)
+                    : (isSelected ? ICON_GPS_STALE_SELECTED : ICON_GPS_STALE)}
+                  alt={`${markerLabel} de ${reservation.folio}`}
+                  title={`${markerLabel} de ${reservation.folio}`}
+                  eventHandlers={{ click: () => onSelect(reservation.id) }}
+                >
+                  <Popup>
+                    <p className="font-semibold text-divoc-navy">{reservation.folio}</p>
+                    <p className="text-xs text-slate-600">{reservation.driver?.name ?? 'Sin chofer asignado'}</p>
+                    {reservation.vehicle && (
+                      <p className="text-xs text-slate-600">
+                        {reservation.vehicle.brand} {reservation.vehicle.model} · {reservation.vehicle.plate}
+                      </p>
+                    )}
+                    <p className={`mt-1 text-xs font-semibold ${freshness === 'live' ? 'text-emerald-700' : 'text-amber-700'}`}>
+                      {markerLabel}
+                    </p>
+                  </Popup>
+                </Marker>
+              )}
 
-      {reservations.length === 0 && (
-        <Marker position={MTY} icon={makeCircleIcon('#cbd5e1', 10)}>
-          <Popup>Sin servicios activos</Popup>
-        </Marker>
+              {!isSelected && !gps && pickup && (
+                <Marker
+                  position={pickup}
+                  icon={ICON_REFERENCE}
+                  alt={`Referencia de origen de ${reservation.folio}; no es la ubicación del vehículo`}
+                  title={`Referencia de origen de ${reservation.folio}`}
+                  eventHandlers={{ click: () => onSelect(reservation.id) }}
+                >
+                  <Popup>
+                    <p className="font-semibold text-divoc-navy">{reservation.folio}</p>
+                    <p className="text-xs text-slate-600">{reservation.pickup}</p>
+                    <p className="mt-1 text-xs font-semibold text-slate-600">
+                      Referencia de origen · no es la ubicación del vehículo
+                    </p>
+                  </Popup>
+                </Marker>
+              )}
+            </Fragment>
+          )
+        })}
+      </MapContainer>
+
+      {tilesUnavailable && (
+        <div
+          role="alert"
+          className="absolute left-1/2 top-3 z-[1100] max-w-[calc(100%-7rem)] -translate-x-1/2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900 shadow-md"
+        >
+          El mapa base no está disponible. Consulte la cola operativa para continuar.
+        </div>
       )}
-    </MapContainer>
+
+      <div className="pointer-events-none absolute bottom-7 left-3 z-[1000] max-w-[min(30rem,calc(100%-1.5rem))] rounded-xl border border-slate-200 bg-white/95 px-3 py-2 text-xs text-slate-700 shadow-md backdrop-blur-sm">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-emerald-600" aria-hidden="true" />GPS en vivo
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-amber-600" aria-hidden="true" />Última ubicación
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full border-2 border-slate-500 bg-white" aria-hidden="true" />Referencia de origen
+          </span>
+        </div>
+        <p className="mt-1 font-medium">Referencia origen–destino · no representa la ruta vial</p>
+      </div>
+    </div>
   )
 }

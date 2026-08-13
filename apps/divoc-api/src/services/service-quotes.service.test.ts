@@ -13,6 +13,7 @@ vi.mock('@divoc/db', () => {
       itinerary: { findUnique: vi.fn() },
       serviceQuote: { findFirst: vi.fn(), findUnique: vi.fn(), findFirstOrThrow: vi.fn() },
       quoteDelivery: { create: vi.fn() },
+      notification: { create: vi.fn() },
       user: { findUnique: vi.fn() },
       $transaction: vi.fn(),
     },
@@ -29,7 +30,13 @@ vi.mock('./quote-document-renderer', () => ({
   renderQuoteDocument: vi.fn().mockResolvedValue(Buffer.from('%PDF-official')),
 }))
 
+vi.mock('../realtime/socket', () => ({
+  emitToOps: vi.fn(),
+  emitDashboardUpdate: vi.fn(),
+}))
+
 import { Prisma, prisma } from '@divoc/db'
+import { emitDashboardUpdate, emitToOps } from '../realtime/socket'
 import {
   acceptServiceQuoteForClient,
   getServiceQuotePdf,
@@ -173,10 +180,20 @@ describe('service-quotes.service', () => {
 
   it('accepts a client-owned published quote', async () => {
     vi.mocked(prisma.serviceQuote.findFirst).mockResolvedValue({
-      id: 'quote-1', status: 'published', itineraryId: 'itin-1', version: 1,
+      id: 'quote-1', folio: 'COT-1', status: 'published', itineraryId: 'itin-1',
+      itinerary: { folio: 'ITN-1' }, clientId: 'client-1', currency: 'MXN',
+      budgetTotal: new Prisma.Decimal(1500), version: 1, lines: [{ reservationId: 'res-1' }],
       validUntil: new Date('2099-08-16T10:00:00Z'), snapshot: quoteSnapshot(),
     } as never)
     const updateMany = vi.fn().mockResolvedValue({ count: 1 })
+    const notification = {
+      id: 'notification-1', type: 'service_quote_accepted', status: 'pending', severity: 'info',
+      title: 'Cotización aceptada', message: 'Aceptada', data: {}, reservation: { id: 'res-1', folio: 'DIV-1' },
+      client: { id: 'client-1', name: 'Cliente', commercialName: null }, changeRequest: null,
+      claimedAt: null, claimedBy: null, resolvedAt: null, resolvedBy: null, resolutionCode: null,
+      resolutionNote: null, createdAt: new Date(), updatedAt: new Date(),
+    }
+    const createNotification = vi.fn().mockResolvedValue(notification)
     vi.mocked(prisma.$transaction).mockImplementation(async (callback: unknown) => {
       const tx = {
         serviceQuote: {
@@ -184,6 +201,7 @@ describe('service-quotes.service', () => {
           findUniqueOrThrow: vi.fn().mockResolvedValue(quoteRow({ status: 'accepted', acceptedAt: new Date('2026-08-01T12:00:00Z'), acceptedBy: { name: 'Cliente' } })),
         },
         auditLog: { create: vi.fn() },
+        notification: { create: createNotification },
       }
       return (callback as (tx: unknown) => Promise<unknown>)(tx)
     })
@@ -197,6 +215,41 @@ describe('service-quotes.service', () => {
         acceptedPdfSha256: expect.stringMatching(/^[0-9a-f]{64}$/),
       }),
     }))
+    expect(createNotification).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        type: 'service_quote_accepted',
+        dedupeKey: 'service-quote-accepted:quote-1',
+        reservationId: 'res-1',
+        clientId: 'client-1',
+        data: expect.objectContaining({
+          quoteId: 'quote-1',
+          quoteFolio: 'COT-1',
+          quoteVersion: 1,
+          itineraryId: 'itin-1',
+          itineraryFolio: 'ITN-1',
+          budgetTotal: '1500.00',
+          currency: 'MXN',
+        }),
+      }),
+    }))
+    expect(emitToOps).toHaveBeenCalledWith('notification:created', notification)
+    expect(emitDashboardUpdate).toHaveBeenCalledWith('service_quote:accepted')
+  })
+
+  it('does not emit acceptance events when the transaction rolls back', async () => {
+    vi.mocked(prisma.serviceQuote.findFirst).mockResolvedValue({
+      id: 'quote-1', folio: 'COT-1', status: 'published', itineraryId: 'itin-1',
+      itinerary: { folio: 'ITN-1' }, clientId: 'client-1', currency: 'MXN',
+      budgetTotal: new Prisma.Decimal(1500), version: 1, lines: [{ reservationId: 'res-1' }],
+      validUntil: new Date('2099-08-16T10:00:00Z'), snapshot: quoteSnapshot(),
+    } as never)
+    vi.mocked(prisma.$transaction).mockRejectedValue(new Error('transaction rolled back'))
+
+    await expect(acceptServiceQuoteForClient('quote-1', 'user-1', 'client-1', null))
+      .rejects.toThrow('transaction rolled back')
+
+    expect(emitToOps).not.toHaveBeenCalled()
+    expect(emitDashboardUpdate).not.toHaveBeenCalled()
   })
 
   it('returns the exact stored artifact for subsequent downloads', async () => {

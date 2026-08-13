@@ -3,18 +3,20 @@
 # Builds the React/Vite app and serves with Caddy static.
 # ============================================================
 
-FROM node:22-alpine AS builder
-RUN corepack enable && corepack prepare pnpm@9 --activate
+FROM node:22.23.2-alpine AS builder
+RUN corepack enable && corepack prepare pnpm@9.12.0 --activate
 WORKDIR /app
 
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml* tsconfig.base.json ./
 COPY packages/shared-types/package.json ./packages/shared-types/
 COPY packages/ui/package.json ./packages/ui/
+COPY packages/ui-tokens/package.json ./packages/ui-tokens/
 COPY apps/divoc-passenger/package.json ./apps/divoc-passenger/
 RUN pnpm install --frozen-lockfile
 
 COPY packages/shared-types/ ./packages/shared-types/
 COPY packages/ui/ ./packages/ui/
+COPY packages/ui-tokens/ ./packages/ui-tokens/
 COPY apps/divoc-passenger/ ./apps/divoc-passenger/
 
 WORKDIR /app/apps/divoc-passenger

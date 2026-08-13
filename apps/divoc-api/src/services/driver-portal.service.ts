@@ -205,12 +205,18 @@ export async function updateMyLocation(
   const user = await getDriverContext(userId)
   if (!user?.driverId) throw statusError('Driver profile not found', 404)
 
+  const reportedAt = new Date()
   await prisma.driver.update({
     where: { id: user.driverId },
-    data: { lastLat: location.lat, lastLng: location.lng, lastLocationAt: new Date() },
+    data: { lastLat: location.lat, lastLng: location.lng, lastLocationAt: reportedAt },
   })
 
-  emitToOps('driver:location', { driverId: user.driverId, lat: location.lat, lng: location.lng })
+  emitToOps('driver:location', {
+    driverId: user.driverId,
+    lat: location.lat,
+    lng: location.lng,
+    reportedAt: reportedAt.toISOString(),
+  })
 }
 
 /**

@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
+import { createHmac } from 'node:crypto'
 import { z } from 'zod'
 
 const querySchema = z.object({
@@ -10,6 +11,7 @@ interface NominatimResult {
   display_name: string
   lat: string
   lon: string
+  address?: { country_code?: string }
 }
 
 interface GoogleAutocompleteResponse {
@@ -26,6 +28,10 @@ interface GoogleGeocodeResponse {
   status: string
   error_message?: string
   results?: Array<{
+    address_components?: Array<{
+      short_name?: string
+      types?: string[]
+    }>
     geometry?: {
       location?: {
         lat?: number
@@ -37,10 +43,15 @@ interface GoogleGeocodeResponse {
 
 export interface GeocodingSuggestion {
   id: string
+  placeId: string
   label: string
   lat: number
   lon: number
+  countryCode: 'MX' | 'US'
+  verificationToken: string
 }
+
+type UnsignedGeocodingSuggestion = Omit<GeocodingSuggestion, 'verificationToken'>
 
 const NOMINATIM_BASE = 'https://nominatim.openstreetmap.org/search'
 const GOOGLE_PLACES_AUTOCOMPLETE_URL = 'https://places.googleapis.com/v1/places:autocomplete'
@@ -61,7 +72,7 @@ const BORDER_REGION_BIAS = {
 type GeocodingRequest = FastifyRequest<{ Querystring: z.infer<typeof querySchema> }>
 type GeocodingProvider = 'google' | 'nominatim'
 
-const cache = new Map<string, { expiresAt: number; suggestions: GeocodingSuggestion[] }>()
+const cache = new Map<string, { expiresAt: number; suggestions: UnsignedGeocodingSuggestion[] }>()
 
 function envInt(name: string, fallback: number, min: number, max: number): number {
   const raw = process.env[name]
@@ -85,7 +96,24 @@ function rateLimitConfig() {
   }
 }
 
-async function searchWithGoogle(q: string, apiKey: string, app: FastifyInstance): Promise<GeocodingSuggestion[]> {
+function signSuggestion(suggestion: UnsignedGeocodingSuggestion, secret: string): GeocodingSuggestion {
+  const issuedAt = Math.floor(Date.now() / 1000)
+  const claims = Buffer.from(JSON.stringify({
+    version: 1,
+    issuedAt,
+    expiresAt: issuedAt + envInt('GEOCODING_VERIFICATION_TOKEN_TTL_SECONDS', 900, 60, 86_400),
+    placeId: suggestion.placeId,
+    id: suggestion.id,
+    label: suggestion.label,
+    lat: suggestion.lat,
+    lon: suggestion.lon,
+    countryCode: suggestion.countryCode,
+  })).toString('base64url')
+  const signature = createHmac('sha256', secret).update(claims).digest('base64url')
+  return { ...suggestion, verificationToken: `${claims}.${signature}` }
+}
+
+async function searchWithGoogle(q: string, apiKey: string, app: FastifyInstance): Promise<UnsignedGeocodingSuggestion[]> {
   const autocompleteRes = await fetch(GOOGLE_PLACES_AUTOCOMPLETE_URL, {
     method: 'POST',
     headers: {
@@ -137,21 +165,28 @@ async function searchWithGoogle(q: string, apiKey: string, app: FastifyInstance)
       return null
     }
 
-    const location = geocodeBody.results?.[0]?.geometry?.location
+    const result = geocodeBody.results?.[0]
+    const location = result?.geometry?.location
     if (typeof location?.lat !== 'number' || typeof location.lng !== 'number') return null
+    const countryCode = result?.address_components
+      ?.find(component => component.types?.includes('country'))
+      ?.short_name?.toUpperCase()
+    if (countryCode !== 'MX' && countryCode !== 'US') return null
 
     return {
       id: prediction.placeId!,
+      placeId: prediction.placeId!,
       label: prediction.text!.text!,
       lat: location.lat,
       lon: location.lng,
-    } satisfies GeocodingSuggestion
+      countryCode,
+    } satisfies UnsignedGeocodingSuggestion
   }))
 
-  return geocoded.filter((suggestion): suggestion is GeocodingSuggestion => suggestion !== null)
+  return geocoded.filter((suggestion): suggestion is UnsignedGeocodingSuggestion => suggestion !== null)
 }
 
-async function searchWithNominatim(q: string, app: FastifyInstance): Promise<GeocodingSuggestion[]> {
+async function searchWithNominatim(q: string, app: FastifyInstance): Promise<UnsignedGeocodingSuggestion[]> {
   const params = new URLSearchParams({
     q,
     format: 'json',
@@ -176,16 +211,28 @@ async function searchWithNominatim(q: string, app: FastifyInstance): Promise<Geo
   }
 
   const raw = (await res.json()) as NominatimResult[]
-  return raw.map(r => ({
-    id: String(r.place_id),
-    label: r.display_name,
-    lat: parseFloat(r.lat),
-    lon: parseFloat(r.lon),
-  }))
+  return raw.flatMap(r => {
+    const countryCode = r.address?.country_code?.toUpperCase()
+    if (countryCode !== 'MX' && countryCode !== 'US') return []
+    const placeId = String(r.place_id)
+    return [{
+      id: placeId,
+      placeId,
+      label: r.display_name,
+      lat: parseFloat(r.lat),
+      lon: parseFloat(r.lon),
+      countryCode,
+    } satisfies UnsignedGeocodingSuggestion]
+  })
 }
 
 export async function geocodingRoutes(app: FastifyInstance): Promise<void> {
   const googleApiKey = process.env.GOOGLE_MAPS_API_KEY_SERVER ?? process.env.GOOGLE_MAPS_API_KEY
+  const verificationSecret = process.env.GEOCODING_VERIFICATION_SECRET ?? process.env.JWT_SECRET
+  if (!verificationSecret) {
+    throw new Error('GEOCODING_VERIFICATION_SECRET o JWT_SECRET es requerido para firmar ubicaciones')
+  }
+  const signingSecret = verificationSecret
   const startupProvider = resolveProvider(googleApiKey)
   if (process.env.NODE_ENV === 'production' && startupProvider === 'google' && !googleApiKey) {
     throw new Error('GOOGLE_MAPS_API_KEY_SERVER es requerido en produccion cuando GEOCODING_PROVIDER=google')
@@ -203,21 +250,22 @@ export async function geocodingRoutes(app: FastifyInstance): Promise<void> {
     const cacheKey = `${provider}:${parsed.data.q.trim().toLowerCase()}`
     const cached = cache.get(cacheKey)
     if (cached && cached.expiresAt > Date.now()) {
-      return reply.send({ suggestions: cached.suggestions })
+      return reply.send({ suggestions: cached.suggestions.map(suggestion => signSuggestion(suggestion, signingSecret)) })
     }
 
     try {
-      let suggestions: GeocodingSuggestion[]
+      let unsignedSuggestions: UnsignedGeocodingSuggestion[]
       if (provider === 'google') {
         if (!requestGoogleApiKey) {
           return reply.status(503).send({ error: 'Google Maps no esta configurado' })
         }
-        suggestions = await searchWithGoogle(parsed.data.q, requestGoogleApiKey, app)
+        unsignedSuggestions = await searchWithGoogle(parsed.data.q, requestGoogleApiKey, app)
       } else {
-        suggestions = await searchWithNominatim(parsed.data.q, app)
+        unsignedSuggestions = await searchWithNominatim(parsed.data.q, app)
       }
+      const suggestions = unsignedSuggestions.map(suggestion => signSuggestion(suggestion, signingSecret))
 
-      if (cacheTtlMs > 0) cache.set(cacheKey, { suggestions, expiresAt: Date.now() + cacheTtlMs })
+      if (cacheTtlMs > 0) cache.set(cacheKey, { suggestions: unsignedSuggestions, expiresAt: Date.now() + cacheTtlMs })
       return reply.send({ suggestions })
     } catch (err) {
       app.log.warn({ err, provider }, 'Geocoding provider fetch failed')

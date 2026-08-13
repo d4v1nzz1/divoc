@@ -111,15 +111,18 @@ Registrar el SHA desplegado en el control de cambios.
 cd /opt/divoc
 cp .env.production.example .env
 chmod 600 .env
+openssl rand -base64 48
+openssl rand -base64 64
 openssl rand -base64 64
 openssl rand -base64 64
 openssl rand -base64 48
 nano .env
 ```
 
-Usar valores distintos para PostgreSQL, JWT access, JWT refresh y Restic. Sustituir
-también correo ACME, endpoint/bucket y credenciales S3. La lista CORS ya contiene
-únicamente los cinco orígenes públicos autorizados.
+Usar valores distintos para PostgreSQL, JWT access, JWT refresh, verificación de
+geocodificación y Restic. Sustituir también correo ACME, endpoint/bucket,
+credenciales S3 y los datos legales/contacto del emisor de cotizaciones. La lista
+CORS ya contiene únicamente los cinco orígenes públicos autorizados.
 
 Para geocodificacion con Google Maps en produccion, configurar
 `GOOGLE_MAPS_API_KEY_SERVER` y revisar [GOOGLE_MAPS_PRODUCTION.md](GOOGLE_MAPS_PRODUCTION.md)

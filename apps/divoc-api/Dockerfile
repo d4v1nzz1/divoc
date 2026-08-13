@@ -7,9 +7,9 @@
 # ============================================================
 
 # ---- Base: native build tools needed by argon2 + Prisma ----
-FROM node:22-alpine AS base
+FROM node:22.23.2-alpine AS base
 RUN apk add --no-cache python3 make g++ openssl
-RUN corepack enable && corepack prepare pnpm@9 --activate
+RUN corepack enable && corepack prepare pnpm@9.12.0 --activate
 WORKDIR /app
 
 # ---- Deps layer (shared by dev and builder) ----
@@ -40,9 +40,9 @@ WORKDIR /app/apps/divoc-api
 RUN pnpm build
 
 # ---- Production: lean runtime image ----
-FROM node:22-alpine AS production
+FROM node:22.23.2-alpine AS production
 RUN apk add --no-cache openssl
-RUN corepack enable && corepack prepare pnpm@9 --activate
+RUN corepack enable && corepack prepare pnpm@9.12.0 --activate
 WORKDIR /app
 
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml* tsconfig.base.json ./

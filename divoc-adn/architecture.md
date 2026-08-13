@@ -9,7 +9,7 @@
 | Client portal | React 18 + Vite + TypeScript + Tailwind | midivoc.com — corporate client (Fase 2) |
 | Driver portal | React 18 + Vite + TypeScript + Tailwind | drivoc.com — driver workstation (Fase 2) |
 | Passenger portal | React 18 + Vite + TypeScript + Tailwind | pasajero.cdivoc.com — temporary trip link |
-| Backend | Node.js 22 LTS + Fastify 5 + TypeScript | REST API + Socket.io |
+| Backend | Node.js 22.23.2 + Fastify 5 + TypeScript | REST API + Socket.io |
 | ORM | Prisma 5 | Type-safe DB access, versioned migrations |
 | Database | PostgreSQL 17 | Primary data store |
 | Auth | JWT (access 15min) + Argon2 + httpOnly refresh cookies | Authentication |

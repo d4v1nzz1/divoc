@@ -111,6 +111,19 @@ accents. Every pixel serves operational clarity for the DIVOC team.
 - **Empty states:** centered icon + message + action button.
 - **Loading states:** skeleton placeholders matching the shape of real content.
 
+### Operations Console (`/operaciones`)
+- The queue is first in visual and keyboard order; the map remains the largest spatial canvas.
+- Desktop uses queue + map + inspector. Below `2xl`, the inspector becomes a bounded bottom overlay;
+  below `lg`, users switch explicitly between queue and map so the fixed sidebar does not compress either surface.
+- The queue includes `assigned` and `in_progress` services, local search and factual filters.
+  It never auto-selects a service.
+- Missing coordinates remain unknown. Never fabricate a position or present pickup/dropoff as the vehicle.
+- GPS freshness: up to 60 seconds is live, up to 5 minutes is a last known location, and older
+  positions are not rendered as current.
+- Origin/destination lines are labeled as references and explicitly state that they are not road routes.
+- The inspector exposes only the next safe operational transition; reassignment, cancellation and
+  other high-risk changes remain in the reservation record.
+
 ### Component Library
 Tailwind CSS 3 with custom design tokens. Components live in `packages/ui/src/`.
 No shadcn/ui or third-party component library — custom components only to avoid

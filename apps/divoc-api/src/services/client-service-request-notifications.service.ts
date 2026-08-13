@@ -1,4 +1,4 @@
-import type { Prisma } from '@divoc/db'
+import { Prisma } from '@divoc/db'
 import { notificationSelect } from './notifications.service'
 
 interface ClientServiceRequestReservation {
@@ -7,6 +7,8 @@ interface ClientServiceRequestReservation {
   pickup: string
   dropoff: string
   scheduledAt: Date
+  budgetAmount?: Prisma.Decimal | null
+  pricingStatus?: string
 }
 
 interface CreateClientServiceRequestNotificationInput {
@@ -26,6 +28,10 @@ export function createClientServiceRequestNotification(
 
   const orderedDates = reservations.map(item => item.scheduledAt.getTime()).sort((a, b) => a - b)
   const first = reservations[0]!
+  const hasCompleteBudget = reservations.every(item => item.budgetAmount != null)
+  const budgetTotal = hasCompleteBudget
+    ? reservations.reduce((sum, item) => sum.add(item.budgetAmount!), new Prisma.Decimal(0))
+    : null
 
   return tx.notification.create({
     data: {
@@ -46,6 +52,9 @@ export function createClientServiceRequestNotification(
         scheduledTo: new Date(orderedDates.at(-1)!).toISOString(),
         routeFrom: first.pickup,
         routeTo: reservations.at(-1)!.dropoff,
+        pricingStatus: hasCompleteBudget ? 'calculated' : 'requires_review',
+        budgetTotal: budgetTotal?.toFixed(2) ?? null,
+        currency: 'MXN',
       },
     },
     select: notificationSelect,

@@ -1,8 +1,17 @@
-import { useEffect, useState, useCallback } from 'react'
-import { MapPin, Flag, Phone, IdCard, Car, Clock, User, AlertTriangle, CheckCircle, Info, Calendar } from 'lucide-react'
-import { computeSeverity, type SeverityLevel } from '@divoc/shared-types'
+import { useEffect, useRef, useState, useCallback, type KeyboardEvent } from 'react'
+import { Link } from 'react-router-dom'
+import {
+  MapPin, Flag, Phone, IdCard, Car, Clock, User, AlertTriangle, CheckCircle,
+  Info, Calendar, ArrowRight, ExternalLink, Loader2, RefreshCw, X,
+} from 'lucide-react'
+import { computeSeverity, type OperationalStatus, type SeverityLevel } from '@divoc/shared-types'
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
+import {
+  OPERATIONAL_FORWARD_TRANSITIONS,
+  OPERATIONAL_STATUS_CLASSES,
+  OPERATIONAL_STATUS_LABELS,
+} from '@/lib/operational'
 import AuthorizedAmountEditor from '@/components/ui/AuthorizedAmountEditor'
 import type { ReservationSummary, ReservationDetail, DriverDetail, DriverAvailability, ReservationEvent } from '@/types'
 
@@ -58,22 +67,79 @@ function elapsedLabel(from: string): string {
 
 const TABS = ['Detalles del viaje', 'Chofer', 'Métricas', 'Eventos'] as const
 
-function TabBar({ active, onChange }: { active: number; onChange: (i: number) => void }) {
+function TabBar({ active, onChange, idBase }: { active: number; onChange: (i: number) => void; idBase: string }) {
+  const tabsRef = useRef<Array<HTMLButtonElement | null>>([])
+
+  function moveFocus(event: KeyboardEvent<HTMLButtonElement>, current: number) {
+    let next: number | null = null
+    if (event.key === 'ArrowRight') next = (current + 1) % TABS.length
+    if (event.key === 'ArrowLeft') next = (current - 1 + TABS.length) % TABS.length
+    if (event.key === 'Home') next = 0
+    if (event.key === 'End') next = TABS.length - 1
+    if (next === null) return
+
+    event.preventDefault()
+    onChange(next)
+    tabsRef.current[next]?.focus()
+  }
+
   return (
-    <div className="flex border-b border-slate-200 bg-white shrink-0">
+    <div
+      role="tablist"
+      aria-label="Información de la operación"
+      className="flex shrink-0 overflow-x-auto border-b border-slate-200 bg-white"
+    >
       {TABS.map((label, i) => (
         <button
           key={label}
+          ref={element => { tabsRef.current[i] = element }}
+          id={`${idBase}-tab-${i}`}
+          type="button"
+          role="tab"
+          aria-selected={active === i}
+          aria-controls={`${idBase}-panel-${i}`}
+          tabIndex={active === i ? 0 : -1}
           onClick={() => onChange(i)}
-          className={`px-4 py-2.5 text-xs font-semibold whitespace-nowrap transition border-b-2 -mb-px ${
+          onKeyDown={event => moveFocus(event, i)}
+          className={`-mb-px min-h-11 whitespace-nowrap border-b-2 px-4 py-2.5 text-xs font-semibold transition focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus ${
             active === i
-              ? 'border-divoc-gold text-divoc-gold'
-              : 'border-transparent text-slate-400 hover:text-slate-600'
+              ? 'border-divoc-gold text-divoc-navy'
+              : 'border-transparent text-slate-500 hover:bg-slate-50 hover:text-divoc-ink'
           }`}
         >
           {label}
         </button>
       ))}
+    </div>
+  )
+}
+
+function SectionSkeleton({ label }: { label: string }) {
+  return (
+    <div role="status" aria-live="polite" className="space-y-2 py-2">
+      <span className="sr-only">Cargando {label}</span>
+      {[70, 50, 85, 60].map((width, index) => (
+        <div key={index} className="h-3 animate-pulse rounded bg-slate-200" style={{ width: `${width}%` }} />
+      ))}
+    </div>
+  )
+}
+
+function SectionError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div role="alert" className="flex flex-col gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800 sm:flex-row sm:items-center">
+      <div className="flex min-w-0 flex-1 items-start gap-2">
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+        <span>{message}</span>
+      </div>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="inline-flex min-h-10 items-center justify-center gap-1.5 self-start rounded-lg border border-red-300 px-3 py-2 text-xs font-semibold transition hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 sm:self-auto"
+      >
+        <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+        Reintentar
+      </button>
     </div>
   )
 }
@@ -93,26 +159,26 @@ function TripDetailsTab({ res, detail, onAuthorized }: {
     <div className="flex flex-col gap-3">
 
       {/* Pasajero */}
-      <div className="flex items-start gap-3 pb-3 border-b border-slate-100">
+      <div className="flex items-start gap-3 border-b border-slate-100 pb-3">
         <div className="w-8 h-8 rounded-full bg-divoc-navy flex items-center justify-center flex-shrink-0">
           <User className="w-4 h-4 text-divoc-gold" />
         </div>
         <div className="min-w-0">
-          <p className="text-xs text-slate-400 uppercase tracking-wide">Pasajero</p>
+          <p className="text-xs uppercase tracking-wide text-slate-500">Pasajero</p>
           <p className="font-semibold text-divoc-ink text-sm">{res.passengerName}</p>
           {res.passengerPhone && (
-            <a href={`tel:${res.passengerPhone}`} className="text-xs text-divoc-gold hover:underline">
+            <a href={`tel:${res.passengerPhone}`} className="inline-flex min-h-10 items-center text-xs font-semibold text-divoc-navy underline decoration-divoc-gold decoration-2 underline-offset-2 hover:text-divoc-navy-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2">
               {res.passengerPhone}
             </a>
           )}
           {detail?.passengerEmail && (
-            <p className="text-xs text-slate-400">{detail.passengerEmail}</p>
+            <p className="break-all text-xs text-slate-500">{detail.passengerEmail}</p>
           )}
         </div>
       </div>
 
       {/* Stepper */}
-      <div className="flex items-stretch gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {points.map((p, i) => (
           <div key={p.label} className="flex-1 flex gap-2.5">
             <div className="flex flex-col items-center pt-0.5">
@@ -120,12 +186,12 @@ function TripDetailsTab({ res, detail, onAuthorized }: {
               {i === 0 && <span className="w-px flex-1 bg-slate-200 my-1" />}
             </div>
             <div className="pb-2">
-              <p className="text-xs text-slate-400 uppercase tracking-wide mb-0.5 flex items-center gap-1">
+              <p className="mb-0.5 flex items-center gap-1 text-xs uppercase tracking-wide text-slate-500">
                 {p.icon}{p.label}
               </p>
               <p className="text-sm font-semibold text-divoc-ink leading-snug">{p.address}</p>
               {i === 0 && (
-                <p className="text-xs text-slate-400 mt-0.5">
+                <p className="mt-0.5 text-xs text-slate-500">
                   {fmt.date(res.scheduledAt)} · {fmt.time(res.scheduledAt)}
                 </p>
               )}
@@ -135,17 +201,17 @@ function TripDetailsTab({ res, detail, onAuthorized }: {
       </div>
 
       {/* Pasajeros · Equipaje · Canal */}
-      <div className="flex gap-6 pt-2 border-t border-slate-100">
+      <div className="grid grid-cols-2 gap-4 border-t border-slate-100 pt-2 sm:grid-cols-3">
         <div>
-          <p className="text-xs text-slate-400 uppercase tracking-wide mb-0.5">Pasajeros</p>
+          <p className="mb-0.5 text-xs uppercase tracking-wide text-slate-500">Pasajeros</p>
           <p className="text-sm font-semibold text-divoc-ink">{res.passengers}</p>
         </div>
         <div>
-          <p className="text-xs text-slate-400 uppercase tracking-wide mb-0.5">Equipaje</p>
+          <p className="mb-0.5 text-xs uppercase tracking-wide text-slate-500">Equipaje</p>
           <p className="text-sm font-semibold text-divoc-ink">{res.luggage} pzas</p>
         </div>
         <div>
-          <p className="text-xs text-slate-400 uppercase tracking-wide mb-0.5">Canal</p>
+          <p className="mb-0.5 text-xs uppercase tracking-wide text-slate-500">Canal</p>
           <p className="text-sm font-semibold text-divoc-ink">{CHANNEL_LABELS[res.channel] ?? res.channel}</p>
         </div>
       </div>
@@ -169,13 +235,13 @@ function TripDetailsTab({ res, detail, onAuthorized }: {
         <div className="space-y-2 pt-1 border-t border-slate-100">
           {detail.notes && (
             <div>
-              <p className="text-xs text-slate-400 uppercase tracking-wide mb-0.5">Notas del pasajero</p>
+              <p className="mb-0.5 text-xs uppercase tracking-wide text-slate-500">Notas del pasajero</p>
               <p className="text-xs text-slate-600">{detail.notes}</p>
             </div>
           )}
           {detail.internalNotes && (
             <div>
-              <p className="text-xs text-slate-400 uppercase tracking-wide mb-0.5">Notas internas</p>
+              <p className="mb-0.5 text-xs uppercase tracking-wide text-slate-500">Notas internas</p>
               <p className="text-xs text-slate-600">{detail.internalNotes}</p>
             </div>
           )}
@@ -193,34 +259,34 @@ function DriverTab({ res, driver, availability }: {
   availability: DriverAvailability | null
 }) {
   if (!res.driver) {
-    return <p className="text-sm text-slate-400 text-center py-4">Sin chofer asignado</p>
+    return <p className="py-4 text-center text-sm text-slate-500">Sin chofer asignado</p>
   }
   if (!driver) {
-    return <p className="text-sm text-slate-400 text-center py-4">Cargando...</p>
+    return <p className="py-4 text-center text-sm text-slate-500">No hay información del chofer disponible.</p>
   }
 
   const days = daysUntil(driver.licenseExpiry)
-  const licenseColor = days === null ? 'text-slate-400'
+  const licenseColor = days === null ? 'text-slate-500'
     : days < 0 ? 'text-red-600' : days < 30 ? 'text-amber-600' : 'text-emerald-600'
   const licenseBg = days === null ? 'bg-slate-100'
     : days < 0 ? 'bg-red-50' : days < 30 ? 'bg-amber-50' : 'bg-emerald-50'
   const licenseLabel = days === null ? 'Sin fecha' : days < 0 ? `Vencida hace ${-days} días` : days < 30 ? `Vence en ${days} días` : `Vigente · vence ${fmt.date(driver.licenseExpiry!)}`
 
   return (
-    <div className="flex gap-6">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(11rem,0.45fr)] lg:gap-6">
       {/* Left: driver info */}
       <div className="flex-1 space-y-3">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <div className="w-9 h-9 rounded-full bg-divoc-navy flex items-center justify-center text-divoc-gold text-sm font-bold shrink-0">
             {fmt.initials(driver.name)}
           </div>
           <div>
             <p className="font-semibold text-divoc-ink text-sm">{driver.name}</p>
-            <p className="text-xs text-slate-400">{MODALITY_LABELS[driver.modality] ?? driver.modality}</p>
+            <p className="text-xs text-slate-500">{MODALITY_LABELS[driver.modality] ?? driver.modality}</p>
           </div>
           {driver.phone && (
             <a href={`tel:${driver.phone}`}
-              className="ml-auto flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-semibold hover:bg-emerald-100 transition">
+              className="flex min-h-10 items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 sm:ml-auto">
               <Phone className="w-3.5 h-3.5" />{driver.phone}
             </a>
           )}
@@ -238,7 +304,7 @@ function DriverTab({ res, driver, availability }: {
         {/* Vehicle */}
         {res.vehicle && (
           <div className="flex items-center gap-2 text-xs text-slate-500">
-            <Car className="w-4 h-4 text-slate-400" />
+            <Car className="w-4 h-4 text-slate-500" />
             <span>{res.vehicle.brand} {res.vehicle.model} · <span className="font-mono font-semibold">{res.vehicle.plate}</span></span>
           </div>
         )}
@@ -246,14 +312,14 @@ function DriverTab({ res, driver, availability }: {
 
       {/* Right: next assignment */}
       {availability?.nextReservation && (
-        <div className="w-44 shrink-0 border-l border-slate-100 pl-4">
-          <p className="text-xs text-slate-400 uppercase tracking-wide mb-1.5 flex items-center gap-1">
+        <div className="border-t border-slate-100 pt-4 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0">
+          <p className="mb-1.5 flex items-center gap-1 text-xs uppercase tracking-wide text-slate-500">
             <Calendar className="w-3 h-3" />Próximo viaje
           </p>
           <p className="text-xs font-mono text-slate-500">{availability.nextReservation.folio}</p>
           <p className="text-xs font-semibold text-divoc-ink mt-0.5">{availability.nextReservation.passengerName}</p>
-          <p className="text-xs text-slate-400 mt-0.5">{fmt.time(availability.nextReservation.scheduledAt)}</p>
-          <p className="text-xs text-slate-400 truncate">{availability.nextReservation.pickup}</p>
+          <p className="mt-0.5 text-xs text-slate-500">{fmt.time(availability.nextReservation.scheduledAt)}</p>
+          <p className="truncate text-xs text-slate-500">{availability.nextReservation.pickup}</p>
         </div>
       )}
     </div>
@@ -302,7 +368,7 @@ function MetricsTab({ res, detail }: { res: ReservationSummary; detail: Reservat
       {/* Puntualidad */}
       {severityConfig && (
         <div>
-          <p className="text-xs text-slate-400 uppercase tracking-wide mb-1">Puntualidad</p>
+          <p className="mb-1 text-xs uppercase tracking-wide text-slate-500">Puntualidad</p>
           <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold ${severityConfig.badge}`}>
             {severity === 'verde' ? <CheckCircle className="w-3 h-3" /> : <AlertTriangle className="w-3 h-3" />}
             {delayMin !== null && delayMin > 0 ? `${severityConfig.label} · ${delayMin} min` : severityConfig.label}
@@ -313,7 +379,7 @@ function MetricsTab({ res, detail }: { res: ReservationSummary; detail: Reservat
       {/* Tiempo en servicio */}
       {res.status === 'in_progress' && elapsed && (
         <div>
-          <p className="text-xs text-slate-400 uppercase tracking-wide mb-1 flex items-center gap-1">
+          <p className="mb-1 flex items-center gap-1 text-xs uppercase tracking-wide text-slate-500">
             <Clock className="w-3 h-3" />En servicio
           </p>
           <p className="text-sm font-bold text-divoc-ink tabular-nums">{elapsed}</p>
@@ -323,21 +389,21 @@ function MetricsTab({ res, detail }: { res: ReservationSummary; detail: Reservat
       {/* Duración total (si completado) */}
       {durationMin !== null && (
         <div>
-          <p className="text-xs text-slate-400 uppercase tracking-wide mb-1">Duración total</p>
+          <p className="mb-1 text-xs uppercase tracking-wide text-slate-500">Duración total</p>
           <p className="text-sm font-bold text-divoc-ink">{Math.floor(durationMin / 60) > 0 ? `${Math.floor(durationMin / 60)}h ` : ''}{durationMin % 60}min</p>
         </div>
       )}
 
       {/* Hora programada */}
       <div>
-        <p className="text-xs text-slate-400 uppercase tracking-wide mb-1">Hora programada</p>
+        <p className="mb-1 text-xs uppercase tracking-wide text-slate-500">Hora programada</p>
         <p className="text-sm font-semibold text-divoc-ink">{fmt.time(res.scheduledAt)}</p>
       </div>
 
       {/* Hora de inicio */}
       {detail?.startedAt && (
         <div>
-          <p className="text-xs text-slate-400 uppercase tracking-wide mb-1">Inició</p>
+          <p className="mb-1 text-xs uppercase tracking-wide text-slate-500">Inició</p>
           <p className="text-sm font-semibold text-divoc-ink">{fmt.time(detail.startedAt)}</p>
         </div>
       )}
@@ -403,7 +469,7 @@ function EventsTab({ res, detail, driver, availability, logs }: {
 
       {/* Timeline */}
       {logs.length === 0 ? (
-        <div className="flex items-center gap-2 text-slate-400 text-xs py-2">
+        <div className="flex items-center gap-2 py-2 text-xs text-slate-500">
           <Info className="w-4 h-4" />Sin eventos registrados para esta reservación
         </div>
       ) : (
@@ -414,7 +480,7 @@ function EventsTab({ res, detail, driver, availability, logs }: {
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-divoc-ink">
                   {ACTION_LABELS[log.type] ?? log.type}
-                  {log.actorName && <span className="font-normal text-slate-400"> · {log.actorName}</span>}
+                  {log.actorName && <span className="font-normal text-slate-500"> · {log.actorName}</span>}
                 </p>
                 {log.type === 'waiting_time_registered' && (
                   <p className="text-xs text-slate-500">
@@ -426,7 +492,7 @@ function EventsTab({ res, detail, driver, availability, logs }: {
                   </p>
                 )}
                 {log.reason && <p className="text-xs text-amber-700">Motivo: {log.reason}</p>}
-                <p className="text-xs text-slate-400">{fmt.datetime(log.createdAt)}</p>
+                <p className="text-xs text-slate-500">{fmt.datetime(log.createdAt)}</p>
               </div>
             </li>
           ))}
@@ -440,69 +506,381 @@ function EventsTab({ res, detail, driver, availability, logs }: {
 
 interface Props {
   reservation: ReservationSummary
+  refreshToken?: string | null
+  onUpdated?: (reservation: ReservationDetail) => void
+  onClose?: () => void
 }
 
-export default function TripDetailPanel({ reservation }: Props) {
+type ResourceKey = 'detail' | 'events' | 'driver' | 'availability'
+
+function resourceError(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? `${fallback}: ${error.message}` : fallback
+}
+
+function TripDetailPanelContent({ reservation, refreshToken, onUpdated, onClose }: Props) {
   const [tab, setTab] = useState(0)
   const [detail, setDetail]           = useState<ReservationDetail | null>(null)
   const [driver, setDriver]           = useState<DriverDetail | null>(null)
   const [availability, setAvail]      = useState<DriverAvailability | null>(null)
   const [logs, setLogs]               = useState<ReservationEvent[]>([])
-  const [loading, setLoading]         = useState(true)
+  const [detailLoading, setDetailLoading] = useState(true)
+  const [eventsLoading, setEventsLoading] = useState(true)
+  const [driverLoading, setDriverLoading] = useState(!!reservation.driver)
+  const [availabilityLoading, setAvailabilityLoading] = useState(!!reservation.driver)
+  const [detailError, setDetailError] = useState('')
+  const [eventsError, setEventsError] = useState('')
+  const [driverError, setDriverError] = useState('')
+  const [availabilityError, setAvailabilityError] = useState('')
+  const [transitioning, setTransitioning] = useState(false)
+  const [transitionError, setTransitionError] = useState('')
+  const selectionGeneration = useRef(0)
+  const previousRefreshToken = useRef(refreshToken)
+  const requestIds = useRef<Record<ResourceKey, number>>({
+    detail: 0,
+    events: 0,
+    driver: 0,
+    availability: 0,
+  })
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    const driverId = reservation.driver?.id
+  const requestIsCurrent = useCallback((resource: ResourceKey, generation: number, requestId: number) => (
+    selectionGeneration.current === generation && requestIds.current[resource] === requestId
+  ), [])
 
-    const [resResult, logsResult, driverResult, availResult] = await Promise.allSettled([
-      api.reservations.get(reservation.id),
-      api.reservations.events(reservation.id),
-      driverId ? api.drivers.get(driverId) : Promise.resolve(null),
-      driverId ? api.drivers.availability(driverId) : Promise.resolve(null),
-    ])
-
-    if (resResult.status === 'fulfilled')    setDetail(resResult.value.reservation)
-    if (logsResult.status === 'fulfilled')   setLogs(logsResult.value.events)
-    if (driverResult.status === 'fulfilled' && driverResult.value) {
-      setDriver((driverResult.value as { driver: DriverDetail }).driver)
+  const loadDetail = useCallback(async (generation: number) => {
+    const requestId = ++requestIds.current.detail
+    setDetailLoading(true)
+    setDetailError('')
+    try {
+      const result = await api.reservations.get(reservation.id)
+      if (requestIsCurrent('detail', generation, requestId)) setDetail(result.reservation)
+      return result
+    } catch (error) {
+      if (requestIsCurrent('detail', generation, requestId)) {
+        setDetailError(resourceError(error, 'No se pudo cargar el detalle del viaje'))
+      }
+      throw error
+    } finally {
+      if (requestIsCurrent('detail', generation, requestId)) setDetailLoading(false)
     }
-    if (availResult.status === 'fulfilled')  setAvail(availResult.value as DriverAvailability | null)
+  }, [requestIsCurrent, reservation.id])
 
-    setLoading(false)
-  }, [reservation.id, reservation.driver?.id])
+  const loadEvents = useCallback(async (generation: number) => {
+    const requestId = ++requestIds.current.events
+    setEventsLoading(true)
+    setEventsError('')
+    try {
+      const result = await api.reservations.events(reservation.id)
+      if (requestIsCurrent('events', generation, requestId)) setLogs(result.events)
+      return result
+    } catch (error) {
+      if (requestIsCurrent('events', generation, requestId)) {
+        setEventsError(resourceError(error, 'No se pudo cargar la bitácora'))
+      }
+      throw error
+    } finally {
+      if (requestIsCurrent('events', generation, requestId)) setEventsLoading(false)
+    }
+  }, [requestIsCurrent, reservation.id])
+
+  const loadDriver = useCallback(async (generation: number) => {
+    const requestId = ++requestIds.current.driver
+    const driverId = reservation.driver?.id
+    if (!driverId) {
+      if (requestIsCurrent('driver', generation, requestId)) {
+        setDriver(null)
+        setDriverError('')
+        setDriverLoading(false)
+      }
+      return null
+    }
+
+    setDriverLoading(true)
+    setDriverError('')
+    try {
+      const result = await api.drivers.get(driverId)
+      if (requestIsCurrent('driver', generation, requestId)) setDriver(result.driver)
+      return result
+    } catch (error) {
+      if (requestIsCurrent('driver', generation, requestId)) {
+        setDriverError(resourceError(error, 'No se pudo cargar el chofer'))
+      }
+      throw error
+    } finally {
+      if (requestIsCurrent('driver', generation, requestId)) setDriverLoading(false)
+    }
+  }, [requestIsCurrent, reservation.driver?.id])
+
+  const loadAvailability = useCallback(async (generation: number) => {
+    const requestId = ++requestIds.current.availability
+    const driverId = reservation.driver?.id
+    if (!driverId) {
+      if (requestIsCurrent('availability', generation, requestId)) {
+        setAvail(null)
+        setAvailabilityError('')
+        setAvailabilityLoading(false)
+      }
+      return null
+    }
+
+    setAvailabilityLoading(true)
+    setAvailabilityError('')
+    try {
+      const result = await api.drivers.availability(driverId)
+      if (requestIsCurrent('availability', generation, requestId)) setAvail(result)
+      return result
+    } catch (error) {
+      if (requestIsCurrent('availability', generation, requestId)) {
+        setAvailabilityError(resourceError(error, 'No se pudo consultar la disponibilidad del chofer'))
+      }
+      throw error
+    } finally {
+      if (requestIsCurrent('availability', generation, requestId)) setAvailabilityLoading(false)
+    }
+  }, [requestIsCurrent, reservation.driver?.id])
 
   useEffect(() => {
-    setDetail(null); setDriver(null); setAvail(null); setLogs([])
+    const generation = ++selectionGeneration.current
+    setDetail(null)
+    setDriver(null)
+    setAvail(null)
+    setLogs([])
+    setDetailError('')
+    setEventsError('')
+    setDriverError('')
+    setAvailabilityError('')
+    setTransitionError('')
+    setTransitioning(false)
     setTab(0)
-    load()
-  }, [load])
+    void Promise.allSettled([
+      loadDetail(generation),
+      loadEvents(generation),
+      loadDriver(generation),
+      loadAvailability(generation),
+    ])
+
+    return () => {
+      if (selectionGeneration.current === generation) selectionGeneration.current += 1
+    }
+  }, [loadAvailability, loadDetail, loadDriver, loadEvents])
+
+  useEffect(() => {
+    if (previousRefreshToken.current === refreshToken) return
+    previousRefreshToken.current = refreshToken
+    if (!refreshToken) return
+
+    const generation = selectionGeneration.current
+    void Promise.allSettled([
+      loadDetail(generation),
+      loadEvents(generation),
+      loadDriver(generation),
+      loadAvailability(generation),
+    ])
+  }, [loadAvailability, loadDetail, loadDriver, loadEvents, refreshToken])
+
+  const effectiveReservation = detail ?? reservation
+  const operationalStatus = effectiveReservation.operationalStatus
+  const nextOperationalStatuses = operationalStatus
+    ? OPERATIONAL_FORWARD_TRANSITIONS[operationalStatus]
+    : []
+  const idBase = `trip-inspector-${reservation.id}`
+
+  async function advanceOperation(nextOperationalStatus: OperationalStatus) {
+    if (transitioning) return
+    const generation = selectionGeneration.current
+    setTransitioning(true)
+    setTransitionError('')
+    try {
+      const result = await api.reservations.operationalStatus(reservation.id, nextOperationalStatus)
+      if (selectionGeneration.current !== generation) return
+      setDetail(result.reservation)
+      onUpdated?.(result.reservation)
+      void Promise.allSettled([
+        loadEvents(generation),
+        loadDriver(generation),
+        loadAvailability(generation),
+      ])
+    } catch (error) {
+      if (selectionGeneration.current === generation) {
+        setTransitionError(resourceError(error, 'No se pudo actualizar el estado operativo'))
+      }
+    } finally {
+      if (selectionGeneration.current === generation) setTransitioning(false)
+    }
+  }
+
+  const retryDetail = () => { void loadDetail(selectionGeneration.current).catch(() => undefined) }
+  const retryEvents = () => { void loadEvents(selectionGeneration.current).catch(() => undefined) }
+  const retryDriver = () => { void loadDriver(selectionGeneration.current).catch(() => undefined) }
+  const retryAvailability = () => { void loadAvailability(selectionGeneration.current).catch(() => undefined) }
 
   return (
-    <div className="flex flex-col border-t border-slate-200 bg-white" style={{ height: '260px' }}>
-      <TabBar active={tab} onChange={setTab} />
+    <section aria-labelledby={`${idBase}-title`} className="flex h-full min-h-0 w-full flex-col overflow-hidden border-t border-slate-200 bg-white lg:border-l lg:border-t-0">
+      <header className="shrink-0 border-b border-slate-200 bg-white p-4">
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 id={`${idBase}-title`} className="font-mono text-sm font-bold text-divoc-ink">
+                {effectiveReservation.folio}
+              </h2>
+              {operationalStatus && (
+                <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${OPERATIONAL_STATUS_CLASSES[operationalStatus]}`}>
+                  {OPERATIONAL_STATUS_LABELS[operationalStatus]}
+                </span>
+              )}
+            </div>
+            <p className="mt-1 truncate text-base font-semibold text-divoc-ink">{effectiveReservation.passengerName}</p>
+            <dl className="mt-2 grid grid-cols-1 gap-x-4 gap-y-1 text-xs sm:grid-cols-2">
+              <div className="flex gap-1.5">
+                <dt className="font-medium text-slate-500">Programado:</dt>
+                <dd className="font-semibold text-divoc-ink">{fmt.date(effectiveReservation.scheduledAt)} · {fmt.time(effectiveReservation.scheduledAt)}</dd>
+              </div>
+              <div className="flex gap-1.5">
+                <dt className="font-medium text-slate-500">Chofer:</dt>
+                <dd className="truncate font-semibold text-divoc-ink">{effectiveReservation.driver?.name ?? 'Sin asignar'}</dd>
+              </div>
+              <div className="flex gap-1.5 sm:col-span-2">
+                <dt className="font-medium text-slate-500">Unidad:</dt>
+                <dd className="truncate font-semibold text-divoc-ink">
+                  {effectiveReservation.vehicle
+                    ? `${effectiveReservation.vehicle.brand} ${effectiveReservation.vehicle.model} · ${effectiveReservation.vehicle.plate}`
+                    : 'Sin asignar'}
+                </dd>
+              </div>
+            </dl>
+          </div>
 
-      <div className="flex-1 overflow-y-auto px-5 py-3">
-        {loading ? (
-          <div className="space-y-2 animate-pulse">
-            {[70, 50, 85, 60].map((w, i) => (
-              <div key={i} className="h-3 bg-slate-200 rounded" style={{ width: `${w}%` }} />
+          <div className="flex flex-col gap-2 sm:flex-row xl:max-w-xs xl:flex-wrap xl:justify-end">
+            {onClose && (
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Cerrar detalle de la operación"
+                /* Icon-only control: the border is its only visual boundary, so it needs the
+                   3:1 of SC 1.4.11 — `line-control` is 4.76:1 on white, `slate-300` was 1.48:1. */
+                className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-line-control bg-white text-slate-600 transition hover:bg-slate-50 hover:text-divoc-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
+            <Link
+              to={`/reservaciones?open=${encodeURIComponent(reservation.id)}`}
+              className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-divoc-navy transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
+            >
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              Abrir expediente
+            </Link>
+            {nextOperationalStatuses.map(nextOperationalStatus => (
+              <button
+                key={nextOperationalStatus}
+                type="button"
+                onClick={() => { void advanceOperation(nextOperationalStatus) }}
+                disabled={transitioning}
+                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-divoc-navy px-3 py-2 text-xs font-semibold text-white transition hover:bg-divoc-navy-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {transitioning
+                  ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  : <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />}
+                {transitioning ? 'Actualizando…' : `Avanzar a ${OPERATIONAL_STATUS_LABELS[nextOperationalStatus]}`}
+              </button>
             ))}
           </div>
-        ) : (
-          <>
-            {tab === 0 && (
+        </div>
+        {transitionError && <div role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-800">{transitionError}</div>}
+      </header>
+
+      <TabBar active={tab} onChange={setTab} idBase={idBase} />
+
+      <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
+        <div
+          id={`${idBase}-panel-0`}
+          role="tabpanel"
+          aria-labelledby={`${idBase}-tab-0`}
+          tabIndex={0}
+          hidden={tab !== 0}
+          className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
+        >
+          <div className="space-y-3">
+            {detailLoading && !detail && <SectionSkeleton label="el detalle del viaje" />}
+            {detailError && <SectionError message={detailError} onRetry={retryDetail} />}
+            {(!detailLoading || detail) && (
               <TripDetailsTab
-                res={reservation}
+                res={effectiveReservation}
                 detail={detail}
                 onAuthorized={(amount, at, by) => setDetail(d => d ? { ...d, authorizedAmount: amount, authorizedAt: at, authorizedBy: by } : d)}
               />
             )}
-            {tab === 1 && <DriverTab res={reservation} driver={driver} availability={availability} />}
-            {tab === 2 && <MetricsTab res={reservation} detail={detail} />}
-            {tab === 3 && <EventsTab res={reservation} detail={detail} driver={driver} availability={availability} logs={logs} />}
-          </>
-        )}
+          </div>
+        </div>
+
+        <div
+          id={`${idBase}-panel-1`}
+          role="tabpanel"
+          aria-labelledby={`${idBase}-tab-1`}
+          tabIndex={0}
+          hidden={tab !== 1}
+          className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
+        >
+          <div className="space-y-3">
+            {driverError && <SectionError message={driverError} onRetry={retryDriver} />}
+            {availabilityError && <SectionError message={availabilityError} onRetry={retryAvailability} />}
+            {driverLoading && !driver
+              ? <SectionSkeleton label="el chofer" />
+              : <DriverTab res={effectiveReservation} driver={driver} availability={availability} />}
+            {availabilityLoading && driver && (
+              <p role="status" className="text-xs font-medium text-slate-500">Consultando la próxima asignación…</p>
+            )}
+          </div>
+        </div>
+
+        <div
+          id={`${idBase}-panel-2`}
+          role="tabpanel"
+          aria-labelledby={`${idBase}-tab-2`}
+          tabIndex={0}
+          hidden={tab !== 2}
+          className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
+        >
+          <div className="space-y-3">
+            {detailError && <SectionError message={detailError} onRetry={retryDetail} />}
+            {detailLoading && !detail
+              ? <SectionSkeleton label="las métricas" />
+              : <MetricsTab res={effectiveReservation} detail={detail} />}
+          </div>
+        </div>
+
+        <div
+          id={`${idBase}-panel-3`}
+          role="tabpanel"
+          aria-labelledby={`${idBase}-tab-3`}
+          tabIndex={0}
+          hidden={tab !== 3}
+          className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
+        >
+          <div className="space-y-3">
+            {detailError && <SectionError message={detailError} onRetry={retryDetail} />}
+            {driverError && <SectionError message={driverError} onRetry={retryDriver} />}
+            {availabilityError && <SectionError message={availabilityError} onRetry={retryAvailability} />}
+            {eventsError && <SectionError message={eventsError} onRetry={retryEvents} />}
+            {eventsLoading
+              ? <SectionSkeleton label="la bitácora" />
+              : !eventsError && (
+                <EventsTab
+                  res={effectiveReservation}
+                  detail={detail}
+                  driver={driver}
+                  availability={availability}
+                  logs={logs}
+                />
+              )}
+          </div>
+        </div>
       </div>
-    </div>
+    </section>
   )
+}
+
+export default function TripDetailPanel(props: Props) {
+  // The keyed boundary resets all visual and request state before a newly
+  // selected reservation can paint, while generation guards protect late I/O.
+  return <TripDetailPanelContent key={props.reservation.id} {...props} />
 }

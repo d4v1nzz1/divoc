@@ -4,6 +4,7 @@ vi.mock('@divoc/db', () => ({
   prisma: {
     user: { findUnique: vi.fn() },
     reservation: { findMany: vi.fn(), findFirst: vi.fn() },
+    driver: { update: vi.fn() },
     reservationEvent: { findFirst: vi.fn() },
     reservationStop: { findFirst: vi.fn(), update: vi.fn() },
     auditLog: { create: vi.fn() },
@@ -27,6 +28,7 @@ import {
   getMyTrip,
   getMyTrips,
   recordFirstPassengerContact,
+  updateMyLocation,
   updateMyTripStop,
 } from './driver-portal.service'
 
@@ -95,6 +97,32 @@ describe('driver-portal.service', () => {
       'reservation:first_passenger_contact',
       expect.objectContaining({ reservationId: 'res-1' }),
     )
+  })
+
+  it('persists and emits the same server timestamp for a driver location', async () => {
+    const reportedAt = new Date('2026-08-05T18:30:00.000Z')
+    vi.useFakeTimers()
+    vi.setSystemTime(reportedAt)
+
+    try {
+      vi.mocked(prisma.user.findUnique).mockResolvedValue({ driverId: 'driver-1', email: 'x@x.com' } as never)
+      vi.mocked(prisma.driver.update).mockResolvedValue({ id: 'driver-1' } as never)
+
+      await updateMyLocation('user-1', { lat: 31.755, lng: -106.485 })
+
+      expect(prisma.driver.update).toHaveBeenCalledWith({
+        where: { id: 'driver-1' },
+        data: { lastLat: 31.755, lastLng: -106.485, lastLocationAt: reportedAt },
+      })
+      expect(emitToOps).toHaveBeenCalledWith('driver:location', {
+        driverId: 'driver-1',
+        lat: 31.755,
+        lng: -106.485,
+        reportedAt: reportedAt.toISOString(),
+      })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('enforces stop order on a multi-stop trip', async () => {

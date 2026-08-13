@@ -8,6 +8,7 @@ vi.mock('@divoc/db', () => ({
     reservation: { findMany: vi.fn(), findFirst: vi.fn(), count: vi.fn() },
     itinerary: { create: vi.fn() },
     serviceNote: { findMany: vi.fn(), count: vi.fn() },
+    tariffRate: { findUnique: vi.fn() },
     passenger: { findUnique: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), count: vi.fn(), create: vi.fn(), update: vi.fn() },
     auditLog: { create: vi.fn() },
     $transaction: vi.fn(),
@@ -31,6 +32,13 @@ vi.mock('./reservations.service', () => ({
   ]),
 }))
 
+vi.mock('./geocoding-verification.service', () => ({
+  verifyGeocodingSelection: vi.fn((input: { placeId?: string; countryCode?: 'MX' | 'US'; verificationToken?: string }) =>
+    input.verificationToken && input.placeId && input.countryCode
+      ? { placeId: input.placeId, countryCode: input.countryCode }
+      : null),
+}))
+
 import { prisma } from '@divoc/db'
 import { emitDashboardUpdate, emitToOps } from '../realtime/socket'
 import { createReservationsBulk } from './reservations.service'
@@ -50,6 +58,7 @@ import {
 describe('client-portal.service', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(prisma.tariffRate.findUnique).mockReset()
     vi.mocked(prisma.serviceNote.findMany).mockResolvedValue([] as never)
   })
 
@@ -127,7 +136,12 @@ describe('client-portal.service', () => {
   })
 
   it('creates a booking under the client, then notifies ops and dashboard', async () => {
-    vi.mocked(prisma.user.findUnique).mockResolvedValue({ clientId: 'client-1' } as never)
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      clientId: 'client-1', client: { rateGroupId: 'rate-group-1' },
+    } as never)
+    vi.mocked(prisma.tariffRate.findUnique)
+      .mockResolvedValueOnce({ id: 'base-rate', amount: 900 } as never)
+      .mockResolvedValueOnce({ id: 'waiting-rate', amount: 50 } as never)
     const created = { id: 'res-1', folio: 'DIV-1', status: 'pending', scheduledAt: new Date() }
     const notificationCreate = vi.fn().mockResolvedValue({
       id: 'notification-1', type: 'client_service_request', status: 'pending',
@@ -216,7 +230,13 @@ describe('client-portal.service', () => {
   })
 
   it('creates an itinerary booking with a scoped manifest and assigned passenger keys', async () => {
-    vi.mocked(prisma.user.findUnique).mockResolvedValue({ clientId: 'client-1' } as never)
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      clientId: 'client-1',
+      client: { rateGroupId: 'rate-group-1' },
+    } as never)
+    vi.mocked(prisma.tariffRate.findUnique)
+      .mockResolvedValueOnce({ id: 'base-rate', amount: 825, updatedAt: new Date('2026-01-01') } as never)
+      .mockResolvedValueOnce({ id: 'waiting-rate', amount: 125, updatedAt: new Date('2026-01-01') } as never)
     vi.mocked(prisma.passenger.findMany).mockResolvedValue([{
       id: 'passenger-1',
       name: 'Ana Directorio',
@@ -233,14 +253,24 @@ describe('client-portal.service', () => {
         {
           passengerKeys: ['p1', 'p2'],
           pickup: 'Hotel',
+          pickupLat: 31.6,
+          pickupLng: -106.4,
           dropoff: 'Aeropuerto',
+          dropoffLat: 31.8,
+          dropoffLng: -106.3,
           scheduledAt: new Date().toISOString(),
           passengers: 2,
           luggage: 1,
           category: 'disposicion',
           dispositionHours: 8,
           waitingHours: 1,
-          budgetAmount: 900,
+          requestedVehicleClass: 'sedan',
+          pickupCountryCode: 'MX',
+          pickupPlaceId: 'pickup-place',
+          pickupVerificationToken: 'pickup-token',
+          dropoffCountryCode: 'US',
+          dropoffPlaceId: 'dropoff-place',
+          dropoffVerificationToken: 'dropoff-token',
         },
       ],
     }, '1.2.3.4')
@@ -268,7 +298,12 @@ describe('client-portal.service', () => {
             category: 'disposicion',
             dispositionHours: 8,
             waitingHours: 1,
-            budgetAmount: 900,
+            budgetAmount: 950,
+            pricingMetadata: expect.objectContaining({
+              status: 'calculated',
+              baseTariffRateId: 'base-rate',
+              waitingTariffRateId: 'waiting-rate',
+            }),
           }),
         ],
       }),
@@ -321,7 +356,6 @@ describe('client-portal.service', () => {
 
   it.each([
     ['waitingHours', 49],
-    ['budgetAmount', 1000000],
   ] as const)('rejects an itinerary booking when %s is outside the client contract', async (field, value) => {
     await expect(createMyItineraryBooking('user-1', {
       passengers: [

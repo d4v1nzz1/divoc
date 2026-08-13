@@ -7,6 +7,12 @@ import { createReservationsBulk } from './reservations.service'
 import { passengerDetailSelect, passengerSummarySelect, writeAuditLog } from './passengers.service'
 import { acceptServiceQuoteForClient, serializeServiceQuote } from './service-quotes.service'
 import { createClientServiceRequestNotification } from './client-service-request-notifications.service'
+import {
+  priceClientRequestSegment,
+  type ClientCountryCode,
+} from './client-request-pricing.service'
+import type { RateVehicleClass } from '@divoc/shared-types'
+import { verifyGeocodingSelection } from './geocoding-verification.service'
 
 interface ClientItineraryPassengerInput {
   key: string
@@ -31,7 +37,13 @@ interface ClientItineraryReservationInput {
   category?: string
   dispositionHours?: 8 | 12 | null
   waitingHours?: number | null
-  budgetAmount?: number
+  requestedVehicleClass?: RateVehicleClass
+  pickupCountryCode?: ClientCountryCode | null
+  pickupPlaceId?: string | null
+  pickupVerificationToken?: string | null
+  dropoffCountryCode?: ClientCountryCode | null
+  dropoffPlaceId?: string | null
+  dropoffVerificationToken?: string | null
 }
 
 interface ClientItineraryBookingInput {
@@ -60,9 +72,6 @@ function validateClientItineraryBooking(data: ClientItineraryBookingInput) {
     }
     if (reservation.waitingHours != null && (!Number.isFinite(reservation.waitingHours) || reservation.waitingHours < 0 || reservation.waitingHours > 48)) {
       throw badClientBookingRequest('waitingHours must be between 0 and 48')
-    }
-    if (reservation.budgetAmount != null && (!Number.isFinite(reservation.budgetAmount) || reservation.budgetAmount < 0 || reservation.budgetAmount > 999999.99)) {
-      throw badClientBookingRequest('budgetAmount must be between 0 and 999999.99')
     }
   }
 }
@@ -692,7 +701,7 @@ export async function createMyItineraryBooking(
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { clientId: true },
+    select: { clientId: true, client: { select: { rateGroupId: true } } },
   })
   if (!user?.clientId) return null
   const clientId = user.clientId
@@ -724,9 +733,41 @@ export async function createMyItineraryBooking(
     }
   })
 
+  const pricedReservations = await Promise.all(data.reservations.map(async reservation => {
+    const pickup = verifyGeocodingSelection({
+      label: reservation.pickup,
+      lat: reservation.pickupLat,
+      lng: reservation.pickupLng,
+      placeId: reservation.pickupPlaceId,
+      countryCode: reservation.pickupCountryCode,
+      verificationToken: reservation.pickupVerificationToken,
+    })
+    const dropoff = verifyGeocodingSelection({
+      label: reservation.dropoff,
+      lat: reservation.dropoffLat,
+      lng: reservation.dropoffLng,
+      placeId: reservation.dropoffPlaceId,
+      countryCode: reservation.dropoffCountryCode,
+      verificationToken: reservation.dropoffVerificationToken,
+    })
+    const verifiedLocations = pickup && dropoff
+    const pricing = await priceClientRequestSegment({
+      rateGroupId: user.client?.rateGroupId ?? null,
+      requestedVehicleClass: reservation.requestedVehicleClass,
+      pickupCountryCode: verifiedLocations ? pickup.countryCode : undefined,
+      pickupPlaceId: verifiedLocations ? pickup.placeId : undefined,
+      dropoffCountryCode: verifiedLocations ? dropoff.countryCode : undefined,
+      dropoffPlaceId: verifiedLocations ? dropoff.placeId : undefined,
+      requestedCategory: verifiedLocations ? reservation.category as never : undefined,
+      dispositionHours: reservation.dispositionHours,
+      waitingHours: reservation.waitingHours,
+    })
+    return { reservation, pricing, pickup: verifiedLocations ? pickup : null, dropoff: verifiedLocations ? dropoff : null }
+  }))
+
   const reservations = await createReservationsBulk({
     passengers,
-    reservations: data.reservations.map(reservation => ({
+    reservations: pricedReservations.map(({ reservation, pricing, pickup, dropoff }) => ({
       passengerName: passengers.find(passenger => passenger.key === reservation.passengerKeys[0])?.name ?? passengers[0]!.name,
       pickup: reservation.pickup,
       pickupLat: reservation.pickupLat ?? undefined,
@@ -734,6 +775,10 @@ export async function createMyItineraryBooking(
       dropoff: reservation.dropoff,
       dropoffLat: reservation.dropoffLat ?? undefined,
       dropoffLng: reservation.dropoffLng ?? undefined,
+      pickupPlaceId: pickup?.placeId,
+      pickupCountryCode: pickup?.countryCode,
+      dropoffPlaceId: dropoff?.placeId,
+      dropoffCountryCode: dropoff?.countryCode,
       scheduledAt: reservation.scheduledAt,
       passengers: reservation.passengers,
       luggage: reservation.luggage ?? 0,
@@ -741,12 +786,16 @@ export async function createMyItineraryBooking(
       channel: 'web',
       clientId,
       passengerKeys: reservation.passengerKeys,
-      category: reservation.category as never,
+      category: pricing.category,
       dispositionHours: reservation.dispositionHours ?? undefined,
       waitingHours: reservation.waitingHours ?? undefined,
       paymentType: 'cxc',
       isMultiDay: false,
-      budgetAmount: reservation.budgetAmount,
+      budgetAmount: pricing.budgetAmount,
+      pricingStatus: pricing.metadata.status === 'calculated' ? 'calculated' : 'requires_review',
+      pricingSnapshot: pricing.metadata,
+      requestedVehicleClass: reservation.requestedVehicleClass,
+      pricingMetadata: pricing.metadata,
     })),
   }, userId, ip, 'client')
 

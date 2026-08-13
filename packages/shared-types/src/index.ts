@@ -107,6 +107,29 @@ export const TRIP_CATEGORIES = [
 ] as const
 export type TripCategory = (typeof TRIP_CATEGORIES)[number]
 
+// Categories that may be selected for new bookings. The complete catalog is
+// intentionally kept above so historical reservations remain readable.
+export const BOOKABLE_TRIP_CATEGORIES = [
+  'local',
+  'cruce',
+  'local_el_paso',
+  'disposicion',
+  'cruce_express',
+] as const satisfies readonly TripCategory[]
+export type BookableTripCategory = (typeof BOOKABLE_TRIP_CATEGORIES)[number]
+
+export const LOCATION_COUNTRY_CODES = ['MX', 'US'] as const
+export type LocationCountryCode = (typeof LOCATION_COUNTRY_CODES)[number]
+
+export function inferGeographicTripCategory(
+  pickupCountryCode: LocationCountryCode | null | undefined,
+  dropoffCountryCode: LocationCountryCode | null | undefined,
+): Extract<TripCategory, 'local' | 'cruce' | 'local_el_paso'> | null {
+  if (!pickupCountryCode || !dropoffCountryCode) return null
+  if (pickupCountryCode !== dropoffCountryCode) return 'cruce'
+  return pickupCountryCode === 'MX' ? 'local' : 'local_el_paso'
+}
+
 export const TRIP_CATEGORY_LABELS: Record<TripCategory, string> = {
   local: 'Local',
   cruce: 'Cruce',
@@ -163,9 +186,15 @@ export const publicBookingSchema = z.object({
   pickup: z.string().min(3).max(500),
   pickupLat: z.number().min(-90).max(90).nullable().optional(),
   pickupLng: z.number().min(-180).max(180).nullable().optional(),
+  pickupCountryCode: z.enum(LOCATION_COUNTRY_CODES).nullable().optional(),
+  pickupPlaceId: z.string().min(1).max(255).nullable().optional(),
+  pickupVerificationToken: z.string().min(1).max(4000).nullable().optional(),
   dropoff: z.string().min(3).max(500),
   dropoffLat: z.number().min(-90).max(90).nullable().optional(),
   dropoffLng: z.number().min(-180).max(180).nullable().optional(),
+  dropoffCountryCode: z.enum(LOCATION_COUNTRY_CODES).nullable().optional(),
+  dropoffPlaceId: z.string().min(1).max(255).nullable().optional(),
+  dropoffVerificationToken: z.string().min(1).max(4000).nullable().optional(),
   scheduledAt: z.string().datetime(),
   passengers: z.number().int().min(1).max(20).default(1),
   luggage: z.number().int().min(0).max(20).default(0),
@@ -180,6 +209,7 @@ export const createReservationSchema = publicBookingSchema.extend({
   passengerId: z.string().uuid().optional(),
   internalNotes: z.string().max(2000).optional(),
   category: z.enum(TRIP_CATEGORIES).optional(),
+  requestedVehicleClass: z.enum(['sedan', 'suv', 'suv_blindada', 'van_s', 'van_m', 'van_l']).optional(),
   dispositionHours: z.union([z.literal(8), z.literal(12)]).nullable().optional(),
   waitingHours: z.number().min(0).max(48).nullable().optional(),
   paymentType: z.enum(PAYMENT_TYPES).default('cxc'),
@@ -1440,7 +1470,12 @@ export type ChangeRequestPayload = z.infer<typeof changeRequestSchema>
 // OPS NOTIFICATIONS
 // ============================================================
 
-export const NOTIFICATION_TYPES = ['credit_limit_exceeded', 'passenger_change_request', 'client_service_request'] as const
+export const NOTIFICATION_TYPES = [
+  'credit_limit_exceeded',
+  'passenger_change_request',
+  'client_service_request',
+  'service_quote_accepted',
+] as const
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number]
 export const NOTIFICATION_STATUSES = ['pending', 'in_progress', 'resolved'] as const
 export type NotificationStatus = (typeof NOTIFICATION_STATUSES)[number]

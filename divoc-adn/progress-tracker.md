@@ -902,6 +902,26 @@ tabs reemplaza el popup centrado, solo en Reservaciones.
 - [x] Verificación limpia: 215 pruebas del API, `pnpm typecheck` en los 9
   workspaces y build de producción de `divoc-ops`.
 
+### 2026-08-05 — Consola operativa `/operaciones`
+
+- [x] Auditoría crítica y revisión cruzada frontend completadas; los hallazgos P0 se
+  trataron como hipótesis verificables y fueron contrastados contra el código.
+- [x] La vista dejó de inventar coordenadas: sin geocodificación válida, la ubicación
+  permanece desconocida y el mapa no fabrica vehículos ni puntos en Monterrey.
+- [x] GPS persistido y realtime incluyen la misma hora del servidor. La UI clasifica
+  `live` (≤60 s), última ubicación (≤5 min) y expirado; un punto viejo nunca dice “en vivo”.
+- [x] Nueva cola operativa con `assigned` + `in_progress`, paginación exhaustiva,
+  búsqueda, filtros, selección explícita y orden estable.
+- [x] Feed realtime con listeners de referencia exacta, reconciliación al reconectar,
+  polling solo sin socket, snapshot preservado y refrescos concurrentes coalescidos.
+- [x] Mapa centrado en Juárez–El Paso con selección sincronizada, `fitBounds` no invasivo,
+  control para volver a la frontera, referencias honestas y fallback visible de tiles.
+- [x] Inspector responsive con protección A→B, errores/reintentos por recurso, tabs APG,
+  resumen crítico, cierre, acceso al expediente y siguiente transición segura.
+- [x] TopBar restaurado; layout validado visualmente con datos demo a 1440 px y 768 px.
+- [x] Verificación: 9 pruebas de `driver-portal.service`, typecheck de `divoc-ops`,
+  build Vite de producción y `git diff --check` limpios.
+
 ## Open Questions
 
 - **Brand palette:** Janeth has not delivered logo or definitive color palette.
@@ -948,7 +968,7 @@ tabs reemplaza el popup centrado, solo en Reservaciones.
 ## Architecture Decisions
 
 - **Stack E Soberano locked by CO-001:** React 18 + Vite + TS + Tailwind /
-  Node 22 + Fastify 5 + Prisma 5 + PostgreSQL 17 / Docker + Caddy.
+  Node 22.23.2 + Fastify 5 + Prisma 5 + PostgreSQL 17 / Docker + Caddy.
   No deviations without signed Change Order.
 - **No shadcn/ui:** Custom component package (`packages/ui`) - no external style lock-in,
   lean bundle for 6-year maintenance horizon.

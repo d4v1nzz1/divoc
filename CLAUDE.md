@@ -29,7 +29,7 @@ Todo vive en `divoc-adn/`. Leer en este orden:
 ## Stack tecnológico (NO NEGOCIABLE — aprobado por Change Order CO-001)
 
 - **Frontend:** React 18 + Vite + TypeScript + Tailwind CSS
-- **Backend:** Node.js 22 LTS + Fastify + TypeScript
+- **Backend:** Node.js 22.23.2 + Fastify + TypeScript
 - **ORM:** Prisma 5
 - **DB:** PostgreSQL 17
 - **Auth:** JWT con refresh + Argon2

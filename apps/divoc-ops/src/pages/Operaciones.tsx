@@ -1,136 +1,137 @@
-import { useEffect, useState, useCallback } from 'react'
-import { ChevronDown } from 'lucide-react'
-import StatusBadge from '@/components/ui/StatusBadge'
-import Spinner from '@/components/ui/Spinner'
+import { useEffect, useState } from 'react'
+import { List, Map, RefreshCw, Wifi, WifiOff } from 'lucide-react'
+import TopBar from '@/components/layout/TopBar'
 import OperationsMap from '@/components/map/OperationsMap'
 import TripDetailPanel from '@/components/map/TripDetailPanel'
-import { api } from '@/lib/api'
-import { OPERATIONAL_STATUS_CLASSES, OPERATIONAL_STATUS_LABELS } from '@/lib/operational'
-import type { ReservationSummary, Paginated } from '@/types'
-import { useOpsSocket } from '@/contexts/RealtimeContext'
+import OperationsQueue from '@/components/operations/OperationsQueue'
+import { useOperationsBoard } from '@/hooks/useOperationsBoard'
+
+type CompactView = 'queue' | 'map'
+
+function syncLabel(value: string | null): string {
+  if (!value) return 'Sin sincronizar'
+  return `Actualizado ${new Intl.DateTimeFormat('es-MX', {
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+  }).format(new Date(value))}`
+}
 
 export default function Operaciones() {
-  const socket = useOpsSocket()
-  const [result, setResult]         = useState<Paginated<ReservationSummary> | null>(null)
-  const [loading, setLoading]       = useState(true)
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [live, setLive]             = useState(false)
-  const [driverLocations, setDriverLocations] = useState<Record<string, [number, number]>>({})
-
-  const load = useCallback(() => {
-    api.reservations.list({ status: 'in_progress', limit: 50 })
-      .then(r => {
-        setResult(r)
-        setLoading(false)
-        setSelectedId(prev => {
-          const ids = r.data.map(x => x.id)
-          if (prev && ids.includes(prev)) return prev
-          return r.data[0]?.id ?? null
-        })
-      })
-      .catch(() => setLoading(false))
-  }, [])
+  const [compactView, setCompactView] = useState<CompactView>('queue')
+  const board = useOperationsBoard()
+  const selected = board.reservations.find(reservation => reservation.id === selectedId) ?? null
 
   useEffect(() => {
-    load()
-    const interval = setInterval(load, 15_000)
-    return () => clearInterval(interval)
-  }, [load])
-
-  useEffect(() => {
-    if (!socket) return
-    setLive(socket.connected)
-    socket.on('connect',    () => setLive(true))
-    socket.on('disconnect', () => setLive(false))
-    socket.on('reservation:status_changed', load)
-    socket.on('reservation:operational_status_changed', load)
-    socket.on('reservation:created',        load)
-    socket.on('driver:location', (payload: { driverId: string; lat: number; lng: number }) => {
-      setDriverLocations(prev => ({ ...prev, [payload.driverId]: [payload.lat, payload.lng] }))
-    })
-    return () => {
-      socket.off('connect')
-      socket.off('disconnect')
-      socket.off('reservation:status_changed', load)
-      socket.off('reservation:operational_status_changed', load)
-      socket.off('reservation:created', load)
-      socket.off('driver:location')
+    if (selectedId && !board.reservations.some(reservation => reservation.id === selectedId)) {
+      setSelectedId(null)
     }
-  }, [load, socket])
+  }, [board.reservations, selectedId])
 
-  const active   = result?.data ?? []
-  const selected = active.find(r => r.id === selectedId) ?? null
+  function selectOperation(id: string) {
+    setSelectedId(id)
+    setCompactView('map')
+  }
 
   return (
-    <div className="flex flex-col flex-1 overflow-hidden">
-
-      {/* ── Mapa — ocupa todo el ancho, crece con flex-1 ── */}
-      <div className="flex-1 relative min-h-0">
-        <OperationsMap
-          reservations={active}
-          selectedId={selectedId}
-          onSelect={setSelectedId}
-          driverLocations={driverLocations}
-        />
-        <div className="absolute bottom-4 right-4 z-[1000] bg-white/90 backdrop-blur-sm rounded-xl px-3 py-2 shadow-lux text-xs text-slate-500 flex items-center gap-2">
-          <span className={`w-2 h-2 rounded-full ${Object.keys(driverLocations).length > 0 ? 'bg-emerald-400' : 'bg-slate-300'}`} />
-          {Object.keys(driverLocations).length > 0
-            ? 'Posición GPS en vivo del chofer'
-            : 'Posición aproximada (origen/destino) · GPS en vivo cuando el chofer comparta ubicación'}
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-slate-100">
+      <TopBar title="Operaciones" subtitle="Seguimiento operativo en Ciudad Juárez y El Paso">
+        <div className="hidden items-center gap-2 xl:flex" aria-live="polite">
+          <span className="rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700">
+            {board.reservations.length} servicios
+          </span>
+          <span className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold ${board.connected ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'}`}>
+            {board.connected ? <Wifi className="h-3.5 w-3.5" aria-hidden="true" /> : <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />}
+            {board.connected ? 'En vivo' : 'Actualización periódica'}
+          </span>
+          <span className="text-xs text-slate-500">{board.refreshing ? 'Actualizando…' : syncLabel(board.lastSuccessfulSync)}</span>
+          <button
+            type="button"
+            onClick={() => { void board.refresh() }}
+            disabled={board.refreshing}
+            aria-label="Actualizar operaciones"
+            className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:text-divoc-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-divoc-navy disabled:opacity-50"
+          >
+            <RefreshCw className={`h-4 w-4 ${board.refreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
+          </button>
         </div>
+      </TopBar>
+
+      <div className="flex min-h-11 shrink-0 items-center gap-2 border-b border-slate-200 bg-white px-3 xl:hidden" aria-live="polite">
+        <span className="shrink-0 text-xs font-semibold text-slate-700">{board.reservations.length} servicios</span>
+        <span className={`inline-flex shrink-0 items-center gap-1 text-xs font-semibold ${board.connected ? 'text-emerald-700' : 'text-amber-700'}`}>
+          {board.connected ? <Wifi className="h-3.5 w-3.5" aria-hidden="true" /> : <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />}
+          {board.connected ? 'En vivo' : 'Actualización periódica'}
+        </span>
+        <span className="min-w-0 flex-1 truncate text-right text-xs text-slate-500">
+          {board.refreshing ? 'Actualizando…' : syncLabel(board.lastSuccessfulSync)}
+        </span>
+        <button
+          type="button"
+          onClick={() => { void board.refresh() }}
+          disabled={board.refreshing}
+          aria-label="Actualizar operaciones"
+          className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-lg text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-divoc-navy disabled:opacity-50"
+        >
+          <RefreshCw className={`h-4 w-4 ${board.refreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
+        </button>
       </div>
 
-      {/* ── Barra de control horizontal (rosa → navy) ── */}
-      <div className="bg-divoc-navy px-4 py-2.5 flex items-center gap-4 shrink-0 border-t border-divoc-navy-3">
-        <p className="text-xs font-semibold uppercase tracking-widest text-divoc-gold shrink-0">
-          Operaciones en curso
-        </p>
+      <div className="flex shrink-0 items-center gap-2 border-b border-slate-200 bg-white p-2 lg:hidden" aria-label="Vista de operaciones">
+        <button
+          type="button"
+          onClick={() => setCompactView('queue')}
+          aria-pressed={compactView === 'queue'}
+          className={`inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-divoc-navy ${compactView === 'queue' ? 'bg-divoc-navy text-white' : 'bg-slate-100 text-slate-600'}`}
+        >
+          <List className="h-4 w-4" aria-hidden="true" />Cola ({board.reservations.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setCompactView('map')}
+          aria-pressed={compactView === 'map'}
+          className={`inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-divoc-navy ${compactView === 'map' ? 'bg-divoc-navy text-white' : 'bg-slate-100 text-slate-600'}`}
+        >
+          <Map className="h-4 w-4" aria-hidden="true" />Mapa
+        </button>
+      </div>
 
-        {loading ? (
-          <Spinner className="!w-4 !h-4 border-divoc-gold" />
-        ) : active.length === 0 ? (
-          <p className="text-xs text-slate-400">Sin servicios activos</p>
-        ) : (
-          <div className="relative w-72">
-            <select
-              value={selectedId ?? ''}
-              onChange={e => setSelectedId(e.target.value)}
-              className="w-full appearance-none bg-white/10 text-white text-sm rounded-lg px-3 py-1.5 pr-8 border border-white/20 focus:outline-none focus:ring-2 focus:ring-divoc-gold cursor-pointer"
-            >
-              {active.map(r => (
-                <option key={r.id} value={r.id} className="bg-divoc-navy text-white">
-                  {r.folio} — {r.passengerName}
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-white/60 pointer-events-none" />
-          </div>
-        )}
+      <main className="relative grid min-h-0 flex-1 lg:grid-cols-[20rem_minmax(0,1fr)] 2xl:grid-cols-[21rem_minmax(0,1fr)_25rem]">
+        <div className={`${compactView === 'queue' ? 'flex' : 'hidden'} min-h-0 border-r border-slate-200 lg:flex`}>
+          <OperationsQueue
+            reservations={board.reservations}
+            selectedId={selectedId}
+            onSelect={selectOperation}
+            driverLocations={board.driverLocations}
+            now={board.now}
+            loading={board.loading}
+            refreshing={board.refreshing}
+            error={board.error}
+            onRetry={() => { void board.refresh() }}
+          />
+        </div>
+
+        <div className={`${compactView === 'map' ? 'block' : 'hidden'} min-h-0 bg-slate-200 lg:block ${selected ? '' : '2xl:col-span-2'}`}>
+          <OperationsMap
+            reservations={board.reservations}
+            selectedId={selectedId}
+            onSelect={selectOperation}
+            driverLocations={board.driverLocations}
+            now={board.now}
+          />
+        </div>
 
         {selected && (
-          <>
-            <span className="font-mono text-xs text-white/40 ml-1">{selected.folio}</span>
-            <StatusBadge status={selected.status} />
-            {selected.operationalStatus && (
-              <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${OPERATIONAL_STATUS_CLASSES[selected.operationalStatus]}`}>
-                {OPERATIONAL_STATUS_LABELS[selected.operationalStatus]}
-              </span>
-            )}
-          </>
+          <aside className="absolute bottom-2 left-2 right-2 z-[1200] flex max-h-[55dvh] min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl lg:left-[20.5rem] 2xl:static 2xl:z-auto 2xl:max-h-none 2xl:rounded-none 2xl:border-0 2xl:shadow-none">
+            <TripDetailPanel
+              key={selected.id}
+              reservation={selected}
+              refreshToken={board.lastSuccessfulSync}
+              onUpdated={() => { void board.refresh() }}
+              onClose={() => setSelectedId(null)}
+            />
+          </aside>
         )}
-
-        <div className="ml-auto flex items-center gap-1.5">
-          <span className={`w-2 h-2 rounded-full ${live ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}`} />
-          <span className={`text-xs font-medium ${live ? 'text-emerald-400' : 'text-slate-400'}`}>
-            {live ? 'En vivo' : 'Polling'}
-          </span>
-          <span className="text-xs text-slate-500 ml-1">· cada 15s</span>
-        </div>
-      </div>
-
-      {/* ── Panel de detalle con tabs — ancho completo ── */}
-      {selected && <TripDetailPanel reservation={selected} />}
-
+      </main>
     </div>
   )
 }

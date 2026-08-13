@@ -287,10 +287,22 @@ enum RateServiceType {
   disposicion_waiting_hour
 }
 
+enum LocationCountryCode {
+  MX
+  US
+}
+
+enum ReservationPricingStatus {
+  calculated
+  requires_review
+  manual_override
+}
+
 enum NotificationType {
   credit_limit_exceeded
   passenger_change_request
   client_service_request
+  service_quote_accepted
 }
 
 enum NotificationStatus {
@@ -757,6 +769,9 @@ model Reservation {
   // financial close, where it becomes the base of the suggested fare
   // (budgetAmount + accumulated WT cost) — see completeReservation.
   budgetAmount      Decimal?  @map("budget_amount") @db.Decimal(10, 2)
+  pricingStatus     ReservationPricingStatus @default(requires_review) @map("pricing_status")
+  pricingSnapshot   Json?     @map("pricing_snapshot")
+  requestedVehicleClass RateVehicleClass? @map("requested_vehicle_class")
 
   clientId       String?    @map("client_id") @db.Uuid
   client         Client?    @relation(fields: [clientId], references: [id], onDelete: SetNull)
@@ -771,9 +786,13 @@ model Reservation {
   pickup           String
   pickupLat        Decimal?      @map("pickup_lat") @db.Decimal(10, 7)
   pickupLng        Decimal?      @map("pickup_lng") @db.Decimal(10, 7)
+  pickupPlaceId    String?       @map("pickup_place_id") @db.VarChar(255)
+  pickupCountryCode LocationCountryCode? @map("pickup_country_code")
   dropoff          String
   dropoffLat       Decimal?      @map("dropoff_lat") @db.Decimal(10, 7)
   dropoffLng       Decimal?      @map("dropoff_lng") @db.Decimal(10, 7)
+  dropoffPlaceId   String?       @map("dropoff_place_id") @db.VarChar(255)
+  dropoffCountryCode LocationCountryCode? @map("dropoff_country_code")
   scheduledAt      DateTime      @map("scheduled_at")
   scheduledEndAt   DateTime?     @map("scheduled_end_at")
   isMultiDay       Boolean       @default(false) @map("is_multi_day")
@@ -942,6 +961,8 @@ model ReservationStop {
   address       String
   lat           Decimal?              @db.Decimal(10, 7)
   lng           Decimal?              @db.Decimal(10, 7)
+  placeId       String?               @map("place_id") @db.VarChar(255)
+  countryCode   LocationCountryCode?  @map("country_code")
   plannedAt     DateTime              @map("planned_at")
   status        ReservationStopStatus @default(planned)
   arrivedAt     DateTime?             @map("arrived_at")
