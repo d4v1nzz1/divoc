@@ -11,8 +11,10 @@
  *   pnpm --filter @divoc/db master-data:import:apply < master-data.json
  *
  * The payload contains password hashes. Transfer it through a protected pipe and do
- * not commit it or retain it on disk. Vehicles and operational/financial records are
- * intentionally outside this tool's scope.
+ * not commit it or retain it on disk. Client users are always deactivated on import
+ * because the development roster uses temporary credentials; driver users retain
+ * their source status. Vehicles and operational/financial records are intentionally
+ * outside this tool's scope.
  */
 import {
   AuditAction,
@@ -420,13 +422,14 @@ async function importMasterData(apply: boolean): Promise<void> {
     for (const user of payload.users) {
       const clientId = user.clientId ? clientMap.get(user.clientId) ?? null : null
       const driverId = user.driverId ? driverMap.get(user.driverId) ?? null : null
+      const active = user.role === UserRole.client ? false : user.active
       await tx.user.upsert({
         where: { email: user.email },
         update: {
           passwordHash: user.passwordHash,
           name: user.name,
           role: user.role,
-          active: user.active,
+          active,
           clientId,
           driverId,
         },
@@ -435,7 +438,7 @@ async function importMasterData(apply: boolean): Promise<void> {
           passwordHash: user.passwordHash,
           name: user.name,
           role: user.role,
-          active: user.active,
+          active,
           clientId,
           driverId,
         },
@@ -474,6 +477,7 @@ async function importMasterData(apply: boolean): Promise<void> {
           clients: payload.clients.length,
           drivers: payload.drivers.length,
           users: payload.users.length,
+          clientUsersActivated: 0,
           passengers: payload.passengers.length,
           rateGroups: payload.rateGroups.length,
           tariffRates: payload.tariffRates.length,
