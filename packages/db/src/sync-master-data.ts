@@ -604,7 +604,9 @@ async function main(): Promise<void> {
   const [command, ...flags] = process.argv.slice(2)
   if (command === 'export') return exportMasterData()
   if (command === 'import') {
-    return importMasterData(flags.includes('--apply'), flags.includes('--allow-missing-vehicles'))
+    const allowMissingVehicles = flags.includes('--allow-missing-vehicles')
+      || process.env.ALLOW_MISSING_VEHICLES === 'true'
+    return importMasterData(flags.includes('--apply'), allowMissingVehicles)
   }
   throw new Error('Usage: sync-master-data.ts export | import [--apply] [--allow-missing-vehicles]')
 }
