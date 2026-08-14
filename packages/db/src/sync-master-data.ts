@@ -41,6 +41,24 @@ const DEMO_CLIENT_RFCS = new Set([
   'TAM930401GH7',
 ])
 const DEMO_USER_EMAILS = new Set(['juan@empresa-demo.com'])
+const APPROVED_STAFF_EMAILS = [
+  'jesparza@cdivoc.com',
+  'mpineda@cdivoc.com',
+  'bguzman@cdivoc.com',
+  'coordinador@cdivoc.com',
+  'reservaciones@cdivoc.com',
+  'contabilidad@cdivoc.com',
+  'administracion@cdivoc.com',
+  '6571015307@drivers.cdivoc.mx',
+  '6571015301@drivers.cdivoc.mx',
+  '6571010480@drivers.cdivoc.mx',
+  '6571010531@drivers.cdivoc.mx',
+  '6571015306@drivers.cdivoc.mx',
+  '6571015092@drivers.cdivoc.mx',
+  '6571010522@drivers.cdivoc.mx',
+  '6571014986@drivers.cdivoc.mx',
+  '6571015308@drivers.cdivoc.mx',
+] as const
 const APPROVED_VINS = [
   '3KPF54AD5ME294531',
   '3N1AB8AE0PY304794',
@@ -186,7 +204,7 @@ async function exportMasterData(): Promise<void> {
         email: { notIn: [...DEMO_USER_EMAILS] },
         OR: [
           { role: UserRole.client, clientId: { in: clientIds } },
-          { role: UserRole.driver, driverId: { not: null } },
+          { email: { in: [...APPROVED_STAFF_EMAILS] } },
         ],
       },
       orderBy: { email: 'asc' },
@@ -253,7 +271,7 @@ async function exportMasterData(): Promise<void> {
       notes: driver.notes,
     })),
     users: users
-      .filter(user => user.role === UserRole.client || (user.driverId !== null && driverIds.has(user.driverId)))
+      .filter(user => user.role !== UserRole.driver || user.driverId === null || driverIds.has(user.driverId))
       .map(user => ({
         email: user.email,
         passwordHash: user.passwordHash,
@@ -329,6 +347,17 @@ async function validateTarget(payload: MasterDataPayload): Promise<void> {
 
   const linkedDriverUsers = payload.users.filter(user => user.role === UserRole.driver && user.driverId)
   const linkedClientUsers = payload.users.filter(user => user.role === UserRole.client && user.clientId)
+  const staffCounts = {
+    admin: payload.users.filter(user => user.role === UserRole.admin).length,
+    ops: payload.users.filter(user => user.role === UserRole.ops).length,
+    driver: payload.users.filter(user => user.role === UserRole.driver).length,
+  }
+  if (staffCounts.admin !== 3 || staffCounts.ops !== 4 || staffCounts.driver !== 9) {
+    throw new Error(
+      `Credential roster mismatch: expected 3 admin, 4 ops and 9 driver users; found `
+      + `${staffCounts.admin} admin, ${staffCounts.ops} ops and ${staffCounts.driver} driver users`,
+    )
+  }
   if (linkedDriverUsers.length !== payload.drivers.length) {
     throw new Error(`Expected one active portal user per driver; found ${linkedDriverUsers.length} for ${payload.drivers.length} drivers`)
   }
@@ -363,6 +392,7 @@ async function validateTarget(payload: MasterDataPayload): Promise<void> {
 
   process.stderr.write(
     `Validated: ${payload.drivers.length} drivers, ${payload.clients.length} clients, `
+    + `${staffCounts.admin} admin, ${staffCounts.ops} ops, ${staffCounts.driver} driver accounts, `
     + `${linkedClientUsers.length} inactive client users, 0 passengers, `
     + `${payload.tariffRates.length} tariff rates and all ${APPROVED_VINS.length} approved vehicles.\n`,
   )
