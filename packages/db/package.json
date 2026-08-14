@@ -10,6 +10,9 @@
     "migrate": "dotenv -e ../../.env -- prisma migrate dev",
     "migrate:deploy": "dotenv -e ../../.env -- prisma migrate deploy",
     "seed": "dotenv -e ../../.env -- tsx prisma/seed.ts",
+    "master-data:export": "dotenv -e ../../.env -- tsx src/sync-master-data.ts export",
+    "master-data:import": "dotenv -e ../../.env -- tsx src/sync-master-data.ts import",
+    "master-data:import:apply": "dotenv -e ../../.env -- tsx src/sync-master-data.ts import --apply",
     "admin:create": "node dist/create-production-admin.js",
     "studio": "dotenv -e ../../.env -- prisma studio",
     "typecheck": "tsc --noEmit"
