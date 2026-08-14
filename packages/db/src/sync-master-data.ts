@@ -13,8 +13,9 @@
  * The payload contains password hashes. Transfer it through a protected pipe and do
  * not commit it or retain it on disk. Client users are always deactivated on import
  * because the development roster uses temporary credentials; driver users retain
- * their source status. Vehicles and operational/financial records are intentionally
- * outside this tool's scope.
+ * their source status. Only the approved VIN allowlist is retained for vehicles.
+ * Operational/financial records and passengers are intentionally outside this tool's
+ * scope.
  */
 import {
   AuditAction,
@@ -25,11 +26,13 @@ import {
   RateServiceType,
   RateVehicleClass,
   UserRole,
+  VehicleSentriStatus,
+  VehicleStatus,
 } from '@prisma/client'
 
 const prisma = new PrismaClient()
 
-const PAYLOAD_VERSION = 1
+const PAYLOAD_VERSION = 2
 const DEMO_CLIENT_RFCS = new Set([
   'ABC010101XYZ',
   'CEN011204EF8',
@@ -38,6 +41,22 @@ const DEMO_CLIENT_RFCS = new Set([
   'TAM930401GH7',
 ])
 const DEMO_USER_EMAILS = new Set(['juan@empresa-demo.com'])
+const APPROVED_VINS = [
+  '3KPF54AD5ME294531',
+  '3N1AB8AE0PY304794',
+  '58AC11D14PU010430',
+  '3N8CP5HE3JL485944',
+  '1GNSK8KD6MR337234',
+  '1GNSK8KL3PR535734',
+  '1GNSK9KLXPR536420',
+  '3N8AP6HE8SL347704',
+  'JTFJM9CP3N6004951',
+  'JTFJM9CP9P6005878',
+  'W1Y3FBFZ8RP619037',
+  'W1Y5KD3Z8RP625425',
+  '1GNSC8KC5GR266956',
+  '3C6SRADT9PG572562',
+] as const
 
 interface RateGroupRow {
   id: string
@@ -108,23 +127,27 @@ interface UserRow {
   driverId: string | null
 }
 
-interface PassengerRow {
+interface VehicleRow {
   id: string
-  name: string
-  phone: string | null
-  email: string | null
-  clientId: string
-  frequent: boolean
-  active: boolean
-  position: string | null
-  department: string | null
-  documentType: 'ine' | 'passport' | 'drivers_license' | 'visa' | 'other' | null
-  documentNumber: string | null
-  nationality: string | null
-  costCenter: string | null
-  emergencyContactName: string | null
-  emergencyContactPhone: string | null
+  plate: string
+  econNumber: string | null
+  ownerName: string | null
+  vehicleType: string | null
+  brand: string
+  model: string
+  year: number
+  color: string | null
+  capacity: number
+  vin: string
+  insurance: Prisma.JsonValue | null
+  oilType: string | null
+  aquacarClubAmount: string | null
+  sentriStatus: VehicleSentriStatus
+  status: VehicleStatus
   notes: string | null
+  lastService: string | null
+  nextService: string | null
+  pettyCashBalance: string | null
 }
 
 interface MasterDataPayload {
@@ -135,7 +158,7 @@ interface MasterDataPayload {
   clients: ClientRow[]
   drivers: DriverRow[]
   users: UserRow[]
-  passengers: PassengerRow[]
+  vehicles: VehicleRow[]
 }
 
 function decimal(value: Prisma.Decimal | null): string | null {
@@ -150,7 +173,7 @@ async function exportMasterData(): Promise<void> {
   const clientIds = clients.map(client => client.id)
   const rateGroupIds = [...new Set(clients.flatMap(client => client.rateGroupId ? [client.rateGroupId] : []))]
 
-  const [rateGroups, tariffRates, drivers, users, passengers] = await Promise.all([
+  const [rateGroups, tariffRates, drivers, users, vehicles] = await Promise.all([
     prisma.rateGroup.findMany({ where: { id: { in: rateGroupIds } }, orderBy: { name: 'asc' } }),
     prisma.tariffRate.findMany({ where: { rateGroupId: { in: rateGroupIds } } }),
     prisma.driver.findMany({
@@ -168,9 +191,9 @@ async function exportMasterData(): Promise<void> {
       },
       orderBy: { email: 'asc' },
     }),
-    prisma.passenger.findMany({
-      where: { clientId: { in: clientIds } },
-      orderBy: { name: 'asc' },
+    prisma.vehicle.findMany({
+      where: { vin: { in: [...APPROVED_VINS] } },
+      orderBy: [{ brand: 'asc' }, { model: 'asc' }],
     }),
   ])
 
@@ -240,30 +263,34 @@ async function exportMasterData(): Promise<void> {
         clientId: user.clientId,
         driverId: user.driverId,
       })),
-    passengers: passengers.flatMap(passenger => passenger.clientId ? [{
-      id: passenger.id,
-      name: passenger.name,
-      phone: passenger.phone,
-      email: passenger.email,
-      clientId: passenger.clientId,
-      frequent: passenger.frequent,
-      active: passenger.active,
-      position: passenger.position,
-      department: passenger.department,
-      documentType: passenger.documentType,
-      documentNumber: passenger.documentNumber,
-      nationality: passenger.nationality,
-      costCenter: passenger.costCenter,
-      emergencyContactName: passenger.emergencyContactName,
-      emergencyContactPhone: passenger.emergencyContactPhone,
-      notes: passenger.notes,
+    vehicles: vehicles.flatMap(vehicle => vehicle.vin ? [{
+      id: vehicle.id,
+      plate: vehicle.plate,
+      econNumber: vehicle.econNumber,
+      ownerName: vehicle.ownerName,
+      vehicleType: vehicle.vehicleType,
+      brand: vehicle.brand,
+      model: vehicle.model,
+      year: vehicle.year,
+      color: vehicle.color,
+      capacity: vehicle.capacity,
+      vin: vehicle.vin,
+      insurance: vehicle.insurance,
+      oilType: vehicle.oilType,
+      aquacarClubAmount: decimal(vehicle.aquacarClubAmount),
+      sentriStatus: vehicle.sentriStatus,
+      status: vehicle.status,
+      notes: vehicle.notes,
+      lastService: vehicle.lastService?.toISOString() ?? null,
+      nextService: vehicle.nextService?.toISOString() ?? null,
+      pettyCashBalance: decimal(vehicle.pettyCashBalance),
     }] : []),
   }
 
   process.stderr.write(
     `Export ready: ${payload.drivers.length} drivers, ${payload.clients.length} clients, `
-    + `${payload.users.length} portal users, ${payload.passengers.length} passengers, `
-    + `${payload.tariffRates.length} tariff rates. Vehicles: 0.\n`,
+    + `${payload.users.length} portal users, 0 passengers, ${payload.tariffRates.length} tariff rates, `
+    + `${payload.vehicles.length}/${APPROVED_VINS.length} approved vehicles found in source.\n`,
   )
   process.stdout.write(`${JSON.stringify(payload)}\n`)
 }
@@ -277,17 +304,23 @@ async function readStdin(): Promise<string> {
 function parsePayload(raw: string): MasterDataPayload {
   const parsed = JSON.parse(raw) as Partial<MasterDataPayload>
   if (parsed.version !== PAYLOAD_VERSION) throw new Error(`Unsupported payload version: ${parsed.version}`)
-  for (const key of ['rateGroups', 'tariffRates', 'clients', 'drivers', 'users', 'passengers'] as const) {
+  for (const key of ['rateGroups', 'tariffRates', 'clients', 'drivers', 'users', 'vehicles'] as const) {
     if (!Array.isArray(parsed[key])) throw new Error(`Invalid payload: ${key} must be an array`)
   }
   return parsed as MasterDataPayload
 }
 
 async function validateTarget(payload: MasterDataPayload): Promise<void> {
-  const targetUsers = await prisma.user.findMany({
-    where: { email: { in: payload.users.map(user => user.email) } },
-    select: { email: true, role: true },
-  })
+  const [targetUsers, targetApprovedVehicles] = await Promise.all([
+    prisma.user.findMany({
+      where: { email: { in: payload.users.map(user => user.email) } },
+      select: { email: true, role: true },
+    }),
+    prisma.vehicle.findMany({
+      where: { vin: { in: [...APPROVED_VINS] } },
+      select: { vin: true },
+    }),
+  ])
   const expectedRoles = new Map(payload.users.map(user => [user.email, user.role]))
   const roleConflicts = targetUsers.filter(user => expectedRoles.get(user.email) !== user.role)
   if (roleConflicts.length > 0) {
@@ -311,11 +344,27 @@ async function validateTarget(payload: MasterDataPayload): Promise<void> {
   if (payload.users.some(user => DEMO_USER_EMAILS.has(user.email))) {
     throw new Error('Payload contains a known demo user')
   }
+  const payloadVins = new Set(payload.vehicles.map(vehicle => vehicle.vin))
+  if (payloadVins.size !== payload.vehicles.length) throw new Error('Duplicate vehicle VIN in payload')
+  const approvedVinSet = new Set<string>(APPROVED_VINS)
+  const unexpectedVins = [...payloadVins].filter(vin => !approvedVinSet.has(vin))
+  if (unexpectedVins.length > 0) throw new Error(`Payload contains unapproved VINs: ${unexpectedVins.join(', ')}`)
+  const availableVins = new Set([
+    ...payloadVins,
+    ...targetApprovedVehicles.flatMap(vehicle => vehicle.vin ? [vehicle.vin] : []),
+  ])
+  const missingVins = APPROVED_VINS.filter(vin => !availableVins.has(vin))
+  if (missingVins.length > 0) {
+    throw new Error(
+      `Approved vehicles missing from both source and target: ${missingVins.join(', ')}. `
+      + 'No vehicle cleanup was performed.',
+    )
+  }
 
   process.stderr.write(
     `Validated: ${payload.drivers.length} drivers, ${payload.clients.length} clients, `
-    + `${linkedClientUsers.length} client users, ${payload.passengers.length} passengers, `
-    + `${payload.tariffRates.length} tariff rates. Vehicles: 0.\n`,
+    + `${linkedClientUsers.length} inactive client users, 0 passengers, `
+    + `${payload.tariffRates.length} tariff rates and all ${APPROVED_VINS.length} approved vehicles.\n`,
   )
 }
 
@@ -445,27 +494,53 @@ async function importMasterData(apply: boolean): Promise<void> {
       })
     }
 
-    for (const passenger of payload.passengers) {
-      const clientId = clientMap.get(passenger.clientId)
-      if (!clientId) throw new Error(`Missing client mapping for passenger ${passenger.id}`)
+    for (const vehicle of payload.vehicles) {
       const data = {
-        name: passenger.name,
-        phone: passenger.phone,
-        email: passenger.email,
-        clientId,
-        frequent: passenger.frequent,
-        active: passenger.active,
-        position: passenger.position,
-        department: passenger.department,
-        documentType: passenger.documentType,
-        documentNumber: passenger.documentNumber,
-        nationality: passenger.nationality,
-        costCenter: passenger.costCenter,
-        emergencyContactName: passenger.emergencyContactName,
-        emergencyContactPhone: passenger.emergencyContactPhone,
-        notes: passenger.notes,
+        plate: vehicle.plate,
+        econNumber: vehicle.econNumber,
+        ownerName: vehicle.ownerName,
+        vehicleType: vehicle.vehicleType,
+        brand: vehicle.brand,
+        model: vehicle.model,
+        year: vehicle.year,
+        color: vehicle.color,
+        capacity: vehicle.capacity,
+        insurance: vehicle.insurance === null ? Prisma.JsonNull : vehicle.insurance,
+        oilType: vehicle.oilType,
+        aquacarClubAmount: vehicle.aquacarClubAmount === null ? null : new Prisma.Decimal(vehicle.aquacarClubAmount),
+        sentriStatus: vehicle.sentriStatus,
+        status: vehicle.status,
+        notes: vehicle.notes,
+        lastService: vehicle.lastService ? new Date(vehicle.lastService) : null,
+        nextService: vehicle.nextService ? new Date(vehicle.nextService) : null,
+        pettyCashBalance: vehicle.pettyCashBalance === null ? null : new Prisma.Decimal(vehicle.pettyCashBalance),
       }
-      await tx.passenger.upsert({ where: { id: passenger.id }, update: data, create: { id: passenger.id, ...data } })
+      await tx.vehicle.upsert({
+        where: { vin: vehicle.vin },
+        update: data,
+        create: { vin: vehicle.vin, ...data },
+      })
+    }
+
+    const unapprovedVehicles = await tx.vehicle.findMany({
+      where: { OR: [{ vin: null }, { vin: { notIn: [...APPROVED_VINS] } }] },
+      select: { id: true, plate: true },
+    })
+    const unapprovedIds = unapprovedVehicles.map(vehicle => vehicle.id)
+    if (unapprovedIds.length > 0) {
+      const [expenses, fuelLogs, accountingEntries] = await Promise.all([
+        tx.vehicleExpense.count({ where: { vehicleId: { in: unapprovedIds } } }),
+        tx.fuelLog.count({ where: { vehicleId: { in: unapprovedIds } } }),
+        tx.accountingEntry.count({ where: { vehicleId: { in: unapprovedIds } } }),
+      ])
+      if (expenses + fuelLogs + accountingEntries > 0) {
+        throw new Error(
+          `Cannot delete unapproved vehicles with financial history: `
+          + `${expenses} expenses, ${fuelLogs} fuel logs, ${accountingEntries} accounting entries`,
+        )
+      }
+      await tx.patrimonialRecord.deleteMany({ where: { vehicleId: { in: unapprovedIds } } })
+      await tx.vehicle.deleteMany({ where: { id: { in: unapprovedIds } } })
     }
 
     await tx.auditLog.create({
@@ -478,10 +553,11 @@ async function importMasterData(apply: boolean): Promise<void> {
           drivers: payload.drivers.length,
           users: payload.users.length,
           clientUsersActivated: 0,
-          passengers: payload.passengers.length,
+          passengers: 0,
           rateGroups: payload.rateGroups.length,
           tariffRates: payload.tariffRates.length,
-          vehicles: 0,
+          vehicles: APPROVED_VINS.length,
+          vehiclesDeleted: unapprovedVehicles.length,
         },
       },
     })
