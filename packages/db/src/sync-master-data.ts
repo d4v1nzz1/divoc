@@ -328,7 +328,7 @@ function parsePayload(raw: string): MasterDataPayload {
   return parsed as MasterDataPayload
 }
 
-async function validateTarget(payload: MasterDataPayload): Promise<void> {
+async function validateTarget(payload: MasterDataPayload, allowMissingVehicles: boolean): Promise<void> {
   const [targetUsers, targetApprovedVehicles] = await Promise.all([
     prisma.user.findMany({
       where: { email: { in: payload.users.map(user => user.email) } },
@@ -383,24 +383,27 @@ async function validateTarget(payload: MasterDataPayload): Promise<void> {
     ...targetApprovedVehicles.flatMap(vehicle => vehicle.vin ? [vehicle.vin] : []),
   ])
   const missingVins = APPROVED_VINS.filter(vin => !availableVins.has(vin))
-  if (missingVins.length > 0) {
+  if (missingVins.length > 0 && !allowMissingVehicles) {
     throw new Error(
       `Approved vehicles missing from both source and target: ${missingVins.join(', ')}. `
       + 'No vehicle cleanup was performed.',
     )
+  }
+  if (missingVins.length > 0) {
+    process.stderr.write(`Approved vehicles deferred for manual entry: ${missingVins.join(', ')}.\n`)
   }
 
   process.stderr.write(
     `Validated: ${payload.drivers.length} drivers, ${payload.clients.length} clients, `
     + `${staffCounts.admin} admin, ${staffCounts.ops} ops, ${staffCounts.driver} driver accounts, `
     + `${linkedClientUsers.length} inactive client users, 0 passengers, `
-    + `${payload.tariffRates.length} tariff rates and all ${APPROVED_VINS.length} approved vehicles.\n`,
+    + `${payload.tariffRates.length} tariff rates and ${availableVins.size}/${APPROVED_VINS.length} approved vehicles.\n`,
   )
 }
 
-async function importMasterData(apply: boolean): Promise<void> {
+async function importMasterData(apply: boolean, allowMissingVehicles: boolean): Promise<void> {
   const payload = parsePayload(await readStdin())
-  await validateTarget(payload)
+  await validateTarget(payload, allowMissingVehicles)
   if (!apply) {
     process.stderr.write('Dry run complete. Re-run with the apply command after verifying a production backup.\n')
     return
@@ -586,7 +589,8 @@ async function importMasterData(apply: boolean): Promise<void> {
           passengers: 0,
           rateGroups: payload.rateGroups.length,
           tariffRates: payload.tariffRates.length,
-          vehicles: APPROVED_VINS.length,
+          vehicles: payload.vehicles.length,
+          vehiclesDeferred: APPROVED_VINS.filter(vin => !payload.vehicles.some(vehicle => vehicle.vin === vin)),
           vehiclesDeleted: unapprovedVehicles.length,
         },
       },
@@ -597,10 +601,12 @@ async function importMasterData(apply: boolean): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  const [command, flag] = process.argv.slice(2)
+  const [command, ...flags] = process.argv.slice(2)
   if (command === 'export') return exportMasterData()
-  if (command === 'import') return importMasterData(flag === '--apply')
-  throw new Error('Usage: sync-master-data.ts export | import [--apply]')
+  if (command === 'import') {
+    return importMasterData(flags.includes('--apply'), flags.includes('--allow-missing-vehicles'))
+  }
+  throw new Error('Usage: sync-master-data.ts export | import [--apply] [--allow-missing-vehicles]')
 }
 
 main()
