@@ -1,4 +1,5 @@
 import { Users, Briefcase, Star } from 'lucide-react'
+import { useI18n } from '@/i18n'
 
 const CATEGORIES = [
   {
@@ -37,6 +38,7 @@ const CATEGORIES = [
 ]
 
 export default function Flotilla() {
+  const { t } = useI18n()
   return (
     <section id="flotilla" className="bg-white">
       <div className="max-w-7xl mx-auto px-6 lg:px-8 py-24">
@@ -44,15 +46,15 @@ export default function Flotilla() {
         <div className="text-center max-w-2xl mx-auto mb-16">
           <div className="flex items-center justify-center gap-3 mb-6">
             <span className="w-[3px] h-5 bg-divoc-gold rounded-full shrink-0" />
-            <p className="text-xs font-bold uppercase tracking-widest text-content-accent">Nuestra flotilla</p>
+            <p className="text-xs font-bold uppercase tracking-widest text-content-accent">{t('Nuestra flotilla')}</p>
             <span className="w-[3px] h-5 bg-divoc-gold rounded-full shrink-0" />
           </div>
           <h2 className="font-display text-4xl md:text-5xl font-bold text-divoc-navy leading-tight">
-            Vehículos para{' '}
-            <span className="gold-gradient-text">cada ocasión</span>
+            {t('Vehículos para')}{' '}
+            <span className="gold-gradient-text">{t('cada ocasión')}</span>
           </h2>
           <p className="mt-5 text-slate-500 leading-relaxed">
-            14 unidades certificadas, mantenidas con los más altos estándares de seguridad y confort.
+            {t('14 unidades certificadas, mantenidas con los más altos estándares de seguridad y confort.')}
           </p>
         </div>
 
@@ -68,7 +70,7 @@ export default function Flotilla() {
 
               {/* Badge */}
               <span className={`absolute top-5 right-5 text-xs font-bold px-3 py-1 rounded-full ${cat.badgeColor}`}>
-                {cat.badge}
+                {t(cat.badge)}
               </span>
 
               {/* Vehicle image placeholder */}
@@ -79,33 +81,33 @@ export default function Flotilla() {
                   </div>
                   {/* On slate-100 `content-secondary`/slate-500 drops to 4.34:1 and fails
                       AA; slate-600 is 6.92:1 on the same tint. */}
-                  <p className="text-xs text-slate-600">Foto próximamente</p>
+                  <p className="text-xs text-slate-600">{t('Foto próximamente')}</p>
                 </div>
               </div>
 
               {/* Content */}
               <div className="p-7 flex flex-col flex-1">
-                <h3 className="font-display font-bold text-divoc-navy text-xl mb-1">{cat.tier}</h3>
+                <h3 className="font-display font-bold text-divoc-navy text-xl mb-1">{t(cat.tier)}</h3>
                 <p className="text-content-accent text-sm font-medium mb-4">{cat.models}</p>
 
                 <div className="flex items-center gap-4 mb-4">
                   <div className="flex items-center gap-1.5 text-slate-500 text-sm">
                     <Users className="w-4 h-4" />
-                    {cat.capacity}
+                    {t(cat.capacity)}
                   </div>
                   <div className="flex items-center gap-1.5 text-slate-500 text-sm">
                     <Briefcase className="w-4 h-4" />
-                    {cat.luggage}
+                    {t(cat.luggage)}
                   </div>
                 </div>
 
-                <p className="text-slate-500 text-xs mb-5 italic">Ideal: {cat.ideal}</p>
+                <p className="text-slate-500 text-xs mb-5 italic">{t('Ideal')}: {t(cat.ideal)}</p>
 
                 <ul className="space-y-2 mt-auto mb-6">
                   {cat.features.map(feat => (
                     <li key={feat} className="flex items-center gap-2 text-sm text-slate-600">
                       <span className="w-1.5 h-1.5 rounded-full bg-divoc-gold shrink-0" />
-                      {feat}
+                      {t(feat)}
                     </li>
                   ))}
                 </ul>
@@ -114,9 +116,9 @@ export default function Flotilla() {
                   href="#reservar"
                   className="block w-full py-3 rounded-xl text-center text-sm font-bold uppercase tracking-wide
                              bg-divoc-navy text-white hover:bg-divoc-navy-2 transition"
-                  aria-label={`Reservar ${cat.tier}`}
+                  aria-label={`${t('Reservar servicio')} ${t(cat.tier)}`}
                 >
-                  Reservar este servicio
+                  {t('Reservar este servicio')}
                 </a>
               </div>
             </div>

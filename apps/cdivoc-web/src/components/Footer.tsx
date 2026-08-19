@@ -1,4 +1,5 @@
 import { Phone, Mail, MapPin } from 'lucide-react'
+import { useI18n } from '@/i18n'
 
 const NAV = [
   { href: '#inicio',   label: 'Inicio' },
@@ -17,6 +18,7 @@ const NAV = [
 const FOCUS_ON_INK = 'focus-visible:outline-divoc-gold rounded-sm'
 
 export default function Footer() {
+  const { t } = useI18n()
   return (
     <footer className="bg-divoc-ink text-white">
       <div className="max-w-7xl mx-auto px-6 lg:px-8 py-16">
@@ -31,24 +33,23 @@ export default function Footer() {
               <div>
                 <p className="font-display font-semibold text-white">DIVOC</p>
                 {/* white/40 rendered 3.80:1 on ink and failed AA; /70 gives 9.13:1. */}
-                <p className="text-xs text-white/70">Transporte Ejecutivo</p>
+                <p className="text-xs text-white/70">{t('Transporte Ejecutivo')}</p>
               </div>
             </div>
             <p className="text-sm text-white/70 leading-relaxed">
-              Empresa 100% juarense dedicada a brindar soluciones de traslados profesionales
-              en Ciudad Juárez y la región fronteriza.
+              {t('Empresa 100% juarense dedicada a brindar soluciones de traslados profesionales en Ciudad Juárez y la región fronteriza.')}
             </p>
           </div>
 
           {/* Navigation */}
           <div>
             {/* white/30 rendered 2.69:1 on ink; /70 gives 9.13:1. */}
-            <p className="text-xs font-semibold uppercase tracking-widest text-white/70 mb-5">Navegación</p>
+            <p className="text-xs font-semibold uppercase tracking-widest text-white/70 mb-5">{t('Navegación')}</p>
             <ul className="space-y-3">
               {NAV.map(l => (
                 <li key={l.href}>
                   <a href={l.href} className={`text-sm text-white/70 hover:text-divoc-gold transition ${FOCUS_ON_INK}`}>
-                    {l.label}
+                    {t(l.label)}
                   </a>
                 </li>
               ))}
@@ -57,7 +58,7 @@ export default function Footer() {
 
           {/* Contact */}
           <div>
-            <p className="text-xs font-semibold uppercase tracking-widest text-white/70 mb-5">Contacto</p>
+            <p className="text-xs font-semibold uppercase tracking-widest text-white/70 mb-5">{t('Contacto')}</p>
             <ul className="space-y-4">
               <li>
                 <a href="tel:6566114296" className={`flex items-start gap-3 text-sm text-white/70 hover:text-divoc-gold transition ${FOCUS_ON_INK}`}>
@@ -83,7 +84,7 @@ export default function Footer() {
 
         {/* white/25 rendered 2.25:1 on ink — the worst text on the page; /60 gives 7.00:1. */}
         <div className="mt-16 pt-8 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-white/60">
-          <p>© 2022–2026 DIVOC Transporte Ejecutivo · Todos los derechos reservados</p>
+          <p>© 2022–2026 DIVOC {t('Transporte Ejecutivo')} · {t('Todos los derechos reservados')}</p>
           <p>www.cdivoc.com</p>
         </div>
       </div>

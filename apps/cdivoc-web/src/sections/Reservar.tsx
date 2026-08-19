@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { publicBookingSchema } from '@divoc/shared-types'
 import { CheckCircle2, AlertCircle, Loader2 } from 'lucide-react'
 import LocationAutocomplete from '@/components/ui/LocationAutocomplete'
+import { useI18n } from '@/i18n'
 
 type Field = {
   label: string
@@ -93,6 +94,7 @@ function todayLocalISO(): string {
 type Status = 'idle' | 'loading' | 'success' | 'error'
 
 export default function Reservar() {
+  const { t } = useI18n()
   const todayIso = todayLocalISO()
   const [form, setForm] = useState<Record<string, string>>({})
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -194,16 +196,15 @@ export default function Reservar() {
           <div className="w-20 h-20 rounded-full bg-divoc-gold/10 border border-divoc-gold/20 flex items-center justify-center mb-6">
             <CheckCircle2 className="w-10 h-10 text-divoc-gold" />
           </div>
-          <h2 className="font-display text-3xl font-bold text-divoc-navy mb-4">¡Solicitud recibida!</h2>
+          <h2 className="font-display text-3xl font-bold text-divoc-navy mb-4">{t('¡Solicitud recibida!')}</h2>
           <p className="text-slate-500 max-w-md leading-relaxed mb-8">
-            Nuestro equipo revisará su solicitud y le contactará en breve para confirmar su reservación.
-            Revise su correo electrónico o teléfono.
+            {t('Nuestro equipo revisará su solicitud y le contactará en breve para confirmar su reservación. Revise su correo electrónico o teléfono.')}
           </p>
           <button
             onClick={() => setStatus('idle')}
             className="px-8 py-3 rounded-xl bg-divoc-navy text-white font-semibold text-sm hover:bg-divoc-navy-2 transition"
           >
-            Realizar otra reservación
+            {t('Realizar otra reservación')}
           </button>
         </div>
       </section>
@@ -217,15 +218,15 @@ export default function Reservar() {
         <div className="text-center max-w-2xl mx-auto mb-16">
           <div className="flex items-center justify-center gap-3 mb-6">
             <span className="w-[3px] h-5 bg-divoc-gold rounded-full shrink-0" />
-            <p className="text-xs font-bold uppercase tracking-widest text-content-accent">Reservaciones</p>
+            <p className="text-xs font-bold uppercase tracking-widest text-content-accent">{t('Reservaciones')}</p>
             <span className="w-[3px] h-5 bg-divoc-gold rounded-full shrink-0" />
           </div>
           <h2 className="font-display text-4xl md:text-5xl font-bold text-divoc-navy leading-tight">
-            Reserve su{' '}
-            <span className="gold-gradient-text">servicio</span>
+            {t('Reserve su')}{' '}
+            <span className="gold-gradient-text">{t('servicio')}</span>
           </h2>
           <p className="mt-5 text-slate-500 leading-relaxed">
-            Complete el formulario y nuestro equipo le confirmará su reservación en menos de 30 minutos.
+            {t('Complete el formulario y nuestro equipo le confirmará su reservación en menos de 30 minutos.')}
           </p>
         </div>
 
@@ -238,7 +239,7 @@ export default function Reservar() {
                 <div className="flex items-center gap-3 mb-5">
                   <span className="w-[3px] h-4 bg-divoc-gold rounded-full shrink-0" />
                   <h3 className="text-xs font-bold uppercase tracking-widest text-content-accent">
-                    {group.heading}
+                    {t(group.heading)}
                   </h3>
                   <span className="flex-1 h-px bg-slate-200" />
                 </div>
@@ -254,7 +255,7 @@ export default function Reservar() {
                     return (
                       <div key={field.name} className={isWide ? 'sm:col-span-2' : ''}>
                         <label htmlFor={fieldId} className="block text-sm font-medium text-slate-700 mb-1.5">
-                          {field.label}
+                          {t(field.label)}
                           {field.required && <span className="text-content-accent ml-1">*</span>}
                         </label>
                         {isTextarea ? (
@@ -263,7 +264,7 @@ export default function Reservar() {
                             name={field.name}
                             value={form[field.name] ?? ''}
                             onChange={ev => handleChange(field.name, ev.target.value)}
-                            placeholder={field.placeholder}
+                            placeholder={t(field.placeholder)}
                             rows={3}
                             aria-invalid={err ? true : undefined}
                             aria-describedby={describedBy}
@@ -274,7 +275,7 @@ export default function Reservar() {
                             id={fieldId}
                             value={form[field.name] ?? ''}
                             onChange={v => handleChange(field.name, v)}
-                            placeholder={field.placeholder}
+                            placeholder={t(field.placeholder)}
                             invalid={Boolean(err)}
                             describedBy={describedBy}
                             className={`${INPUT_BASE} ${err ? INPUT_ERR : INPUT_OK}`}
@@ -286,7 +287,7 @@ export default function Reservar() {
                             name={field.name}
                             value={form[field.name] ?? ''}
                             onChange={ev => handleChange(field.name, ev.target.value)}
-                            placeholder={field.placeholder}
+                            placeholder={t(field.placeholder)}
                             min={field.name === 'fecha' ? todayIso : field.min}
                             max={field.max}
                             aria-invalid={err ? true : undefined}
@@ -297,7 +298,7 @@ export default function Reservar() {
                         {err && (
                           <p id={errorId} role="alert" className="mt-1.5 text-xs text-status-danger flex items-center gap-1">
                             <AlertCircle className="w-3 h-3 shrink-0" />
-                            {err}
+                            {t(err)}
                           </p>
                         )}
                       </div>
@@ -310,7 +311,7 @@ export default function Reservar() {
             {serverError && (
               <div role="alert" className="flex items-start gap-3 bg-red-50 border border-red-200 rounded-xl px-5 py-4">
                 <AlertCircle className="w-5 h-5 text-status-danger shrink-0 mt-0.5" />
-                <p className="text-sm text-status-danger">{serverError}</p>
+                <p className="text-sm text-status-danger">{t(serverError)}</p>
               </div>
             )}
 
@@ -322,9 +323,9 @@ export default function Reservar() {
                          flex items-center justify-center gap-2"
             >
               {status === 'loading' ? (
-                <><Loader2 className="w-5 h-5 animate-spin" />Enviando solicitud…</>
+                <><Loader2 className="w-5 h-5 animate-spin" />{t('Enviando solicitud…')}</>
               ) : (
-                'Solicitar Reservación'
+                t('Solicitar Reservación')
               )}
             </button>
 
@@ -335,7 +336,7 @@ export default function Reservar() {
             </div>
 
             <p className="text-center text-xs text-slate-500">
-              Al enviar acepta nuestro aviso de privacidad. Sus datos son tratados de manera confidencial.
+              {t('Al enviar acepta nuestro aviso de privacidad. Sus datos son tratados de manera confidencial.')}
             </p>
           </form>
         </div>

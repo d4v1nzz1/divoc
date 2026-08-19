@@ -1,4 +1,5 @@
 import { ShieldCheck, Clock, Globe2, Star, Users, Car } from 'lucide-react'
+import { useI18n } from '@/i18n'
 
 const FEATURES = [
   {
@@ -34,6 +35,7 @@ const FEATURES = [
 ]
 
 export default function PorQueElegirnos() {
+  const { t } = useI18n()
   return (
     <section id="porque" className="bg-slate-50">
       <div className="max-w-7xl mx-auto px-6 lg:px-8 py-24">
@@ -42,15 +44,15 @@ export default function PorQueElegirnos() {
           <div className="flex items-center justify-center gap-3 mb-6">
             <span className="w-[3px] h-5 bg-divoc-gold rounded-full shrink-0" />
             {/* On slate-50: gold is 2.15:1 as text, `content-accent` is 5.35:1. */}
-            <p className="text-xs font-bold uppercase tracking-widest text-content-accent">Nuestras ventajas</p>
+            <p className="text-xs font-bold uppercase tracking-widest text-content-accent">{t('Nuestras ventajas')}</p>
             <span className="w-[3px] h-5 bg-divoc-gold rounded-full shrink-0" />
           </div>
           <h2 className="font-display text-4xl md:text-5xl font-bold text-divoc-navy leading-tight">
-            Por qué elegir{' '}
+            {t('Por qué elegir')}{' '}
             <span className="gold-gradient-text">DIVOC</span>
           </h2>
           <p className="mt-5 text-slate-500 leading-relaxed">
-            No somos solo un servicio de transporte. Somos su socio de movilidad profesional en la frontera.
+            {t('No somos solo un servicio de transporte. Somos su socio de movilidad profesional en la frontera.')}
           </p>
         </div>
 
@@ -67,8 +69,8 @@ export default function PorQueElegirnos() {
                 <div className="w-11 h-11 rounded-xl bg-divoc-gold/10 group-hover:bg-divoc-gold/20 transition flex items-center justify-center mb-5">
                   <Icon className="w-5 h-5 text-divoc-gold" />
                 </div>
-                <h3 className="font-display font-semibold text-divoc-navy text-base mb-2">{f.title}</h3>
-                <p className="text-slate-500 text-sm leading-relaxed">{f.body}</p>
+                <h3 className="font-display font-semibold text-divoc-navy text-base mb-2">{t(f.title)}</h3>
+                <p className="text-slate-500 text-sm leading-relaxed">{t(f.body)}</p>
               </div>
             )
           })}

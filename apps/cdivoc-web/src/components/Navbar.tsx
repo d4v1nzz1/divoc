@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Menu, X } from 'lucide-react'
+import LanguageSwitcher from './LanguageSwitcher'
+import { useI18n } from '@/i18n'
 
 const LINKS = [
   { href: '#inicio',   label: 'Inicio' },
@@ -10,6 +12,7 @@ const LINKS = [
 ]
 
 export default function Navbar() {
+  const { t } = useI18n()
   const [scrolled, setScrolled] = useState(false)
   const [open, setOpen] = useState(false)
 
@@ -55,10 +58,12 @@ export default function Navbar() {
               className={`px-3 py-1.5 text-sm rounded-lg transition-colors duration-300 ${focusOutline}
                 ${scrolled ? 'text-slate-600 hover:text-divoc-navy hover:bg-slate-50' : 'text-white/80 hover:text-white hover:bg-white/10'}`}
             >
-              {l.label}
+              {t(l.label)}
             </a>
           ))}
         </nav>
+
+        <div className="hidden lg:block"><LanguageSwitcher dark={!scrolled && !open} /></div>
 
         {/* Desktop CTA */}
         <a
@@ -67,14 +72,14 @@ export default function Navbar() {
                      bg-divoc-navy text-white font-semibold text-sm
                      hover:bg-divoc-navy-2 transition shrink-0 ${focusOutline}`}
         >
-          Reservar Servicio
+          {t('Reservar Servicio')}
         </a>
 
         {/* Mobile toggle */}
         <button
           onClick={() => setOpen(v => !v)}
           className={`lg:hidden transition p-2.5 -mr-2.5 rounded-lg ${focusOutline} ${scrolled || open ? 'text-divoc-navy' : 'text-white/80 hover:text-white'}`}
-          aria-label={open ? 'Cerrar menú' : 'Abrir menú'}
+          aria-label={open ? t('Cerrar menú') : t('Abrir menú')}
           aria-expanded={open}
           aria-controls="menu-movil"
         >
@@ -85,6 +90,7 @@ export default function Navbar() {
       {/* Mobile menu */}
       {open && (
         <div id="menu-movil" className="lg:hidden bg-white border-t border-slate-100 px-6 pb-6 pt-3 space-y-1">
+          <div className="px-3 pb-2"><LanguageSwitcher /></div>
           {LINKS.map(l => (
             <a
               key={l.href}
@@ -92,7 +98,7 @@ export default function Navbar() {
               onClick={() => setOpen(false)}
               className="block px-3 py-2.5 text-sm text-slate-600 hover:text-divoc-navy hover:bg-slate-50 rounded-xl transition"
             >
-              {l.label}
+              {t(l.label)}
             </a>
           ))}
           <a
@@ -100,7 +106,7 @@ export default function Navbar() {
             onClick={() => setOpen(false)}
             className="block mt-3 px-4 py-3 rounded-xl text-center bg-divoc-navy text-white font-semibold text-sm hover:bg-divoc-navy-2 transition"
           >
-            Reservar Servicio
+            {t('Reservar Servicio')}
           </a>
         </div>
       )}

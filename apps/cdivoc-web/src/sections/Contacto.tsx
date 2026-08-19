@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Phone, Mail, MapPin, Clock, Loader2, CheckCircle2 } from 'lucide-react'
+import { useI18n } from '@/i18n'
 
 const CONTACT_ITEMS = [
   { icon: Phone, label: 'Teléfono',       value: '(656) 611 4296',               href: 'tel:6566114296' },
@@ -47,6 +48,7 @@ function validateContact(name: string, email: string, message: string): ContactE
 }
 
 export default function Contacto() {
+  const { t } = useI18n()
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [message, setMessage] = useState('')
@@ -98,15 +100,15 @@ export default function Contacto() {
         <div className="text-center max-w-2xl mx-auto mb-16">
           <div className="flex items-center justify-center gap-3 mb-6">
             <span className="w-[3px] h-5 bg-divoc-gold rounded-full shrink-0" />
-            <p className="text-xs font-bold uppercase tracking-widest text-content-accent">Contáctenos</p>
+            <p className="text-xs font-bold uppercase tracking-widest text-content-accent">{t('Contáctenos')}</p>
             <span className="w-[3px] h-5 bg-divoc-gold rounded-full shrink-0" />
           </div>
           <h2 className="font-display text-4xl md:text-5xl font-bold text-divoc-navy leading-tight">
-            Estamos para{' '}
-            <span className="gold-gradient-text">servirle</span>
+            {t('Estamos para')}{' '}
+            <span className="gold-gradient-text">{t('servirle')}</span>
           </h2>
           <p className="mt-5 text-slate-500 leading-relaxed">
-            ¿Tiene preguntas o necesita información adicional? Con gusto le atendemos.
+            {t('¿Tiene preguntas o necesita información adicional? Con gusto le atendemos.')}
           </p>
         </div>
 
@@ -122,8 +124,8 @@ export default function Contacto() {
                     <Icon className="w-5 h-5 text-divoc-gold" />
                   </div>
                   <div>
-                    <p className="text-xs font-bold uppercase tracking-widest text-slate-500 mb-1">{item.label}</p>
-                    <p className="text-divoc-navy text-sm font-medium leading-relaxed whitespace-pre-line">{item.value}</p>
+                    <p className="text-xs font-bold uppercase tracking-widest text-slate-500 mb-1">{t(item.label)}</p>
+                    <p className="text-divoc-navy text-sm font-medium leading-relaxed whitespace-pre-line">{t(item.value)}</p>
                   </div>
                 </div>
               )
@@ -144,27 +146,27 @@ export default function Contacto() {
                 <div className="w-16 h-16 rounded-full bg-divoc-gold/10 border border-divoc-gold/20 flex items-center justify-center mb-4">
                   <CheckCircle2 className="w-8 h-8 text-divoc-gold" />
                 </div>
-                <h3 className="font-display font-semibold text-divoc-navy text-xl mb-2">¡Mensaje enviado!</h3>
+                <h3 className="font-display font-semibold text-divoc-navy text-xl mb-2">{t('¡Mensaje enviado!')}</h3>
                 <p className="text-slate-500 text-sm leading-relaxed max-w-xs mb-6">
-                  Le responderemos a la brevedad posible a su correo electrónico.
+                  {t('Le responderemos a la brevedad posible a su correo electrónico.')}
                 </p>
                 <button
                   onClick={() => { setStatus('idle'); setName(''); setEmail(''); setMessage(''); setErrors({}) }}
                   className="text-sm text-content-accent hover:text-divoc-navy transition underline underline-offset-4 rounded-sm"
                 >
-                  Enviar otro mensaje
+                  {t('Enviar otro mensaje')}
                 </button>
               </div>
             ) : (
               <form onSubmit={handleSubmit} noValidate className="space-y-5">
                 <div className="flex items-center gap-3 mb-6">
                   <span className="w-[3px] h-4 bg-divoc-gold rounded-full shrink-0" />
-                  <h3 className="font-display font-semibold text-divoc-navy text-lg">Envíenos un mensaje</h3>
+                  <h3 className="font-display font-semibold text-divoc-navy text-lg">{t('Envíenos un mensaje')}</h3>
                 </div>
 
                 <div>
                   <label htmlFor="contacto-nombre" className="block text-sm font-medium text-slate-700 mb-1.5">
-                    Nombre <span className="text-content-accent">*</span>
+                    {t('Nombre')} <span className="text-content-accent">*</span>
                   </label>
                   <input
                     id="contacto-nombre"
@@ -176,17 +178,17 @@ export default function Contacto() {
                     aria-required="true"
                     aria-invalid={errors.name ? true : undefined}
                     aria-describedby={errors.name ? 'contacto-nombre-error' : undefined}
-                    placeholder="Su nombre completo"
+                    placeholder={t('Su nombre completo')}
                     className={`${INPUT_BASE} ${errors.name ? INPUT_ERR : INPUT_OK}`}
                   />
                   {errors.name && (
-                    <p id="contacto-nombre-error" role="alert" className="mt-1.5 text-xs text-status-danger">{errors.name}</p>
+                    <p id="contacto-nombre-error" role="alert" className="mt-1.5 text-xs text-status-danger">{t(errors.name)}</p>
                   )}
                 </div>
 
                 <div>
                   <label htmlFor="contacto-email" className="block text-sm font-medium text-slate-700 mb-1.5">
-                    Correo electrónico <span className="text-content-accent">*</span>
+                    {t('Correo electrónico')} <span className="text-content-accent">*</span>
                   </label>
                   <input
                     id="contacto-email"
@@ -202,13 +204,13 @@ export default function Contacto() {
                     className={`${INPUT_BASE} ${errors.email ? INPUT_ERR : INPUT_OK}`}
                   />
                   {errors.email && (
-                    <p id="contacto-email-error" role="alert" className="mt-1.5 text-xs text-status-danger">{errors.email}</p>
+                    <p id="contacto-email-error" role="alert" className="mt-1.5 text-xs text-status-danger">{t(errors.email)}</p>
                   )}
                 </div>
 
                 <div>
                   <label htmlFor="contacto-mensaje" className="block text-sm font-medium text-slate-700 mb-1.5">
-                    Mensaje <span className="text-content-accent">*</span>
+                    {t('Mensaje')} <span className="text-content-accent">*</span>
                   </label>
                   <textarea
                     id="contacto-mensaje"
@@ -220,11 +222,11 @@ export default function Contacto() {
                     aria-invalid={errors.message ? true : undefined}
                     aria-describedby={errors.message ? 'contacto-mensaje-error' : undefined}
                     rows={5}
-                    placeholder="¿En qué podemos ayudarle?"
+                    placeholder={t('¿En qué podemos ayudarle?')}
                     className={`${INPUT_BASE} resize-none ${errors.message ? INPUT_ERR : INPUT_OK}`}
                   />
                   {errors.message && (
-                    <p id="contacto-mensaje-error" role="alert" className="mt-1.5 text-xs text-status-danger">{errors.message}</p>
+                    <p id="contacto-mensaje-error" role="alert" className="mt-1.5 text-xs text-status-danger">{t(errors.message)}</p>
                   )}
                 </div>
 
@@ -240,8 +242,8 @@ export default function Contacto() {
                              flex items-center justify-center gap-2"
                 >
                   {status === 'loading'
-                    ? <><Loader2 className="w-4 h-4 animate-spin" />Enviando…</>
-                    : 'Enviar mensaje'
+                    ? <><Loader2 className="w-4 h-4 animate-spin" />{t('Enviando…')}</>
+                    : t('Enviar mensaje')
                   }
                 </button>
               </form>
