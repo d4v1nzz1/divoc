@@ -60,6 +60,8 @@ const APPROVED_STAFF_EMAILS = [
   '6571010522@drivers.cdivoc.mx',
   '6571014986@drivers.cdivoc.mx',
   '6571015308@drivers.cdivoc.mx',
+  '6571014988@drivers.cdivoc.mx',
+  '6571015305@drivers.cdivoc.mx',
 ] as const
 const APPROVED_VINS = [
   '3KPF54AD5ME294531',
@@ -358,9 +360,9 @@ async function validateTarget(payload: MasterDataPayload, allowMissingVehicles: 
     ops: payload.users.filter(user => user.role === UserRole.ops).length,
     driver: payload.users.filter(user => user.role === UserRole.driver).length,
   }
-  if (staffCounts.admin !== 3 || staffCounts.ops !== 4 || staffCounts.driver !== 9) {
+  if (staffCounts.admin !== 3 || staffCounts.ops !== 4 || staffCounts.driver !== 11) {
     throw new Error(
-      `Credential roster mismatch: expected 3 admin, 4 ops and 9 driver users; found `
+      `Credential roster mismatch: expected 3 admin, 4 ops and 11 driver users; found `
       + `${staffCounts.admin} admin, ${staffCounts.ops} ops and ${staffCounts.driver} driver users`,
     )
   }
