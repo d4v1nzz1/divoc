@@ -10,6 +10,8 @@ import { AUDIT_ACTIONS } from '@divoc/shared-types'
 import type { AuditLog, Paginated } from '@/types'
 import ExportButtons from '@/components/ui/ExportButtons'
 import Pagination from '@/components/ui/Pagination'
+import { useRealtimeRefresh } from '@divoc/realtime-client'
+import { useOpsConnectionState } from '@/contexts/RealtimeContext'
 
 const ACTION_LABELS: Record<string, string> = {
   LOGIN: 'Inicio de sesión',
@@ -38,6 +40,7 @@ function toIso(date: string, endOfDay = false): string {
 }
 
 export default function Auditoria() {
+  const connectionState = useOpsConnectionState()
   const fieldId = useId()
   const [result, setResult] = useState<Paginated<AuditLog> | null>(null)
   const [action, setAction] = useState('')
@@ -63,6 +66,7 @@ export default function Auditoria() {
   }, [action, resource, from, to, page])
 
   useEffect(() => { load() }, [load])
+  useRealtimeRefresh(['audit'], load, { connectionState })
 
   const input = 'rounded-xl border border-line-control bg-white px-4 py-2 text-sm text-divoc-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2'
 

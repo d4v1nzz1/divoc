@@ -93,7 +93,8 @@ export async function buildExport(key: ExportReportKey, filters: Filters): Promi
       Origen: r.pickup, Destino: r.dropoff, Categoría: r.category,
       Estatus: r.status, Canal: r.channel, Cliente: r.client?.name ?? null,
       Chofer: r.driver?.name ?? null, Unidad: r.vehicle?.plate ?? null,
-      Tarifa: number(r.service?.fare), Propina: number(r.service?.tip), Total: number(r.service?.total),
+      Tarifa: number(r.service?.fare), Propina: number(r.service?.tip), Servicio: number(r.service?.serviceAmount),
+      Nocturno: number(r.service?.nightAmount), IVA: number(r.service?.vatAmount), Total: number(r.service?.total),
     }))
     return dataset(key, filters, {
       Viajes: report.summary.total, Completados: report.summary.completed,
@@ -108,12 +109,14 @@ export async function buildExport(key: ExportReportKey, filters: Filters): Promi
     const rows = report.services.map(s => ({
       Folio: s.reservation.folio, Fecha: s.reservation.scheduledAt,
       Cliente: s.reservation.client?.name ?? null, Chofer: s.reservation.driver?.name ?? null,
-      Tarifa: number(s.fare), Propina: number(s.tip), Total: number(s.total),
+      Tarifa: number(s.fare), Propina: number(s.tip), Servicio: number(s.serviceAmount),
+      Nocturno: number(s.nightAmount), IVA: number(s.vatAmount), Total: number(s.total),
       Método: s.paymentMethod, Cobrado: s.paidAt,
     }))
     return dataset(key, filters, {
       Servicios: report.summary.count, Ingresos: report.summary.totalRevenue,
       Tarifas: report.summary.totalFares, Propinas: report.summary.totalTips,
+      Servicio: report.summary.totalService, Nocturno: report.summary.totalNight, IVA: report.summary.totalVat,
     }, [{ name: 'Servicios', rows }, { name: 'Por chofer', rows: report.byDriver.map(d => ({ Chofer: d.name, Servicios: d.count, Ingresos: d.revenue })) }])
   }
 
@@ -171,14 +174,15 @@ export async function buildExport(key: ExportReportKey, filters: Filters): Promi
   if (key === 'clients') {
     const rows = await prisma.client.findMany({
       where: filters.status ? { active: filters.status === 'active' } : undefined,
-      select: { rfc: true, name: true, commercialName: true, address: true, phone: true, email: true, contactName: true, contactRole: true, creditDays: true, creditLimit: true, paymentTerms: true, tipAllowed: true, active: true, rateGroup: { select: { name: true } }, createdAt: true },
+      select: { rfc: true, name: true, commercialName: true, address: true, phone: true, email: true, contactName: true, contactRole: true, creditDays: true, creditLimit: true, paymentTerms: true, tipAllowed: true, vatRate: true, contractType: true, active: true, rateGroup: { select: { name: true } }, createdAt: true },
       orderBy: { name: 'asc' },
     })
     return dataset(key, filters, { Clientes: rows.length, Activos: rows.filter(r => r.active).length }, [{ name: 'Clientes', rows: rows.map(r => ({
       RFC: r.rfc, Razón: r.name, Comercial: r.commercialName, Dirección: r.address,
       Teléfono: r.phone, Correo: r.email, Contacto: r.contactName, Puesto: r.contactRole,
       'Días crédito': r.creditDays, 'Límite crédito': number(r.creditLimit), Condiciones: r.paymentTerms,
-      Propina: r.tipAllowed, Tarifario: r.rateGroup?.name ?? null, Activo: r.active, Alta: r.createdAt,
+      Propina: r.tipAllowed, IVA: r.vatRate === 'reduced_8' ? '8%' : '16%', Contrato: r.contractType,
+      Tarifario: r.rateGroup?.name ?? null, Activo: r.active, Alta: r.createdAt,
     })) }])
   }
 
@@ -392,6 +396,9 @@ export async function buildServiceNote(noteId: string): Promise<ExportDataset> {
       adjustmentTotal: true,
       fareTotal: true,
       tipTotal: true,
+      serviceTotal: true,
+      nightTotal: true,
+      vatTotal: true,
       total: true,
       itinerary: { select: { folio: true } },
       client: { select: { name: true, rfc: true } },
@@ -411,6 +418,11 @@ export async function buildServiceNote(noteId: string): Promise<ExportDataset> {
           adjustment: true,
           fare: true,
           tip: true,
+          tipPercent: true,
+          serviceAmount: true,
+          nightAmount: true,
+          vatRate: true,
+          vatAmount: true,
           total: true,
         },
       },
@@ -434,6 +446,9 @@ export async function buildServiceNote(noteId: string): Promise<ExportDataset> {
       Ajuste: number(note.adjustmentTotal),
       Tarifa: number(note.fareTotal),
       Propinas: number(note.tipTotal),
+      'Cargo de servicio': number(note.serviceTotal),
+      'Recargo nocturno': number(note.nightTotal),
+      IVA: number(note.vatTotal),
       Total: number(note.total),
       Moneda: note.currency,
     },
@@ -449,6 +464,11 @@ export async function buildServiceNote(noteId: string): Promise<ExportDataset> {
           Ajuste: number(line.adjustment),
           Tarifa: number(line.fare),
           Propina: number(line.tip),
+          '% Propina': number(line.tipPercent),
+          Servicio: number(line.serviceAmount),
+          Nocturno: number(line.nightAmount),
+          'Tasa IVA': line.vatRate === 'reduced_8' ? '8%' : '16%',
+          IVA: number(line.vatAmount),
           Total: number(line.total),
         })),
       },

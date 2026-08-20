@@ -16,6 +16,8 @@ import ExportButtons from '@/components/ui/ExportButtons'
 import Modal from '@/components/ui/Modal'
 import SkeletonRow from '@/components/ui/SkeletonRow'
 import EmptyState from '@/components/ui/EmptyState'
+import { useRealtimeRefresh } from '@divoc/realtime-client'
+import { useOpsConnectionState } from '@/contexts/RealtimeContext'
 import Pagination from '@/components/ui/Pagination'
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
@@ -471,6 +473,7 @@ function ExpensesSection({ vehicleId, refreshKey }: { vehicleId: string; refresh
 }
 
 export default function Patrimonial() {
+  const connectionState = useOpsConnectionState()
   const [searchParams, setSearchParams] = useSearchParams()
   const vehicleId = searchParams.get('vehicleId') ?? ''
   const [result, setResult] = useState<Paginated<PatrimonialRecord> | null>(null)
@@ -514,6 +517,7 @@ export default function Patrimonial() {
   }, [page, type, vehicleId, view])
 
   useEffect(() => { load() }, [load])
+  useRealtimeRefresh(['patrimonial', 'vehicles'], load, { connectionState })
 
   const metrics = useMemo(() => {
     return {

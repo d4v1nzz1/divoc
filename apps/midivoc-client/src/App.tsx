@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider } from '@/contexts/AuthContext'
 import ProtectedRoute from '@/components/ProtectedRoute'
 import AppShell from '@/components/AppShell'
+import { ClientRealtimeProvider } from '@/contexts/RealtimeContext'
 import Login from '@/pages/Login'
 import Dashboard from '@/pages/Dashboard'
 import MisServicios from '@/pages/MisServicios'
@@ -17,7 +18,7 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<Login />} />
-          <Route element={<ProtectedRoute><AppShell /></ProtectedRoute>}>
+          <Route element={<ProtectedRoute><ClientRealtimeProvider><AppShell /></ClientRealtimeProvider></ProtectedRoute>}>
             <Route index element={<Dashboard />} />
             <Route path="servicios" element={<MisServicios />} />
             <Route path="servicios/:id" element={<DetalleServicio />} />

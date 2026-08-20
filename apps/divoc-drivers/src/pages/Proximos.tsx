@@ -3,6 +3,8 @@ import { WifiOff } from 'lucide-react'
 import { api } from '@/lib/api'
 import TripCard from '@/components/TripCard'
 import type { Trip } from '@/types'
+import { useRealtimeRefresh } from '@divoc/realtime-client'
+import { useDriverConnectionState } from '@/hooks/useDriverConnectionState'
 
 function formatDay(iso: string) {
   const d = new Date(iso)
@@ -22,6 +24,7 @@ function isToday(iso: string) {
 }
 
 export default function Proximos() {
+  const connectionState = useDriverConnectionState()
   const [trips, setTrips] = useState<Trip[]>([])
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
@@ -41,6 +44,7 @@ export default function Proximos() {
   }, [])
 
   useEffect(() => { void load() }, [load])
+  useRealtimeRefresh(['reservations'], load, { connectionState })
 
   function handleConfirmed(id: string) {
     setTrips(current => current.map(t => t.id === id ? { ...t, driverConfirmedAt: new Date().toISOString() } : t))

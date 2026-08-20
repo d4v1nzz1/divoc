@@ -5,6 +5,8 @@ import { useAuth } from '@/contexts/AuthContext'
 import { reservationStatusClass, reservationStatusLabel } from '@/lib/reservation-status'
 import type { StatementSummary, ReservationSummary } from '@/types'
 import { TrendingUp, Car, AlertTriangle, ChevronRight, Clock, RefreshCw, WifiOff } from 'lucide-react'
+import { useRealtimeRefresh } from '@divoc/realtime-client'
+import { useClientConnectionState } from '@/contexts/RealtimeContext'
 
 function fmt(date: string) {
   return new Date(date).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true })
@@ -14,6 +16,7 @@ function mxn(v: number) {
 }
 
 export default function Dashboard() {
+  const connectionState = useClientConnectionState()
   const { user } = useAuth()
   const [summary, setSummary] = useState<StatementSummary | null>(null)
   const [upcoming, setUpcoming] = useState<ReservationSummary[]>([])
@@ -45,6 +48,7 @@ export default function Dashboard() {
   }, [])
 
   useEffect(() => { load() }, [load])
+  useRealtimeRefresh(['reservations', 'itineraries', 'invoices', 'payments', 'dashboard'], load, { connectionState })
 
   const overdue = summary?.overdueBalance ?? 0
 

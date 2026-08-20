@@ -15,6 +15,8 @@ import type {
   ClientSummary, ClientDetail, ClientStatement, Paginated,
   RateGroupDetail, RateVehicleClass, RateServiceType,
 } from '@/types'
+import { useRealtimeRefresh } from '@divoc/realtime-client'
+import { useOpsConnectionState } from '@/contexts/RealtimeContext'
 
 const VEHICLE_CLASS_LABELS: Record<RateVehicleClass, string> = {
   sedan: 'Sedan',
@@ -40,6 +42,7 @@ type FormData = {
   rfc: string; name: string; commercialName: string; address: string;
   phone: string; email: string; contactName: string; contactRole: string;
   creditDays: string; creditLimit: string; paymentTerms: string; tipAllowed: boolean; active: string;
+  vatRate: 'reduced_8' | 'standard_16'; contractType: 'without_service' | 'service_included';
   apContactName: string; apContactPhone: string; apContactEmail: string;
   apContactRole: string; apContactArea: string; apNotes: string;
   invoiceRecipient: string; invoiceAuthorizer: string; invoicePayer: string;
@@ -50,6 +53,7 @@ const emptyForm: FormData = {
   rfc: '', name: '', commercialName: '', address: '',
   phone: '', email: '', contactName: '', contactRole: '',
   creditDays: '0', creditLimit: '', paymentTerms: '', tipAllowed: true, active: 'true',
+  vatRate: 'standard_16', contractType: 'without_service',
   apContactName: '', apContactPhone: '', apContactEmail: '',
   apContactRole: '', apContactArea: '', apNotes: '',
   invoiceRecipient: '', invoiceAuthorizer: '', invoicePayer: '',
@@ -83,6 +87,8 @@ function ClientModal({
     creditLimit: client.creditLimit ? parseFloat(client.creditLimit).toString() : '',
     paymentTerms: client.paymentTerms ?? '',
     tipAllowed: client.tipAllowed,
+    vatRate: client.vatRate,
+    contractType: client.contractType,
     active: String(client.active),
     apContactName: client.apContactName ?? '',
     apContactPhone: client.apContactPhone ?? '',
@@ -131,6 +137,8 @@ function ClientModal({
       creditLimit: form.creditLimit ? parseFloat(form.creditLimit) : undefined,
       paymentTerms: form.paymentTerms.trim() || undefined,
       tipAllowed: form.tipAllowed,
+      vatRate: form.vatRate,
+      contractType: form.contractType,
       apContactName: form.apContactName.trim() || undefined,
       apContactPhone: form.apContactPhone.trim() || undefined,
       apContactEmail: form.apContactEmail.trim() || undefined,
@@ -222,13 +230,37 @@ function ClientModal({
             <label className={label} htmlFor={`${fieldId}-terminos-de-pago`}>Términos de pago</label>
             <input id={`${fieldId}-terminos-de-pago`} className={input} value={form.paymentTerms} onChange={e => set('paymentTerms', e.target.value)} placeholder="Ej. Transferencia a 30 días" />
           </div>
+          <div className="col-span-2 rounded-xl border border-slate-200 p-4">
+            <p className="text-sm font-medium text-divoc-ink">IVA aplicable</p>
+            <p className="mb-3 text-xs text-content-secondary">La selección se congela al programar cada servicio.</p>
+            <div className="grid grid-cols-2 gap-2">
+              {([['reduced_8', 'IVA 8%'], ['standard_16', 'IVA 16%']] as const).map(([value, text]) => (
+                <button key={value} type="button" onClick={() => setForm(f => ({ ...f, vatRate: value }))}
+                  className={`rounded-xl border px-4 py-2.5 text-sm font-semibold ${form.vatRate === value ? 'border-divoc-gold bg-divoc-gold/10 text-divoc-ink' : 'border-slate-200 text-slate-600'}`}>
+                  {text}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="col-span-2 rounded-xl border border-slate-200 p-4">
+            <p className="text-sm font-medium text-divoc-ink">Tipo de contrato</p>
+            <p className="mb-3 text-xs text-content-secondary">Con servicio incluido agrega automáticamente 10%.</p>
+            <div className="grid grid-cols-2 gap-2">
+              {([['without_service', 'Sin servicio incluido'], ['service_included', 'Con servicio incluido · 10%']] as const).map(([value, text]) => (
+                <button key={value} type="button" onClick={() => setForm(f => ({ ...f, contractType: value }))}
+                  className={`rounded-xl border px-4 py-2.5 text-sm font-semibold ${form.contractType === value ? 'border-divoc-gold bg-divoc-gold/10 text-divoc-ink' : 'border-slate-200 text-slate-600'}`}>
+                  {text}
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="col-span-2 flex items-center justify-between rounded-xl border border-slate-200 px-4 py-3">
             <div>
               <p className="text-sm font-medium text-divoc-ink">¿Permite propina?</p>
-              <p className="text-xs text-content-secondary">Si está desactivado, el chofer no podrá capturar propina en cobros directos de este cliente.</p>
+              <p className="text-xs text-content-secondary">Sin servicio incluido: activado permite importe libre; desactivado muestra botones 0/10/15/20.</p>
             </div>
-            <button type="button" onClick={() => setForm(f => ({ ...f, tipAllowed: !f.tipAllowed }))}
-              className={`relative h-6 w-11 shrink-0 rounded-full transition ${form.tipAllowed ? 'bg-divoc-gold' : 'bg-slate-200'}`}>
+            <button type="button" disabled={form.contractType === 'service_included'} onClick={() => setForm(f => ({ ...f, tipAllowed: !f.tipAllowed }))}
+              className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:cursor-not-allowed disabled:opacity-40 ${form.tipAllowed ? 'bg-divoc-gold' : 'bg-slate-200'}`}>
               <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${form.tipAllowed ? 'left-5' : 'left-0.5'}`} />
             </button>
           </div>
@@ -536,6 +568,7 @@ function TariffTab({ client, canEditTariffs }: { client: ClientDetail; canEditTa
 // ---------- Page ----------
 
 export default function Clientes() {
+  const connectionState = useOpsConnectionState()
   const [searchParams, setSearchParams] = useSearchParams()
   const [result, setResult] = useState<Paginated<ClientSummary> | null>(null)
   const [search, setSearch] = useState('')
@@ -557,6 +590,7 @@ export default function Clientes() {
   }, [search, active, page])
 
   useEffect(() => { load() }, [load])
+  useRealtimeRefresh(['clients', 'invoices', 'rates'], load, { connectionState })
 
   async function openEdit(id: string) {
     try {

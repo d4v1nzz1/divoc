@@ -19,8 +19,11 @@ import {
   type PaymentType,
   type UpdateReservationPayload,
 } from '@divoc/shared-types'
+import { useRealtimeRefresh } from '@divoc/realtime-client'
+import { useOpsConnectionState } from '@/contexts/RealtimeContext'
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
+import { waitingTransitionPresentation } from '@/lib/reservation-event-presentation'
 import {
   BACKWARD_OPERATIONAL_STATUS,
   canReassignOperationalStatus,
@@ -40,7 +43,6 @@ import type {
   WaitingTimeSessionType,
   ItineraryView,
 } from '@/types'
-import { useOpsSocket } from '@/contexts/RealtimeContext'
 import { useNotifications } from '@/contexts/NotificationsContext'
 import { NotificationCard } from '@/components/layout/NotificationCenter'
 import Pagination from '@/components/ui/Pagination'
@@ -639,6 +641,9 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
           <div><p className="text-xs text-content-secondary">Ajuste</p><p className="font-medium">{itinerary.totals.adjustmentTotal ? fmt.currencyDecimal(itinerary.totals.adjustmentTotal) : '—'}</p></div>
           <div><p className="text-xs text-content-secondary">Tarifa cerrada</p><p className="font-medium">{fmt.currencyDecimal(itinerary.totals.fareTotal)}</p></div>
           <div><p className="text-xs text-content-secondary">Propinas</p><p className="font-medium">{fmt.currencyDecimal(itinerary.totals.tipTotal)}</p></div>
+          <div><p className="text-xs text-content-secondary">Servicio</p><p className="font-medium">{fmt.currencyDecimal(itinerary.totals.serviceTotal)}</p></div>
+          <div><p className="text-xs text-content-secondary">Nocturno</p><p className="font-medium">{fmt.currencyDecimal(itinerary.totals.nightTotal)}</p></div>
+          <div><p className="text-xs text-content-secondary">IVA</p><p className="font-medium">{fmt.currencyDecimal(itinerary.totals.vatTotal)}</p></div>
           <div><p className="text-xs text-content-secondary">Nota</p><p className="text-lg font-bold">{fmt.currencyDecimal(itinerary.totals.noteTotal)}</p></div>
         </div>
         <p className="mt-2 text-xs text-slate-500">Presupuesto + WT + Ajuste + Propinas = Nota</p>
@@ -969,6 +974,7 @@ function ReservationEditForm({ reservation, clients, busy, onCancel, onSave }: R
 function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => void; onUpdated: () => void }) {
   const fieldId = useId()
   const { notifications } = useNotifications()
+  const connectionState = useOpsConnectionState()
   const [res, setRes] = useState<ReservationDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [drivers, setDrivers] = useState<DriverSummary[]>([])
@@ -985,6 +991,7 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
   const [assignVehicleId, setAssignVehicleId] = useState('')
   const [fare, setFare] = useState('')
   const [tip, setTip] = useState('0')
+  const [tipPercent, setTipPercent] = useState<0 | 10 | 15 | 20>(0)
   const [paymentMethod, setPaymentMethod] = useState('cash')
   const [events, setEvents] = useState<ReservationEvent[]>([])
   const [correctionReason, setCorrectionReason] = useState('')
@@ -994,17 +1001,39 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
   const [itineraryLoading, setItineraryLoading] = useState(false)
   const [itineraryError, setItineraryError] = useState('')
 
+  const refreshReservation = useCallback(async () => {
+    const [detailResult, eventsResult] = await Promise.allSettled([
+      api.reservations.get(id),
+      api.reservations.events(id),
+    ])
+
+    if (detailResult.status === 'fulfilled') {
+      setRes(detailResult.value.reservation)
+      setError('')
+    } else {
+      setError(detailResult.reason instanceof Error ? detailResult.reason.message : 'No se pudo actualizar la reservación')
+    }
+    if (eventsResult.status === 'fulfilled') setEvents(eventsResult.value.events)
+  }, [id])
+
+  const externalUpdate = useRealtimeRefresh(
+    ['reservations', 'itineraries', 'payments'],
+    refreshReservation,
+    {
+      connectionState,
+      entityId: id,
+      dirty: isEditing || showCancel || showAssign || showComplete || correctionReason.trim().length > 0,
+    },
+  )
+
   useEffect(() => {
-    api.reservations.get(id).then(r => {
-      setRes(r.reservation)
-      setLoading(false)
-    }).catch(e => { setError(e.message); setLoading(false) })
-    api.reservations.events(id).then(r => setEvents(r.events)).catch(() => {})
+    setLoading(true)
+    void refreshReservation().finally(() => setLoading(false))
 
     api.drivers.list({ status: 'available', limit: 100 }).then(d => setDrivers(d.data)).catch(() => {})
     api.vehicles.list({ status: 'available', limit: 100 }).then(v => setVehicles(v.data)).catch(() => {})
     api.clients.list({ limit: 100 }).then(c => setClients(c.data)).catch(() => {})
-  }, [id])
+  }, [id, refreshReservation])
 
   // Switching between reservations shouldn't leave the previous one's tab/tramos state showing
   useEffect(() => {
@@ -1091,6 +1120,18 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
       activeTab={activeTab}
       onTabChange={setActiveTab}
     >
+      {externalUpdate.updateAvailable && (
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <span>Hay una versión más reciente. Tus cambios locales se conservaron.</span>
+          <button
+            type="button"
+            onClick={() => { void externalUpdate.reload() }}
+            className="shrink-0 font-semibold underline underline-offset-2"
+          >
+            Recargar
+          </button>
+        </div>
+      )}
       {error && (
         <div className="mb-4 flex items-center gap-2 bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-red-600 text-sm">
           <AlertCircle className="w-4 h-4 shrink-0" /> {error}
@@ -1228,10 +1269,17 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
             <AuthorizedAmountEditor
               reservationId={res.id}
               authorizedAmount={res.authorizedAmount}
+              authorizedPaymentMethod={res.authorizedPaymentMethod}
               authorizedAt={res.authorizedAt}
               authorizedBy={res.authorizedBy}
               hasService={!!res.service}
-              onAuthorized={(amount, at, by) => setRes(r => r ? { ...r, authorizedAmount: amount, authorizedAt: at, authorizedBy: by } : r)}
+              onAuthorized={(amount, method, at, by) => setRes(r => r ? {
+                ...r,
+                authorizedAmount: amount,
+                authorizedPaymentMethod: method,
+                authorizedAt: at,
+                authorizedBy: by,
+              } : r)}
             />
           </div>
         )}
@@ -1296,18 +1344,31 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
           <p className="text-xs text-content-secondary">Sin eventos registrados.</p>
         ) : (
           <ol className="space-y-3">
-            {events.map(event => (
+            {events.map(event => {
+              const waitingTransition = waitingTransitionPresentation(event)
+              return (
               <li key={event.id} className="flex items-start gap-3">
                 <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-divoc-gold" />
                 <div className="min-w-0">
                   <p className="text-xs font-semibold text-divoc-ink">
-                    {OPERATIONAL_EVENT_LABELS[event.type] ?? event.type}
-                    {event.actorName && <span className="font-normal text-content-secondary"> · {event.actorName}</span>}
+                    {waitingTransition?.title ?? (OPERATIONAL_EVENT_LABELS[event.type] ?? event.type)}
+                    {!waitingTransition && event.actorName && <span className="font-normal text-content-secondary"> · {event.actorName}</span>}
                   </p>
-                  {event.type === 'operational_status_changed' && event.newValue && (
+                  {waitingTransition && <p className="text-xs text-slate-500">{waitingTransition.detail}</p>}
+                  {!waitingTransition && event.type === 'operational_status_changed' && event.newValue && (
                     <p className="text-xs text-slate-500">
                       {event.previousValue ? `${OPERATIONAL_STATUS_LABELS[event.previousValue as OperationalStatus]} → ` : ''}
                       {OPERATIONAL_STATUS_LABELS[event.newValue as OperationalStatus]}
+                    </p>
+                  )}
+                  {event.type === 'authorized_amount_set' && event.newValue && (
+                    <p className="text-xs text-slate-500">
+                      {fmt.currencyDecimal(event.newValue)} · {(() => {
+                        const metadata = event.metadata as { paymentMethod?: keyof typeof PAYMENT_METHOD_LABELS } | null
+                        return metadata?.paymentMethod
+                          ? PAYMENT_METHOD_LABELS[metadata.paymentMethod]
+                          : 'Forma de pago no registrada'
+                      })()}
                     </p>
                   )}
                   {event.type === 'waiting_time_registered' && (
@@ -1319,11 +1380,12 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
                       })()}
                     </p>
                   )}
-                  {event.reason && <p className="text-xs text-amber-700">Motivo: {event.reason}</p>}
+                  {!waitingTransition && event.reason && <p className="text-xs text-amber-700">Motivo: {event.reason}</p>}
                   <p className="text-xs text-content-secondary">{fmt.datetime(event.createdAt)}</p>
                 </div>
               </li>
-            ))}
+              )
+            })}
           </ol>
         )}
       </div>
@@ -1410,16 +1472,10 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
               Sin presupuesto capturado para este tramo — captúrela manualmente en la tarifa si aplica.
             </p>
           )}
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs text-slate-500 mb-1" htmlFor={`${fieldId}-tarifa`}>Tarifa *</label>
               <input id={`${fieldId}-tarifa`} type="number" min="0" step="0.01" value={fare} onChange={e => setFare(e.target.value)}
-                placeholder="0.00"
-                className="w-full text-sm border border-line-control rounded-lg px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2" />
-            </div>
-            <div>
-              <label className="block text-xs text-slate-500 mb-1" htmlFor={`${fieldId}-propina`}>Propina</label>
-              <input id={`${fieldId}-propina`} type="number" min="0" step="0.01" value={tip} onChange={e => setTip(e.target.value)}
                 placeholder="0.00"
                 className="w-full text-sm border border-line-control rounded-lg px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2" />
             </div>
@@ -1431,6 +1487,30 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
               </select>
             </div>
           </div>
+          {res.contractTypeSnapshot === 'service_included' ? (
+            <p className="rounded-lg border border-divoc-gold/30 bg-divoc-gold/10 px-3 py-2 text-xs text-divoc-ink">
+              Contrato con servicio incluido: se agregará 10% automáticamente y no se capturará propina adicional.
+            </p>
+          ) : res.paymentType !== 'direct' || !res.tipAllowedSnapshot ? (
+            <div>
+              <p className="mb-2 text-xs text-slate-500">Propina sobre la tarifa autorizada</p>
+              <div className="grid grid-cols-4 gap-2">
+                {([0, 10, 15, 20] as const).map(percent => (
+                  <button key={percent} type="button" onClick={() => setTipPercent(percent)}
+                    className={`rounded-lg border px-3 py-2 text-sm font-semibold ${tipPercent === percent ? 'border-divoc-gold bg-divoc-gold/10 text-divoc-ink' : 'border-slate-200 text-slate-600'}`}>
+                    {percent}%
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div>
+              <label className="block text-xs text-slate-500 mb-1" htmlFor={`${fieldId}-propina`}>Propina libre</label>
+              <input id={`${fieldId}-propina`} type="number" min="0" step="0.01" value={tip} onChange={e => setTip(e.target.value)}
+                placeholder="0.00"
+                className="w-full text-sm border border-line-control rounded-lg px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2" />
+            </div>
+          )}
           <p className="text-xs text-slate-500">
             {res.paymentType === 'direct'
               ? 'Cobro directo: se registrará como cobrado hoy mismo.'
@@ -1440,7 +1520,12 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
           </p>
           <div className="flex gap-2">
             <button
-              onClick={() => action(() => api.reservations.complete(res.id, { fare: parseFloat(fare), tip: parseFloat(tip) || 0, paymentMethod }))}
+              onClick={() => action(() => api.reservations.complete(res.id, {
+                fare: parseFloat(fare),
+                tip: res.contractTypeSnapshot === 'without_service' && res.paymentType === 'direct' && res.tipAllowedSnapshot ? (parseFloat(tip) || 0) : 0,
+                ...(res.contractTypeSnapshot === 'without_service' && (res.paymentType !== 'direct' || !res.tipAllowedSnapshot) ? { tipPercent } : {}),
+                paymentMethod,
+              }))}
               disabled={!fare || busy}
               className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:opacity-90 transition disabled:opacity-40">
               {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Registrar cobro'}
@@ -1469,6 +1554,21 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
             <button onClick={() => setShowCancel(false)} className="px-4 py-2 rounded-xl border border-slate-200 text-sm text-slate-600 hover:border-slate-300 transition">
               Volver
             </button>
+          </div>
+        </div>
+      )}
+
+      {res.service && (
+        <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+          <p className="mb-3 text-sm font-semibold text-divoc-ink">Desglose financiero final</p>
+          <div className="grid grid-cols-2 gap-3 text-sm md:grid-cols-4">
+            <div><p className="text-xs text-content-secondary">Subtotal cierre</p><p className="font-medium">{fmt.currencyDecimal(res.service.fare)}</p></div>
+            <div><p className="text-xs text-content-secondary">Propina</p><p className="font-medium">{fmt.currencyDecimal(res.service.tip)}</p></div>
+            <div><p className="text-xs text-content-secondary">Servicio {res.service.servicePercent}%</p><p className="font-medium">{fmt.currencyDecimal(res.service.serviceAmount)}</p></div>
+            <div><p className="text-xs text-content-secondary">Nocturno {res.service.nightPercent}%</p><p className="font-medium">{fmt.currencyDecimal(res.service.nightAmount)}</p></div>
+            <div><p className="text-xs text-content-secondary">Base IVA</p><p className="font-medium">{fmt.currencyDecimal(res.service.taxBase)}</p></div>
+            <div><p className="text-xs text-content-secondary">IVA {res.service.vatRate === 'reduced_8' ? '8' : '16'}%</p><p className="font-medium">{fmt.currencyDecimal(res.service.vatAmount)}</p></div>
+            <div className="col-span-2"><p className="text-xs text-content-secondary">Total neto</p><p className="text-lg font-bold text-divoc-ink">{fmt.currencyDecimal(res.service.total)}</p></div>
           </div>
         </div>
       )}
@@ -1778,7 +1878,7 @@ function AgendaDateNavigator({ selectedDate, onChange }: {
 }
 
 export default function Reservaciones() {
-  const socket = useOpsSocket()
+  const connectionState = useOpsConnectionState()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const [result, setResult] = useState<Paginated<ReservationSummary> | null>(null)
@@ -1844,20 +1944,11 @@ export default function Reservaciones() {
   }, [])
 
   useEffect(() => { load() }, [load])
-
-  useEffect(() => {
-    if (!socket) return
-    socket.on('reservation:operational_status_changed', load)
-    socket.on('reservation:financial_closed', load)
-    socket.on('reservation:updated', load)
-    socket.on('reservation:waiting_time_registered', load)
-    return () => {
-      socket.off('reservation:operational_status_changed', load)
-      socket.off('reservation:financial_closed', load)
-      socket.off('reservation:updated', load)
-      socket.off('reservation:waiting_time_registered', load)
-    }
-  }, [load, socket])
+  useRealtimeRefresh(
+    ['reservations', 'itineraries', 'quotes', 'service-notes', 'payments'],
+    load,
+    { connectionState },
+  )
 
   return (
     <>

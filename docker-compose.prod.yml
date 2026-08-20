@@ -32,6 +32,8 @@ services:
       context: .
       dockerfile: apps/divoc-api/Dockerfile
       target: production
+      args:
+        DIVOC_RELEASE_SHA: ${DIVOC_RELEASE_SHA:-unknown}
     restart: "no"
     depends_on:
       postgres:
@@ -47,6 +49,8 @@ services:
       context: .
       dockerfile: apps/divoc-api/Dockerfile
       target: production
+      args:
+        DIVOC_RELEASE_SHA: ${DIVOC_RELEASE_SHA:-unknown}
     container_name: divoc-api
     restart: always
     init: true
@@ -69,6 +73,12 @@ services:
       RATE_LIMIT_WINDOW: ${RATE_LIMIT_WINDOW:-60000}
       GEOCODING_PROVIDER: ${GEOCODING_PROVIDER:-google}
       GOOGLE_MAPS_API_KEY_SERVER: ${GOOGLE_MAPS_API_KEY_SERVER:-}
+      GOOGLE_ROUTES_API_KEY_SERVER: ${GOOGLE_ROUTES_API_KEY_SERVER:?GOOGLE_ROUTES_API_KEY_SERVER is required}
+      GOOGLE_MAPS_API_KEY_BROWSER: ${GOOGLE_MAPS_API_KEY_BROWSER:?GOOGLE_MAPS_API_KEY_BROWSER is required}
+      GOOGLE_MAPS_MAP_ID: ${GOOGLE_MAPS_MAP_ID:?GOOGLE_MAPS_MAP_ID is required}
+      ROUTES_CACHE_TTL_MS: ${ROUTES_CACHE_TTL_MS:-60000}
+      ROUTES_TIMEOUT_MS: ${ROUTES_TIMEOUT_MS:-5000}
+      TRIP_LOCATION_RETENTION_DAYS: ${TRIP_LOCATION_RETENTION_DAYS:-30}
       GEOCODING_RATE_LIMIT_MAX: ${GEOCODING_RATE_LIMIT_MAX:-10}
       GEOCODING_RATE_LIMIT_WINDOW: ${GEOCODING_RATE_LIMIT_WINDOW:-1000}
       GEOCODING_CACHE_TTL_MS: ${GEOCODING_CACHE_TTL_MS:-300000}
@@ -141,6 +151,8 @@ services:
       context: .
       dockerfile: apps/cdivoc-web/Dockerfile
       target: production
+      args:
+        DIVOC_RELEASE_SHA: ${DIVOC_RELEASE_SHA:-unknown}
     container_name: divoc-cdivoc-web
     restart: always
     networks:
@@ -181,6 +193,8 @@ services:
       context: .
       dockerfile: apps/divoc-passenger/Dockerfile
       target: production
+      args:
+        DIVOC_RELEASE_SHA: ${DIVOC_RELEASE_SHA:-unknown}
     container_name: divoc-passenger
     restart: always
     networks:

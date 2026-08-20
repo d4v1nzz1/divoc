@@ -1,10 +1,17 @@
 const BASE = '/api'
+import { announceAuthTokenChanged, clearServerQueryCache, completeServerMutation, fetchServerQuery } from '@divoc/realtime-client'
 
 function getToken() { return localStorage.getItem('divoc_client_token') }
-function setToken(t: string) { localStorage.setItem('divoc_client_token', t) }
-function clearToken() { localStorage.removeItem('divoc_client_token') }
+function setToken(t: string) {
+  localStorage.setItem('divoc_client_token', t)
+  announceAuthTokenChanged()
+}
+function clearToken() {
+  localStorage.removeItem('divoc_client_token')
+  clearServerQueryCache()
+}
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function performRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getToken()
   const res = await fetch(`${BASE}${path}`, {
     ...options,
@@ -45,6 +52,13 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     throw new Error(body.error ?? `HTTP ${res.status}`)
   }
   return res.json() as Promise<T>
+}
+
+function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const method = (options.method ?? 'GET').toUpperCase()
+  return method === 'GET'
+    ? fetchServerQuery(path, () => performRequest<T>(path, options))
+    : completeServerMutation(path, performRequest<T>(path, options))
 }
 
 async function tryRefresh(): Promise<string | null> {

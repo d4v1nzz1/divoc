@@ -29,6 +29,10 @@ type NoteLine = {
   adjustment?: string | null
   fare: string
   tip: string
+  serviceAmount?: string
+  nightAmount?: string
+  vatAmount?: string
+  vatRate?: 'reduced_8' | 'standard_16'
   total: string
 }
 
@@ -52,6 +56,9 @@ type Note = {
   adjustmentTotal?: string | null
   fareTotal: string
   tipTotal: string
+  serviceTotal?: string
+  nightTotal?: string
+  vatTotal?: string
   total: string
   issuedAt: string
   lines: NoteLine[]
@@ -84,6 +91,9 @@ type ComparisonLine = {
   waiting: number
   adjustment: number
   tip: number
+  service: number
+  night: number
+  vat: number
   final: number | null
   delta: number | null
 }
@@ -121,6 +131,9 @@ function mergeLines(quote?: Quote | null, note?: Note | null): ComparisonLine[] 
     const waiting = numberValue(n?.waitingCost) ?? 0
     const adjustment = numberValue(n?.adjustment) ?? 0
     const tip = numberValue(n?.tip) ?? 0
+    const service = numberValue(n?.serviceAmount) ?? 0
+    const night = numberValue(n?.nightAmount) ?? 0
+    const vat = numberValue(n?.vatAmount) ?? 0
     const vehicleLabel = [q?.vehicleClass, q?.vehiclePlate].filter(Boolean).join(' · ') || 'Unidad pendiente'
 
     return {
@@ -138,6 +151,9 @@ function mergeLines(quote?: Quote | null, note?: Note | null): ComparisonLine[] 
       waiting,
       adjustment,
       tip,
+      service,
+      night,
+      vat,
       final,
       delta: final == null || budget == null ? null : final - budget,
     }
@@ -161,12 +177,18 @@ export default function ServiceFinancialBreakdown({
   const waitingTotal = numberValue(note?.waitingTotal) ?? 0
   const adjustmentTotal = numberValue(note?.adjustmentTotal) ?? 0
   const tipTotal = numberValue(note?.tipTotal) ?? 0
+  const serviceTotal = numberValue(note?.serviceTotal) ?? 0
+  const nightTotal = numberValue(note?.nightTotal) ?? 0
+  const vatTotal = numberValue(note?.vatTotal) ?? 0
   const lines = mergeLines(quote, note)
   const hasFinal = !!note
   const primaryCause = [
     { label: 'waiting time', value: waitingTotal },
     { label: 'ajustes operativos', value: adjustmentTotal },
     { label: 'propinas', value: tipTotal },
+    { label: 'servicio', value: serviceTotal },
+    { label: 'recargo nocturno', value: nightTotal },
+    { label: 'IVA', value: vatTotal },
   ].filter(item => Math.abs(item.value) >= 0.005).sort((a, b) => Math.abs(b.value) - Math.abs(a.value))[0]
 
   return (
@@ -205,7 +227,7 @@ export default function ServiceFinancialBreakdown({
         <MoneyPanel label="Nota final" value={finalTotal} meta={note ? `${note.folio} · v${note.version}` : 'Pendiente de emision'} strong />
       </div>
 
-      <div className="grid gap-3 border-b border-slate-100 px-5 py-4 md:grid-cols-3">
+      <div className="grid gap-3 border-b border-slate-100 px-5 py-4 md:grid-cols-3 xl:grid-cols-6">
         <CauseCard
           label="Waiting time"
           value={waitingTotal}
@@ -221,6 +243,9 @@ export default function ServiceFinancialBreakdown({
           value={tipTotal}
           description="Importes agregados por propina en el cierre del servicio."
         />
+        <CauseCard label="Servicio" value={serviceTotal} description="Cargo contractual de servicio incluido." />
+        <CauseCard label="Recargo nocturno" value={nightTotal} description="15% para servicios programados de 00:00 a 04:59." />
+        <CauseCard label="IVA" value={vatTotal} description="Impuesto aplicable según el snapshot del cliente." />
       </div>
 
       <div className="px-5 py-4">
@@ -242,6 +267,9 @@ export default function ServiceFinancialBreakdown({
                   <th className="px-3 py-2 text-right">WT</th>
                   <th className="px-3 py-2 text-right">Ajuste</th>
                   <th className="px-3 py-2 text-right">Propina</th>
+                  <th className="px-3 py-2 text-right">Servicio</th>
+                  <th className="px-3 py-2 text-right">Nocturno</th>
+                  <th className="px-3 py-2 text-right">IVA</th>
                   <th className="px-3 py-2 text-right">Nota final</th>
                   <th className="px-3 py-2 text-right">Diferencia</th>
                 </tr>
@@ -265,6 +293,9 @@ export default function ServiceFinancialBreakdown({
                     <MoneyCell value={line.waiting} mutedZero />
                     <MoneyCell value={line.adjustment} signed mutedZero />
                     <MoneyCell value={line.tip} mutedZero />
+                    <MoneyCell value={line.service} mutedZero />
+                    <MoneyCell value={line.night} mutedZero />
+                    <MoneyCell value={line.vat} mutedZero />
                     <MoneyCell value={line.final} strong />
                     <MoneyCell value={line.delta} signed tone={deltaTone(line.delta)} strong />
                   </tr>
@@ -277,6 +308,9 @@ export default function ServiceFinancialBreakdown({
                   <td className="px-3 py-3 text-right font-semibold">{mxn(waitingTotal)}</td>
                   <td className="px-3 py-3 text-right font-semibold">{signedMxn(adjustmentTotal)}</td>
                   <td className="px-3 py-3 text-right font-semibold">{mxn(tipTotal)}</td>
+                  <td className="px-3 py-3 text-right font-semibold">{mxn(serviceTotal)}</td>
+                  <td className="px-3 py-3 text-right font-semibold">{mxn(nightTotal)}</td>
+                  <td className="px-3 py-3 text-right font-semibold">{mxn(vatTotal)}</td>
                   <td className="px-3 py-3 text-right text-base font-bold">{mxn(finalTotal)}</td>
                   <td className="px-3 py-3 text-right text-base font-bold">{signedMxn(netDelta)}</td>
                 </tr>
@@ -291,7 +325,7 @@ export default function ServiceFinancialBreakdown({
       </div>
 
       <div className="border-t border-slate-100 bg-slate-50 px-5 py-3 text-xs text-slate-500">
-        Formula de lectura: presupuesto aprobado + waiting time + ajustes operativos + propinas = nota final.
+        Fórmula: cotización + waiting time + ajuste + propina + servicio + recargo nocturno + IVA = nota final.
       </div>
     </section>
   )

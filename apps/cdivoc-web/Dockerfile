@@ -24,6 +24,10 @@ RUN pnpm build
 
 # ---- Static file server ----
 FROM caddy:2-alpine AS production
+ARG DIVOC_RELEASE_SHA=unknown
+LABEL org.opencontainers.image.title="DIVOC public website" \
+      org.opencontainers.image.revision="${DIVOC_RELEASE_SHA}" \
+      com.cdivoc.build.node="22.23.2"
 COPY --from=builder /app/apps/cdivoc-web/dist /srv/cdivoc-web
 
 # SPA fallback: all routes → index.html

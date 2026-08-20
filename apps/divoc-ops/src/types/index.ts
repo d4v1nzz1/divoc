@@ -2,6 +2,7 @@ import type {
   TripCategory,
   PaymentType,
   PaymentMethod,
+  DirectPaymentMethod,
   ReservationStatus,
   OperationalStatus,
   DriverStatus,
@@ -24,6 +25,8 @@ import type {
   GlobalSearchResult,
   GlobalSearchResultType,
   MergePreviewView,
+  VatRate,
+  ClientContractType,
 } from '@divoc/shared-types'
 
 export type {
@@ -150,12 +153,28 @@ export interface ReservationDetail extends ReservationSummary {
   passengerToken: string | null
   driverConfirmedAt: string | null
   authorizedAmount: string | null
+  authorizedPaymentMethod: DirectPaymentMethod | null
   authorizedAt: string | null
   authorizedBy: { id: string; name: string } | null
+  vatRateSnapshot: VatRate
+  contractTypeSnapshot: ClientContractType
+  tipAllowedSnapshot: boolean
   service: {
     id: string
     fare: string
     tip: string
+    tipPercent: string | null
+    quoteSubtotal: string | null
+    waitingAmount: string
+    adjustmentAmount: string
+    baseAmount: string
+    servicePercent: string
+    serviceAmount: string
+    nightPercent: string
+    nightAmount: string
+    taxBase: string
+    vatRate: VatRate
+    vatAmount: string
     total: string
     paymentMethod: string | null
     paidAt: string | null
@@ -285,14 +304,15 @@ export interface TripsReport {
 
 export interface RevenueReport {
   services: {
-    fare: string; tip: string; total: string; paymentMethod: string | null; paidAt: string | null
+    fare: string; tip: string; serviceAmount: string; nightAmount: string; vatAmount: string;
+    total: string; paymentMethod: string | null; paidAt: string | null
     reservation: {
       folio: string; scheduledAt: string
       client: { id: string; name: string } | null
       driver: { id: string; name: string } | null
     }
   }[]
-  summary: { totalRevenue: number; totalFares: number; totalTips: number; count: number }
+  summary: { totalRevenue: number; totalFares: number; totalTips: number; totalService: number; totalNight: number; totalVat: number; count: number }
   byPaymentMethod: Record<string, number>
   byDriver: { name: string; revenue: number; count: number }[]
 }
@@ -422,6 +442,8 @@ export interface ClientSummary {
   creditDays: number
   creditLimit: string | null
   tipAllowed: boolean
+  vatRate: VatRate
+  contractType: ClientContractType
   active: boolean
   createdAt: string
 }
@@ -610,6 +632,9 @@ export interface InvoiceServiceLine {
   total: string
   fare: string
   tip: string
+  serviceAmount: string
+  nightAmount: string
+  vatAmount: string
   reservation: { id: string; folio: string; passengerName: string; scheduledAt: string }
 }
 

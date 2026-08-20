@@ -2,6 +2,8 @@ import { Prisma } from '@divoc/db'
 import type { PaymentMethod, PaymentType, ReservationEventSource } from '@divoc/shared-types'
 import { createReservationEvent } from './reservation-events.service'
 import { getEstimatedWaitingCost, getTotalWaitingMarksCount } from './waiting-time.service'
+import { calculateServiceFinancials } from './financial-calculation'
+import type { ClientContractType, VatRate } from '@divoc/shared-types'
 
 export async function getFinancialCloseSnapshot(input: {
   reservationId: string
@@ -30,6 +32,10 @@ export async function createFinancialCloseRecords(
     reservationId: string
     fare: Prisma.Decimal
     tip: Prisma.Decimal
+    tipPercent?: Prisma.Decimal | null
+    scheduledAt: Date
+    vatRate: VatRate
+    contractType: ClientContractType
     paymentMethod: PaymentMethod
     paymentType: PaymentType
     paidAt: Date | null
@@ -47,13 +53,41 @@ export async function createFinancialCloseRecords(
     }
   },
 ) {
-  const total = input.fare.add(input.tip)
+  const calculated = calculateServiceFinancials({
+    subtotalBeforeTip: input.fare,
+    tip: input.tip,
+    tipPercent: input.tipPercent,
+    scheduledAt: input.scheduledAt,
+    vatRate: input.vatRate,
+    contractType: input.contractType,
+  })
+  const quoteSubtotal = input.snapshot.budgetAmountAtClose == null
+    ? null
+    : new Prisma.Decimal(input.snapshot.budgetAmountAtClose)
+  const waitingAmount = input.snapshot.waitingCostAtClose == null
+    ? new Prisma.Decimal(0)
+    : new Prisma.Decimal(input.snapshot.waitingCostAtClose)
+  const adjustmentAmount = quoteSubtotal == null
+    ? new Prisma.Decimal(0)
+    : input.fare.sub(quoteSubtotal.add(waitingAmount))
   const service = await tx.service.create({
     data: {
       reservationId: input.reservationId,
       fare: input.fare,
       tip: input.tip,
-      total,
+      quoteSubtotal,
+      waitingAmount,
+      adjustmentAmount,
+      tipPercent: input.tipPercent,
+      baseAmount: calculated.baseAmount,
+      servicePercent: calculated.servicePercent,
+      serviceAmount: calculated.serviceAmount,
+      nightPercent: calculated.nightPercent,
+      nightAmount: calculated.nightAmount,
+      taxBase: calculated.taxBase,
+      vatRate: calculated.vatRate,
+      vatAmount: calculated.vatAmount,
+      total: calculated.total,
       paymentMethod: input.paymentMethod as never,
       startOdometer: input.startOdometer,
       endOdometer: input.endOdometer,
@@ -67,10 +101,16 @@ export async function createFinancialCloseRecords(
     type: 'financial_closed',
     source: input.source,
     actorUserId: input.userId,
-    newValue: total.toString(),
+    newValue: calculated.total.toString(),
     metadata: {
       fare: Number(input.fare.toString()),
       tip: Number(input.tip.toString()),
+      tipPercent: input.tipPercent == null ? null : Number(input.tipPercent.toString()),
+      serviceAmount: Number(calculated.serviceAmount.toString()),
+      nightAmount: Number(calculated.nightAmount.toString()),
+      vatRate: input.vatRate,
+      vatAmount: Number(calculated.vatAmount.toString()),
+      total: Number(calculated.total.toString()),
       paymentMethod: input.paymentMethod,
       paymentType: input.paymentType,
       paidAt: input.paidAt?.toISOString() ?? null,
@@ -91,6 +131,12 @@ export async function createFinancialCloseRecords(
         source: input.source,
         fare: Number(input.fare.toString()),
         tip: Number(input.tip.toString()),
+        tipPercent: input.tipPercent == null ? null : Number(input.tipPercent.toString()),
+        serviceAmount: Number(calculated.serviceAmount.toString()),
+        nightAmount: Number(calculated.nightAmount.toString()),
+        vatRate: input.vatRate,
+        vatAmount: Number(calculated.vatAmount.toString()),
+        total: Number(calculated.total.toString()),
         paymentMethod: input.paymentMethod,
         paymentType: input.paymentType,
         paidAt: input.paidAt?.toISOString() ?? null,

@@ -10,6 +10,8 @@ import Modal from '@/components/ui/Modal'
 import Pagination from '@/components/ui/Pagination'
 import { api } from '@/lib/api'
 import type { DriverSummary, DriverDetail, DriverStatus, Paginated } from '@/types'
+import { useRealtimeRefresh } from '@divoc/realtime-client'
+import { useOpsConnectionState } from '@/contexts/RealtimeContext'
 
 const STATUSES: DriverStatus[] = ['available','busy','off_duty','vacation','inactive']
 const MODALITIES = ['commission','salary','mixed']
@@ -161,6 +163,7 @@ function DriverModal({
 }
 
 export default function Choferes() {
+  const connectionState = useOpsConnectionState()
   const [searchParams, setSearchParams] = useSearchParams()
   const [result, setResult] = useState<Paginated<DriverSummary> | null>(null)
   const [status, setStatus] = useState('')
@@ -181,6 +184,7 @@ export default function Choferes() {
   }, [status, page])
 
   useEffect(() => { load() }, [load])
+  useRealtimeRefresh(['drivers', 'reservations'], load, { connectionState })
 
   async function openEdit(id: string) {
     try {

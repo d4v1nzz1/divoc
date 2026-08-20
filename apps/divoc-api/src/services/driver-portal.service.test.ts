@@ -3,12 +3,23 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('@divoc/db', () => ({
   prisma: {
     user: { findUnique: vi.fn() },
-    reservation: { findMany: vi.fn(), findFirst: vi.fn() },
+    reservation: { findMany: vi.fn(), findFirst: vi.fn(), findUniqueOrThrow: vi.fn() },
     driver: { update: vi.fn() },
+    tripLocationPoint: { createMany: vi.fn() },
     reservationEvent: { findFirst: vi.fn() },
     reservationStop: { findFirst: vi.fn(), update: vi.fn() },
     auditLog: { create: vi.fn() },
     $transaction: vi.fn(),
+  },
+  Prisma: {
+    Decimal: class Decimal {
+      val: number
+      constructor(value: number | string) { this.val = Number(value) }
+      plus(value: number | { val: number }) {
+        return new Decimal(this.val + (typeof value === 'number' ? value : value.val))
+      }
+      toNumber() { return this.val }
+    },
   },
 }))
 
@@ -18,16 +29,24 @@ vi.mock('./reservation-events.service', () => ({
 
 vi.mock('../realtime/socket', () => ({
   emitToOps: vi.fn(),
+  emitToPassenger: vi.fn(),
   emitDashboardUpdate: vi.fn(),
 }))
 
-import { prisma } from '@divoc/db'
-import { emitToOps } from '../realtime/socket'
+vi.mock('./financial-close.service', () => ({
+  createFinancialCloseRecords: vi.fn(),
+  getFinancialCloseSnapshot: vi.fn().mockResolvedValue({}),
+}))
+
+import { Prisma, prisma } from '@divoc/db'
+import { emitToOps, emitToPassenger } from '../realtime/socket'
+import { createFinancialCloseRecords } from './financial-close.service'
 import {
   getMyProfile,
   getMyTrip,
   getMyTrips,
   recordFirstPassengerContact,
+  registerDriverPayment,
   updateMyLocation,
   updateMyTripStop,
 } from './driver-portal.service'
@@ -35,6 +54,7 @@ import {
 describe('driver-portal.service', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(prisma.reservation.findMany).mockResolvedValue([] as never)
     vi.mocked(prisma.$transaction).mockImplementation(async value => {
       if (typeof value === 'function') return value(prisma as never)
       return Promise.all(value as never)
@@ -125,6 +145,38 @@ describe('driver-portal.service', () => {
     }
   })
 
+  it('records and privately emits GPS for the active reservation', async () => {
+    const reportedAt = new Date('2026-08-05T18:30:00.000Z')
+    vi.useFakeTimers()
+    vi.setSystemTime(reportedAt)
+    try {
+      vi.mocked(prisma.user.findUnique).mockResolvedValue({ driverId: 'driver-1', email: 'x@x.com' } as never)
+      vi.mocked(prisma.reservation.findMany).mockResolvedValue([{ id: 'res-1' }] as never)
+      vi.mocked(prisma.driver.update).mockResolvedValue({ id: 'driver-1' } as never)
+      vi.mocked(prisma.tripLocationPoint.createMany).mockResolvedValue({ count: 1 } as never)
+
+      await updateMyLocation('user-1', { lat: 31.755, lng: -106.485 })
+
+      expect(prisma.tripLocationPoint.createMany).toHaveBeenCalledWith({
+        data: [{
+          reservationId: 'res-1',
+          driverId: 'driver-1',
+          lat: 31.755,
+          lng: -106.485,
+          reportedAt,
+        }],
+      })
+      expect(emitToPassenger).toHaveBeenCalledWith('res-1', 'driver:location', {
+        driverId: 'driver-1',
+        lat: 31.755,
+        lng: -106.485,
+        reportedAt: reportedAt.toISOString(),
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('enforces stop order on a multi-stop trip', async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ driverId: 'driver-1', email: 'x@x.com' } as never)
     vi.mocked(prisma.reservationStop.findFirst).mockResolvedValue({
@@ -170,5 +222,55 @@ describe('driver-portal.service', () => {
       where: { id: 'stop-2' },
       data: expect.objectContaining({ status: 'arrived' }),
     }))
+  })
+
+  it('blocks collection when OPS has not defined a payment method', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ driverId: 'driver-1', email: 'x@x.com' } as never)
+    vi.mocked(prisma.reservation.findFirst).mockResolvedValue({
+      id: 'res-1',
+      paymentType: 'direct',
+      operationalStatus: 'finishing',
+      authorizedAmount: { val: 900 },
+      authorizedPaymentMethod: null,
+      service: null,
+      client: { tipAllowed: true, rateGroupId: null },
+      vehicle: { capacity: 4 },
+    } as never)
+
+    await expect(registerDriverPayment('user-1', 'res-1', { tip: 0 }))
+      .rejects.toMatchObject({ statusCode: 422 })
+
+    expect(createFinancialCloseRecords).not.toHaveBeenCalled()
+  })
+
+  it('uses the payment method authorized by OPS when collecting', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ driverId: 'driver-1', email: 'x@x.com' } as never)
+    vi.mocked(prisma.reservation.findFirst).mockResolvedValue({
+      id: 'res-1',
+      paymentType: 'direct',
+      operationalStatus: 'finishing',
+      authorizedAmount: new Prisma.Decimal(900),
+      authorizedPaymentMethod: 'card_zettle',
+      budgetAmount: null,
+      category: 'local',
+      service: null,
+      client: { tipAllowed: true, rateGroupId: null },
+      vehicle: { capacity: 4 },
+    } as never)
+    vi.mocked(prisma.reservation.findUniqueOrThrow).mockResolvedValue({
+      id: 'res-1',
+      stops: [],
+      waitingTimeSessions: [],
+    } as never)
+
+    await registerDriverPayment('user-1', 'res-1', { tip: 50, notes: 'Cobrado' })
+
+    expect(createFinancialCloseRecords).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        paymentMethod: 'card_zettle',
+        notes: 'Cobrado',
+      }),
+    )
   })
 })

@@ -69,6 +69,16 @@ export async function getOpenWaitingDurationSeconds(
   reservationId: string,
   now: Date,
 ): Promise<number | null> {
+  const session = await getOpenWaitingSession(tx, reservationId)
+  if (!session) return null
+  return Math.max(0, Math.round((now.getTime() - session.startedAt.getTime()) / 1000))
+}
+
+/** Most recent entry into the currently open waiting session. */
+export async function getOpenWaitingSession(
+  tx: Prisma.TransactionClient,
+  reservationId: string,
+): Promise<{ startedAt: Date; reason: string | null } | null> {
   const enteredWaiting = await tx.reservationEvent.findFirst({
     where: {
       reservationId,
@@ -76,10 +86,10 @@ export async function getOpenWaitingDurationSeconds(
       newValue: 'waiting',
     },
     orderBy: { createdAt: 'desc' },
-    select: { createdAt: true },
+    select: { createdAt: true, reason: true },
   })
   if (!enteredWaiting) return null
-  return Math.max(0, Math.round((now.getTime() - enteredWaiting.createdAt.getTime()) / 1000))
+  return { startedAt: enteredWaiting.createdAt, reason: enteredWaiting.reason }
 }
 
 /**
@@ -92,16 +102,8 @@ export async function getOpenWaitingSessionStartedAt(
   tx: Prisma.TransactionClient,
   reservationId: string,
 ): Promise<Date | null> {
-  const enteredWaiting = await tx.reservationEvent.findFirst({
-    where: {
-      reservationId,
-      type: 'operational_status_changed',
-      newValue: 'waiting',
-    },
-    orderBy: { createdAt: 'desc' },
-    select: { createdAt: true },
-  })
-  return enteredWaiting?.createdAt ?? null
+  const session = await getOpenWaitingSession(tx, reservationId)
+  return session?.startedAt ?? null
 }
 
 export async function listReservationEvents(reservationId: string) {

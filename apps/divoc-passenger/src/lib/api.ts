@@ -1,4 +1,10 @@
-import type { PassengerTrip, ChangeRequestPayload } from '@divoc/shared-types'
+import type {
+  ChangeRequestPayload,
+  MapsRuntimeConfig,
+  PassengerTrip,
+  RouteView,
+} from '@divoc/shared-types'
+import { completeServerMutation, fetchServerQuery } from '@divoc/realtime-client'
 
 /**
  * Marks a failure that never reached a valid HTTP response: the passenger is
@@ -50,7 +56,7 @@ export function firstFieldError(error: unknown): string | null {
   return details.formErrors?.[0] ?? null
 }
 
-async function request<T>(url: string, options?: RequestInit): Promise<T> {
+async function performRequest<T>(url: string, options?: RequestInit): Promise<T> {
   let res: Response
   try {
     res = await fetch(url, options)
@@ -70,8 +76,23 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
   }
 }
 
+function request<T>(url: string, options: RequestInit = {}): Promise<T> {
+  const method = (options.method ?? 'GET').toUpperCase()
+  return method === 'GET'
+    ? fetchServerQuery(url, () => performRequest<T>(url, options))
+    : completeServerMutation(url, performRequest<T>(url, options))
+}
+
 export async function fetchTrip(token: string): Promise<PassengerTrip> {
   return request<PassengerTrip>(`/api/public/passenger/${token}`)
+}
+
+export async function fetchMapsConfig(): Promise<MapsRuntimeConfig> {
+  return request<MapsRuntimeConfig>('/api/public/maps/config')
+}
+
+export async function fetchPassengerRoute(token: string): Promise<RouteView> {
+  return request<RouteView>(`/api/public/passenger/${token}/route`)
 }
 
 export async function submitChangeRequest(token: string, data: ChangeRequestPayload): Promise<{ ok: boolean; requestId: string }> {

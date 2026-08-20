@@ -27,13 +27,16 @@ import type {
   ExportReportKey,
   OpsNotification,
   ChangeRequestResolution,
+  MapsRuntimeConfig,
+  RouteView,
 } from '@divoc/shared-types'
+import { completeServerMutation, fetchServerQuery } from '@divoc/realtime-client'
 
 class ApiError extends Error {
   constructor(public status: number, message: string) { super(message) }
 }
 
-async function req<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function performReq<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = localStorage.getItem('divoc_token')
   const res = await fetch(`/api${path}`, {
     ...options,
@@ -60,6 +63,13 @@ async function req<T>(path: string, options: RequestInit = {}): Promise<T> {
 
   if (res.status === 204) return undefined as T
   return res.json() as Promise<T>
+}
+
+function req<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const method = (options.method ?? 'GET').toUpperCase()
+  return method === 'GET'
+    ? fetchServerQuery(path, () => performReq<T>(path, options))
+    : completeServerMutation(path, performReq<T>(path, options))
 }
 
 // Fetches a CSV report with the real auth header (not a query-param token hack)
@@ -120,6 +130,10 @@ function qs(params: Record<string, string | number | boolean>): string {
 }
 
 export const api = {
+  maps: {
+    config: () => req<MapsRuntimeConfig>('/public/maps/config'),
+    reservationRoute: (id: string) => req<RouteView>(`/routes/reservations/${id}`),
+  },
   auth: {
     login: (email: string, password: string) =>
       req<{ accessToken: string; user: AuthUser }>('/auth/login', {
@@ -251,10 +265,10 @@ export const api = {
       }),
     markCollected: (id: string) =>
       req<{ reservation: ReservationDetail }>(`/reservations/${id}/mark-collected`, { method: 'POST', body: '{}' }),
-    authorizeAmount: (id: string, amount: number) =>
+    authorizeAmount: (id: string, amount: number, paymentMethod: import('@divoc/shared-types').DirectPaymentMethod) =>
       req<{ reservation: ReservationDetail }>(`/reservations/${id}/authorized-amount`, {
         method: 'PATCH',
-        body: JSON.stringify({ amount }),
+        body: JSON.stringify({ amount, paymentMethod }),
       }),
     noShow: (id: string) =>
       req<{ reservation: ReservationDetail }>(`/reservations/${id}/no_show`, { method: 'POST', body: '{}' }),

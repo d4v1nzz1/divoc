@@ -16,6 +16,8 @@ import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
 import type { TodaySummary, TodayTripRow, OperationalAlert } from '@/types'
 import { useNotifications } from '@/contexts/NotificationsContext'
+import { useRealtimeRefresh } from '@divoc/realtime-client'
+import { useOpsConnectionState } from '@/contexts/RealtimeContext'
 import { NotificationCard } from '@/components/layout/NotificationCenter'
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -188,6 +190,7 @@ function AlertsPanel({ summary, onChanged }: { summary: TodaySummary; onChanged:
 }
 
 export default function CentroControl() {
+  const connectionState = useOpsConnectionState()
   const [summary, setSummary] = useState<TodaySummary | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -257,6 +260,7 @@ export default function CentroControl() {
   }
 
   useEffect(() => { load() }, [load])
+  useRealtimeRefresh(['dashboard', 'reservations', 'invoices', 'notifications'], load, { connectionState })
   useEffect(() => {
     const interval = setInterval(load, 60_000)
     return () => clearInterval(interval)

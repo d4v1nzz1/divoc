@@ -4,9 +4,18 @@ import {
   MapPin, Flag, Phone, IdCard, Car, Clock, User, AlertTriangle, CheckCircle,
   Info, Calendar, ArrowRight, ExternalLink, Loader2, RefreshCw, X,
 } from 'lucide-react'
-import { computeSeverity, type OperationalStatus, type SeverityLevel } from '@divoc/shared-types'
+import {
+  computeSeverity,
+  PAYMENT_METHOD_LABELS,
+  type DirectPaymentMethod,
+  type OperationalStatus,
+  type SeverityLevel,
+} from '@divoc/shared-types'
+import { useRealtimeRefresh } from '@divoc/realtime-client'
 import { api } from '@/lib/api'
+import { useOpsConnectionState } from '@/contexts/RealtimeContext'
 import { fmt } from '@/lib/format'
+import { waitingTransitionPresentation } from '@/lib/reservation-event-presentation'
 import {
   OPERATIONAL_FORWARD_TRANSITIONS,
   OPERATIONAL_STATUS_CLASSES,
@@ -149,7 +158,7 @@ function SectionError({ message, onRetry }: { message: string; onRetry: () => vo
 function TripDetailsTab({ res, detail, onAuthorized }: {
   res: ReservationSummary
   detail: ReservationDetail | null
-  onAuthorized: (amount: string, at: string, by: { id: string; name: string } | null) => void
+  onAuthorized: (amount: string, method: DirectPaymentMethod, at: string, by: { id: string; name: string } | null) => void
 }) {
   const points = [
     { label: 'Punto de partida', address: res.pickup,  icon: <MapPin className="w-3.5 h-3.5 text-emerald-600" />, dot: 'bg-emerald-500' },
@@ -222,6 +231,7 @@ function TripDetailsTab({ res, detail, onAuthorized }: {
           <AuthorizedAmountEditor
             reservationId={res.id}
             authorizedAmount={detail.authorizedAmount}
+            authorizedPaymentMethod={detail.authorizedPaymentMethod}
             authorizedAt={detail.authorizedAt}
             authorizedBy={detail.authorizedBy}
             hasService={!!detail.service}
@@ -474,14 +484,27 @@ function EventsTab({ res, detail, driver, availability, logs }: {
         </div>
       ) : (
         <ol className="space-y-2">
-          {logs.map(log => (
+          {logs.map(log => {
+            const waitingTransition = waitingTransitionPresentation(log)
+            return (
             <li key={log.id} className="flex items-start gap-2.5">
               <span className="w-1.5 h-1.5 rounded-full bg-divoc-gold mt-1.5 shrink-0" />
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-divoc-ink">
-                  {ACTION_LABELS[log.type] ?? log.type}
-                  {log.actorName && <span className="font-normal text-slate-500"> · {log.actorName}</span>}
+                  {waitingTransition?.title ?? (ACTION_LABELS[log.type] ?? log.type)}
+                  {!waitingTransition && log.actorName && <span className="font-normal text-slate-500"> · {log.actorName}</span>}
                 </p>
+                {waitingTransition && <p className="text-xs text-slate-500">{waitingTransition.detail}</p>}
+                {log.type === 'authorized_amount_set' && log.newValue && (
+                  <p className="text-xs text-slate-500">
+                    {fmt.currencyDecimal(log.newValue)} · {(() => {
+                      const metadata = log.metadata as { paymentMethod?: keyof typeof PAYMENT_METHOD_LABELS } | null
+                      return metadata?.paymentMethod
+                        ? PAYMENT_METHOD_LABELS[metadata.paymentMethod]
+                        : 'Forma de pago no registrada'
+                    })()}
+                  </p>
+                )}
                 {log.type === 'waiting_time_registered' && (
                   <p className="text-xs text-slate-500">
                     {(() => {
@@ -491,11 +514,12 @@ function EventsTab({ res, detail, driver, availability, logs }: {
                     })()}
                   </p>
                 )}
-                {log.reason && <p className="text-xs text-amber-700">Motivo: {log.reason}</p>}
+                {!waitingTransition && log.reason && <p className="text-xs text-amber-700">Motivo: {log.reason}</p>}
                 <p className="text-xs text-slate-500">{fmt.datetime(log.createdAt)}</p>
               </div>
             </li>
-          ))}
+            )
+          })}
         </ol>
       )}
     </div>
@@ -518,6 +542,7 @@ function resourceError(error: unknown, fallback: string): string {
 }
 
 function TripDetailPanelContent({ reservation, refreshToken, onUpdated, onClose }: Props) {
+  const connectionState = useOpsConnectionState()
   const [tab, setTab] = useState(0)
   const [detail, setDetail]           = useState<ReservationDetail | null>(null)
   const [driver, setDriver]           = useState<DriverDetail | null>(null)
@@ -677,6 +702,22 @@ function TripDetailPanelContent({ reservation, refreshToken, onUpdated, onClose 
     ])
   }, [loadAvailability, loadDetail, loadDriver, loadEvents, refreshToken])
 
+  const refreshRealtimeDetail = useCallback(async () => {
+    const generation = selectionGeneration.current
+    await Promise.allSettled([
+      loadDetail(generation),
+      loadEvents(generation),
+      loadDriver(generation),
+      loadAvailability(generation),
+    ])
+  }, [loadAvailability, loadDetail, loadDriver, loadEvents])
+
+  useRealtimeRefresh(
+    ['reservations', 'itineraries', 'payments'],
+    refreshRealtimeDetail,
+    { connectionState, entityId: reservation.id, dirty: transitioning },
+  )
+
   const effectiveReservation = detail ?? reservation
   const operationalStatus = effectiveReservation.operationalStatus
   const nextOperationalStatuses = operationalStatus
@@ -806,7 +847,13 @@ function TripDetailPanelContent({ reservation, refreshToken, onUpdated, onClose 
               <TripDetailsTab
                 res={effectiveReservation}
                 detail={detail}
-                onAuthorized={(amount, at, by) => setDetail(d => d ? { ...d, authorizedAmount: amount, authorizedAt: at, authorizedBy: by } : d)}
+                onAuthorized={(amount, method, at, by) => setDetail(d => d ? {
+                  ...d,
+                  authorizedAmount: amount,
+                  authorizedPaymentMethod: method,
+                  authorizedAt: at,
+                  authorizedBy: by,
+                } : d)}
               />
             )}
           </div>

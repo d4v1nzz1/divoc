@@ -1,15 +1,18 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, MapPin } from 'lucide-react'
 import { ActionButton, PdfButton, ServiceFinancialBreakdown } from '@divoc/ui'
 import { api } from '@/lib/api'
 import { reservationStatusClass, reservationStatusLabel } from '@/lib/reservation-status'
 import type { ClientItineraryDetail } from '@/types'
+import { useRealtimeRefresh } from '@divoc/realtime-client'
+import { useClientConnectionState } from '@/contexts/RealtimeContext'
 
 const mxn = (value: string | number) =>
   new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(Number(value))
 
 export default function DetalleServicio() {
+  const connectionState = useClientConnectionState()
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const [itinerary, setItinerary] = useState<ClientItineraryDetail | null>(null)
@@ -18,13 +21,16 @@ export default function DetalleServicio() {
   const [quoteBusy, setQuoteBusy] = useState(false)
   const [quoteError, setQuoteError] = useState('')
 
-  useEffect(() => {
+  const load = useCallback(() => {
     if (!id) return
-    api.getMyItinerary(id)
+    return api.getMyItinerary(id)
       .then(result => setItinerary(result.itinerary))
       .catch(e => setError((e as Error).message))
       .finally(() => setLoading(false))
   }, [id])
+
+  useEffect(() => { void load() }, [load])
+  useRealtimeRefresh(['itineraries', 'reservations', 'quotes', 'service-notes'], load, { connectionState })
 
   if (loading) return <div className="h-40 animate-pulse rounded-2xl bg-gray-100" />
   if (!itinerary) return <p className="text-sm text-red-500">{error || 'Servicio no encontrado'}</p>

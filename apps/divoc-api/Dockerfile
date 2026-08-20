@@ -41,6 +41,10 @@ RUN pnpm build
 
 # ---- Production: lean runtime image ----
 FROM node:22.23.2-alpine AS production
+ARG DIVOC_RELEASE_SHA=unknown
+LABEL org.opencontainers.image.title="DIVOC API" \
+      org.opencontainers.image.revision="${DIVOC_RELEASE_SHA}" \
+      com.cdivoc.runtime.node="22.23.2"
 RUN apk add --no-cache openssl
 RUN corepack enable && corepack prepare pnpm@9.12.0 --activate
 WORKDIR /app

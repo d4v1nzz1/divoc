@@ -2,6 +2,8 @@ import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { Plus, Loader2, AlertCircle, Search, Pencil, Trash2 } from 'lucide-react'
 import { api } from '@/lib/api'
 import type { PassengerDetail, PassengerDocumentType, PassengerSummary, Paginated } from '@/types'
+import { useRealtimeRefresh } from '@divoc/realtime-client'
+import { useClientConnectionState } from '@/contexts/RealtimeContext'
 
 /** Deliberately permissive: the backend Zod schema is authoritative. This only
  * catches the malformed values the browser can reject before a round trip. */
@@ -310,6 +312,7 @@ function PassengerModal({
 }
 
 export default function Pasajeros() {
+  const connectionState = useClientConnectionState()
   const [result, setResult] = useState<Paginated<PassengerSummary> | null>(null)
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState<'all' | 'true' | 'false'>('all')
@@ -331,6 +334,11 @@ export default function Pasajeros() {
   }, [search, status])
 
   useEffect(() => { load() }, [load])
+  const externalUpdate = useRealtimeRefresh(
+    ['passengers'],
+    load,
+    { connectionState, dirty: editing !== null },
+  )
 
   async function openEdit(id: string) {
     setActionError('')
@@ -355,6 +363,12 @@ export default function Pasajeros() {
 
   return (
     <div className="space-y-6">
+      {externalUpdate.updateAvailable && (
+        <div role="status" className="flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <span>Hay una versión más reciente. Sus cambios sin guardar se conservarán hasta que decida recargar.</span>
+          <button type="button" onClick={externalUpdate.reload} className="shrink-0 font-semibold underline">Recargar</button>
+        </div>
+      )}
       <div>
         <h1 className="text-2xl font-bold text-divoc-navy">Pasajeros</h1>
         <p className="text-gray-500 text-sm mt-1">Administre el directorio de pasajeros de su empresa para agilizar cada solicitud de servicio.</p>

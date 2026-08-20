@@ -28,6 +28,8 @@ import {
   UserRole,
   VehicleSentriStatus,
   VehicleStatus,
+  VatRate,
+  ClientContractType,
 } from '@prisma/client'
 
 const prisma = new PrismaClient()
@@ -115,6 +117,8 @@ interface ClientRow {
   creditLimit: string | null
   paymentTerms: string | null
   tipAllowed: boolean
+  vatRate: VatRate
+  contractType: ClientContractType
   active: boolean
   rateGroupId: string | null
 }
@@ -252,6 +256,8 @@ async function exportMasterData(): Promise<void> {
       creditLimit: decimal(client.creditLimit),
       paymentTerms: client.paymentTerms,
       tipAllowed: client.tipAllowed,
+      vatRate: client.vatRate,
+      contractType: client.contractType,
       active: client.active,
       rateGroupId: client.rateGroupId,
     })),
@@ -467,6 +473,8 @@ async function importMasterData(apply: boolean, allowMissingVehicles: boolean): 
         creditLimit: client.creditLimit === null ? null : new Prisma.Decimal(client.creditLimit),
         paymentTerms: client.paymentTerms,
         tipAllowed: client.tipAllowed,
+        vatRate: client.vatRate,
+        contractType: client.contractType,
         active: client.active,
         rateGroupId: client.rateGroupId ? rateGroupMap.get(client.rateGroupId) ?? null : null,
       }

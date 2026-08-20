@@ -1,31 +1,42 @@
 # Google Maps en produccion
 
-Runbook para operar la geocodificacion de origen/destino con Google Maps Platform.
+Runbook para operar geocodificacion, rutas viales y mapas de seguimiento con Google Maps Platform.
 
 ## Decision operativa
 
 - Proveedor productivo: `GEOCODING_PROVIDER=google`.
-- Llave: `GOOGLE_MAPS_API_KEY_SERVER`, solo en backend.
-- No exponer llaves `VITE_*` ni browser keys para este flujo.
-- APIs necesarias: Places API (New) y Geocoding API.
+- Geocodificacion: `GOOGLE_MAPS_API_KEY_SERVER`, solo backend.
+- Calculo vial: `GOOGLE_ROUTES_API_KEY_SERVER`, solo backend.
+- Render del mapa: `GOOGLE_MAPS_API_KEY_BROWSER`, entregada en runtime y restringida por dominio.
+- APIs necesarias: Places API (New), Geocoding API, Routes API y Maps JavaScript API.
+- El mapa de OPS y Passenger es Google Maps; no se dibuja contenido de Routes sobre mapas de terceros.
 
 ## Crear y restringir la llave
 
 1. En Google Cloud, selecciona el proyecto de produccion.
 2. Habilita billing y configura alertas de presupuesto.
-3. Habilita solamente:
+3. Habilita:
    - Places API (New)
    - Geocoding API
-4. Crea una API key para servidor.
-5. Restringe la key por IP publica del backend.
-6. Restringe la key por API a las dos APIs anteriores.
-7. Define cuotas diarias conservadoras para el piloto.
+   - Routes API
+   - Maps JavaScript API
+4. Crea una llave server-side para Places + Geocoding, restringida por IP publica del backend.
+5. Crea otra llave server-side para Routes API, restringida por IP publica del backend.
+6. Crea una llave web para Maps JavaScript API, restringida por HTTP referrer a los dominios de OPS y Passenger y a `http://localhost:5173/*` y `http://localhost:5177/*` durante desarrollo.
+7. Crea un Map ID para web. `DEMO_MAP_ID` solo debe usarse durante desarrollo.
+8. Define cuotas y alertas de presupuesto independientes para Routes y Maps JavaScript.
 
 ## Variables de entorno
 
 ```env
 GEOCODING_PROVIDER=google
 GOOGLE_MAPS_API_KEY_SERVER=SET_ON_SERVER
+GOOGLE_ROUTES_API_KEY_SERVER=SET_ON_SERVER
+GOOGLE_MAPS_API_KEY_BROWSER=SET_ON_SERVER
+GOOGLE_MAPS_MAP_ID=SET_ON_SERVER
+ROUTES_CACHE_TTL_MS=60000
+ROUTES_TIMEOUT_MS=5000
+TRIP_LOCATION_RETENTION_DAYS=30
 GEOCODING_RATE_LIMIT_MAX=10
 GEOCODING_RATE_LIMIT_WINDOW=1000
 GEOCODING_CACHE_TTL_MS=300000
@@ -34,7 +45,7 @@ GEOCODING_VERIFICATION_SECRET=GENERATE_WITH_OPENSSL_RAND_BASE64_64
 GEOCODING_VERIFICATION_TOKEN_TTL_SECONDS=900
 ```
 
-`GEOCODING_CACHE_TTL_MS` reduce llamadas repetidas para la misma busqueda. No es una base de datos de lugares; solo protege costo y latencia. `GEOCODING_VERIFICATION_SECRET` debe ser distinto de los secretos JWT y nunca debe exponerse al frontend.
+`GEOCODING_CACHE_TTL_MS` reduce llamadas repetidas de direcciones. `ROUTES_CACHE_TTL_MS` limita recalculos cuando OPS y Passenger consultan el mismo tramo. `GEOCODING_VERIFICATION_SECRET` debe ser distinto de los secretos JWT. Las llaves server-side nunca se exponen; la llave browser es visible por naturaleza y por eso debe restringirse por referrer y API.
 
 ## Validacion previa al despliegue
 
@@ -49,6 +60,9 @@ Prueba el endpoint desde una sesion autenticada de ops o desde el formulario pub
 ```text
 GET /api/geocoding/search?q=aeropuerto
 GET /api/public/geocoding/search?q=aeropuerto
+GET /api/public/maps/config
+GET /api/routes/reservations/:reservationId
+GET /api/public/passenger/:token/route
 ```
 
 Respuesta esperada:
@@ -63,7 +77,7 @@ Respuesta esperada:
 
 ## Rollback
 
-Rollback sin migracion de base de datos:
+Rollback de geocodificacion:
 
 ```env
 GEOCODING_PROVIDER=nominatim
@@ -73,13 +87,14 @@ Luego reinicia `divoc-api`.
 
 Rollback operativo de emergencia:
 
-1. Deshabilita la key o baja cuota a cero en Google Cloud.
+1. Deshabilita la llave afectada o baja cuota a cero en Google Cloud.
 2. Cambia `GEOCODING_PROVIDER=nominatim`.
 3. Reinicia `divoc-api`.
 4. Revisa logs por respuestas `502`, `503` y `429`.
 
 ## Riesgos pendientes
 
-- Costo: cada busqueda Google consulta autocomplete y geocodifica resultados para obtener coordenadas.
-- Legal/producto: revisar terminos si se decide renderizar contenido derivado de Google sobre mapas Leaflet/OSM.
-- Observabilidad: conviene agregar metricas por proveedor, latencia, cache hit/miss, errores y conteo de llamadas.
+- Costo: cada busqueda consulta autocomplete/geocoding y cada ruta no cacheada consume Compute Routes.
+- Privacidad: Passenger solo recibe ubicacion mediante su token temporal; no existe endpoint publico por chofer.
+- Retencion: `trip_location_points` contiene la traza operativa y debe incluirse en la politica formal de retencion de DIVOC.
+- Observabilidad: revisar latencia, cache hit/miss, respuestas 429/5xx y consumo por llave en Google Cloud.

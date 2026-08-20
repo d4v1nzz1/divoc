@@ -12,6 +12,7 @@ vi.mock('@divoc/db', () => ({
     reservationPassenger: { createMany: vi.fn() },
     reservationStop: { create: vi.fn() },
     passenger: { findMany: vi.fn() },
+    client: { findUnique: vi.fn() },
     reservationEvent: { create: vi.fn() },
     notification: { create: vi.fn() },
     auditLog: { create: vi.fn() },
@@ -73,6 +74,9 @@ describe('reservations.service — createReservationsBulk', () => {
       return Promise.all(value as never)
     })
     vi.mocked(prisma.reservationEvent.create).mockResolvedValue({} as never)
+    vi.mocked(prisma.client.findUnique).mockResolvedValue({
+      vatRate: 'standard_16', contractType: 'without_service', tipAllowed: true,
+    } as never)
     vi.mocked(prisma.notification.create).mockResolvedValue({
       id: 'notification-1',
       type: 'client_service_request',
@@ -119,6 +123,22 @@ describe('reservations.service — createReservationsBulk', () => {
     expect(emitToOps).toHaveBeenCalledTimes(3)
     expect(emitDashboardUpdate).toHaveBeenCalledTimes(1)
     expect(prisma.auditLog.create).toHaveBeenCalledTimes(3)
+  })
+
+  it('freezes the client financial terms on every new tramo', async () => {
+    vi.mocked(prisma.client.findUnique).mockResolvedValueOnce({
+      vatRate: 'reduced_8', contractType: 'service_included', tipAllowed: false,
+    } as never)
+
+    await createReservationsBulk(payload([segment({ clientId: 'client-1' })]) as never, 'user-admin', null)
+
+    expect(prisma.reservation.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        vatRateSnapshot: 'reduced_8',
+        contractTypeSnapshot: 'service_included',
+        tipAllowedSnapshot: false,
+      }),
+    }))
   })
 
   it('assigns a distinct folio to every tramo', async () => {

@@ -36,7 +36,9 @@ import { searchRoutes } from './routes/search'
 import { exportRoutes } from './routes/exports'
 import { backupRoutes } from './routes/backups'
 import { notificationRoutes } from './routes/notifications'
+import { routeMonitoringRoutes } from './routes/route-monitoring'
 import { isStatusError } from './lib/errors'
+import { publishSuccessfulMutation } from './realtime/mutation-events'
 
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
@@ -114,6 +116,17 @@ export async function buildApp(): Promise<FastifyInstance> {
     return reply.status(500).send({ error: 'Internal server error' })
   })
 
+  app.addHook('onResponse', async (request, reply) => {
+    if (reply.statusCode < 200 || reply.statusCode >= 400) return
+    try {
+      await publishSuccessfulMutation(request)
+    } catch (error) {
+      // Realtime is a cache-invalidation optimization. A publication failure
+      // must never turn an already committed business mutation into an error.
+      request.log.error({ err: error, route: request.routeOptions.url }, 'realtime publication failed')
+    }
+  })
+
   // ---- Routes ----
 
   app.get('/api/public/health', async (_req, reply) => {
@@ -162,6 +175,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(exportRoutes)
   await app.register(backupRoutes)
   await app.register(notificationRoutes)
+  await app.register(routeMonitoringRoutes)
 
   return app
 }

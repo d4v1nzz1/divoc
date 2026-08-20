@@ -1,4 +1,5 @@
 const BASE = '/api'
+import { announceAuthTokenChanged, clearServerQueryCache, completeServerMutation, fetchServerQuery } from '@divoc/realtime-client'
 
 /**
  * Carries the HTTP status so callers can tell "this trip is gone / not yours"
@@ -27,13 +28,15 @@ function getToken(): string | null {
 
 function setToken(token: string): void {
   localStorage.setItem('divoc_driver_token', token)
+  announceAuthTokenChanged()
 }
 
 function clearToken(): void {
   localStorage.removeItem('divoc_driver_token')
+  clearServerQueryCache()
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function performRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getToken()
   let res: Response
   try {
@@ -84,6 +87,13 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   return res.json() as Promise<T>
 }
 
+function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const method = (options.method ?? 'GET').toUpperCase()
+  return method === 'GET'
+    ? fetchServerQuery(path, () => performRequest<T>(path, options))
+    : completeServerMutation(path, performRequest<T>(path, options))
+}
+
 async function tryRefresh(): Promise<string | null> {
   try {
     const res = await fetch(`${BASE}/auth/refresh`, { method: 'POST', credentials: 'include' })
@@ -131,10 +141,11 @@ export const api = {
     id: string,
     status: import('../types').OperationalStatus,
     location?: { lat: number; lng: number },
+    reason?: string,
   ) {
     return request<{ trip: import('../types').Trip }>(`/driver/me/trips/${id}/status`, {
       method: 'PATCH',
-      body: JSON.stringify({ status, location }),
+      body: JSON.stringify({ status, location, reason }),
     })
   },
 
@@ -159,7 +170,7 @@ export const api = {
     })
   },
 
-  async collectPayment(id: string, data: { tip: number; paymentMethod: string; notes?: string }) {
+  async collectPayment(id: string, data: { tip: number; tipPercent?: 0 | 10 | 15 | 20; notes?: string }) {
     return request<{ trip: import('../types').Trip }>(`/driver/me/trips/${id}/collect-payment`, {
       method: 'POST',
       body: JSON.stringify(data),

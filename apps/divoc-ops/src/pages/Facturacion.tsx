@@ -16,6 +16,8 @@ import EmptyState from '@/components/ui/EmptyState'
 import Pagination from '@/components/ui/Pagination'
 import ErrorState from '@/components/ui/ErrorState'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
+import { useRealtimeRefresh } from '@divoc/realtime-client'
+import { useOpsConnectionState } from '@/contexts/RealtimeContext'
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
 import { INVOICE_STATUSES, INVOICE_STATUS_LABELS, PAYMENT_METHOD_LABELS, REMINDER_CHANNELS } from '@divoc/shared-types'
@@ -532,6 +534,7 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
 // ---------- Page ----------
 
 export default function Facturacion() {
+  const connectionState = useOpsConnectionState()
   const [result, setResult] = useState<Paginated<InvoiceSummary> | null>(null)
   const [clients, setClients] = useState<ClientSummary[]>([])
   const [clientsLoading, setClientsLoading] = useState(true)
@@ -554,6 +557,7 @@ export default function Facturacion() {
   }, [status, page])
 
   useEffect(() => { load() }, [load])
+  useRealtimeRefresh(['invoices', 'payments', 'service-notes', 'clients'], load, { connectionState })
   useEffect(() => {
     setClientsLoading(true)
     api.clients.list({ active: 'true', limit: 100 })

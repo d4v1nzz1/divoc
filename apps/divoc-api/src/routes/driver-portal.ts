@@ -53,6 +53,7 @@ export async function driverPortalRoutes(app: FastifyInstance): Promise<void> {
           nextStatus: parsed.data.status,
           userId: request.user.sub,
           source: 'driver',
+          reason: parsed.data.reason,
           allowBackward: false,
           driverOwnedOnly: true,
           location: parsed.data.location,

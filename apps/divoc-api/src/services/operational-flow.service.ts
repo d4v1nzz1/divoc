@@ -2,6 +2,7 @@ import { prisma, Prisma } from '@divoc/db'
 import {
   ACTIVE_PATRIMONIAL_STATUSES,
   type OperationalStatus,
+  type OperationalStatusChangedEvent,
   type ReservationEventSource,
 } from '@divoc/shared-types'
 import {
@@ -14,40 +15,15 @@ import {
   emitToOps,
   emitToPassenger,
 } from '../realtime/socket'
-import { createReservationEvent, getOpenWaitingDurationSeconds } from './reservation-events.service'
+import { createReservationEvent, getOpenWaitingSession } from './reservation-events.service'
 import { attachWaitingTimeState } from './waiting-time.service'
+import { DRIVER_TRIP_SELECT } from './driver-trip-select'
 
 const operationalTripSelect = {
-  id: true,
-  folio: true,
-  passengerName: true,
-  passengerPhone: true,
-  pickup: true,
-  dropoff: true,
-  scheduledAt: true,
-  passengers: true,
-  luggage: true,
-  notes: true,
-  status: true,
-  operationalStatus: true,
-  channel: true,
-  startedAt: true,
-  completedAt: true,
-  paymentType: true,
-  authorizedAmount: true,
-  driverConfirmedAt: true,
+  ...DRIVER_TRIP_SELECT,
   budgetAmount: true,
   itinerarySequence: true,
   itinerary: { select: { id: true, folio: true, _count: { select: { reservations: true } } } },
-  vehicle: {
-    select: { id: true, plate: true, brand: true, model: true, year: true, color: true, capacity: true },
-  },
-  client: {
-    select: { id: true, name: true, commercialName: true, phone: true, tipAllowed: true },
-  },
-  service: {
-    select: { id: true, fare: true, tip: true, total: true, paymentMethod: true, paidAt: true },
-  },
 } as const
 
 // Same flattening as reservations.service.ts::withItinerary — kept as a local
@@ -110,11 +86,20 @@ export async function transitionOperationalStatus(options: TransitionOptions) {
   }
 
   const current = existing.operationalStatus as OperationalStatus
+  const normalizedReason = options.reason?.trim()
+  if (
+    options.source === 'driver'
+    && current === 'in_transit'
+    && options.nextStatus === 'waiting'
+    && (!normalizedReason || normalizedReason.length < 3 || normalizedReason.length > 500)
+  ) {
+    throw statusError('El concepto del Waiting Time debe tener entre 3 y 500 caracteres', 400)
+  }
   assertOperationalTransition(
     current,
     options.nextStatus,
     options.allowBackward,
-    options.reason,
+    normalizedReason,
   )
 
   const nextAdministrativeStatus = administrativeStatusForOperational(options.nextStatus)
@@ -141,9 +126,17 @@ export async function transitionOperationalStatus(options: TransitionOptions) {
       options.nextStatus,
     )
 
-    const durationSeconds = current === 'waiting'
-      ? await getOpenWaitingDurationSeconds(tx, options.reservationId, now)
+    const waitingSession = current === 'waiting'
+      ? await getOpenWaitingSession(tx, options.reservationId)
       : null
+    const durationSeconds = waitingSession
+      ? Math.max(0, Math.round((now.getTime() - waitingSession.startedAt.getTime()) / 1000))
+      : null
+    // Carry the entry concept onto the exit event so both rows describe the
+    // same WT session. Historical sessions may legitimately have no concept.
+    const eventReason = current === 'waiting'
+      ? waitingSession?.reason ?? normalizedReason
+      : normalizedReason
 
     await createReservationEvent(tx, {
       reservationId: options.reservationId,
@@ -153,7 +146,7 @@ export async function transitionOperationalStatus(options: TransitionOptions) {
       actorName: actor.name,
       previousValue: current,
       newValue: options.nextStatus,
-      reason: options.reason,
+      reason: eventReason,
       location: options.location,
       durationSeconds,
     })
@@ -169,7 +162,7 @@ export async function transitionOperationalStatus(options: TransitionOptions) {
           operationalStatus: options.nextStatus,
           previousOperationalStatus: current,
           source: options.source,
-          reason: options.reason,
+          reason: eventReason,
         },
       },
     })
@@ -177,7 +170,7 @@ export async function transitionOperationalStatus(options: TransitionOptions) {
     return withItinerary(reservation)
   })
 
-  const payload = {
+  const payload: OperationalStatusChangedEvent = {
     id: existing.id,
     folio: existing.folio,
     from: current,

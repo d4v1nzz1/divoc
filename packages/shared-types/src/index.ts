@@ -28,6 +28,44 @@ export type JwtPayload = {
 }
 
 // ============================================================
+// REALTIME CACHE INVALIDATION
+// ============================================================
+
+export const REALTIME_ENTITIES = [
+  'reservation', 'itinerary', 'client', 'passenger', 'driver', 'vehicle',
+  'patrimonial-record', 'vehicle-expense', 'rate-group', 'invoice', 'payment',
+  'accounting-entry', 'service-quote', 'service-note', 'notification',
+  'operational-note', 'fuel-log', 'dashboard',
+] as const
+export type RealtimeEntity = (typeof REALTIME_ENTITIES)[number]
+
+export const REALTIME_OPERATIONS = ['created', 'updated', 'deleted'] as const
+export type RealtimeOperation = (typeof REALTIME_OPERATIONS)[number]
+
+export const REALTIME_TOPICS = [
+  'reservations', 'itineraries', 'clients', 'passengers', 'drivers', 'vehicles',
+  'patrimonial', 'vehicle-expenses', 'rates', 'invoices', 'payments',
+  'accounting', 'quotes', 'service-notes', 'notifications', 'dashboard',
+  'operational-notes', 'fuel-logs',
+  'audit',
+] as const
+export type RealtimeTopic = (typeof REALTIME_TOPICS)[number]
+
+/**
+ * A deliberately small signal that tells clients which server-state caches are
+ * stale. Domain records and sensitive fields continue to travel through REST.
+ */
+export type RealtimeChangeEvent = {
+  eventId: string
+  entity: RealtimeEntity
+  entityId: string
+  operation: RealtimeOperation
+  topics: RealtimeTopic[]
+  occurredAt: string
+  updatedAt?: string
+}
+
+// ============================================================
 // RESERVATIONS
 // ============================================================
 
@@ -48,6 +86,17 @@ export const OPERATIONAL_STATUSES = [
   'cancelled',
 ] as const
 export type OperationalStatus = (typeof OPERATIONAL_STATUSES)[number]
+
+/** Small, non-sensitive payload used for immediate operational UI updates. */
+export interface OperationalStatusChangedEvent {
+  id: string
+  folio: string
+  from: OperationalStatus
+  to: OperationalStatus
+  administrativeStatus: ReservationStatus
+  source: ReservationEventSource
+  timestamp: string
+}
 
 export const OPERATIONAL_STATUS_LABELS: Record<OperationalStatus, string> = {
   assigned: 'Asignado',
@@ -163,6 +212,14 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   credit: 'Crédito',
 }
 
+// Methods that OPS may authorize for an on-the-spot direct collection. Credit
+// remains a valid general payment method for CxC flows, but is not a direct
+// collection option.
+export const DIRECT_PAYMENT_METHODS = [
+  'card_zettle', 'transfer', 'check', 'cash',
+] as const satisfies readonly PaymentMethod[]
+export type DirectPaymentMethod = (typeof DIRECT_PAYMENT_METHODS)[number]
+
 // How a reservation gets paid — selected at booking time (mutually exclusive).
 // 'courtesy' follows the same cxc collection mechanics as 'cxc'; it only changes
 // the default billed amount (pre-filled $0, editable) and how it's labeled/reported.
@@ -174,6 +231,19 @@ export const PAYMENT_TYPE_LABELS: Record<PaymentType, string> = {
   direct: 'Cobro directo',
   courtesy: 'Cortesía',
 }
+
+export const VAT_RATES = ['reduced_8', 'standard_16'] as const
+export type VatRate = (typeof VAT_RATES)[number]
+export const VAT_RATE_LABELS: Record<VatRate, string> = { reduced_8: '8%', standard_16: '16%' }
+
+export const CLIENT_CONTRACT_TYPES = ['without_service', 'service_included'] as const
+export type ClientContractType = (typeof CLIENT_CONTRACT_TYPES)[number]
+export const CLIENT_CONTRACT_TYPE_LABELS: Record<ClientContractType, string> = {
+  without_service: 'Sin servicio incluido',
+  service_included: 'Con servicio incluido (10%)',
+}
+
+export const TIP_PERCENT_OPTIONS = [0, 10, 15, 20] as const
 
 export const DISPOSITION_HOURS_OPTIONS = [8, 12] as const
 export type DispositionHours = (typeof DISPOSITION_HOURS_OPTIONS)[number]
@@ -410,6 +480,7 @@ export type AssignPayload = z.infer<typeof assignSchema>
 export const completeReservationSchema = z.object({
   fare: z.number().min(0),
   tip: z.number().min(0).default(0),
+  tipPercent: z.union([z.literal(0), z.literal(10), z.literal(15), z.literal(20)]).optional(),
   paymentMethod: z.enum(PAYMENT_METHODS),
   startOdometer: z.number().int().positive().optional(),
   endOdometer: z.number().int().positive().optional(),
@@ -421,6 +492,7 @@ export type CompleteReservationPayload = z.infer<typeof completeReservationSchem
 // reviewed against the pre-quote + any surcharges incurred during the trip.
 export const authorizeAmountSchema = z.object({
   amount: z.number().min(0),
+  paymentMethod: z.enum(DIRECT_PAYMENT_METHODS),
 }).strict()
 export type AuthorizeAmountPayload = z.infer<typeof authorizeAmountSchema>
 
@@ -429,7 +501,7 @@ export type AuthorizeAmountPayload = z.infer<typeof authorizeAmountSchema>
 // invent a different number than what ops authorized.
 export const driverCollectPaymentSchema = z.object({
   tip: z.number().min(0).default(0),
-  paymentMethod: z.enum(PAYMENT_METHODS),
+  tipPercent: z.union([z.literal(0), z.literal(10), z.literal(15), z.literal(20)]).optional(),
   notes: z.string().max(1000).optional(),
 }).strict()
 export type DriverCollectPaymentPayload = z.infer<typeof driverCollectPaymentSchema>
@@ -459,6 +531,41 @@ export type PassengerContactPayload = z.infer<typeof passengerContactSchema>
 
 export const driverLocationSchema = eventLocationSchema
 export type DriverLocationPayload = z.infer<typeof driverLocationSchema>
+
+// ============================================================
+// ROUTE MONITORING
+// ============================================================
+
+export const routeCoordinateSchema = z.object({
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+})
+export type RouteCoordinate = z.infer<typeof routeCoordinateSchema>
+
+export const routePhaseSchema = z.enum(['planned', 'to_pickup', 'to_dropoff'])
+export type RoutePhase = z.infer<typeof routePhaseSchema>
+
+export const routeViewSchema = z.object({
+  reservationId: z.string().uuid(),
+  phase: routePhaseSchema,
+  origin: routeCoordinateSchema,
+  destination: routeCoordinateSchema,
+  path: z.array(routeCoordinateSchema).min(2),
+  distanceMeters: z.number().int().nonnegative(),
+  durationSeconds: z.number().int().nonnegative(),
+  computedAt: z.string().datetime(),
+  driverLocation: routeCoordinateSchema.nullable(),
+  driverLocationReportedAt: z.string().datetime().nullable(),
+  trail: z.array(routeCoordinateSchema),
+})
+export type RouteView = z.infer<typeof routeViewSchema>
+
+export const mapsRuntimeConfigSchema = z.object({
+  available: z.boolean(),
+  browserKey: z.string(),
+  mapId: z.string(),
+})
+export type MapsRuntimeConfig = z.infer<typeof mapsRuntimeConfigSchema>
 
 // Cancel
 export const cancelSchema = z.object({
@@ -581,6 +688,9 @@ export interface ItineraryView {
     adjustmentTotal: string | null
     fareTotal: string
     tipTotal: string
+    serviceTotal: string
+    nightTotal: string
+    vatTotal: string
     noteTotal: string
     /** Sum of finalAmount across closed tramos only. */
     finalAmountAccumulated: string
@@ -667,6 +777,15 @@ export interface ServiceNoteLineView {
   fare: string
   adjustment: string | null
   tip: string
+  tipPercent: string | null
+  baseAmount: string
+  servicePercent: string
+  serviceAmount: string
+  nightPercent: string
+  nightAmount: string
+  taxBase: string
+  vatRate: VatRate
+  vatAmount: string
   total: string
 }
 
@@ -686,6 +805,11 @@ export interface ServiceNoteView {
   adjustmentTotal: string | null
   fareTotal: string
   tipTotal: string
+  baseTotal: string
+  serviceTotal: string
+  nightTotal: string
+  taxBaseTotal: string
+  vatTotal: string
   total: string
   issuedAt: string
   issuedByName: string
@@ -743,6 +867,8 @@ export const createClientSchema = z.object({
   creditLimit: z.number().min(0).optional(),
   paymentTerms: z.string().max(500).optional(),
   tipAllowed: z.boolean().default(true),
+  vatRate: z.enum(VAT_RATES).default('standard_16'),
+  contractType: z.enum(CLIENT_CONTRACT_TYPES).default('without_service'),
   rateGroupId: z.string().uuid().nullable().optional(),
 }).strict()
 export type CreateClientPayload = z.infer<typeof createClientSchema>

@@ -1,5 +1,6 @@
 import { CarFront, ShieldCheck, UserRound } from 'lucide-react'
 import type { PassengerTrip } from '@divoc/shared-types'
+import { useI18n } from '@/i18n'
 
 interface Props {
   driver: NonNullable<PassengerTrip['driver']>
@@ -7,12 +8,13 @@ interface Props {
 }
 
 export default function DriverCard({ driver, vehicle }: Props) {
+  const { t } = useI18n()
   return (
     <section className="glass-card h-full rounded-3xl p-5 sm:p-6">
       <div className="mb-5 flex items-center justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-dark-passenger-content-secondary">Equipo asignado</p>
-          <h2 className="mt-1 text-lg font-semibold text-white">Conductor y unidad</h2>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-dark-passenger-content-secondary">{t('assignedTeam')}</p>
+          <h2 className="mt-1 text-lg font-semibold text-white">{t('driverVehicle')}</h2>
         </div>
         <ShieldCheck className="h-5 w-5 text-divoc-gold" aria-hidden="true" />
       </div>
@@ -23,7 +25,7 @@ export default function DriverCard({ driver, vehicle }: Props) {
         </div>
         <div>
           <p className="text-base font-semibold text-white">{driver.name}</p>
-          <p className="mt-0.5 text-xs text-white/75">Conductor asignado y verificado</p>
+          <p className="mt-0.5 text-xs text-white/75">{t('verifiedDriver')}</p>
         </div>
       </div>
 
@@ -35,12 +37,12 @@ export default function DriverCard({ driver, vehicle }: Props) {
           <div className="min-w-0">
             <p className="text-sm font-semibold text-white">{vehicle.brand} {vehicle.model}</p>
             <p className="mt-1 text-xs text-white/75">
-              {[vehicle.color, `${vehicle.capacity} pasajeros`].filter(Boolean).join(' · ')}
+              {[vehicle.color, t('passengerCount', { count: vehicle.capacity })].filter(Boolean).join(' · ')}
             </p>
           </div>
         </div>
         <div className="flex items-center justify-between border-t border-white/10 pt-3">
-          <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-dark-passenger-content-secondary">Matrícula</span>
+          <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-dark-passenger-content-secondary">{t('plate')}</span>
           <span className="font-mono text-sm font-semibold tracking-[0.12em] text-white">{vehicle.plate}</span>
         </div>
       </div>

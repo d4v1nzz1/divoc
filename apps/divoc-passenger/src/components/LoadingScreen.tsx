@@ -5,9 +5,10 @@
  * from the accessibility tree so they do not read out as a list of empty boxes.
  */
 export default function LoadingScreen() {
+  const { t } = useI18n()
   return (
     <div className="cockpit-bg min-h-dvh px-5 py-6" role="status" aria-busy="true">
-      <span className="sr-only">Cargando la información de su servicio…</span>
+      <span className="sr-only">{t('loading')}</span>
       <div className="mx-auto max-w-7xl" aria-hidden="true">
         <div className="mb-8 flex items-center justify-between">
           <div className="h-7 w-24 animate-pulse rounded-lg bg-white/10" />
@@ -27,3 +28,4 @@ export default function LoadingScreen() {
     </div>
   )
 }
+import { useI18n } from '@/i18n'

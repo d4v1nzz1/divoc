@@ -20,6 +20,11 @@ const noteSelect = {
   adjustmentTotal: true,
   fareTotal: true,
   tipTotal: true,
+  baseTotal: true,
+  serviceTotal: true,
+  nightTotal: true,
+  taxBaseTotal: true,
+  vatTotal: true,
   total: true,
   issuedAt: true,
   issuedBy: { select: { name: true } },
@@ -46,6 +51,15 @@ const noteSelect = {
       fare: true,
       adjustment: true,
       tip: true,
+      tipPercent: true,
+      baseAmount: true,
+      servicePercent: true,
+      serviceAmount: true,
+      nightPercent: true,
+      nightAmount: true,
+      taxBase: true,
+      vatRate: true,
+      vatAmount: true,
       total: true,
     },
   },
@@ -70,6 +84,11 @@ export function serializeServiceNote(note: NoteRow): ServiceNoteView {
     adjustmentTotal: note.adjustmentTotal?.toFixed(2) ?? null,
     fareTotal: note.fareTotal.toFixed(2),
     tipTotal: note.tipTotal.toFixed(2),
+    baseTotal: note.baseTotal.toFixed(2),
+    serviceTotal: note.serviceTotal.toFixed(2),
+    nightTotal: note.nightTotal.toFixed(2),
+    taxBaseTotal: note.taxBaseTotal.toFixed(2),
+    vatTotal: note.vatTotal.toFixed(2),
     total: note.total.toFixed(2),
     issuedAt: note.issuedAt.toISOString(),
     issuedByName: note.issuedBy.name,
@@ -94,6 +113,15 @@ export function serializeServiceNote(note: NoteRow): ServiceNoteView {
       fare: line.fare.toFixed(2),
       adjustment: line.adjustment?.toFixed(2) ?? null,
       tip: line.tip.toFixed(2),
+      tipPercent: line.tipPercent?.toFixed(2) ?? null,
+      baseAmount: line.baseAmount.toFixed(2),
+      servicePercent: line.servicePercent.toFixed(2),
+      serviceAmount: line.serviceAmount.toFixed(2),
+      nightPercent: line.nightPercent.toFixed(2),
+      nightAmount: line.nightAmount.toFixed(2),
+      taxBase: line.taxBase.toFixed(2),
+      vatRate: line.vatRate,
+      vatAmount: line.vatAmount.toFixed(2),
       total: line.total.toFixed(2),
     })),
   }
@@ -132,6 +160,15 @@ type DraftLine = {
   fare: Prisma.Decimal
   adjustment: Prisma.Decimal | null
   tip: Prisma.Decimal
+  tipPercent: Prisma.Decimal | null
+  baseAmount: Prisma.Decimal
+  servicePercent: Prisma.Decimal
+  serviceAmount: Prisma.Decimal
+  nightPercent: Prisma.Decimal
+  nightAmount: Prisma.Decimal
+  taxBase: Prisma.Decimal
+  vatRate: 'reduced_8' | 'standard_16'
+  vatAmount: Prisma.Decimal
   total: Prisma.Decimal
 }
 
@@ -156,10 +193,15 @@ async function buildDraft(itineraryId: string) {
           budgetAmount: true,
           category: true,
           clientId: true,
+          vatRateSnapshot: true,
           client: { select: { rateGroupId: true } },
           driver: { select: { name: true } },
           vehicle: { select: { capacity: true } },
-          service: { select: { id: true, fare: true, tip: true, total: true, paymentMethod: true } },
+          service: { select: {
+            id: true, fare: true, tip: true, tipPercent: true, baseAmount: true,
+            servicePercent: true, serviceAmount: true, nightPercent: true, nightAmount: true,
+            taxBase: true, vatRate: true, vatAmount: true, total: true, paymentMethod: true,
+          } },
         },
       },
     },
@@ -220,6 +262,18 @@ async function buildDraft(itineraryId: string) {
     const fare = executed ? row.service!.fare : new Prisma.Decimal(0)
     const tip = executed ? row.service!.tip : new Prisma.Decimal(0)
     const total = executed ? row.service!.total : new Prisma.Decimal(0)
+    const tipPercent = executed ? (row.service!.tipPercent ?? null) : null
+    // Fallbacks preserve readability for pre-migration financial rows and for
+    // imported historical records, which intentionally remain tax-neutral.
+    const legacyBase = fare.add(tip)
+    const baseAmount = executed ? (row.service!.baseAmount ?? legacyBase) : new Prisma.Decimal(0)
+    const servicePercent = executed ? (row.service!.servicePercent ?? new Prisma.Decimal(0)) : new Prisma.Decimal(0)
+    const serviceAmount = executed ? (row.service!.serviceAmount ?? new Prisma.Decimal(0)) : new Prisma.Decimal(0)
+    const nightPercent = executed ? (row.service!.nightPercent ?? new Prisma.Decimal(0)) : new Prisma.Decimal(0)
+    const nightAmount = executed ? (row.service!.nightAmount ?? new Prisma.Decimal(0)) : new Prisma.Decimal(0)
+    const taxBase = executed ? (row.service!.taxBase ?? legacyBase) : new Prisma.Decimal(0)
+    const vatRate = executed ? (row.service!.vatRate ?? 'standard_16') : (row.vatRateSnapshot ?? 'standard_16')
+    const vatAmount = executed ? (row.service!.vatAmount ?? new Prisma.Decimal(0)) : new Prisma.Decimal(0)
     const expected = row.budgetAmount != null && waitingCost != null
       ? row.budgetAmount.add(waitingCost)
       : row.budgetAmount
@@ -244,12 +298,21 @@ async function buildDraft(itineraryId: string) {
       fare,
       adjustment,
       tip,
+      tipPercent,
+      baseAmount,
+      servicePercent,
+      serviceAmount,
+      nightPercent,
+      nightAmount,
+      taxBase,
+      vatRate,
+      vatAmount,
       total,
     }
   }))
 
   const executedLines = lines.filter(line => line.serviceId)
-  const add = (field: 'waitingCost' | 'fare' | 'tip' | 'total') =>
+  const add = (field: 'waitingCost' | 'fare' | 'tip' | 'baseAmount' | 'serviceAmount' | 'nightAmount' | 'taxBase' | 'vatAmount' | 'total') =>
     executedLines.reduce((sum, line) => sum.add(line[field] ?? 0), new Prisma.Decimal(0))
   const hasBudget = executedLines.every(line => line.budgetAmount != null)
   const budgetTotal = hasBudget
@@ -270,6 +333,11 @@ async function buildDraft(itineraryId: string) {
       adjustmentTotal,
       fareTotal: add('fare'),
       tipTotal: add('tip'),
+      baseTotal: add('baseAmount'),
+      serviceTotal: add('serviceAmount'),
+      nightTotal: add('nightAmount'),
+      taxBaseTotal: add('taxBase'),
+      vatTotal: add('vatAmount'),
       total: add('total'),
     },
   }
@@ -287,6 +355,11 @@ export async function previewServiceNote(itineraryId: string) {
     adjustmentTotal: draft.totals.adjustmentTotal?.toFixed(2) ?? null,
     fareTotal: draft.totals.fareTotal.toFixed(2),
     tipTotal: draft.totals.tipTotal.toFixed(2),
+    baseTotal: draft.totals.baseTotal.toFixed(2),
+    serviceTotal: draft.totals.serviceTotal.toFixed(2),
+    nightTotal: draft.totals.nightTotal.toFixed(2),
+    taxBaseTotal: draft.totals.taxBaseTotal.toFixed(2),
+    vatTotal: draft.totals.vatTotal.toFixed(2),
     total: draft.totals.total.toFixed(2),
     lines: draft.lines.map(line => ({
       ...line,
@@ -296,6 +369,15 @@ export async function previewServiceNote(itineraryId: string) {
       fare: line.fare.toFixed(2),
       adjustment: line.adjustment?.toFixed(2) ?? null,
       tip: line.tip.toFixed(2),
+      tipPercent: line.tipPercent?.toFixed(2) ?? null,
+      baseAmount: line.baseAmount.toFixed(2),
+      servicePercent: line.servicePercent.toFixed(2),
+      serviceAmount: line.serviceAmount.toFixed(2),
+      nightPercent: line.nightPercent.toFixed(2),
+      nightAmount: line.nightAmount.toFixed(2),
+      taxBase: line.taxBase.toFixed(2),
+      vatRate: line.vatRate,
+      vatAmount: line.vatAmount.toFixed(2),
       total: line.total.toFixed(2),
     })),
   }
@@ -333,6 +415,11 @@ export async function issueServiceNote(itineraryId: string, userId: string, ip: 
           adjustmentTotal: draft.totals.adjustmentTotal,
           fareTotal: draft.totals.fareTotal,
           tipTotal: draft.totals.tipTotal,
+          baseTotal: draft.totals.baseTotal,
+          serviceTotal: draft.totals.serviceTotal,
+          nightTotal: draft.totals.nightTotal,
+          taxBaseTotal: draft.totals.taxBaseTotal,
+          vatTotal: draft.totals.vatTotal,
           total: draft.totals.total,
           issuedById: userId,
           lines: {
@@ -354,6 +441,15 @@ export async function issueServiceNote(itineraryId: string, userId: string, ip: 
               fare: line.fare,
               adjustment: line.adjustment,
               tip: line.tip,
+              tipPercent: line.tipPercent,
+              baseAmount: line.baseAmount,
+              servicePercent: line.servicePercent,
+              serviceAmount: line.serviceAmount,
+              nightPercent: line.nightPercent,
+              nightAmount: line.nightAmount,
+              taxBase: line.taxBase,
+              vatRate: line.vatRate,
+              vatAmount: line.vatAmount,
               total: line.total,
             })),
           },

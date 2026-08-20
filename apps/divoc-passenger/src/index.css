@@ -113,32 +113,6 @@
   }
 }
 
-.leaflet-control-zoom { display: none !important; }
-.leaflet-top { top: 8px; }
-.leaflet-container {
-  background: #0b1723;
-  /* Was a literal `Inter, sans-serif`. The preset owns the sans stack (and adds
-     `system-ui` between Inter and the generic fallback), so this defers to it
-     rather than restating a second, now-divergent copy. */
-  @apply font-sans;
-}
-.leaflet-tile-pane {
-  filter: invert(92%) hue-rotate(178deg) brightness(58%) contrast(118%) saturate(65%);
-}
-.leaflet-control-attribution {
-  background: rgba(7, 17, 28, 0.78) !important;
-  color: rgba(255,255,255,0.45) !important;
-  font-size: 9px !important;
-}
-.leaflet-control-attribution a {
-  color: rgba(201,169,97,0.8) !important;
-}
-.leaflet-popup-content-wrapper,
-.leaflet-popup-tip {
-  background: #172534;
-  color: #fff;
-}
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -1,135 +1,151 @@
-import { useEffect } from 'react'
-import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet'
-import L from 'leaflet'
-import { LocateFixed, MapPin, Navigation } from 'lucide-react'
-import type { PassengerTrip } from '@divoc/shared-types'
-
-const makeIcon = (color: string) =>
-  L.divIcon({
-    className: '',
-    html: `<div style="width:14px;height:14px;border-radius:50%;background:${color};border:2.5px solid #fff;box-shadow:0 1px 10px rgba(0,0,0,.65)"></div>`,
-    iconSize: [14, 14],
-    iconAnchor: [7, 7],
-    popupAnchor: [0, -10],
-  })
-
-const ICON_PICKUP = makeIcon('#10b981')
-const ICON_DROPOFF = makeIcon('#C9A961')
-const MTY: [number, number] = [25.6866, -100.3161]
-
-const LANDMARKS: Array<{ keys: string[]; coords: [number, number] }> = [
-  { keys: ['aeropuerto', 'airport'], coords: [25.7785, -100.1068] },
-  { keys: ['cintermex'], coords: [25.7190, -100.2987] },
-  { keys: ['camino real'], coords: [25.6752, -100.3189] },
-  { keys: ['westin'], coords: [25.6612, -100.3731] },
-  { keys: ['centro'], coords: [25.6692, -100.3098] },
-]
-
-function resolveCoords(address: string, lat: number | null, lng: number | null): [number, number] | null {
-  if (lat !== null && lng !== null) return [lat, lng]
-  const lower = address.toLowerCase()
-  for (const landmark of LANDMARKS) {
-    if (landmark.keys.some(key => lower.includes(key))) return landmark.coords
-  }
-  return null
-}
+import { useEffect, useMemo, useState } from 'react'
+import { GoogleRouteMap, type GoogleRouteMarker } from '@divoc/ui'
+import type {
+  MapsRuntimeConfig,
+  PassengerTrip,
+  RouteCoordinate,
+  RouteView,
+} from '@divoc/shared-types'
+import { AlertTriangle, LocateFixed, MapPin, Navigation, Route } from 'lucide-react'
+import { fetchMapsConfig, fetchPassengerRoute } from '@/lib/api'
+import { useI18n } from '@/i18n'
 
 interface Props {
   trip: PassengerTrip
+  token: string
+  liveDriverLocation: RouteCoordinate | null
+  refreshKey: number
 }
 
-function MapViewport({ points }: { points: [number, number][] }) {
-  const map = useMap()
-  const coordinates = points.map(point => point.join(',')).join('|')
+function validCoordinate(lat: number | null, lng: number | null): RouteCoordinate | null {
+  if (lat === null || lng === null) return null
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null
+  return { lat, lng }
+}
+
+function routeDistance(route: RouteView): string {
+  const distance = route.distanceMeters >= 1_000
+    ? `${(route.distanceMeters / 1_000).toFixed(1)} km`
+    : `${route.distanceMeters} m`
+  return distance
+}
+
+export default function RouteMap({ trip, token, liveDriverLocation, refreshKey }: Props) {
+  const { t } = useI18n()
+  const [config, setConfig] = useState<MapsRuntimeConfig | null>(null)
+  const [route, setRoute] = useState<RouteView | null>(null)
+  const [configError, setConfigError] = useState('')
+  const [routeError, setRouteError] = useState('')
+  const pickup = validCoordinate(trip.pickupLat, trip.pickupLng)
+  const dropoff = validCoordinate(trip.dropoffLat, trip.dropoffLng)
 
   useEffect(() => {
-    if (points.length > 1) {
-      map.fitBounds(L.latLngBounds(points), { padding: [48, 48], maxZoom: 14 })
-    } else if (points.length === 1) {
-      map.setView(points[0], 14)
-    }
-  }, [map, coordinates])
+    let active = true
+    fetchMapsConfig()
+      .then(value => {
+        if (!active) return
+        setConfig(value)
+        if (!value.available) setConfigError(t('mapUnavailable'))
+      })
+      .catch(() => {
+        if (active) setConfigError(t('mapConfigError'))
+      })
+    return () => { active = false }
+  }, [t])
 
-  return null
-}
+  useEffect(() => {
+    let active = true
+    fetchPassengerRoute(token)
+      .then(value => {
+        if (!active) return
+        setRoute(value)
+        setRouteError('')
+      })
+      .catch(() => {
+        if (active) setRouteError(t('routeError'))
+      })
+    return () => { active = false }
+  }, [refreshKey, t, token])
 
-export default function RouteMap({ trip }: Props) {
-  const pickupCoords = resolveCoords(trip.pickup, trip.pickupLat, trip.pickupLng)
-  const dropoffCoords = resolveCoords(trip.dropoff, trip.dropoffLat, trip.dropoffLng)
-  const points = [pickupCoords, dropoffCoords].filter((point): point is [number, number] => point !== null)
+  const currentDriver = liveDriverLocation ?? route?.driverLocation ?? null
+  const error = configError || routeError
+  const markers = useMemo<GoogleRouteMarker[]>(() => {
+    const result: GoogleRouteMarker[] = []
+    if (pickup) result.push({ id: 'pickup', position: pickup, title: `${t('origin')} · ${trip.pickup}`, kind: 'pickup' })
+    if (dropoff) result.push({ id: 'dropoff', position: dropoff, title: `${t('destination')} · ${trip.dropoff}`, kind: 'dropoff' })
+    if (currentDriver) result.push({ id: 'driver', position: currentDriver, title: t('recentVehicle'), kind: 'driver' })
+    return result
+  }, [currentDriver, dropoff, pickup, t, trip.dropoff, trip.pickup])
 
-  if (!pickupCoords && !dropoffCoords) {
-    return (
-      <section className="glass-card overflow-hidden rounded-3xl">
-        <RouteSummary trip={trip} />
-        <div className="flex min-h-72 flex-col items-center justify-center gap-3 border-t border-white/10 px-6 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/5">
-            <MapPin className="h-5 w-5 text-dark-passenger-content-secondary" aria-hidden="true" />
-          </div>
-          <div>
-            <p className="text-sm font-semibold text-white">Mapa no disponible</p>
-            <p className="mt-1 text-xs text-white/75">Las direcciones del servicio siguen disponibles arriba.</p>
-          </div>
-        </div>
-      </section>
-    )
-  }
-
-  const center = pickupCoords ?? dropoffCoords ?? MTY
+  const trail = useMemo(() => {
+    const points = [...(route?.trail ?? [])]
+    if (liveDriverLocation) points.push(liveDriverLocation)
+    return points
+  }, [liveDriverLocation, route?.trail])
 
   return (
     <section className="glass-card overflow-hidden rounded-3xl">
-      <RouteSummary trip={trip} />
-      <MapContainer
-        center={center}
-        zoom={12}
-        className="h-[22rem] w-full border-t border-white/10 sm:h-[27rem] lg:h-[32rem]"
-        zoomControl={false}
-        attributionControl
-      >
-        <TileLayer
-          attribution="&copy; OpenStreetMap contributors"
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-        />
-        <MapViewport points={points} />
-        {pickupCoords && dropoffCoords && (
-          <Polyline
-            positions={[pickupCoords, dropoffCoords]}
-            pathOptions={{ color: '#C9A961', weight: 2, opacity: 0.75, dashArray: '7 9' }}
+      <RouteSummary trip={trip} route={route} />
+      <div className="relative h-[22rem] w-full border-t border-white/10 sm:h-[27rem] lg:h-[32rem]">
+        {config?.available && (
+          <GoogleRouteMap
+            apiKey={config.browserKey}
+            mapId={config.mapId}
+            routePath={route?.path ?? []}
+            trail={trail}
+            markers={markers}
+            viewportKey={trip.folio}
+            className="h-full w-full"
+            routeColor="#C9A961"
+            trailColor="#38bdf8"
+            ariaLabel={t('mapAria')}
+            onError={() => setConfigError(t('mapsInitError'))}
           />
         )}
-        {pickupCoords && (
-          <Marker position={pickupCoords} icon={ICON_PICKUP}>
-            <Popup>Origen: {trip.pickup}</Popup>
-          </Marker>
+
+        {!config && !error && (
+          <div className="flex h-full items-center justify-center text-sm text-white/75" role="status">
+            {t('mapLoading')}
+          </div>
         )}
-        {dropoffCoords && (
-          <Marker position={dropoffCoords} icon={ICON_DROPOFF}>
-            <Popup>Destino: {trip.dropoff}</Popup>
-          </Marker>
+
+        {error && (
+          <div className="absolute inset-x-4 top-4 z-10 flex items-start gap-2 rounded-xl border border-amber-300/30 bg-divoc-night/95 px-4 py-3 text-sm text-amber-100 shadow-xl" role="alert">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            {error} {t('addressesAvailable')}
+          </div>
         )}
-      </MapContainer>
+      </div>
       <p className="border-t border-white/10 px-5 py-3 text-xs leading-5 text-white/75 sm:px-6">
-        El mapa muestra el trayecto programado entre su origen y su destino. No refleja la ubicación del vehículo en tiempo real.
+        {currentDriver
+          ? t('driverMapHelp')
+          : t('routeMapHelp')}
       </p>
     </section>
   )
 }
 
-function RouteSummary({ trip }: Props) {
+function RouteSummary({ trip, route }: { trip: PassengerTrip; route: RouteView | null }) {
+  const { t } = useI18n()
   return (
     <div className="p-5 sm:p-6">
-      <div className="mb-5 flex items-center justify-between">
+      <div className="mb-5 flex items-center justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-dark-passenger-content-secondary">Trayecto programado (referencia)</p>
-          <h2 className="mt-1 text-lg font-semibold text-white">Origen y destino</h2>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-dark-passenger-content-secondary">{t('routeEyebrow')}</p>
+          <h2 className="mt-1 text-lg font-semibold text-white">{t('roadRoute')}</h2>
+          {route && (
+            <p className="mt-1 flex items-center gap-1.5 text-xs font-medium text-divoc-gold">
+              <Route className="h-3.5 w-3.5" aria-hidden="true" />{t('approxMinutes', { distance: routeDistance(route), minutes: Math.max(1, Math.round(route.durationSeconds / 60)) })}
+            </p>
+          )}
         </div>
-        <LocateFixed className="h-5 w-5 text-divoc-blue" aria-hidden="true" />
+        <LocateFixed className="h-5 w-5 shrink-0 text-divoc-blue" aria-hidden="true" />
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <Address icon={Navigation} label="Origen" value={trip.pickup} color="text-emerald-300" />
-        <Address icon={MapPin} label="Destino" value={trip.dropoff} color="text-divoc-gold" />
+        <Address icon={Navigation} label={t('origin')} value={trip.pickup} color="text-emerald-300" />
+        <Address icon={MapPin} label={t('destination')} value={trip.dropoff} color="text-divoc-gold" />
       </div>
     </div>
   )

@@ -9,12 +9,14 @@ WORKDIR /app
 
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml* tsconfig.base.json ./
 COPY packages/shared-types/package.json ./packages/shared-types/
+COPY packages/realtime-client/package.json ./packages/realtime-client/
 COPY packages/ui/package.json ./packages/ui/
 COPY packages/ui-tokens/package.json ./packages/ui-tokens/
 COPY apps/divoc-drivers/package.json ./apps/divoc-drivers/
 RUN pnpm install --frozen-lockfile
 
 COPY packages/shared-types/ ./packages/shared-types/
+COPY packages/realtime-client/ ./packages/realtime-client/
 COPY packages/ui/ ./packages/ui/
 COPY packages/ui-tokens/ ./packages/ui-tokens/
 COPY apps/divoc-drivers/ ./apps/divoc-drivers/

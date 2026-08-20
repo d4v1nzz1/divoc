@@ -448,7 +448,13 @@ export async function reservationRoutes(app: FastifyInstance): Promise<void> {
     }
 
     try {
-      const reservation = await svc.authorizeAmount(id, parsed.data.amount, request.user.sub, request.ip ?? null)
+      const reservation = await svc.authorizeAmount(
+        id,
+        parsed.data.amount,
+        parsed.data.paymentMethod,
+        request.user.sub,
+        request.ip ?? null,
+      )
       return reply.send({ reservation })
     } catch (err) {
       if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })

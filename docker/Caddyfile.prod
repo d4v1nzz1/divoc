@@ -75,6 +75,7 @@ ops.cdivoc.com {
 clientes.cdivoc.com {
 	import security_headers
 	import api_proxy
+	import socket_proxy
 
 	handle {
 		reverse_proxy midivoc-client:80
@@ -107,7 +108,10 @@ conductores.cdivoc.com {
 	}
 }
 
-pasajero.cdivoc.com {
+# Keep the original singular hostname for existing magic links and accept the
+# plural hostname requested for the passenger-facing product. Both serve the
+# same application and preserve the tokenized path.
+pasajero.cdivoc.com, pasajeros.cdivoc.com {
 	import security_headers
 
 	# Passenger API endpoints + Socket.io /passenger namespace.

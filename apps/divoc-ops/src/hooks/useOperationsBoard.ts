@@ -7,25 +7,13 @@ import {
   type DriverLocation,
 } from '@/lib/operations'
 import type { Paginated, ReservationStatus, ReservationSummary } from '@/types'
+import type { OperationalStatusChangedEvent, RealtimeChangeEvent } from '@divoc/shared-types'
+import { invalidateServerTopics } from '@divoc/realtime-client'
 
 const PAGE_LIMIT = 100
-const OFFLINE_POLL_INTERVAL_MS = 15_000
+const OFFLINE_POLL_INTERVAL_MS = 60_000
 const CLOCK_INTERVAL_MS = 15_000
 const BOARD_STATUSES = ['assigned', 'in_progress'] as const satisfies readonly ReservationStatus[]
-
-const RESERVATION_REFRESH_EVENTS = [
-  'reservation:created',
-  'reservation:updated',
-  'reservation:status_changed',
-  'reservation:operational_status_changed',
-  'reservation:stop_updated',
-  'reservation:first_passenger_contact',
-  'reservation:driver_confirmed',
-  'reservation:waiting_time_registered',
-  'reservation:authorized_amount_set',
-  'reservation:financial_closed',
-  'reservation:payment_collected',
-] as const
 
 export interface UseOperationsBoardResult {
   reservations: ReservationSummary[]
@@ -170,8 +158,20 @@ export function useOperationsBoard(): UseOperationsBoardResult {
 
   useEffect(() => {
     if (connected) return
-    const interval = window.setInterval(() => { void refresh() }, OFFLINE_POLL_INTERVAL_MS)
-    return () => window.clearInterval(interval)
+    let timer: number | undefined
+    let stopped = false
+    const schedule = () => {
+      const jitter = Math.round(OFFLINE_POLL_INTERVAL_MS * (Math.random() * 0.2 - 0.1))
+      timer = window.setTimeout(() => {
+        if (!stopped && document.visibilityState === 'visible') void refresh()
+        if (!stopped) schedule()
+      }, OFFLINE_POLL_INTERVAL_MS + jitter)
+    }
+    schedule()
+    return () => {
+      stopped = true
+      if (timer) window.clearTimeout(timer)
+    }
   }, [connected, refresh])
 
   useEffect(() => {
@@ -187,7 +187,29 @@ export function useOperationsBoard(): UseOperationsBoardResult {
       void refresh()
     }
     const onDisconnect = () => setConnected(false)
-    const onReservationChanged = () => { void refresh() }
+    let reservationRefreshTimer: number | undefined
+    const scheduleReservationRefresh = (topics: readonly RealtimeChangeEvent['topics'][number][]) => {
+      void invalidateServerTopics(topics)
+      if (reservationRefreshTimer) window.clearTimeout(reservationRefreshTimer)
+      reservationRefreshTimer = window.setTimeout(() => { void refresh() }, 400)
+    }
+    const onEntityChanged = (event: RealtimeChangeEvent) => {
+      if (!event.topics.includes('reservations')) return
+      scheduleReservationRefresh(event.topics)
+    }
+    const onOperationalStatusChanged = (payload: OperationalStatusChangedEvent) => {
+      setReservations(current => sortOperations(current.map(reservation => (
+        reservation.id === payload.id
+          ? { ...reservation, operationalStatus: payload.to, status: payload.administrativeStatus }
+          : reservation
+      ))))
+      // The targeted event is emitted after the database transaction commits.
+      // Reconcile even if the newer generic event is unavailable or delayed.
+      scheduleReservationRefresh(['reservations', 'itineraries', 'dashboard'])
+    }
+    const onWaitingTimeRegistered = () => {
+      scheduleReservationRefresh(['reservations'])
+    }
     const onDriverLocation = (payload: {
       driverId: string
       lat: number
@@ -209,14 +231,19 @@ export function useOperationsBoard(): UseOperationsBoardResult {
 
     socket.on('connect', onConnect)
     socket.on('disconnect', onDisconnect)
-    for (const event of RESERVATION_REFRESH_EVENTS) socket.on(event, onReservationChanged)
+    socket.on('entity:changed', onEntityChanged)
+    socket.on('reservation:operational_status_changed', onOperationalStatusChanged)
+    socket.on('reservation:waiting_time_registered', onWaitingTimeRegistered)
     socket.on('driver:location', onDriverLocation)
 
     return () => {
       socket.off('connect', onConnect)
       socket.off('disconnect', onDisconnect)
-      for (const event of RESERVATION_REFRESH_EVENTS) socket.off(event, onReservationChanged)
+      socket.off('entity:changed', onEntityChanged)
+      socket.off('reservation:operational_status_changed', onOperationalStatusChanged)
+      socket.off('reservation:waiting_time_registered', onWaitingTimeRegistered)
       socket.off('driver:location', onDriverLocation)
+      if (reservationRefreshTimer) window.clearTimeout(reservationRefreshTimer)
     }
   }, [refresh, socket])
 

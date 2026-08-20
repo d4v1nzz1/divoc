@@ -12,7 +12,8 @@ import ErrorState from '@/components/ui/ErrorState'
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
 import type { KPIData } from '@/types'
-import { useOpsSocket } from '@/contexts/RealtimeContext'
+import { useOpsConnectionState, useOpsSocket } from '@/contexts/RealtimeContext'
+import { useRealtimeRefresh } from '@divoc/realtime-client'
 
 const PIE_COLORS = ['#C9A961', '#1565C0', '#6366F1', '#10B981']
 
@@ -43,6 +44,7 @@ function AlertRow({ color, icon, children }: { color: 'amber' | 'red' | 'blue'; 
 }
 
 export default function Dashboard() {
+  const connectionState = useOpsConnectionState()
   const socket = useOpsSocket()
   const [kpis, setKpis]       = useState<KPIData | null>(null)
   const [loading, setLoading] = useState(true)
@@ -61,17 +63,16 @@ export default function Dashboard() {
   }, [])
 
   useEffect(() => { loadKpis() }, [loadKpis])
+  useRealtimeRefresh(['dashboard', 'reservations', 'payments', 'invoices'], loadKpis, { connectionState })
 
   useEffect(() => {
     if (!socket) return
     setLive(socket.connected)
     socket.on('connect',          () => setLive(true))
     socket.on('disconnect',       () => setLive(false))
-    socket.on('dashboard:update', () => loadKpis())
     return () => {
       socket.off('connect')
       socket.off('disconnect')
-      socket.off('dashboard:update')
     }
   }, [loadKpis, socket])
 

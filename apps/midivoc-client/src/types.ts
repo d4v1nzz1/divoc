@@ -43,6 +43,9 @@ export interface InvoiceDetail extends Invoice {
     id: string
     fare: string
     tip: string
+    serviceAmount: string
+    nightAmount: string
+    vatAmount: string
     total: string
     reservation: { id: string; folio: string; passengerName: string; scheduledAt: string }
   }[]
@@ -129,7 +132,11 @@ export interface ClientItineraryDetail extends ClientItinerarySummary {
     luggage: number
     driver: { name: string; phone: string | null } | null
     vehicle: { plate: string; brand: string; model: string } | null
-    service: { fare: string; tip: string; total: string; paymentMethod: string | null; paidAt: string | null } | null
+    service: {
+      fare: string; tip: string; serviceAmount: string; nightAmount: string;
+      vatRate: 'reduced_8' | 'standard_16'; vatAmount: string;
+      total: string; paymentMethod: string | null; paidAt: string | null
+    } | null
   }[]
   note: {
     id: string
@@ -141,6 +148,11 @@ export interface ClientItineraryDetail extends ClientItinerarySummary {
     adjustmentTotal: string | null
     fareTotal: string
     tipTotal: string
+    baseTotal: string
+    serviceTotal: string
+    nightTotal: string
+    taxBaseTotal: string
+    vatTotal: string
     total: string
     issuedAt: string
     invoiceId: string | null
@@ -160,6 +172,15 @@ export interface ClientItineraryDetail extends ClientItinerarySummary {
       fare: string
       adjustment: string | null
       tip: string
+      tipPercent: string | null
+      baseAmount: string
+      servicePercent: string
+      serviceAmount: string
+      nightPercent: string
+      nightAmount: string
+      taxBase: string
+      vatRate: 'reduced_8' | 'standard_16'
+      vatAmount: string
       total: string
       terminalStatus: string
     }[]

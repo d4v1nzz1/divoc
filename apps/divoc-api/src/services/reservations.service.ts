@@ -4,6 +4,7 @@ import {
   ACTIVE_PATRIMONIAL_STATUSES,
   type ReservationEventSource,
   type ReservationStatus,
+  type DirectPaymentMethod,
 } from '@divoc/shared-types'
 import { emitToOps, emitDashboardUpdate, emitToDriver, emitToPassenger } from '../realtime/socket'
 import { assertValidTransition } from '../lib/reservation-transitions'
@@ -18,6 +19,17 @@ import {
 } from './waiting-time.service'
 import { createItinerary, generateItineraryFolio } from './itineraries.service'
 import { createFinancialCloseRecords, getFinancialCloseSnapshot } from './financial-close.service'
+import { resolveTipSelection } from './financial-calculation'
+
+async function resolveFinancialTerms(clientId: string | null | undefined) {
+  if (!clientId) return { vatRate: 'standard_16' as const, contractType: 'without_service' as const, tipAllowed: true }
+  const client = await prisma.client.findUnique({
+    where: { id: clientId },
+    select: { vatRate: true, contractType: true, tipAllowed: true },
+  })
+  if (!client) throw Object.assign(new Error('Client not found'), { statusCode: 404 })
+  return client
+}
 import { evaluateCreditForReservations } from './credit-alerts.service'
 import { createClientServiceRequestNotification } from './client-service-request-notifications.service'
 import type {
@@ -173,11 +185,18 @@ const reservationDetailSelect = {
   createdBy: { select: { id: true, name: true } },
   driverConfirmedAt: true,
   authorizedAmount: true,
+  authorizedPaymentMethod: true,
   authorizedAt: true,
   authorizedBy: { select: { id: true, name: true } },
+  vatRateSnapshot: true,
+  contractTypeSnapshot: true,
+  tipAllowedSnapshot: true,
   service: {
     select: {
-      id: true, fare: true, tip: true, total: true, paymentMethod: true,
+      id: true, fare: true, tip: true, tipPercent: true, quoteSubtotal: true,
+      waitingAmount: true, adjustmentAmount: true, baseAmount: true,
+      servicePercent: true, serviceAmount: true, nightPercent: true, nightAmount: true,
+      taxBase: true, vatRate: true, vatAmount: true, total: true, paymentMethod: true,
       paidAt: true, scheduledCollectionAt: true, notes: true,
     },
   },
@@ -195,6 +214,7 @@ export async function createReservation(
   ip: string | null,
   source: ReservationEventSource = createdById ? 'ops' : 'public',
 ) {
+  const financialTerms = await resolveFinancialTerms(data.clientId)
   if (data.passengerId) {
     const passenger = await prisma.passenger.findUnique({
       where: { id: data.passengerId },
@@ -249,6 +269,9 @@ export async function createReservation(
             internalNotes: data.internalNotes,
             channel: data.channel as never,
             clientId: data.clientId,
+            vatRateSnapshot: financialTerms.vatRate,
+            contractTypeSnapshot: financialTerms.contractType,
+            tipAllowedSnapshot: financialTerms.tipAllowed,
             createdById: createdById ?? undefined,
           },
           select: reservationDetailSelect,
@@ -368,6 +391,10 @@ export async function createReservationsBulk(
   }
 
   const itineraryFolio = await generateItineraryFolio()
+  const financialTermsByClient = new Map<string, Awaited<ReturnType<typeof resolveFinancialTerms>>>()
+  for (const clientId of [...new Set(items.map(item => item.clientId).filter(Boolean) as string[])]) {
+    financialTermsByClient.set(clientId, await resolveFinancialTerms(clientId))
+  }
 
   let clientRequestNotification: Awaited<ReturnType<typeof createClientServiceRequestNotification>> | null = null
   const created = await prisma.$transaction(async tx => {
@@ -397,6 +424,9 @@ export async function createReservationsBulk(
     }
     const results = []
     for (const [i, data] of items.entries()) {
+      const financialTerms = data.clientId
+        ? financialTermsByClient.get(data.clientId)!
+        : await resolveFinancialTerms(null)
       const assigned = data.passengerKeys.map(key => rosterByKey.get(key))
       if (assigned.some(passenger => !passenger)) {
         throw Object.assign(new Error('Passenger assignment not found'), { statusCode: 400 })
@@ -438,6 +468,9 @@ export async function createReservationsBulk(
           internalNotes: data.internalNotes,
           channel: data.channel as never,
           clientId: data.clientId,
+          vatRateSnapshot: financialTerms.vatRate,
+          contractTypeSnapshot: financialTerms.contractType,
+          tipAllowedSnapshot: financialTerms.tipAllowed,
           createdById: createdById ?? undefined,
         },
         select: reservationDetailSelect,
@@ -595,6 +628,9 @@ export async function updateReservation(
   userId: string,
   ip: string | null,
 ) {
+  const refreshedFinancialTerms = data.clientId !== undefined
+    ? await resolveFinancialTerms(data.clientId)
+    : null
   const existing = await prisma.reservation.findUnique({
     where: { id },
     select: {
@@ -662,6 +698,11 @@ export async function updateReservation(
         ...(data.notes !== undefined && { notes: data.notes }),
         ...(data.internalNotes !== undefined && { internalNotes: data.internalNotes }),
         ...(data.clientId !== undefined && { clientId: data.clientId }),
+        ...(refreshedFinancialTerms && {
+          vatRateSnapshot: refreshedFinancialTerms.vatRate,
+          contractTypeSnapshot: refreshedFinancialTerms.contractType,
+          tipAllowedSnapshot: refreshedFinancialTerms.tipAllowed,
+        }),
         ...(data.category !== undefined && { category: data.category as never }),
         ...(data.dispositionHours !== undefined && { dispositionHours: data.dispositionHours }),
         ...(data.waitingHours !== undefined && { waitingHours: data.waitingHours }),
@@ -728,14 +769,26 @@ export async function confirmReservation(id: string, userId: string, ip: string 
 export async function authorizeAmount(
   id: string,
   amount: number,
+  paymentMethod: DirectPaymentMethod,
   userId: string,
   ip: string | null,
 ) {
   const existing = await prisma.reservation.findUnique({
     where: { id },
-    select: { authorizedAmount: true, service: { select: { id: true } } },
+    select: {
+      authorizedAmount: true,
+      authorizedPaymentMethod: true,
+      paymentType: true,
+      service: { select: { id: true } },
+    },
   })
   if (!existing) throw Object.assign(new Error('Reservation not found'), { statusCode: 404 })
+  if (existing.paymentType !== 'direct') {
+    throw Object.assign(
+      new Error('El monto y la forma de pago solo se autorizan para cobros directos'),
+      { statusCode: 422 },
+    )
+  }
   if (existing.service) {
     throw Object.assign(
       new Error('No se puede modificar el monto autorizado: el cobro ya fue registrado'),
@@ -749,6 +802,7 @@ export async function authorizeAmount(
       where: { id },
       data: {
         authorizedAmount: new Prisma.Decimal(amount),
+        authorizedPaymentMethod: paymentMethod,
         authorizedAt: now,
         authorizedById: userId,
       },
@@ -761,6 +815,10 @@ export async function authorizeAmount(
       actorUserId: userId,
       previousValue: existing.authorizedAmount?.toString() ?? null,
       newValue: String(amount),
+      metadata: {
+        previousPaymentMethod: existing.authorizedPaymentMethod,
+        paymentMethod,
+      },
     })
     await tx.auditLog.create({
       data: {
@@ -769,13 +827,23 @@ export async function authorizeAmount(
         resourceId: id,
         userId,
         ip: ip ?? undefined,
-        payload: { authorizedAmount: amount },
+        payload: {
+          authorizedAmount: amount,
+          authorizedPaymentMethod: paymentMethod,
+          previousAuthorizedAmount: existing.authorizedAmount?.toString() ?? null,
+          previousAuthorizedPaymentMethod: existing.authorizedPaymentMethod,
+        },
       },
     })
     return withItinerary(reservation)
   })
 
-  emitToOps('reservation:authorized_amount_set', { id, amount, timestamp: now.toISOString() })
+  emitToOps('reservation:authorized_amount_set', {
+    id,
+    amount,
+    paymentMethod,
+    timestamp: now.toISOString(),
+  })
 
   return updated
 }
@@ -1070,7 +1138,8 @@ export async function completeReservation(
   const existing = await prisma.reservation.findUnique({
     where: { id },
     select: {
-      status: true, operationalStatus: true, paymentType: true, budgetAmount: true, category: true,
+      status: true, operationalStatus: true, paymentType: true, budgetAmount: true, category: true, scheduledAt: true,
+      vatRateSnapshot: true, contractTypeSnapshot: true, tipAllowedSnapshot: true,
       service: { select: { id: true } },
       client: { select: { creditDays: true, rateGroupId: true } },
       vehicle: { select: { capacity: true } },
@@ -1086,7 +1155,16 @@ export async function completeReservation(
     throw Object.assign(new Error('Financial close already exists for this service'), { statusCode: 409 })
   }
 
-  const total = data.fare + data.tip
+  const fare = new Prisma.Decimal(data.fare)
+  const hasFinancialSnapshot = existing.contractTypeSnapshot != null && existing.vatRateSnapshot != null
+  const tipSelection = resolveTipSelection({
+    subtotal: fare,
+    submittedTip: data.tip,
+    tipPercent: data.tipPercent,
+    contractType: existing.contractTypeSnapshot ?? 'without_service',
+    tipAllowed: existing.tipAllowedSnapshot ?? true,
+    requiresPercent: hasFinancialSnapshot && existing.paymentType !== 'direct',
+  })
   const now = new Date()
   // Direct-payment trips are collected on the spot at close time. CxC and
   // courtesy trips both get scheduled for collection based on the client's
@@ -1112,8 +1190,12 @@ export async function completeReservation(
   const updated = await prisma.$transaction(async tx => {
     await createFinancialCloseRecords(tx, {
       reservationId: id,
-      fare: new Prisma.Decimal(data.fare),
-      tip: new Prisma.Decimal(data.tip),
+      fare,
+      tip: tipSelection.tip,
+      tipPercent: tipSelection.tipPercent,
+      scheduledAt: existing.scheduledAt ?? new Date(),
+      vatRate: existing.vatRateSnapshot ?? 'standard_16',
+      contractType: existing.contractTypeSnapshot ?? 'without_service',
       paymentMethod: data.paymentMethod,
       paymentType: existing.paymentType,
       paidAt,
@@ -1135,7 +1217,7 @@ export async function completeReservation(
 
   emitToOps('reservation:financial_closed', {
     id,
-    total,
+    total: Number(updated.service?.total ?? 0),
     timestamp: new Date().toISOString(),
   })
   emitDashboardUpdate('reservation:financial_closed')

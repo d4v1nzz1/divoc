@@ -12,6 +12,7 @@ import { prisma } from '@divoc/db'
 import {
   createReservationEvent,
   getOpenWaitingDurationSeconds,
+  getOpenWaitingSession,
   listReservationEvents,
 } from './reservation-events.service'
 
@@ -70,6 +71,20 @@ describe('reservation-events.service', () => {
     )
 
     expect(result).toBe(300)
+  })
+
+  it('returns the timestamp and concept of the latest waiting session', async () => {
+    const enteredAt = new Date('2026-07-01T10:00:00.000Z')
+    const tx = makeTx({
+      reservationEvent: {
+        findFirst: vi.fn().mockResolvedValue({ createdAt: enteredAt, reason: 'Parada en OXXO' }),
+      },
+    })
+
+    await expect(getOpenWaitingSession(tx, 'res-1')).resolves.toEqual({
+      startedAt: enteredAt,
+      reason: 'Parada en OXXO',
+    })
   })
 
   it('throws 404 when listing events for a reservation that does not exist', async () => {

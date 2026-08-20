@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/lib/api'
 import type { ClientProfile } from '@/types'
 import { Building2, RefreshCw, WifiOff } from 'lucide-react'
+import { useRealtimeRefresh } from '@divoc/realtime-client'
+import { useClientConnectionState } from '@/contexts/RealtimeContext'
 
 function Row({ label, value }: { label: string; value: string | null | undefined }) {
   if (!value) return null
@@ -14,6 +16,7 @@ function Row({ label, value }: { label: string; value: string | null | undefined
 }
 
 export default function MiEmpresa() {
+  const connectionState = useClientConnectionState()
   const [profile, setProfile] = useState<ClientProfile | null>(null)
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
@@ -28,6 +31,7 @@ export default function MiEmpresa() {
   }, [])
 
   useEffect(() => { load() }, [load])
+  useRealtimeRefresh(['clients', 'rates'], load, { connectionState })
 
   if (loading) return <div className="h-64 rounded-2xl bg-gray-100 animate-pulse" aria-live="polite" aria-busy="true" />
 

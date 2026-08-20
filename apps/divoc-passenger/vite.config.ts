@@ -16,7 +16,6 @@ export default defineConfig({
           if (id.includes('/react/') || id.includes('/react-dom/') || id.includes('scheduler')) return 'react-vendor'
           if (id.includes('lucide-react')) return 'icons'
           if (id.includes('socket.io-client') || id.includes('engine.io-client')) return 'realtime'
-          if (id.includes('leaflet')) return 'maps'
           return 'vendor'
         },
       },

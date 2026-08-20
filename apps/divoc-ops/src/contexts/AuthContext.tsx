@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react'
 import type { AuthUser } from '@/types'
 import { api } from '@/lib/api'
+import { announceAuthTokenChanged, clearServerQueryCache } from '@divoc/realtime-client'
 
 interface AuthContextValue {
   user: AuthUser | null
@@ -28,6 +29,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (email: string, password: string) => {
     const { accessToken, user: u } = await api.auth.login(email, password)
     localStorage.setItem('divoc_token', accessToken)
+    announceAuthTokenChanged()
     localStorage.setItem('divoc_user', JSON.stringify(u))
     setUser(u)
   }, [])
@@ -36,6 +38,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try { await api.auth.logout() } catch { /* ignore */ }
     localStorage.removeItem('divoc_token')
     localStorage.removeItem('divoc_user')
+    clearServerQueryCache()
     setUser(null)
   }, [])
 
@@ -47,10 +50,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const { accessToken } = await api.auth.refresh()
         localStorage.setItem('divoc_token', accessToken)
+        announceAuthTokenChanged()
       } catch {
         // Refresh failed — log out silently
         localStorage.removeItem('divoc_token')
         localStorage.removeItem('divoc_user')
+        clearServerQueryCache()
         setUser(null)
       }
     }

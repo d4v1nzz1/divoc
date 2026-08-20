@@ -3,6 +3,8 @@ import { api } from '@/lib/api'
 import type { Invoice, InvoiceDetail, StatementSummary, ClientProfile, UnbilledNote } from '@/types'
 import { AlertTriangle, ExternalLink, FileText, Loader2, RefreshCw, X } from 'lucide-react'
 import { PAYMENT_METHOD_LABELS } from '@divoc/shared-types'
+import { useRealtimeRefresh } from '@divoc/realtime-client'
+import { useClientConnectionState } from '@/contexts/RealtimeContext'
 
 function mxn(v: number) {
   return new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(v)
@@ -115,6 +117,7 @@ function InvoiceDetailModal({ id, onClose }: { id: string; onClose: () => void }
 }
 
 export default function EstadoCuenta() {
+  const connectionState = useClientConnectionState()
   const [data, setData] = useState<{ client: ClientProfile; summary: StatementSummary; invoices: Invoice[]; unbilledNotes: UnbilledNote[] } | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -130,11 +133,7 @@ export default function EstadoCuenta() {
   }, [])
 
   useEffect(() => { load() }, [load])
-  useEffect(() => {
-    const refreshWhenVisible = () => { if (document.visibilityState === 'visible') load() }
-    document.addEventListener('visibilitychange', refreshWhenVisible)
-    return () => document.removeEventListener('visibilitychange', refreshWhenVisible)
-  }, [load])
+  useRealtimeRefresh(['invoices', 'payments', 'service-notes', 'clients'], load, { connectionState })
 
   if (loading) return (
     <div className="space-y-4">

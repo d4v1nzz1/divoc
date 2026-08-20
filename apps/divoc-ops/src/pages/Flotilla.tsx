@@ -20,6 +20,8 @@ import {
   Wallet,
   Wrench,
 } from 'lucide-react'
+import { useRealtimeRefresh } from '@divoc/realtime-client'
+import { useOpsConnectionState } from '@/contexts/RealtimeContext'
 import Modal from '@/components/ui/Modal'
 import StatusBadge, { VEHICLE_STATUS_LABELS } from '@/components/ui/StatusBadge'
 import { api } from '@/lib/api'
@@ -339,6 +341,7 @@ function VehicleModal({
 }
 
 export default function Flotilla() {
+  const connectionState = useOpsConnectionState()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const [vehicles, setVehicles] = useState<VehicleSummary[]>([])
@@ -373,6 +376,7 @@ export default function Flotilla() {
   }, [status])
 
   useEffect(() => { load() }, [load])
+  useRealtimeRefresh(['vehicles', 'vehicle-expenses', 'patrimonial', 'fuel-logs'], load, { connectionState })
 
   useEffect(() => {
     if (!selectedId) {
@@ -825,6 +829,7 @@ function VehicleBalanceCard({ vehicleId }: { vehicleId: string }) {
 }
 
 function FuelLogCard({ vehicleId }: { vehicleId: string }) {
+  const connectionState = useOpsConnectionState()
   const [logs, setLogs] = useState<FuelLog[]>([])
   const [liters, setLiters] = useState('')
   const [cost, setCost] = useState('')
@@ -838,6 +843,7 @@ function FuelLogCard({ vehicleId }: { vehicleId: string }) {
   }, [vehicleId])
 
   useEffect(() => { load() }, [load])
+  useRealtimeRefresh(['fuel-logs', 'vehicles'], load, { connectionState })
 
   async function submit() {
     if (!liters || !cost) {

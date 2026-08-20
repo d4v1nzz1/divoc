@@ -9,12 +9,14 @@ WORKDIR /app
 
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml* tsconfig.base.json ./
 COPY packages/shared-types/package.json ./packages/shared-types/
+COPY packages/realtime-client/package.json ./packages/realtime-client/
 COPY packages/ui/package.json ./packages/ui/
 COPY packages/ui-tokens/package.json ./packages/ui-tokens/
 COPY apps/divoc-passenger/package.json ./apps/divoc-passenger/
 RUN pnpm install --frozen-lockfile
 
 COPY packages/shared-types/ ./packages/shared-types/
+COPY packages/realtime-client/ ./packages/realtime-client/
 COPY packages/ui/ ./packages/ui/
 COPY packages/ui-tokens/ ./packages/ui-tokens/
 COPY apps/divoc-passenger/ ./apps/divoc-passenger/
@@ -24,6 +26,10 @@ RUN pnpm build
 
 # ---- Static file server ----
 FROM caddy:2-alpine AS production
+ARG DIVOC_RELEASE_SHA=unknown
+LABEL org.opencontainers.image.title="DIVOC passenger portal" \
+      org.opencontainers.image.revision="${DIVOC_RELEASE_SHA}" \
+      com.cdivoc.build.node="22.23.2"
 COPY --from=builder /app/apps/divoc-passenger/dist /srv/divoc-passenger
 
 # SPA fallback: all routes → index.html

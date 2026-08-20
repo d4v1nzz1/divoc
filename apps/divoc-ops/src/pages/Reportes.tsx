@@ -16,6 +16,8 @@ import type {
 } from '@/types'
 import type { ExportCatalogItem } from '@divoc/shared-types'
 import ExportButtons from '@/components/ui/ExportButtons'
+import { useRealtimeRefresh } from '@divoc/realtime-client'
+import { useOpsConnectionState } from '@/contexts/RealtimeContext'
 import BackupPanel from '@/components/ui/BackupPanel'
 import { useAuth } from '@/contexts/AuthContext'
 
@@ -61,6 +63,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 }
 
 export default function Reportes() {
+  const connectionState = useOpsConnectionState()
   const fieldId = useId()
   const { user } = useAuth()
   const [catalog, setCatalog] = useState<ExportCatalogItem[]>([])
@@ -138,6 +141,11 @@ export default function Reportes() {
   }
 
   const hasResult = tripsReport || revenueReport || fuelReport || vehicleReport || passengerReport
+  useRealtimeRefresh(
+    ['reservations', 'payments', 'accounting', 'vehicles', 'drivers', 'passengers', 'fuel-logs'],
+    () => { if (hasResult) void generate() },
+    { connectionState },
+  )
   const canDownload = type === 'trips' || type === 'revenue'
 
   const categoryRows = useMemo(() => {
@@ -313,6 +321,9 @@ export default function Reportes() {
               <Stat label="Ingresos totales" value={fmt.currency(revenueReport.summary.totalRevenue)} />
               <Stat label="Tarifas" value={fmt.currency(revenueReport.summary.totalFares)} />
               <Stat label="Propinas" value={fmt.currency(revenueReport.summary.totalTips)} />
+              <Stat label="Servicio" value={fmt.currency(revenueReport.summary.totalService)} />
+              <Stat label="Nocturno" value={fmt.currency(revenueReport.summary.totalNight)} />
+              <Stat label="IVA" value={fmt.currency(revenueReport.summary.totalVat)} />
               <Stat label="Servicios cobrados" value={String(revenueReport.summary.count)} />
             </div>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

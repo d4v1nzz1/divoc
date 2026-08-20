@@ -1,7 +1,8 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
-import { LayoutDashboard, Car, FileText, PlusCircle, Users, Building2, LogOut, Menu, X } from 'lucide-react'
+import { LayoutDashboard, Car, FileText, PlusCircle, Users, Building2, LogOut, Menu, X, Radio, WifiOff } from 'lucide-react'
 import { useState } from 'react'
+import { useClientConnectionState } from '@/contexts/RealtimeContext'
 
 const NAV = [
   { to: '/',           label: 'Inicio',            Icon: LayoutDashboard, end: true },
@@ -16,6 +17,8 @@ export default function AppShell() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
   const [mobileOpen, setMobileOpen] = useState(false)
+  const connection = useClientConnectionState()
+  const ConnectionIcon = connection === 'connected' ? Radio : WifiOff
 
   async function handleLogout() { await logout(); navigate('/login', { replace: true }) }
 
@@ -49,6 +52,10 @@ export default function AppShell() {
         <div className="px-6 py-6 border-b border-gray-100">
           <h1 className="text-divoc-navy font-display font-bold text-xl">DIVOC</h1>
           <p className="text-content-secondary text-xs mt-0.5">Portal Corporativo</p>
+          <div className="mt-2 flex items-center gap-1.5 text-xs text-content-secondary">
+            <ConnectionIcon className="h-3.5 w-3.5" />
+            {connection === 'connected' ? 'En vivo' : connection === 'reconnecting' ? 'Reconectando' : 'Sin conexión'}
+          </div>
         </div>
         <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
           <NavItems />

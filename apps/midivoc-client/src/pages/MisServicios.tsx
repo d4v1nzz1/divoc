@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { ChevronRight, Clock, FileText, MapPin, RefreshCw, WifiOff } from 'lucide-react'
 import { api } from '@/lib/api'
 import type { ClientItinerarySummary } from '@/types'
+import { useRealtimeRefresh } from '@divoc/realtime-client'
+import { useClientConnectionState } from '@/contexts/RealtimeContext'
 
 const mxn = (value: string | number) =>
   new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(Number(value))
@@ -10,6 +12,7 @@ const mxn = (value: string | number) =>
 const limit = 20
 
 export default function MisServicios() {
+  const connectionState = useClientConnectionState()
   const [itineraries, setItineraries] = useState<ClientItinerarySummary[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
@@ -26,6 +29,7 @@ export default function MisServicios() {
   }, [page])
 
   useEffect(() => { load() }, [load])
+  useRealtimeRefresh(['itineraries', 'reservations', 'quotes', 'service-notes'], load, { connectionState })
 
   const pages = Math.ceil(total / limit)
   return (

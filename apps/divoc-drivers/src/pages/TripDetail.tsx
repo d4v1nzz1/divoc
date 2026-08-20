@@ -4,6 +4,7 @@ import {
   OPERATIONAL_STATUS_LABELS,
   computeSeverity,
   waitingTimeMarkThresholdMin,
+  type OperationalStatusChangedEvent,
   type SeverityLevel,
 } from '@divoc/shared-types'
 import {
@@ -24,8 +25,10 @@ import {
   WifiOff,
 } from 'lucide-react'
 import { api, getCurrentLocation, isRetryableError, watchMyLocation } from '@/lib/api'
-import { getDriverSocket } from '@/lib/socket'
+import { DRIVER_OPERATIONAL_STATUS_CHANGED_EVENT, getDriverSocket } from '@/lib/socket'
 import type { OperationalStatus, Trip } from '@/types'
+import { useRealtimeRefresh } from '@divoc/realtime-client'
+import { useDriverConnectionState } from '@/hooks/useDriverConnectionState'
 
 function formatElapsed(ms: number): string {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000))
@@ -103,6 +106,7 @@ function ActionButton({
 }
 
 export default function TripDetail() {
+  const connectionState = useDriverConnectionState()
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const [trip, setTrip] = useState<Trip | null>(null)
@@ -115,9 +119,12 @@ export default function TripDetail() {
   const [justRegistered, setJustRegistered] = useState(false)
   const [stopLoading, setStopLoading] = useState<string | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
-  const [failedAction, setFailedAction] = useState<OperationalStatus | null>(null)
+  const [failedAction, setFailedAction] = useState<{ status: OperationalStatus; reason?: string } | null>(null)
   const [failedStop, setFailedStop] = useState<{ id: string; status: StopUpdate } | null>(null)
   const [confirmFailed, setConfirmFailed] = useState(false)
+  const [showWaitingForm, setShowWaitingForm] = useState(false)
+  const [waitingConcept, setWaitingConcept] = useState('')
+  const [waitingConceptError, setWaitingConceptError] = useState<string | null>(null)
 
   // A transient network failure must not look like "this trip doesn't exist":
   // only a definitive answer from the server (404/403/401) sends the driver back.
@@ -137,6 +144,31 @@ export default function TripDetail() {
   }, [id, navigate])
 
   useEffect(() => { void load() }, [load])
+  const externalUpdate = useRealtimeRefresh(
+    ['reservations'],
+    load,
+    { connectionState, entityId: id, dirty: showWaitingForm || waitingConcept.length > 0 },
+  )
+
+  useEffect(() => {
+    if (!id) return
+    const onOperationalStatusChanged = (raw: Event) => {
+      const data = (raw as CustomEvent<OperationalStatusChangedEvent>).detail
+      if (!data || data.id !== id || showWaitingForm || waitingConcept.length > 0) return
+      setTrip(current => current ? {
+        ...current,
+        status: data.administrativeStatus,
+        operationalStatus: data.to,
+        ...(data.to !== 'waiting' ? {
+          waitingTimeSessionType: null,
+          waitingTimeSessionStartedAt: null,
+          waitingTimeMarksCount: 0,
+        } : {}),
+      } : current)
+    }
+    window.addEventListener(DRIVER_OPERATIONAL_STATUS_CHANGED_EVENT, onOperationalStatusChanged)
+    return () => window.removeEventListener(DRIVER_OPERATIONAL_STATUS_CHANGED_EVENT, onOperationalStatusChanged)
+  }, [id, showWaitingForm, waitingConcept.length])
 
   // Live-ticking WT clock — purely cosmetic (animates elapsed time from the
   // server-provided session start). The marks count itself is never guessed
@@ -180,22 +212,48 @@ export default function TripDetail() {
     return stop
   }, [operationalStatusForWatch])
 
-  async function handleAction(status: OperationalStatus) {
+  async function handleAction(status: OperationalStatus, reason?: string) {
     if (!trip) return
     setActionLoading(true)
     setFailedAction(null)
     try {
       const location = await getCurrentLocation()
-      const { trip: updated } = await api.updateTripStatus(trip.id, status, location)
+      const { trip: updated } = await api.updateTripStatus(trip.id, status, location, reason)
       setTrip(updated)
+      if (status === 'waiting') {
+        setShowWaitingForm(false)
+        setWaitingConcept('')
+        setWaitingConceptError(null)
+      }
     } catch {
       // The main action of the app used to fail silently: the spinner stopped,
       // nothing changed and the driver was left guessing. Keep the failure on
       // screen until it is resolved or dismissed.
-      setFailedAction(status)
+      setFailedAction({ status, reason })
     } finally {
       setActionLoading(false)
     }
+  }
+
+  function startWaitingTime() {
+    const concept = waitingConcept.trim()
+    if (concept.length < 3) {
+      setWaitingConceptError('Escribe un concepto de al menos 3 caracteres.')
+      return
+    }
+    if (concept.length > 500) {
+      setWaitingConceptError('El concepto no puede exceder 500 caracteres.')
+      return
+    }
+    setWaitingConceptError(null)
+    void handleAction('waiting', concept)
+  }
+
+  function cancelWaitingTime() {
+    setShowWaitingForm(false)
+    setWaitingConcept('')
+    setWaitingConceptError(null)
+    setFailedAction(null)
   }
 
   async function handleContact() {
@@ -306,6 +364,12 @@ export default function TripDetail() {
 
   return (
     <div className="space-y-5 px-4 py-6 pb-40">
+      {externalUpdate.updateAvailable && (
+        <div role="status" className="flex items-center justify-between gap-3 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-200">
+          <span>Hay una versión más reciente del viaje.</span>
+          <button type="button" onClick={externalUpdate.reload} className="font-semibold underline">Recargar</button>
+        </div>
+      )}
       {/* UX-207: the back button is 56×56 now. Two status chips could not share
           that line at text-base on a 360px screen, so they moved to their own
           row below the title rather than the button being kept at 44px. */}
@@ -583,14 +647,14 @@ export default function TripDetail() {
                 <div className="flex items-start gap-2">
                   <AlertTriangle className="mt-0.5 h-6 w-6 shrink-0 text-red-300" />
                   <p className="flex-1 text-base text-red-200">
-                    No se pudo registrar «{OPERATIONAL_STATUS_LABELS[failedAction]}». El estado sigue como estaba.
+                    No se pudo registrar «{OPERATIONAL_STATUS_LABELS[failedAction.status]}». El estado sigue como estaba.
                   </p>
                 </div>
                 <div className="mt-2 flex gap-2">
                   <button
                     type="button"
                     disabled={actionLoading}
-                    onClick={() => void handleAction(failedAction)}
+                    onClick={() => void handleAction(failedAction.status, failedAction.reason)}
                     className="min-h-14 flex-1 rounded-lg bg-red-500 text-base font-semibold text-white disabled:opacity-50"
                   >
                     Reintentar
@@ -626,14 +690,66 @@ export default function TripDetail() {
               </ActionButton>
             )}
             {operationalStatus === 'in_transit' && (
-              <>
-                <ActionButton busy={actionLoading} variant="waiting" onClick={() => handleAction('waiting')}>
-                  Iniciar parada / Waiting Time
-                </ActionButton>
-                <ActionButton busy={actionLoading} variant="success" onClick={() => handleAction('finishing')}>
-                  Finalizar recorrido
-                </ActionButton>
-              </>
+              showWaitingForm ? (
+                <form
+                  className="space-y-3 rounded-2xl border border-amber-400/40 bg-divoc-surface p-4 shadow-xl"
+                  onSubmit={event => { event.preventDefault(); startWaitingTime() }}
+                >
+                  <div>
+                    <label htmlFor="waiting-time-concept" className="block text-base font-semibold text-amber-300">
+                      Concepto del Waiting Time
+                    </label>
+                    <input
+                      id="waiting-time-concept"
+                      type="text"
+                      value={waitingConcept}
+                      onChange={event => {
+                        setWaitingConcept(event.target.value)
+                        if (waitingConceptError) setWaitingConceptError(null)
+                      }}
+                      placeholder="Ej. Parada en OXXO"
+                      minLength={3}
+                      maxLength={500}
+                      required
+                      autoFocus
+                      aria-describedby={waitingConceptError ? 'waiting-time-concept-error' : undefined}
+                      aria-invalid={Boolean(waitingConceptError)}
+                      className="mt-2 min-h-14 w-full rounded-xl border border-dark-driver-line-control bg-divoc-carbon px-4 text-base text-white placeholder:text-dark-driver-content-secondary focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-400/30"
+                    />
+                    {waitingConceptError && (
+                      <p id="waiting-time-concept-error" role="alert" className="mt-2 text-sm text-red-300">
+                        {waitingConceptError}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={actionLoading}
+                      onClick={cancelWaitingTime}
+                      className="min-h-14 flex-1 rounded-xl border border-dark-driver-line-control px-4 text-base font-semibold text-white disabled:opacity-50"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={actionLoading}
+                      className="flex min-h-14 flex-1 items-center justify-center gap-2 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 text-base font-semibold text-amber-300 disabled:opacity-50"
+                    >
+                      {actionLoading ? <Loader2 className="h-6 w-6 animate-spin" /> : 'Iniciar Waiting Time'}
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <>
+                  <ActionButton busy={actionLoading} variant="waiting" onClick={() => { setFailedAction(null); setShowWaitingForm(true) }}>
+                    Iniciar parada / Waiting Time
+                  </ActionButton>
+                  <ActionButton busy={actionLoading} variant="success" onClick={() => handleAction('finishing')}>
+                    Finalizar recorrido
+                  </ActionButton>
+                </>
+              )
             )}
             {operationalStatus === 'waiting' && (
               <ActionButton busy={actionLoading} onClick={() => handleAction('in_transit')}>

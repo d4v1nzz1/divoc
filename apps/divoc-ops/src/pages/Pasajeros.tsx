@@ -12,6 +12,8 @@ import Pagination from '@/components/ui/Pagination'
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
 import type { PassengerSummary, PassengerDetail, PassengerTrip, ClientSummary, Paginated } from '@/types'
+import { useRealtimeRefresh } from '@divoc/realtime-client'
+import { useOpsConnectionState } from '@/contexts/RealtimeContext'
 
 type FormData = {
   name: string; phone: string; email: string; clientId: string; frequent: boolean; active: boolean
@@ -283,6 +285,7 @@ function PassengerModal({
 // ---------- Page ----------
 
 export default function Pasajeros() {
+  const connectionState = useOpsConnectionState()
   const [searchParams, setSearchParams] = useSearchParams()
   const [result, setResult] = useState<Paginated<PassengerSummary> | null>(null)
   const [search, setSearch] = useState('')
@@ -306,6 +309,7 @@ export default function Pasajeros() {
   }, [search, frequent, active, page])
 
   useEffect(() => { load() }, [load])
+  useRealtimeRefresh(['passengers', 'reservations', 'clients'], load, { connectionState })
 
   async function openEdit(id: string) {
     try {

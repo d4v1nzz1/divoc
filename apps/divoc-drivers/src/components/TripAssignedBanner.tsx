@@ -1,6 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { createRealtimeInvalidator } from '@divoc/realtime-client'
+import type { OperationalStatusChangedEvent, RealtimeChangeEvent } from '@divoc/shared-types'
 import { useAuth } from '@/contexts/AuthContext'
-import { getDriverSocket, disconnectDriverSocket } from '@/lib/socket'
+import {
+  DRIVER_OPERATIONAL_STATUS_CHANGED_EVENT,
+  getDriverSocket,
+  disconnectDriverSocket,
+} from '@/lib/socket'
 import { Bell, X, AlertOctagon } from 'lucide-react'
 
 interface TripAssignedPayload {
@@ -26,6 +33,8 @@ function buzz(pattern: number[]): void {
 export default function TripAssignedBanner() {
   const { user } = useAuth()
   const [notice, setNotice] = useState<Notice | null>(null)
+  const queryClient = useQueryClient()
+  const invalidator = useMemo(() => createRealtimeInvalidator(queryClient), [queryClient])
 
   useEffect(() => {
     if (!user) return
@@ -36,7 +45,6 @@ export default function TripAssignedBanner() {
     const onAssigned = (data: TripAssignedPayload) => {
       setNotice({ kind: 'assigned', ...data })
       buzz([200, 100, 200])
-      window.dispatchEvent(new Event('divoc:trips-changed'))
     }
     // A cancellation or an unassignment makes the trip vanish from the list, so
     // it must be announced and stay on screen until the driver dismisses it —
@@ -44,30 +52,56 @@ export default function TripAssignedBanner() {
     const onCancelled = (data: TripRemovedPayload) => {
       setNotice({ kind: 'cancelled', folio: data?.folio ?? '' })
       buzz([300, 120, 300, 120, 300])
-      window.dispatchEvent(new Event('divoc:trips-changed'))
     }
     const onUnassigned = (data: TripRemovedPayload) => {
       setNotice({ kind: 'unassigned', folio: data?.folio ?? '' })
       buzz([300, 120, 300])
-      window.dispatchEvent(new Event('divoc:trips-changed'))
     }
     const onChanged = () => window.dispatchEvent(new Event('divoc:trips-changed'))
+    const onEntityChanged = (event: RealtimeChangeEvent) => {
+      invalidator.enqueue(event)
+    }
+    const onOperationalStatusChanged = (data: OperationalStatusChangedEvent) => {
+      // Compatibility bridge for the existing targeted event. It paints the
+      // open trip immediately and feeds the same invalidation path used by the
+      // new entity:changed contract, so lists reconcile without polling.
+      invalidator.enqueue({
+        eventId: `operational:${data.id}:${data.timestamp}`,
+        entity: 'reservation',
+        entityId: data.id,
+        operation: 'updated',
+        topics: ['reservations'],
+        occurredAt: data.timestamp,
+        updatedAt: data.timestamp,
+      })
+      window.dispatchEvent(new CustomEvent<OperationalStatusChangedEvent>(
+        DRIVER_OPERATIONAL_STATUS_CHANGED_EVENT,
+        { detail: data },
+      ))
+    }
+    const onConnect = () => invalidator.reconcile()
 
     socket.on('trip:assigned', onAssigned)
     socket.on('trip:cancelled', onCancelled)
     socket.on('trip:unassigned', onUnassigned)
-    socket.on('trip:operational_status_changed', onChanged)
     socket.on('trip:waiting_time_registered', onChanged)
+    socket.on('trip:operational_status_changed', onOperationalStatusChanged)
+    socket.on('entity:changed', onEntityChanged)
+    socket.on('connect', onConnect)
 
     return () => {
       socket.off('trip:assigned', onAssigned)
       socket.off('trip:cancelled', onCancelled)
       socket.off('trip:unassigned', onUnassigned)
-      socket.off('trip:operational_status_changed', onChanged)
       socket.off('trip:waiting_time_registered', onChanged)
+      socket.off('trip:operational_status_changed', onOperationalStatusChanged)
+      socket.off('entity:changed', onEntityChanged)
+      socket.off('connect', onConnect)
       disconnectDriverSocket()
     }
-  }, [user])
+  }, [invalidator, user])
+
+  useEffect(() => () => invalidator.dispose(), [invalidator])
 
   if (!notice) return null
 

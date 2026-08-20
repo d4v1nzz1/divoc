@@ -40,6 +40,9 @@ vi.mock('@divoc/db', () => ({
       constructor(v: number | string | Decimal) { this.val = v instanceof Decimal ? v.val : Number(v) }
       add(o: number | string | Decimal) { return new Decimal(this.val + (o instanceof Decimal ? o.val : Number(o))) }
       mul(o: number | string | Decimal) { return new Decimal(this.val * (o instanceof Decimal ? o.val : Number(o))) }
+      div(o: number | string | Decimal) { return new Decimal(this.val / (o instanceof Decimal ? o.val : Number(o))) }
+      sub(o: number | string | Decimal) { return new Decimal(this.val - (o instanceof Decimal ? o.val : Number(o))) }
+      floor() { return new Decimal(Math.floor(this.val)) }
       toString() { return String(this.val) }
     },
     InputJsonObject: {},
@@ -57,6 +60,7 @@ import { Prisma, prisma } from '@divoc/db'
 import { emitToOps, emitDashboardUpdate, emitToPassenger } from '../realtime/socket'
 import {
   assignReservation,
+  authorizeAmount,
   confirmReservation,
   cancelReservation,
   createReservation,
@@ -104,6 +108,69 @@ const mockReservation = {
   service: null,
   itinerary: { id: 'itin-uuid-1', folio: 'ITN-20260530-AAABBB', _count: { reservations: 1 } },
 }
+
+describe('reservations.service — direct payment authorization', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.$transaction).mockImplementation(async value => {
+      if (typeof value === 'function') return value(prisma as never)
+      return Promise.all(value as never)
+    })
+    vi.mocked(prisma.reservationEvent.create).mockResolvedValue({} as never)
+    vi.mocked(prisma.auditLog.create).mockResolvedValue({} as never)
+  })
+
+  it('stores amount and payment method as one OPS authorization', async () => {
+    vi.mocked(prisma.reservation.findUnique).mockResolvedValue({
+      authorizedAmount: new Prisma.Decimal(800),
+      authorizedPaymentMethod: 'cash',
+      paymentType: 'direct',
+      service: null,
+    } as never)
+    vi.mocked(prisma.reservation.update).mockResolvedValue({
+      ...mockReservation,
+      authorizedAmount: new Prisma.Decimal(900),
+      authorizedPaymentMethod: 'card_zettle',
+    } as never)
+
+    await authorizeAmount('res-uuid-1', 900, 'card_zettle', 'ops-user', null)
+
+    expect(prisma.reservation.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        authorizedAmount: expect.objectContaining({ val: 900 }),
+        authorizedPaymentMethod: 'card_zettle',
+        authorizedById: 'ops-user',
+      }),
+    }))
+    expect(prisma.reservationEvent.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        type: 'authorized_amount_set',
+        metadata: {
+          previousPaymentMethod: 'cash',
+          paymentMethod: 'card_zettle',
+        },
+      }),
+    }))
+    expect(emitToOps).toHaveBeenCalledWith(
+      'reservation:authorized_amount_set',
+      expect.objectContaining({ id: 'res-uuid-1', amount: 900, paymentMethod: 'card_zettle' }),
+    )
+  })
+
+  it('rejects changing the authorization after the financial close', async () => {
+    vi.mocked(prisma.reservation.findUnique).mockResolvedValue({
+      authorizedAmount: new Prisma.Decimal(900),
+      authorizedPaymentMethod: 'card_zettle',
+      paymentType: 'direct',
+      service: { id: 'service-1' },
+    } as never)
+
+    await expect(authorizeAmount('res-uuid-1', 950, 'cash', 'ops-user', null))
+      .rejects.toMatchObject({ statusCode: 409 })
+
+    expect(prisma.reservation.update).not.toHaveBeenCalled()
+  })
+})
 
 describe('reservations.service — status transitions integration', () => {
   beforeEach(() => {

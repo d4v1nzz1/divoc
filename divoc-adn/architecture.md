@@ -119,6 +119,7 @@ Full schema in `packages/db/prisma/schema.prisma`.
 ## Real-time Architecture (Socket.io)
 
 - Namespace `/ops` — authenticated `ops` and `admin` users only.
+- Namespace `/client` — authenticated `client` users, isolated in `client:{clientId}` rooms.
 - Namespace `/driver` — authenticated `driver` users only (Fase 2).
 - Namespace `/passenger` — reservation-scoped room authenticated with an expiring passenger token.
 - Auth check on `connection` event using the JWT access token.
@@ -128,8 +129,11 @@ Full schema in `packages/db/prisma/schema.prisma`.
 - Server → client events (`/driver`): `trip:assigned`, `trip:unassigned`, `trip:updated`,
   `trip:operational_status_changed`, `trip:cancelled`.
 - Server → client events (`/passenger`): `trip:status_changed`.
-- Client → server events: `subscribe:dashboard`, `subscribe:reservations`.
-- Rooms are not used in Fase 1; broadcast to namespace is sufficient.
+- Clients only authenticate and subscribe by namespace/room; business mutations continue through REST.
+- Cross-app invalidation uses the typed `entity:changed` event. Ops receives the
+  operational broadcast; client, driver and passenger traffic is room-scoped.
+- REST remains authoritative. Clients coalesce invalidations, refetch only active
+  server state and use a 60-second visible-tab fallback only while disconnected.
 
 ## Invariants
 

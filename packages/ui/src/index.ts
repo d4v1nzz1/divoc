@@ -14,3 +14,5 @@ export type { SegmentDraft, SegmentsByDay, IsoDate, IsoTime } from './itinerary/
 export { default as DueDateCalendar } from './calendar/DueDateCalendar'
 export type { DueDateEvent } from './calendar/DueDateCalendar'
 export { default as ServiceFinancialBreakdown, ActionButton, PdfButton } from './ServiceFinancialBreakdown'
+export { default as GoogleRouteMap } from './maps/GoogleRouteMap'
+export type { GoogleRouteMarker } from './maps/GoogleRouteMap'

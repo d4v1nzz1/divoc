@@ -47,7 +47,7 @@ const itinerarySegmentSelect = {
   client: { select: { id: true, rateGroupId: true } },
   driver: { select: { id: true, name: true } },
   vehicle: { select: { id: true, plate: true, capacity: true } },
-  service: { select: { fare: true, tip: true, total: true, paidAt: true } },
+  service: { select: { fare: true, tip: true, serviceAmount: true, nightAmount: true, vatAmount: true, total: true, paidAt: true } },
   passengerAssignments: {
     orderBy: { itineraryPassenger: { sequence: 'asc' } },
     select: {
@@ -224,7 +224,10 @@ async function buildItineraryView(
     .reduce((sum, s) => sum.add(s.finalAmount ?? '0'), new Prisma.Decimal(0))
   const fareTotal = segments.reduce((sum, s) => sum.add(s.service?.fare ?? '0'), new Prisma.Decimal(0))
   const tipTotal = segments.reduce((sum, s) => sum.add(s.service?.tip ?? '0'), new Prisma.Decimal(0))
-  const noteTotal = fareTotal.add(tipTotal)
+  const serviceTotal = rows.reduce((sum, row) => sum.add(row.service?.serviceAmount ?? 0), new Prisma.Decimal(0))
+  const nightTotal = rows.reduce((sum, row) => sum.add(row.service?.nightAmount ?? 0), new Prisma.Decimal(0))
+  const vatTotal = rows.reduce((sum, row) => sum.add(row.service?.vatAmount ?? 0), new Prisma.Decimal(0))
+  const noteTotal = rows.reduce((sum, row) => sum.add(row.service?.total ?? 0), new Prisma.Decimal(0))
   const hasFullAdjustment = executedSegments.length > 0
     && executedSegments.every(s => s.adjustment != null)
   const adjustmentTotal = hasFullAdjustment
@@ -342,6 +345,9 @@ async function buildItineraryView(
       adjustmentTotal: adjustmentTotal?.toFixed(2) ?? null,
       fareTotal: fareTotal.toFixed(2),
       tipTotal: tipTotal.toFixed(2),
+      serviceTotal: serviceTotal.toFixed(2),
+      nightTotal: nightTotal.toFixed(2),
+      vatTotal: vatTotal.toFixed(2),
       noteTotal: noteTotal.toFixed(2),
       finalAmountAccumulated: finalAmountAccumulated.toFixed(2),
     },

@@ -1,8 +1,10 @@
 import { prisma, Prisma } from '@divoc/db'
 import { createReservationEvent } from './reservation-events.service'
 import { attachWaitingTimeState, attachWaitingTimeStateToMany } from './waiting-time.service'
-import { emitDashboardUpdate, emitToOps } from '../realtime/socket'
+import { emitDashboardUpdate, emitToOps, emitToPassenger } from '../realtime/socket'
 import { createFinancialCloseRecords, getFinancialCloseSnapshot } from './financial-close.service'
+import { DRIVER_TRIP_SELECT } from './driver-trip-select'
+import { resolveTipSelection } from './financial-calculation'
 
 interface DriverProfileResult {
   id: string
@@ -16,52 +18,6 @@ interface DriverProfileResult {
   rating: Prisma.Decimal | null
   documents: Prisma.JsonValue
 }
-
-const TRIP_SELECT = {
-  id: true,
-  folio: true,
-  passengerName: true,
-  passengerPhone: true,
-  pickup: true,
-  dropoff: true,
-  scheduledAt: true,
-  passengers: true,
-  luggage: true,
-  notes: true,
-  status: true,
-  operationalStatus: true,
-  channel: true,
-  startedAt: true,
-  completedAt: true,
-  paymentType: true,
-  authorizedAmount: true,
-  driverConfirmedAt: true,
-  stops: {
-    orderBy: { sequence: 'asc' },
-    select: {
-      id: true, sequence: true, address: true, plannedAt: true, status: true,
-      pickups: { select: { itineraryPassenger: { select: { name: true } } } },
-      dropoffs: { select: { itineraryPassenger: { select: { name: true } } } },
-    },
-  },
-  vehicle: {
-    select: {
-      id: true,
-      plate: true,
-      brand: true,
-      model: true,
-      year: true,
-      color: true,
-      capacity: true,
-    },
-  },
-  client: {
-    select: { id: true, name: true, commercialName: true, phone: true, tipAllowed: true },
-  },
-  service: {
-    select: { id: true, fare: true, tip: true, total: true, paymentMethod: true, paidAt: true },
-  },
-} as const
 
 function getDriverContext(userId: string) {
   return prisma.user.findUnique({
@@ -85,7 +41,7 @@ export async function getMyTrips(userId: string) {
       scheduledAt: { gte: startOfDay, lte: sevenDaysOut },
       status: { notIn: ['cancelled', 'no_show', 'merged'] },
     },
-    select: TRIP_SELECT,
+    select: DRIVER_TRIP_SELECT,
     orderBy: { scheduledAt: 'asc' },
   })
   return attachWaitingTimeStateToMany(trips)
@@ -97,7 +53,7 @@ export async function getMyTrip(userId: string, reservationId: string) {
 
   const trip = await prisma.reservation.findFirst({
     where: { id: reservationId, driverId: user.driverId },
-    select: TRIP_SELECT,
+    select: DRIVER_TRIP_SELECT,
   })
   return trip ? attachWaitingTimeState(trip) : null
 }
@@ -206,17 +162,43 @@ export async function updateMyLocation(
   if (!user?.driverId) throw statusError('Driver profile not found', 404)
 
   const reportedAt = new Date()
-  await prisma.driver.update({
-    where: { id: user.driverId },
-    data: { lastLat: location.lat, lastLng: location.lng, lastLocationAt: reportedAt },
+  const activeReservations = await prisma.$transaction(async tx => {
+    await tx.driver.update({
+      where: { id: user.driverId! },
+      data: { lastLat: location.lat, lastLng: location.lng, lastLocationAt: reportedAt },
+    })
+    const active = await tx.reservation.findMany({
+      where: {
+        driverId: user.driverId,
+        status: { in: ['assigned', 'in_progress'] },
+        operationalStatus: { notIn: ['completed', 'cancelled'] },
+      },
+      select: { id: true },
+    }) ?? []
+    if (active.length > 0) {
+      await tx.tripLocationPoint.createMany({
+        data: active.map(reservation => ({
+          reservationId: reservation.id,
+          driverId: user.driverId!,
+          lat: location.lat,
+          lng: location.lng,
+          reportedAt,
+        })),
+      })
+    }
+    return active
   })
 
-  emitToOps('driver:location', {
+  const payload = {
     driverId: user.driverId,
     lat: location.lat,
     lng: location.lng,
     reportedAt: reportedAt.toISOString(),
-  })
+  }
+  emitToOps('driver:location', payload)
+  for (const reservation of activeReservations) {
+    emitToPassenger(reservation.id, 'driver:location', payload)
+  }
 }
 
 /**
@@ -285,7 +267,7 @@ export async function confirmTrip(userId: string, reservationId: string) {
     const reservation = await tx.reservation.update({
       where: { id: reservationId },
       data: { driverConfirmedAt: now },
-      select: TRIP_SELECT,
+      select: DRIVER_TRIP_SELECT,
     })
     await createReservationEvent(tx, {
       reservationId,
@@ -304,14 +286,15 @@ export async function confirmTrip(userId: string, reservationId: string) {
 /**
  * Driver closes the financial record for a 'direct' payment trip on the spot —
  * fare is fixed to whatever ops authorized (Reservation.authorizedAmount), the
- * driver only supplies tip/payment method/notes. This creates the Service row
+ * driver only supplies tip/notes. The payment method is also fixed by OPS on
+ * the reservation. This creates the Service row
  * directly, unlike CxC/courtesy trips whose financial close stays ops-only
  * (completeReservation, done later in back-office).
  */
 export async function registerDriverPayment(
   userId: string,
   reservationId: string,
-  data: { tip: number; paymentMethod: string; notes?: string },
+  data: { tip: number; tipPercent?: 0 | 10 | 15 | 20; notes?: string },
 ) {
   const user = await getDriverContext(userId)
   if (!user?.driverId) throw statusError('Driver profile not found', 404)
@@ -323,8 +306,13 @@ export async function registerDriverPayment(
       paymentType: true,
       operationalStatus: true,
       authorizedAmount: true,
+      authorizedPaymentMethod: true,
       budgetAmount: true,
       category: true,
+      scheduledAt: true,
+      vatRateSnapshot: true,
+      contractTypeSnapshot: true,
+      tipAllowedSnapshot: true,
       service: { select: { id: true } },
       client: { select: { tipAllowed: true, rateGroupId: true } },
       vehicle: { select: { capacity: true } },
@@ -337,19 +325,25 @@ export async function registerDriverPayment(
   if (trip.operationalStatus !== 'finishing') {
     throw statusError('El recorrido debe estar finalizado antes de registrar el cobro', 422)
   }
-  if (trip.authorizedAmount == null) {
-    throw statusError('Operaciones aún no ha autorizado el monto de este viaje', 422)
-  }
   if (trip.service) {
     throw statusError('El cobro de este viaje ya fue registrado', 409)
   }
-  if (data.tip > 0 && trip.client?.tipAllowed === false) {
-    throw statusError('Este cliente no permite propina', 422)
+  if (trip.authorizedAmount == null) {
+    throw statusError('Operaciones aún no ha autorizado el monto de este viaje', 422)
   }
-
+  if (trip.authorizedPaymentMethod == null) {
+    throw statusError('Operaciones aún no ha definido la forma de pago de este viaje', 422)
+  }
   const fare = trip.authorizedAmount
-  const tip = new Prisma.Decimal(data.tip)
-  const total = fare.plus(tip)
+  const paymentMethod = trip.authorizedPaymentMethod
+  const tipSelection = resolveTipSelection({
+    subtotal: fare,
+    submittedTip: data.tip,
+    tipPercent: data.tipPercent,
+    contractType: trip.contractTypeSnapshot ?? 'without_service',
+    tipAllowed: trip.tipAllowedSnapshot ?? trip.client?.tipAllowed ?? true,
+    requiresPercent: false,
+  })
   const now = new Date()
   const snapshot = await getFinancialCloseSnapshot({
     reservationId,
@@ -363,8 +357,12 @@ export async function registerDriverPayment(
     await createFinancialCloseRecords(tx, {
       reservationId,
       fare,
-      tip,
-      paymentMethod: data.paymentMethod as never,
+      tip: tipSelection.tip,
+      tipPercent: tipSelection.tipPercent,
+      scheduledAt: trip.scheduledAt ?? new Date(),
+      vatRate: trip.vatRateSnapshot ?? 'standard_16',
+      contractType: trip.contractTypeSnapshot ?? 'without_service',
+      paymentMethod,
       paymentType: 'direct',
       paidAt: now,
       scheduledCollectionAt: null,
@@ -374,10 +372,10 @@ export async function registerDriverPayment(
       ip: null,
       snapshot,
     })
-    return tx.reservation.findUniqueOrThrow({ where: { id: reservationId }, select: TRIP_SELECT })
+    return tx.reservation.findUniqueOrThrow({ where: { id: reservationId }, select: DRIVER_TRIP_SELECT })
   })
 
-  emitToOps('reservation:financial_closed', { id: reservationId, total: total.toNumber(), timestamp: now.toISOString() })
+  emitToOps('reservation:financial_closed', { id: reservationId, total: Number(updated.service?.total ?? 0), timestamp: now.toISOString() })
   emitDashboardUpdate('reservation:financial_closed')
 
   return attachWaitingTimeState(updated)

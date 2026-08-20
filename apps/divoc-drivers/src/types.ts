@@ -6,6 +6,9 @@ import type {
   WaitingTimeSessionType,
   PaymentType,
   PaymentMethod,
+  DirectPaymentMethod,
+  VatRate,
+  ClientContractType,
 } from '@divoc/shared-types'
 
 export type { DriverStatus, OperationalStatus, TripStatus, TripChannel, WaitingTimeSessionType, PaymentType, PaymentMethod }
@@ -39,6 +42,15 @@ export interface TripService {
   id: string
   fare: string
   tip: string
+  tipPercent: string | null
+  baseAmount: string
+  servicePercent: string
+  serviceAmount: string
+  nightPercent: string
+  nightAmount: string
+  taxBase: string
+  vatRate: VatRate
+  vatAmount: string
   total: string
   paymentMethod: PaymentMethod | null
   paidAt: string | null
@@ -62,6 +74,10 @@ export interface Trip {
   completedAt: string | null
   paymentType: PaymentType
   authorizedAmount: string | null
+  authorizedPaymentMethod: DirectPaymentMethod | null
+  vatRateSnapshot: VatRate
+  contractTypeSnapshot: ClientContractType
+  tipAllowedSnapshot: boolean
   driverConfirmedAt: string | null
   vehicle: Vehicle | null
   client: TripClient | null

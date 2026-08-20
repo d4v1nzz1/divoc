@@ -4,6 +4,8 @@ import { useAuth } from '@/contexts/AuthContext'
 import TripCard from '@/components/TripCard'
 import type { Trip } from '@/types'
 import { RefreshCw, WifiOff } from 'lucide-react'
+import { useRealtimeRefresh } from '@divoc/realtime-client'
+import { useDriverConnectionState } from '@/hooks/useDriverConnectionState'
 
 function isToday(iso: string) {
   const d = new Date(iso)
@@ -14,6 +16,7 @@ function isToday(iso: string) {
 }
 
 export default function Hoy() {
+  const connectionState = useDriverConnectionState()
   const { user } = useAuth()
   const [trips, setTrips] = useState<Trip[]>([])
   const [loading, setLoading] = useState(true)
@@ -43,6 +46,7 @@ export default function Hoy() {
     window.addEventListener('divoc:trips-changed', refresh)
     return () => window.removeEventListener('divoc:trips-changed', refresh)
   }, [])
+  useRealtimeRefresh(['reservations'], () => load(true), { connectionState })
 
   const active = trips.find(t =>
     t.operationalStatus !== null

@@ -15,6 +15,8 @@ import {
   ACCOUNTING_CATEGORIES_BY_TYPE,
   PAYMENT_METHOD_LABELS,
 } from '@divoc/shared-types'
+import { useRealtimeRefresh } from '@divoc/realtime-client'
+import { useOpsConnectionState } from '@/contexts/RealtimeContext'
 import type {
   AccountingEntry, AccountingEntryType, AccountingEntryCategory,
   Paginated, IncomeStatement, BalanceSheet, CashFlowStatement,
@@ -229,6 +231,7 @@ function EntryModal({
 // ---------- Movimientos tab ----------
 
 function MovimientosTab({ vehicles, drivers }: { vehicles: VehicleSummary[]; drivers: DriverSummary[] }) {
+  const connectionState = useOpsConnectionState()
   const [result, setResult] = useState<Paginated<AccountingEntry> | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -247,6 +250,7 @@ function MovimientosTab({ vehicles, drivers }: { vehicles: VehicleSummary[]; dri
   }, [page, typeFilter])
 
   useEffect(() => { load() }, [load])
+  useRealtimeRefresh(['accounting', 'payments', 'vehicle-expenses', 'fuel-logs'], load, { connectionState })
 
   async function remove(id: string) {
     if (!window.confirm('¿Eliminar este movimiento? Esta acción no se puede deshacer.')) return
@@ -336,6 +340,7 @@ function MovimientosTab({ vehicles, drivers }: { vehicles: VehicleSummary[]; dri
 }
 
 function PropinasTab() {
+  const connectionState = useOpsConnectionState()
   const [tips, setTips] = useState<PendingTip[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -349,6 +354,7 @@ function PropinasTab() {
       .finally(() => setLoading(false))
   }, [])
   useEffect(() => { load() }, [load])
+  useRealtimeRefresh(['accounting', 'payments'], load, { connectionState })
 
   async function settle(serviceId: string) {
     if (!window.confirm('¿Confirmar que esta propina ya fue entregada y conciliada?')) return

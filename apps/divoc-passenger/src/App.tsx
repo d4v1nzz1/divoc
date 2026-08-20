@@ -1,17 +1,22 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import { io as socketIO } from 'socket.io-client'
 import { CloudOff, LockKeyhole, Radio, RotateCw, WifiOff } from 'lucide-react'
-import type { PassengerTrip } from '@divoc/shared-types'
+import type { PassengerTrip, RouteCoordinate } from '@divoc/shared-types'
 import { fetchTrip, isTokenRejected } from './lib/api'
 import LoadingScreen from './components/LoadingScreen'
 import TripStatus from './components/TripStatus'
 import TripDetails from './components/TripDetails'
 import DriverCard from './components/DriverCard'
 import ChangeRequestForm from './components/ChangeRequestForm'
+import LanguageSwitcher from './components/LanguageSwitcher'
+import { useI18n } from './i18n'
+import { useQueryClient } from '@tanstack/react-query'
+import { createRealtimeInvalidator } from '@divoc/realtime-client'
+import type { RealtimeChangeEvent } from '@divoc/shared-types'
+import { useMemo } from 'react'
 
 /**
- * Leaflet + react-leaflet is the single heaviest dependency in this bundle and
- * nothing above the fold needs it. Splitting it out lets the status block, the
+ * Google Maps is not needed above the fold. Splitting it out lets the status block, the
  * trip details and the socket connection render on the first payload; the map
  * arrives on a second request (UX-193). The realtime wiring below is unaffected
  * — the socket lives in this component and never touches the map.
@@ -34,11 +39,16 @@ function extractToken(): string | null {
 }
 
 export default function App() {
+  const { t } = useI18n()
   const [state, setState] = useState<AppState>('loading')
   const [trip, setTrip] = useState<PassengerTrip | null>(null)
   const [connection, setConnection] = useState<ConnectionState>('connecting')
   const [attempt, setAttempt] = useState(0)
+  const [liveDriverLocation, setLiveDriverLocation] = useState<RouteCoordinate | null>(null)
+  const [routeRefreshKey, setRouteRefreshKey] = useState(0)
   const token = extractToken()
+  const queryClient = useQueryClient()
+  const invalidator = useMemo(() => createRealtimeInvalidator(queryClient), [queryClient])
 
   const retry = useCallback(() => setAttempt(current => current + 1), [])
 
@@ -70,8 +80,15 @@ export default function App() {
       auth: { token },
       transports: ['websocket', 'polling'],
     })
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined
+    const scheduleRefresh = () => {
+      if (refreshTimer) clearTimeout(refreshTimer)
+      refreshTimer = setTimeout(() => {
+        fetchTrip(token).then(setTrip).catch(() => undefined)
+      }, 400)
+    }
 
-    socket.on('connect', () => setConnection('connected'))
+    socket.on('connect', () => { setConnection('connected'); invalidator.reconcile() })
     socket.on('disconnect', () => setConnection('offline'))
     socket.on('connect_error', () => setConnection('offline'))
     socket.on('trip:status_changed', (data: { status: PassengerTrip['status']; reason?: string }) => {
@@ -85,16 +102,46 @@ export default function App() {
           }
         : previous
       )
-      fetchTrip(token)
-        .then(setTrip)
-        // Keep the optimistic update on a failed refresh; the screen stays usable.
-        .catch(() => undefined)
+      scheduleRefresh()
+    })
+    socket.on('driver:location', (data: { lat: number; lng: number; reportedAt: string }) => {
+      if (!Number.isFinite(data.lat) || !Number.isFinite(data.lng)) return
+      setLiveDriverLocation({ lat: data.lat, lng: data.lng })
+      setRouteRefreshKey(Math.floor(Date.parse(data.reportedAt) / 60_000))
+    })
+    socket.on('entity:changed', (event: RealtimeChangeEvent) => {
+      invalidator.enqueue(event)
+      if (!event.topics.some(topic => ['reservations', 'itineraries'].includes(topic))) return
+      scheduleRefresh()
     })
 
     return () => {
+      if (refreshTimer) clearTimeout(refreshTimer)
       socket.disconnect()
     }
-  }, [token, state])
+  }, [invalidator, token, state])
+
+  useEffect(() => () => invalidator.dispose(), [invalidator])
+
+  useEffect(() => {
+    if (connection !== 'offline' || state !== 'loaded' || !token) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let stopped = false
+    const schedule = () => {
+      const jitter = Math.round(60_000 * (Math.random() * 0.2 - 0.1))
+      timer = setTimeout(() => {
+        if (!stopped && document.visibilityState === 'visible') {
+          fetchTrip(token).then(setTrip).catch(() => undefined)
+        }
+        if (!stopped) schedule()
+      }, 60_000 + jitter)
+    }
+    schedule()
+    return () => {
+      stopped = true
+      if (timer) clearTimeout(timer)
+    }
+  }, [connection, state, token])
 
   if (state === 'loading') return <LoadingScreen />
 
@@ -104,8 +151,8 @@ export default function App() {
         icon={CloudOff}
         iconClass="text-amber-300"
         frameClass="border border-amber-400/15 bg-amber-400/5"
-        title="No pudimos cargar su servicio"
-        description="Revise su conexión a internet e inténtelo de nuevo. Su enlace sigue siendo válido."
+        title={t('loadErrorTitle')}
+        description={t('loadErrorBody')}
       >
         <button
           type="button"
@@ -113,7 +160,7 @@ export default function App() {
           className="mt-6 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-divoc-gold px-4 py-3 text-sm font-semibold text-divoc-night transition hover:bg-divoc-gold-2"
         >
           <RotateCw className="h-4 w-4" aria-hidden="true" />
-          Reintentar
+          {t('retry')}
         </button>
       </NoticeScreen>
     )
@@ -125,8 +172,8 @@ export default function App() {
         icon={LockKeyhole}
         iconClass="text-red-300"
         frameClass="border border-red-400/15 bg-red-400/5"
-        title="Enlace no válido o expirado"
-        description="Este enlace de seguimiento ya no está disponible. Contacte a su coordinador de servicios si necesita asistencia."
+        title={t('invalidTitle')}
+        description={t('invalidBody')}
       />
     )
   }
@@ -141,9 +188,10 @@ export default function App() {
           <div className="flex items-center gap-4">
             <span className="font-serif text-xl tracking-[0.12em] text-white">DIVOC</span>
             <span className="hidden h-5 w-px bg-white/10 sm:block" />
-            <span className="hidden text-xs text-dark-passenger-content-secondary sm:block">Servicio ejecutivo</span>
+            <span className="hidden text-xs text-dark-passenger-content-secondary sm:block">{t('executiveService')}</span>
           </div>
           <div className="flex items-center gap-2">
+            <LanguageSwitcher compact />
             <ConnectionBadge state={connection} />
             <span className="rounded-full border border-white/10 bg-white/[0.035] px-3 py-1.5 font-mono text-[10px] tracking-wide text-white/75 sm:text-xs">
               {trip.folio}
@@ -160,7 +208,12 @@ export default function App() {
 
           <div className="workspace-route">
             <Suspense fallback={<MapPlaceholder />}>
-              <RouteMap trip={trip} />
+              <RouteMap
+                trip={trip}
+                token={token!}
+                liveDriverLocation={liveDriverLocation}
+                refreshKey={routeRefreshKey}
+              />
             </Suspense>
           </div>
 
@@ -182,8 +235,8 @@ export default function App() {
         </div>
 
         <footer className="flex flex-col items-center justify-between gap-2 pb-3 pt-8 text-center text-[11px] text-dark-passenger-content-secondary sm:flex-row sm:text-left">
-          <span>Servicio ejecutivo · DIVOC</span>
-          <span>Este enlace contiene información privada de su traslado.</span>
+          <span>{t('executiveService')} · DIVOC</span>
+          <span>{t('privateLink')}</span>
         </footer>
       </main>
     </div>
@@ -196,13 +249,14 @@ export default function App() {
  * card down the page, and announces itself so the wait is not silent.
  */
 function MapPlaceholder() {
+  const { t } = useI18n()
   return (
     <section
       className="glass-card flex min-h-[22rem] items-center justify-center rounded-3xl sm:min-h-[27rem] lg:min-h-[32rem]"
       role="status"
       aria-busy="true"
     >
-      <span className="text-sm text-dark-passenger-content-secondary">Cargando el mapa del trayecto…</span>
+      <span className="text-sm text-dark-passenger-content-secondary">{t('mapLoading')}</span>
     </section>
   )
 }
@@ -218,7 +272,8 @@ interface NoticeScreenProps {
 
 function NoticeScreen({ icon: Icon, iconClass, frameClass, title, description, children }: NoticeScreenProps) {
   return (
-    <div className="cockpit-bg flex min-h-dvh items-center justify-center px-5 py-10">
+    <div className="cockpit-bg relative flex min-h-dvh items-center justify-center px-5 py-10">
+      <div className="absolute right-5 top-5"><LanguageSwitcher /></div>
       <main className="glass-card w-full max-w-md rounded-3xl p-7 text-center sm:p-9">
         <div className="font-serif text-2xl tracking-[0.12em] text-white">DIVOC</div>
         <div className={`mx-auto my-6 flex h-14 w-14 items-center justify-center rounded-2xl ${frameClass}`}>
@@ -233,9 +288,10 @@ function NoticeScreen({ icon: Icon, iconClass, frameClass, title, description, c
 }
 
 function ConnectionBadge({ state }: { state: ConnectionState }) {
+  const { t } = useI18n()
   const connected = state === 'connected'
   const Icon = connected ? Radio : WifiOff
-  const label = connected ? 'Estado en vivo' : state === 'connecting' ? 'Conectando' : 'Sin conexión'
+  const label = connected ? t('live') : state === 'connecting' ? t('connecting') : t('offline')
 
   return (
     <div
@@ -245,8 +301,8 @@ function ConnectionBadge({ state }: { state: ConnectionState }) {
           : 'border-white/10 bg-white/[0.035] text-dark-passenger-content-secondary'
       }`}
       title={connected
-        ? 'Actualizaciones del estado del servicio en tiempo real'
-        : 'Intentando conectar con las actualizaciones de estado'}
+        ? t('liveTitle')
+        : t('connectingTitle')}
     >
       <Icon className={`h-3 w-3 ${connected ? 'animate-pulse-slow' : ''}`} aria-hidden="true" />
       {label}

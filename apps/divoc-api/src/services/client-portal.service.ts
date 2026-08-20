@@ -266,7 +266,10 @@ export async function getMyItinerary(userId: string, itineraryId: string) {
           luggage: true,
           driver: { select: { name: true, phone: true } },
           vehicle: { select: { plate: true, brand: true, model: true } },
-          service: { select: { fare: true, tip: true, total: true, paymentMethod: true, paidAt: true } },
+          service: { select: {
+            fare: true, tip: true, serviceAmount: true, nightAmount: true,
+            vatRate: true, vatAmount: true, total: true, paymentMethod: true, paidAt: true,
+          } },
         },
       },
       serviceNotes: {
@@ -283,6 +286,11 @@ export async function getMyItinerary(userId: string, itineraryId: string) {
           adjustmentTotal: true,
           fareTotal: true,
           tipTotal: true,
+          baseTotal: true,
+          serviceTotal: true,
+          nightTotal: true,
+          taxBaseTotal: true,
+          vatTotal: true,
           total: true,
           issuedAt: true,
           invoiceId: true,
@@ -304,6 +312,15 @@ export async function getMyItinerary(userId: string, itineraryId: string) {
               fare: true,
               adjustment: true,
               tip: true,
+              tipPercent: true,
+              baseAmount: true,
+              servicePercent: true,
+              serviceAmount: true,
+              nightPercent: true,
+              nightAmount: true,
+              taxBase: true,
+              vatRate: true,
+              vatAmount: true,
               total: true,
               terminalStatus: true,
             },
@@ -598,7 +615,7 @@ export async function createMyBooking(
 ) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { clientId: true },
+    select: { clientId: true, client: { select: { vatRate: true, contractType: true, tipAllowed: true } } },
   })
   if (!user?.clientId) return null
   const clientId = user.clientId
@@ -627,6 +644,9 @@ export async function createMyBooking(
         folio,
         itineraryId: itinerary.id,
         clientId,
+        vatRateSnapshot: user.client?.vatRate ?? 'standard_16',
+        contractTypeSnapshot: user.client?.contractType ?? 'without_service',
+        tipAllowedSnapshot: user.client?.tipAllowed ?? true,
         passengerId: passenger?.id,
         passengerName: passenger?.name ?? data.passengerName,
         passengerPhone: passenger?.phone ?? data.passengerPhone,

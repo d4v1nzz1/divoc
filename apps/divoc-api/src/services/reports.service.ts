@@ -8,11 +8,12 @@ interface TripRow {
   client: { id: string; name: string; commercialName: string | null } | null
   driver: { id: string; name: string } | null
   vehicle: { id: string; plate: string; brand: string; model: string } | null
-  service: { fare: unknown; tip: unknown; total: unknown; paymentMethod: string | null } | null
+  service: { fare: unknown; tip: unknown; serviceAmount: unknown; nightAmount: unknown; vatAmount: unknown; total: unknown; paymentMethod: string | null } | null
 }
 
 interface ServiceRow {
-  fare: unknown; tip: unknown; total: unknown; paymentMethod: string | null; paidAt: Date | null
+  fare: unknown; tip: unknown; serviceAmount: unknown; nightAmount: unknown; vatAmount: unknown
+  total: unknown; paymentMethod: string | null; paidAt: Date | null
   reservation: {
     folio: string; scheduledAt: Date
     client: { id: string; name: string } | null
@@ -28,7 +29,7 @@ export interface TripsReport {
 
 export interface RevenueReport {
   services: ServiceRow[]
-  summary: { totalRevenue: number; totalFares: number; totalTips: number; count: number }
+  summary: { totalRevenue: number; totalFares: number; totalTips: number; totalService: number; totalNight: number; totalVat: number; count: number }
   byPaymentMethod: Record<string, number>
   byDriver: { name: string; revenue: number; count: number }[]
 }
@@ -67,7 +68,7 @@ export async function getTripsReport(filters: ReportFilters): Promise<TripsRepor
       client: { select: { id: true, name: true, commercialName: true } },
       driver: { select: { id: true, name: true } },
       vehicle: { select: { id: true, plate: true, brand: true, model: true } },
-      service: { select: { fare: true, tip: true, total: true, paymentMethod: true } },
+      service: { select: { fare: true, tip: true, serviceAmount: true, nightAmount: true, vatAmount: true, total: true, paymentMethod: true } },
     },
     orderBy: { scheduledAt: 'asc' },
   })
@@ -99,6 +100,9 @@ export async function getRevenueReport(filters: ReportFilters): Promise<RevenueR
     select: {
       fare: true,
       tip: true,
+      serviceAmount: true,
+      nightAmount: true,
+      vatAmount: true,
       total: true,
       paymentMethod: true,
       paidAt: true,
@@ -117,6 +121,9 @@ export async function getRevenueReport(filters: ReportFilters): Promise<RevenueR
   const totalRevenue = services.reduce((s, v) => s + Number(v.total), 0)
   const totalFares = services.reduce((s, v) => s + Number(v.fare), 0)
   const totalTips = services.reduce((s, v) => s + Number(v.tip), 0)
+  const totalService = services.reduce((s, v) => s + Number(v.serviceAmount), 0)
+  const totalNight = services.reduce((s, v) => s + Number(v.nightAmount), 0)
+  const totalVat = services.reduce((s, v) => s + Number(v.vatAmount), 0)
 
   const byPaymentMethod = services.reduce<Record<string, number>>((acc, s) => {
     const m = s.paymentMethod ?? 'unknown'
@@ -135,7 +142,7 @@ export async function getRevenueReport(filters: ReportFilters): Promise<RevenueR
 
   return {
     services,
-    summary: { totalRevenue, totalFares, totalTips, count: services.length },
+    summary: { totalRevenue, totalFares, totalTips, totalService, totalNight, totalVat, count: services.length },
     byPaymentMethod,
     byDriver: Object.values(byDriver).sort((a, b) => b.revenue - a.revenue),
   }
