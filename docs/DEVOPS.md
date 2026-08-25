@@ -69,6 +69,114 @@ Si se usa Cloudflare:
 
 No hacen falta seis dominios: son seis registros dentro de `cdivoc.com`.
 
+### Microsoft 365: avisos de reservaciones web
+
+La aplicación usa credenciales de certificado y **Application RBAC de Exchange Online**. No se debe
+conceder `Mail.Send` global en **API permissions** de Microsoft Entra: los permisos de Entra y RBAC
+son aditivos y el permiso global anularía en la práctica la restricción al buzón.
+
+Se necesita una cuenta con rol **Exchange Administrator** en Entra y capacidad para delegar roles
+desde **Organization Management** en Exchange Online.
+
+#### 1. Certificado dedicado
+
+En el servidor, crear un certificado RSA de 3072 bits con vigencia de 12 meses. El archivo combinado
+debe contener primero el certificado público y después la llave privada:
+
+```bash
+sudo install -d -m 700 -o divoc -g divoc /opt/divoc/secrets
+sudo -u divoc sh -c 'umask 077 && openssl req -x509 -newkey rsa:3072 -sha256 -days 365 -nodes \
+  -subj "/CN=DIVOC Reservation Mailer" \
+  -addext "keyUsage=critical,digitalSignature" \
+  -keyout /opt/divoc/secrets/m365-graph.key.pem \
+  -out /opt/divoc/secrets/m365-graph.crt.pem && \
+  cat /opt/divoc/secrets/m365-graph.crt.pem /opt/divoc/secrets/m365-graph.key.pem \
+    > /opt/divoc/secrets/m365-graph.pem && \
+  rm /opt/divoc/secrets/m365-graph.key.pem && \
+  chmod 600 /opt/divoc/secrets/m365-graph.pem'
+```
+
+Subir solamente `m365-graph.crt.pem` a **App registrations > DIVOC Reservation Mailer >
+Certificates & secrets > Certificates**. La llave privada y el PEM combinado nunca deben salir del
+servidor ni entrar a Git, tickets, chat o respaldos sin cifrar.
+
+#### 2. Aplicación y autorización limitada
+
+1. Registrar una aplicación de tenant único llamada `DIVOC Reservation Mailer`.
+2. Anotar **Directory (tenant) ID**, **Application (client) ID** y el **Object ID** de la instancia
+   correspondiente en **Enterprise applications**.
+3. Eliminar permisos API predeterminados que no se utilicen y confirmar que no exista `Mail.Send`
+   como permiso global de Microsoft Graph.
+4. Conectarse a Exchange Online y crear el scope y la asignación:
+
+```powershell
+Connect-ExchangeOnline
+
+$appId = "APPLICATION_CLIENT_ID"
+$servicePrincipalObjectId = "ENTERPRISE_APPLICATION_OBJECT_ID"
+
+New-ServicePrincipal `
+  -AppId $appId `
+  -ObjectId $servicePrincipalObjectId `
+  -DisplayName "DIVOC Reservation Mailer"
+
+New-ManagementScope `
+  -Name "DIVOC Reservation Mailbox" `
+  -RecipientRestrictionFilter "PrimarySmtpAddress -eq 'reservaciones@cdivoc.com'"
+
+New-ManagementRoleAssignment `
+  -Name "DIVOC Reservation Mail.Send" `
+  -App $servicePrincipalObjectId `
+  -Role "Application Mail.Send" `
+  -CustomResourceScope "DIVOC Reservation Mailbox"
+
+Test-ServicePrincipalAuthorization `
+  -Identity $servicePrincipalObjectId `
+  -Resource reservaciones@cdivoc.com | Format-Table
+
+Test-ServicePrincipalAuthorization `
+  -Identity $servicePrincipalObjectId `
+  -Resource OTRO_BUZON@cdivoc.com | Format-Table
+```
+
+La primera prueba debe devolver `Application Mail.Send` con `InScope=True`; la segunda,
+`InScope=False`. Los cambios de permisos de Exchange pueden tardar entre 30 minutos y 2 horas en
+reflejarse en llamadas reales, aunque el cmdlet de prueba omite esa caché.
+
+#### 3. Variables, despliegue y activación
+
+Configurar en el `.env` de producción:
+
+```dotenv
+RESERVATION_EMAIL_WORKER_ENABLED=false
+M365_TENANT_ID=TENANT_ID
+M365_CLIENT_ID=APPLICATION_CLIENT_ID
+M365_CLIENT_CERTIFICATE_HOST_PATH=/opt/divoc/secrets/m365-graph.pem
+RESERVATION_EMAIL_FROM=reservaciones@cdivoc.com
+RESERVATIONS_OPS_EMAIL=reservaciones@cdivoc.com
+RESERVATION_NOTIFICATION_TO=reservaciones@cdivoc.com
+RESERVATION_EMAIL_TIME_ZONE=America/Ciudad_Juarez
+```
+
+Docker Compose monta el PEM en `/run/secrets/m365_graph_certificate`; esa ruta interna no se
+configura desde el `.env`. Desplegar migraciones y API con el worker apagado, comprobar que una
+solicitud controlada queda persistida y genera dos entregas en cola, validar RBAC, cambiar
+`RESERVATION_EMAIL_WORKER_ENABLED=true` y recrear `divoc-api`. La cola pendiente se drenará al
+arrancar y después se revisará cada minuto.
+
+El API valida al arrancar que el PEM sea legible, incluya certificado y llave privada y esté dentro
+de su periodo de vigencia. Un fallo impide activar el worker, sin exponer el certificado en logs.
+
+#### 4. Rotación y rollback
+
+Iniciar la rotación al menos 30 días antes del vencimiento: crear un segundo certificado, subir su
+parte pública a la misma aplicación, mantener temporalmente ambos certificados, reemplazar el PEM
+del host, recrear `divoc-api`, probar un envío y sólo entonces retirar el certificado anterior de
+Entra. La credencial se conserva en memoria, por lo que reemplazar el archivo sin reiniciar no basta.
+
+Para rollback temporal usar `RESERVATION_EMAIL_WORKER_ENABLED=false` y recrear el API. Las
+solicitudes continuarán registrándose y los correos permanecerán en cola hasta reactivar el worker.
+
 ## 2. Aprovisionar Ubuntu
 
 Desde el equipo del administrador:
@@ -205,7 +313,11 @@ Además:
 - comprobar WebSocket en Operaciones y portal de conductores;
 - revisar `docker compose ... ps` y logs sin errores repetidos;
 - confirmar el snapshot en Object Storage;
-- probar restauración en una base aislada antes de declarar cerrada la puesta en marcha.
+- probar restauración en una base aislada antes de declarar cerrada la puesta en marcha;
+- enviar una reservación controlada desde `www.cdivoc.com` y confirmar que la pantalla muestra un folio `SOL-*`;
+- confirmar en menos de un minuto el acuse al solicitante, el aviso a `reservaciones@cdivoc.com` y ambas copias en Elementos enviados, todos con el mismo folio;
+- si un correo no llega, revisar la alerta **Correo de solicitud no enviado** en OPS y usar **Reintentar correo** después de corregir la configuración de Microsoft 365;
+- recordar que `202 Accepted` de Microsoft Graph sólo confirma la aceptación de la solicitud: validar la entrega en las bandejas o mediante el rastreo de mensajes de Exchange.
 
 ## 9. Actualización controlada
 

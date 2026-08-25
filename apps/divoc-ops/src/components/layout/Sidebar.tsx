@@ -1,12 +1,14 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, CalendarCheck, Radio, Car, Users, Building2, Receipt,
   LogOut, Plus, BarChart2, Wrench, UserRound, ShieldCheck, Gauge, Calculator,
   PanelLeftClose, PanelLeftOpen,
+  UserRoundCog,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { fmt } from '@/lib/format'
+import TalentModal from '@/components/talent/TalentModal'
 
 const STORAGE_KEY = 'divoc_sidebar_collapsed'
 
@@ -38,6 +40,8 @@ export default function Sidebar() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
   const [collapsed, setCollapsed] = useState<boolean>(loadCollapsed)
+  const [talentOpen, setTalentOpen] = useState(false)
+  const closeTalent = useCallback(() => setTalentOpen(false), [])
 
   async function handleLogout() {
     await logout()
@@ -122,6 +126,18 @@ export default function Sidebar() {
             )}
           </NavLink>
         ))}
+        {user?.role === 'admin' && (
+          <button
+            type="button"
+            onClick={() => setTalentOpen(true)}
+            title={collapsed ? 'Talento' : undefined}
+            aria-haspopup="dialog"
+            className={`relative flex w-full items-center gap-3 rounded-lg border-l-2 border-transparent py-2.5 text-sm font-medium text-slate-500 transition-all hover:bg-slate-50 hover:text-divoc-navy ${collapsed ? 'justify-center px-3' : 'px-3'}`}
+          >
+            <UserRoundCog className="h-4 w-4 shrink-0 text-content-secondary" />
+            {!collapsed && <span className="flex-1 text-left">Talento</span>}
+          </button>
+        )}
       </nav>
 
       {/* User */}
@@ -149,6 +165,9 @@ export default function Sidebar() {
             </button>
           </div>
         </div>
+      )}
+      {user?.role === 'admin' && (
+        <TalentModal open={talentOpen} currentUserId={user.id} onClose={closeTalent} />
       )}
     </aside>
   )

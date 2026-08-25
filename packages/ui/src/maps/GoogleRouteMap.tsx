@@ -4,8 +4,13 @@ import { useEffect, useRef, useState } from 'react'
 import type { RouteCoordinate } from '@divoc/shared-types'
 
 const DEFAULT_CENTER = { lat: 31.755, lng: -106.485 }
+const GOOGLE_MAPS_CALLBACK = '__divocGoogleMapsReady'
 let mapsLoader: Promise<void> | null = null
 let loadedKey: string | null = null
+
+type GoogleMapsWindow = Window & {
+  __divocGoogleMapsReady?: () => void
+}
 
 export interface GoogleRouteMarker {
   id: string
@@ -33,23 +38,34 @@ function loadGoogleMaps(apiKey: string): Promise<void> {
   if (window.google?.maps) return Promise.resolve()
   if (mapsLoader && loadedKey === apiKey) return mapsLoader
   loadedKey = apiKey
-  mapsLoader = new Promise((resolve, reject) => {
+  const loader = new Promise<void>((resolve, reject) => {
+    const mapsWindow = window as GoogleMapsWindow
     const existing = document.querySelector<HTMLScriptElement>('script[data-divoc-google-maps]')
     if (existing) {
-      existing.addEventListener('load', () => resolve(), { once: true })
       existing.addEventListener('error', () => reject(new Error('Google Maps script failed')), { once: true })
       return
     }
+    mapsWindow[GOOGLE_MAPS_CALLBACK] = () => {
+      delete mapsWindow[GOOGLE_MAPS_CALLBACK]
+      resolve()
+    }
     const script = document.createElement('script')
     script.dataset.divocGoogleMaps = 'true'
-    script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&libraries=marker&loading=async&v=weekly`
+    script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&libraries=marker&loading=async&v=weekly&callback=${GOOGLE_MAPS_CALLBACK}`
     script.async = true
     script.defer = true
-    script.onload = () => resolve()
-    script.onerror = () => reject(new Error('Google Maps script failed'))
+    script.onerror = () => {
+      delete mapsWindow[GOOGLE_MAPS_CALLBACK]
+      reject(new Error('Google Maps script failed'))
+    }
     document.head.appendChild(script)
+  }).catch(error => {
+    mapsLoader = null
+    loadedKey = null
+    throw error
   })
-  return mapsLoader
+  mapsLoader = loader
+  return loader
 }
 
 function markerElement(kind: GoogleRouteMarker['kind']): HTMLElement {
@@ -111,7 +127,8 @@ export default function GoogleRouteMap({
         })
         setReady(true)
       })
-      .catch(() => {
+      .catch(error => {
+        console.error('DIVOC Google Maps initialization failed', error)
         if (!cancelled) onError?.()
       })
     return () => {

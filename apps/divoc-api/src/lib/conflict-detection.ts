@@ -73,6 +73,7 @@ export function buildConflictWarnings(
         ? 'Este chofer ya'
         : 'Esta unidad ya'
     const time = c.scheduledAt.toLocaleString('es-MX', {
+      timeZone: 'America/Ciudad_Juarez',
       hour: '2-digit',
       minute: '2-digit',
       day: '2-digit',

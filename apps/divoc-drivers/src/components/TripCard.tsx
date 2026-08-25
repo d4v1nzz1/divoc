@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { AlertTriangle, MapPin, Clock, Users, ChevronRight, Loader2 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import type { Trip } from '@/types'
-import { OPERATIONAL_STATUS_LABELS } from '@divoc/shared-types'
+import { formatBusinessTime, OPERATIONAL_STATUS_LABELS } from '@divoc/shared-types'
 import { api } from '@/lib/api'
 
 const STATUS_LABEL: Record<Trip['status'], string> = {
@@ -28,7 +28,7 @@ const STATUS_CLASS: Record<Trip['status'], string> = {
 }
 
 function formatTime(iso: string) {
-  return new Date(iso).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', hour12: true })
+  return formatBusinessTime(iso, 'es-MX', { hour: '2-digit', minute: '2-digit', hour12: true })
 }
 
 export default function TripCard({ trip, highlight = false, onConfirmed }: {

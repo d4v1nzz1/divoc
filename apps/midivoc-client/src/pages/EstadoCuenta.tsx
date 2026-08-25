@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/lib/api'
 import type { Invoice, InvoiceDetail, StatementSummary, ClientProfile, UnbilledNote } from '@/types'
 import { AlertTriangle, ExternalLink, FileText, Loader2, RefreshCw, X } from 'lucide-react'
-import { PAYMENT_METHOD_LABELS } from '@divoc/shared-types'
+import { formatBusinessDate, PAYMENT_METHOD_LABELS } from '@divoc/shared-types'
 import { useRealtimeRefresh } from '@divoc/realtime-client'
 import { useClientConnectionState } from '@/contexts/RealtimeContext'
 
@@ -13,7 +13,14 @@ function mxn(v: number) {
 const PAYMENT_LABELS = PAYMENT_METHOD_LABELS as Record<string, string>
 
 function date(value: string) {
-  return new Date(value).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })
+  return formatBusinessDate(value, 'es-MX', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+function civilDate(value: string) {
+  const key = value.slice(0, 10)
+  return new Intl.DateTimeFormat('es-MX', {
+    timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric',
+  }).format(new Date(`${key}T12:00:00.000Z`))
 }
 
 function InvoiceDetailModal({ id, onClose }: { id: string; onClose: () => void }) {
@@ -59,7 +66,7 @@ function InvoiceDetailModal({ id, onClose }: { id: string; onClose: () => void }
                 ['Pagado', mxn(Number(invoice.amountPaid))],
                 ['Saldo', mxn(Number(invoice.balance))],
                 ['Emisión', date(invoice.issuedAt)],
-                ['Vencimiento', date(invoice.dueAt)],
+                ['Vencimiento', civilDate(invoice.dueAt)],
               ].map(([label, value]) => (
                 <div key={label}>
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-content-secondary">{label}</p>
@@ -189,7 +196,7 @@ export default function EstadoCuenta() {
               <div key={note.id} className="flex items-center justify-between px-5 py-3 text-sm">
                 <div>
                   <p className="font-mono text-xs text-gray-500">{note.folio}</p>
-                  <p className="text-xs text-content-secondary">Servicio {note.itinerary.folio} · {new Date(note.issuedAt).toLocaleDateString('es-MX')}</p>
+                  <p className="text-xs text-content-secondary">Servicio {note.itinerary.folio} · {date(note.issuedAt)}</p>
                 </div>
                 <p className="font-semibold text-divoc-navy">{mxn(Number(note.total))}</p>
               </div>
@@ -229,13 +236,13 @@ export default function EstadoCuenta() {
                     <tr key={inv.id} tabIndex={0} onClick={() => setSelectedId(inv.id)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') setSelectedId(inv.id) }} className={`cursor-pointer hover:bg-gray-50 transition ${isOverdue ? 'bg-red-50/30' : ''}`}>
                       <td className="px-5 py-3.5 font-mono text-xs text-gray-600">{inv.folio ?? '—'}</td>
                       <td className="px-5 py-3.5 text-gray-600 whitespace-nowrap">
-                        {new Date(inv.issuedAt).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })}
+                        {date(inv.issuedAt)}
                       </td>
                       <td className="px-5 py-3.5 whitespace-nowrap">
                         <div className="flex items-center gap-1.5">
                           {isOverdue && <AlertTriangle className="w-3.5 h-3.5 text-red-600 shrink-0" aria-hidden="true" />}
                           <span className={isOverdue ? 'text-red-700 font-medium' : 'text-gray-600'}>
-                            {new Date(inv.dueAt).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })}
+                            {civilDate(inv.dueAt)}
                           </span>
                           {isOverdue && (
                             <span className="text-xs font-medium text-red-700">

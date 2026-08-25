@@ -6,13 +6,14 @@ import type {
   PassengerAllocationView,
   UpdateItineraryManifestPayload,
 } from '@divoc/shared-types'
+import { businessDateKey, toConfirmedReservationFolio } from '@divoc/shared-types'
 import { getEstimatedWaitingCost, getTotalWaitingMarksCount } from './waiting-time.service'
 import { getLatestNoteForItinerary } from './service-notes.service'
 import { currentQuoteHasUnpublishedChanges, getLatestQuoteForItinerary } from './service-quotes.service'
+import { emitDashboardUpdate, emitToOps } from '../realtime/socket'
 
 export async function generateItineraryFolio(): Promise<string> {
-  const d = new Date()
-  const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`
+  const ymd = businessDateKey().replace(/-/g, '')
   const suffix = crypto.randomBytes(3).toString('hex').toUpperCase()
   return `ITN-${ymd}-${suffix}`
 }
@@ -21,9 +22,29 @@ export async function createItinerary(
   tx: Prisma.TransactionClient,
   folio: string,
   createdById: string | null,
+  design?: {
+    clientId?: string | null
+    customerName?: string | null
+    customerEmail?: string | null
+    customerPhone?: string | null
+    customerCompany?: string | null
+    rateGroupId?: string | null
+    quoteTermsAddendum?: Prisma.InputJsonValue
+  },
 ): Promise<{ id: string; folio: string }> {
   return tx.itinerary.create({
-    data: { folio, createdById: createdById ?? undefined },
+    data: {
+      folio,
+      createdById: createdById ?? undefined,
+      designStatus: 'in_design',
+      clientId: design?.clientId ?? undefined,
+      customerName: design?.customerName ?? undefined,
+      customerEmail: design?.customerEmail?.toLowerCase() ?? undefined,
+      customerPhone: design?.customerPhone ?? undefined,
+      customerCompany: design?.customerCompany ?? undefined,
+      rateGroupId: design?.rateGroupId ?? undefined,
+      quoteTermsAddendum: design?.quoteTermsAddendum,
+    },
     select: { id: true, folio: true },
   })
 }
@@ -80,6 +101,14 @@ async function buildItineraryView(
     id: string
     folio: string
     createdAt: Date
+    designStatus: 'in_design' | 'quote_sent' | 'quote_approved' | 'confirmed'
+    clientId: string | null
+    customerName: string | null
+    customerEmail: string | null
+    customerPhone: string | null
+    customerCompany: string | null
+    quoteTermsAddendum: Prisma.JsonValue | null
+    rateGroup: { id: string; name: string } | null
     mergedInto?: { id: string; folio: string } | null
   },
 ): Promise<ItineraryView> {
@@ -315,6 +344,17 @@ async function buildItineraryView(
   return {
     id: itinerary.id,
     folio: itinerary.folio,
+    designStatus: itinerary.designStatus,
+    customer: {
+      clientId: itinerary.clientId,
+      name: itinerary.customerName,
+      email: itinerary.customerEmail,
+      phone: itinerary.customerPhone,
+      company: itinerary.customerCompany,
+      rateGroupId: itinerary.rateGroup?.id ?? null,
+      rateGroupName: itinerary.rateGroup?.name ?? null,
+    },
+    quoteTermsAddendum: itinerary.quoteTermsAddendum as ItineraryView['quoteTermsAddendum'],
     createdAt: itinerary.createdAt.toISOString(),
     segmentCount: segments.length,
     isMultiSegment: segments.length > 1,
@@ -367,6 +407,15 @@ export async function updateItineraryManifest(
       id: true,
       folio: true,
       createdAt: true,
+      designStatus: true,
+      clientId: true,
+      customerName: true,
+      customerEmail: true,
+      customerPhone: true,
+      customerCompany: true,
+      quoteTermsAddendum: true,
+      rateGroup: { select: { id: true, name: true } },
+      mergedInto: { select: { id: true, folio: true } },
       reservations: {
         select: {
           id: true,
@@ -446,13 +495,13 @@ export async function updateItineraryManifest(
     }
   })
 
-  return buildItineraryView({ id: itinerary.id, folio: itinerary.folio, createdAt: itinerary.createdAt })
+  return buildItineraryView(itinerary)
 }
 
 export async function getItinerary(itineraryId: string): Promise<ItineraryView> {
   const itinerary = await prisma.itinerary.findUnique({
     where: { id: itineraryId },
-    select: { id: true, folio: true, createdAt: true, mergedInto: { select: { id: true, folio: true } } },
+    select: { id: true, folio: true, createdAt: true, designStatus: true, clientId: true, customerName: true, customerEmail: true, customerPhone: true, customerCompany: true, quoteTermsAddendum: true, rateGroup: { select: { id: true, name: true } }, mergedInto: { select: { id: true, folio: true } } },
   })
   if (!itinerary) throw Object.assign(new Error('Itinerary not found'), { statusCode: 404 })
   return buildItineraryView(itinerary)
@@ -461,8 +510,79 @@ export async function getItinerary(itineraryId: string): Promise<ItineraryView> 
 export async function getItineraryForReservation(reservationId: string): Promise<ItineraryView> {
   const reservation = await prisma.reservation.findUnique({
     where: { id: reservationId },
-    select: { itinerary: { select: { id: true, folio: true, createdAt: true, mergedInto: { select: { id: true, folio: true } } } } },
+    select: { itinerary: { select: { id: true, folio: true, createdAt: true, designStatus: true, clientId: true, customerName: true, customerEmail: true, customerPhone: true, customerCompany: true, quoteTermsAddendum: true, rateGroup: { select: { id: true, name: true } }, mergedInto: { select: { id: true, folio: true } } } } },
   })
   if (!reservation) throw Object.assign(new Error('Reservation not found'), { statusCode: 404 })
   return buildItineraryView(reservation.itinerary)
+}
+
+export async function confirmItineraryDesign(itineraryId: string, userId: string, ip: string | null): Promise<ItineraryView> {
+  const itinerary = await prisma.itinerary.findUnique({
+    where: { id: itineraryId },
+    select: {
+      id: true,
+      folio: true,
+      designStatus: true,
+      reservations: {
+        where: { status: { notIn: ['cancelled', 'no_show', 'merged'] } },
+        select: { id: true, folio: true, status: true, confirmedAt: true },
+      },
+      serviceQuotes: { orderBy: { version: 'desc' }, take: 1, select: { id: true, status: true } },
+    },
+  })
+  if (!itinerary) throw Object.assign(new Error('Servicio no encontrado'), { statusCode: 404 })
+  if (itinerary.designStatus === 'confirmed') return getItinerary(itineraryId)
+  if (itinerary.designStatus !== 'quote_approved' || itinerary.serviceQuotes[0]?.status !== 'accepted') {
+    throw Object.assign(new Error('La cotización vigente debe estar aprobada antes de confirmar el servicio'), { statusCode: 409 })
+  }
+  if (itinerary.reservations.length === 0) throw Object.assign(new Error('El servicio no tiene tramos vigentes'), { statusCode: 422 })
+  const invalid = itinerary.reservations.find(row => row.status !== 'pending' && row.status !== 'confirmed')
+  if (invalid) throw Object.assign(new Error('Todos los tramos vigentes deben permanecer pendientes para confirmar el diseño'), { statusCode: 409 })
+  const now = new Date()
+  await prisma.$transaction(async tx => {
+    const claimed = await tx.itinerary.updateMany({
+      where: { id: itineraryId, designStatus: 'quote_approved' },
+      data: { designStatus: 'confirmed' },
+    })
+    if (claimed.count !== 1) {
+      throw Object.assign(new Error('El servicio ya fue confirmado o cambió mientras se procesaba'), { statusCode: 409 })
+    }
+    for (const reservation of itinerary.reservations) {
+      const confirmedFolio = toConfirmedReservationFolio(reservation.folio)
+      await tx.reservation.update({
+        where: { id: reservation.id },
+        data: {
+          folio: confirmedFolio,
+          status: 'confirmed',
+          confirmedAt: reservation.confirmedAt ?? now,
+        },
+      })
+      await tx.auditLog.create({
+        data: {
+          action: 'UPDATE', resource: 'reservation', resourceId: reservation.id, userId, ip: ip ?? undefined,
+          payload: {
+            status: 'confirmed',
+            previousStatus: reservation.status,
+            previousFolio: reservation.folio,
+            folio: confirmedFolio,
+            itineraryConfirmation: true,
+            itineraryId,
+          },
+        },
+      })
+    }
+    await tx.auditLog.create({
+      data: {
+        action: 'UPDATE', resource: 'itinerary', resourceId: itineraryId, userId, ip: ip ?? undefined,
+        payload: { operation: 'confirm_design', confirmedSegmentCount: itinerary.reservations.length },
+      },
+    })
+  })
+  emitToOps('itinerary:confirmed', {
+    id: itineraryId,
+    folio: itinerary.folio,
+    reservationFolios: itinerary.reservations.map(reservation => toConfirmedReservationFolio(reservation.folio)),
+  })
+  emitDashboardUpdate('itinerary:confirmed')
+  return getItinerary(itineraryId)
 }

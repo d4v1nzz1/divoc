@@ -7,6 +7,7 @@ import { reservationStatusClass, reservationStatusLabel } from '@/lib/reservatio
 import type { ClientItineraryDetail } from '@/types'
 import { useRealtimeRefresh } from '@divoc/realtime-client'
 import { useClientConnectionState } from '@/contexts/RealtimeContext'
+import { formatBusinessDateTime } from '@divoc/shared-types'
 
 const mxn = (value: string | number) =>
   new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(Number(value))
@@ -75,7 +76,7 @@ export default function DetalleServicio() {
                 </div>
                 <span className={`rounded-lg px-2.5 py-1 text-xs font-medium ${reservationStatusClass(segment.status)}`}>{reservationStatusLabel(segment.status)}</span>
               </div>
-              <p className="mb-2 text-xs text-gray-500">{new Date(segment.scheduledAt).toLocaleString('es-MX')}</p>
+              <p className="mb-2 text-xs text-gray-500">{formatBusinessDateTime(segment.scheduledAt)}</p>
               <p className="flex items-start gap-2 text-sm text-gray-600">
                 <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-divoc-gold" />
                 {segment.pickup} → {segment.dropoff}

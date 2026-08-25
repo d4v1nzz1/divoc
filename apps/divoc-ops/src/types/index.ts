@@ -27,6 +27,7 @@ import type {
   MergePreviewView,
   VatRate,
   ClientContractType,
+  InternalUserRole,
 } from '@divoc/shared-types'
 
 export type {
@@ -52,6 +53,7 @@ export type {
   GlobalSearchResult,
   GlobalSearchResultType,
   MergePreviewView,
+  InternalUserRole,
 }
 
 // Auth
@@ -60,6 +62,19 @@ export interface AuthUser {
   email: string
   name: string
   role: 'admin' | 'ops' | 'driver' | 'client'
+}
+
+export interface InternalUser {
+  id: string
+  email: string
+  name: string
+  role: InternalUserRole
+  active: boolean
+  lastLogin: string | null
+  createdAt: string
+  updatedAt: string
+  driverId: string | null
+  driver: { id: string; name: string; license: string; status: string } | null
 }
 
 // Dashboard
@@ -485,6 +500,7 @@ export interface RateGroupSummary {
   id: string
   name: string
   notes: string | null
+  systemKey: string | null
   _count: { clients: number }
 }
 
@@ -492,6 +508,7 @@ export interface RateGroupDetail {
   id: string
   name: string
   notes: string | null
+  systemKey: string | null
   rates: TariffRate[]
 }
 
@@ -508,6 +525,7 @@ export interface TodayTripRow {
   dropoff: string
   status: string
   operationalStatus: OperationalStatus | null
+  driverConfirmedAt: string | null
   client: { id: string; name: string } | null
   driver: { id: string; name: string } | null
   vehicle: { id: string; plate: string; brand: string; model: string } | null
@@ -526,8 +544,11 @@ export interface OperationalAlert {
 
 export interface TodaySummary {
   generatedAt: string
+  operationalDate: string
+  timeZone: 'America/Ciudad_Juarez'
   kpis: {
     totalServices: number
+    afterHours: number
     morning: number
     afternoon: number
     cruce: number
@@ -553,6 +574,7 @@ export interface TodaySummary {
     avgPerTrip: string
     avgPerPassenger: string
   }
+  afterHoursTrips: TodayTripRow[]
   morningTrips: TodayTripRow[]
   afternoonTrips: TodayTripRow[]
   revenueByCategory: { category: string; revenue: string }[]

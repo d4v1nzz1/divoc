@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { createRealtimeInvalidator } from '@divoc/realtime-client'
-import type { OperationalStatusChangedEvent, RealtimeChangeEvent } from '@divoc/shared-types'
+import { formatBusinessTime, type OperationalStatusChangedEvent, type RealtimeChangeEvent } from '@divoc/shared-types'
 import { useAuth } from '@/contexts/AuthContext'
 import {
   DRIVER_OPERATIONAL_STATUS_CHANGED_EVENT,
@@ -133,9 +133,7 @@ export default function TripAssignedBanner() {
             <>
               <p className="text-divoc-navy font-bold text-lg leading-snug">Nuevo viaje asignado</p>
               <p className="text-divoc-navy text-base mt-1 leading-snug">
-                {new Date(notice.scheduledAt).toLocaleTimeString('es-MX', {
-                  hour: '2-digit', minute: '2-digit', hour12: true,
-                })} · {notice.pickup}
+                {formatBusinessTime(notice.scheduledAt)} · {notice.pickup}
               </p>
               <p className="text-divoc-navy text-base font-mono">{notice.folio}</p>
             </>

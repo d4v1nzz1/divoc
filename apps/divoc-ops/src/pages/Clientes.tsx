@@ -17,6 +17,7 @@ import type {
 } from '@/types'
 import { useRealtimeRefresh } from '@divoc/realtime-client'
 import { useOpsConnectionState } from '@/contexts/RealtimeContext'
+import type { QuoteTermsTemplateView, StandardTariffPreviewCell } from '@divoc/shared-types'
 
 const VEHICLE_CLASS_LABELS: Record<RateVehicleClass, string> = {
   sedan: 'Sedan',
@@ -567,7 +568,96 @@ function TariffTab({ client, canEditTariffs }: { client: ClientDetail; canEditTa
 
 // ---------- Page ----------
 
+function CommercialAdministration() {
+  const [preview, setPreview] = useState<StandardTariffPreviewCell[]>([])
+  const [terms, setTerms] = useState<QuoteTermsTemplateView | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const [form, setForm] = useState({ inclusions: '', exclusions: '', additionalCharges: '', cancellationPolicy: '', taxDisclosure: '' })
+
+  useEffect(() => {
+    api.quoteTerms.getActive().then(({ template }) => {
+      setTerms(template)
+      setForm({
+        inclusions: template.inclusions.join('\n'),
+        exclusions: template.exclusions.join('\n'),
+        additionalCharges: template.additionalCharges ?? '',
+        cancellationPolicy: template.cancellationPolicy ?? '',
+        taxDisclosure: template.taxDisclosure ?? '',
+      })
+    }).catch(() => {})
+  }, [])
+
+  async function loadPreview() {
+    setBusy(true); setMessage('')
+    try {
+      const result = await api.rateGroups.standardPreview()
+      setPreview(result.cells)
+      setMessage(`Vista previa completa: ${result.cells.length} celdas MXN.`)
+    } catch (error) { setMessage((error as Error).message) } finally { setBusy(false) }
+  }
+
+  async function recalculate() {
+    if (!window.confirm('¿Regenerar las 48 tarifas estándar con los promedios mostrados?')) return
+    setBusy(true); setMessage('')
+    try {
+      const result = await api.rateGroups.recalculateStandard()
+      setPreview(result.cells)
+      setMessage('Tarifario estándar regenerado y almacenado correctamente.')
+    } catch (error) { setMessage((error as Error).message) } finally { setBusy(false) }
+  }
+
+  async function saveTerms() {
+    setBusy(true); setMessage('')
+    try {
+      const { template } = await api.quoteTerms.createVersion({
+        inclusions: form.inclusions.split('\n').map(value => value.trim()).filter(Boolean),
+        exclusions: form.exclusions.split('\n').map(value => value.trim()).filter(Boolean),
+        additionalCharges: form.additionalCharges.trim() || null,
+        cancellationPolicy: form.cancellationPolicy.trim() || null,
+        taxDisclosure: form.taxDisclosure.trim() || null,
+      })
+      setTerms(template)
+      setMessage(`Condiciones generales guardadas como versión ${template.version}.`)
+    } catch (error) { setMessage((error as Error).message) } finally { setBusy(false) }
+  }
+
+  const textarea = 'w-full rounded-xl border border-line-control px-3 py-2 text-sm'
+  return (
+    <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div><h2 className="font-semibold text-divoc-ink">Configuración comercial</h2><p className="text-xs text-content-secondary">Tarifario público y plantilla congelada en cada cotización.</p></div>
+        <div className="flex gap-2">
+          <button disabled={busy} onClick={loadPreview} className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold">Vista previa del tarifario</button>
+          <button disabled={busy || preview.length !== 48} onClick={recalculate} className="rounded-xl bg-divoc-navy px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">Regenerar tarifario estándar</button>
+        </div>
+      </div>
+      {message && <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-700">{message}</p>}
+      {preview.length === 48 && (
+        <details className="mt-3 text-xs"><summary className="cursor-pointer font-semibold text-divoc-ink">Ver las 48 celdas calculadas</summary>
+          <div className="mt-2 max-h-56 overflow-auto rounded-xl border border-slate-200">
+            <table className="w-full"><thead><tr><th className="p-2 text-left">Unidad</th><th className="p-2 text-left">Concepto</th><th className="p-2 text-right">Fuentes</th><th className="p-2 text-right">Promedio MXN</th></tr></thead>
+              <tbody>{preview.map(cell => <tr key={`${cell.vehicleClass}-${cell.serviceType}`} className="border-t border-slate-100"><td className="p-2">{VEHICLE_CLASS_LABELS[cell.vehicleClass]}</td><td className="p-2">{SERVICE_TYPE_LABELS[cell.serviceType]}</td><td className="p-2 text-right">{cell.sourceCount}</td><td className="p-2 text-right">{fmt.currencyDecimal(cell.calculatedAmount)}</td></tr>)}</tbody>
+            </table>
+          </div>
+        </details>
+      )}
+      <div className="mt-5 border-t border-slate-100 pt-4">
+        <div className="mb-3 flex items-center justify-between"><p className="text-sm font-semibold">Condiciones generales {terms ? `· versión ${terms.version}` : ''}</p><button disabled={busy} onClick={saveTerms} className="rounded-xl bg-divoc-gold px-3 py-2 text-xs font-semibold text-divoc-navy">Guardar nueva versión</button></div>
+        <div className="grid grid-cols-2 gap-3">
+          <textarea aria-label="Inclusiones generales" rows={3} className={textarea} value={form.inclusions} onChange={event => setForm(current => ({ ...current, inclusions: event.target.value }))} placeholder="Inclusiones, una por línea" />
+          <textarea aria-label="Exclusiones generales" rows={3} className={textarea} value={form.exclusions} onChange={event => setForm(current => ({ ...current, exclusions: event.target.value }))} placeholder="Exclusiones, una por línea" />
+          <textarea aria-label="Cargos adicionales" rows={3} className={textarea} value={form.additionalCharges} onChange={event => setForm(current => ({ ...current, additionalCharges: event.target.value }))} placeholder="Cargos adicionales" />
+          <textarea aria-label="Política de cancelación" rows={3} className={textarea} value={form.cancellationPolicy} onChange={event => setForm(current => ({ ...current, cancellationPolicy: event.target.value }))} placeholder="Política de cancelación" />
+          <textarea aria-label="Declaración fiscal" rows={2} className={`${textarea} col-span-2`} value={form.taxDisclosure} onChange={event => setForm(current => ({ ...current, taxDisclosure: event.target.value }))} placeholder="Declaración fiscal" />
+        </div>
+      </div>
+    </section>
+  )
+}
+
 export default function Clientes() {
+  const { user } = useAuth()
   const connectionState = useOpsConnectionState()
   const [searchParams, setSearchParams] = useSearchParams()
   const [result, setResult] = useState<Paginated<ClientSummary> | null>(null)
@@ -613,6 +703,7 @@ export default function Clientes() {
         <ExportButtons reportKey="clients" compact />
       </TopBar>
       <div className="p-8">
+        {user?.role === 'admin' && <CommercialAdministration />}
         <div className="flex flex-wrap items-center gap-3 mb-6">
           <input type="search" placeholder="Buscar por nombre o RFC…"
             value={search} onChange={e => { setSearch(e.target.value); setPage(1) }}

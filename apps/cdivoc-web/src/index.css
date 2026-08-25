@@ -8,23 +8,34 @@
   body {
     font-family: 'Inter', sans-serif;
     -webkit-font-smoothing: antialiased;
-    background-color: #0B1B2B;
+    /*
+     * The page canvas. Every light section either sits on this warm tint or on
+     * white, and the overscroll area has to agree with them — it used to be
+     * navy, which read as a bug the moment a trackpad bounced the page.
+     */
+    @apply bg-divoc-sand text-content;
   }
+
+  /*
+   * A gold thumb renders 2.25:1 on this canvas — the same ratio that bars gold
+   * from being a text colour on light surfaces. Navy carries the scroll
+   * position instead; the track stays flush with the canvas.
+   */
   ::-webkit-scrollbar { width: 6px; }
-  ::-webkit-scrollbar-track { background: #0B1B2B; }
-  ::-webkit-scrollbar-thumb { background: #C9A961; border-radius: 3px; }
+  ::-webkit-scrollbar-track { @apply bg-divoc-sand; }
+  ::-webkit-scrollbar-thumb { @apply bg-divoc-navy; border-radius: 3px; }
 
   /*
    * WCAG 2.4.7 (focus visible) + 1.4.11 (non-text contrast), applied once for
    * every interactive element instead of per component.
    *
    * `--divoc-focus` is the semantic focus token emitted by the `@divoc/ui-tokens`
-   * preset (navy #0B1B2B): 17.41:1 on white and 16.64:1 on slate-50 — far above
-   * the 3:1 the criterion asks for. It is the DEFAULT because every light section
-   * of this site (Acerca de, Por qué elegirnos, Flotilla, Reservar, Contacto)
-   * sits on white or slate-50.
+   * preset (navy #0B1B2B): 17.41:1 on white and 16.02:1 on the sand canvas — far
+   * above the 3:1 the criterion asks for. It is the DEFAULT because every light
+   * section of this site (Acerca de, Por qué elegirnos, Flotilla, Reservar,
+   * Contacto) sits on white or sand.
    *
-   * The two dark surfaces — the navy hero gradient and the ink footer — invert it
+   * The two dark surfaces — the navy hero and the ink footer — invert it
    * per element with `focus-visible:outline-divoc-gold` (#C9A961: 7.74:1 on navy,
    * 7.93:1 on ink). A navy ring on a navy surface would be invisible, which is
    * exactly the failure mode this rule exists to prevent.
@@ -36,15 +47,5 @@
   :focus-visible {
     outline: 2px solid var(--divoc-focus);
     outline-offset: 2px;
-  }
-}
-
-@layer utilities {
-  .font-display { font-family: 'Playfair Display', serif; }
-  .gold-gradient-text {
-    background: linear-gradient(135deg, #C9A961, #F0D080);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
   }
 }

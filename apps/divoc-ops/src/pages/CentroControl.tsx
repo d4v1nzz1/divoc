@@ -9,16 +9,22 @@ import {
 import { DueDateCalendar, type DueDateEvent, type IsoDate } from '@divoc/ui'
 import TopBar from '@/components/layout/TopBar'
 import Spinner from '@/components/ui/Spinner'
-import StatusBadge from '@/components/ui/StatusBadge'
+import StatusBadge, { DRIVER_STATUS_LABELS, VEHICLE_STATUS_LABELS } from '@/components/ui/StatusBadge'
 import ErrorState, { InlineError } from '@/components/ui/ErrorState'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
-import type { TodaySummary, TodayTripRow, OperationalAlert } from '@/types'
+import type {
+  DriverSummary, OperationalAlert, Paginated, TodaySummary, TodayTripRow, VehicleSummary,
+} from '@/types'
 import { useNotifications } from '@/contexts/NotificationsContext'
 import { useRealtimeRefresh } from '@divoc/realtime-client'
 import { useOpsConnectionState } from '@/contexts/RealtimeContext'
 import { NotificationCard } from '@/components/layout/NotificationCenter'
+import {
+  businessDayRange, canManageOperationalAssignments, operationalAssignmentState,
+} from '@divoc/shared-types'
+import { useAuth } from '@/contexts/AuthContext'
 
 const CATEGORY_LABELS: Record<string, string> = {
   local: 'Local', local_el_paso: 'Local ELP', cruce: 'Cruce', cruce_express: 'Express',
@@ -43,7 +49,55 @@ function KpiTile({ label, value, sublabel }: { label: string; value: string | nu
   )
 }
 
-function TripTable({ title, rows }: { title: string; rows: TodayTripRow[] }) {
+async function loadEveryPage<T>(loadPage: (page: number) => Promise<Paginated<T>>): Promise<T[]> {
+  const first = await loadPage(1)
+  const data = [...first.data]
+  for (let page = 2; page <= first.meta.totalPages; page += 1) {
+    const result = await loadPage(page)
+    data.push(...result.data)
+  }
+  return data
+}
+
+interface AssignmentDraft {
+  driverId: string
+  vehicleId: string
+}
+
+interface AssignmentFeedback {
+  error?: string
+  warnings?: string[]
+}
+
+function canAssignTrip(row: TodayTripRow): boolean {
+  if (row.status === 'confirmed') return true
+  return row.status === 'assigned'
+    && (row.operationalStatus === 'assigned' || row.operationalStatus === 'en_route_pickup')
+}
+
+function TripTable({
+  title,
+  rows,
+  drivers,
+  vehicles,
+  canManageAssignments,
+  drafts,
+  assigningId,
+  feedback,
+  onDraftChange,
+  onAssign,
+}: {
+  title: string
+  rows: TodayTripRow[]
+  drivers: DriverSummary[]
+  vehicles: VehicleSummary[]
+  canManageAssignments: boolean
+  drafts: Record<string, AssignmentDraft>
+  assigningId: string
+  feedback: Record<string, AssignmentFeedback>
+  onDraftChange: (id: string, draft: AssignmentDraft) => void
+  onAssign: (row: TodayTripRow, draft: AssignmentDraft) => void
+}) {
   return (
     <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
       <div className="px-4 py-2.5 border-b border-slate-100">
@@ -56,37 +110,133 @@ function TripTable({ title, rows }: { title: string; rows: TodayTripRow[] }) {
           <table className="w-full text-xs">
             <thead>
               <tr className="bg-slate-50 text-content-secondary uppercase tracking-wide">
-                {['Hora', 'Tipo', 'Cliente', 'Ruta', 'Chofer', 'Unidad', 'Pax', 'Estatus', 'Tarifa', 'Pago', 'Comentarios'].map(h => (
+                {['Hora', 'Tipo', 'Cliente', 'Ruta', 'Chofer', 'Unidad', 'Asignación', 'Pax', 'Estatus', 'Tarifa', 'Pago', 'Comentarios'].map(h => (
                   <th key={h} className="px-2.5 py-2 text-left font-semibold whitespace-nowrap">{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-50">
-              {rows.map(r => (
-                <tr key={r.id} className="hover:bg-slate-50/60">
-                  <td className="px-2.5 py-2 font-mono text-divoc-ink whitespace-nowrap">{fmt.time(r.scheduledAt)}</td>
-                  <td className="px-2.5 py-2 whitespace-nowrap">{r.category ? CATEGORY_LABELS[r.category] ?? r.category : '—'}</td>
-                  <td className="px-2.5 py-2 max-w-[9rem] truncate">{r.client?.name ?? '—'}</td>
-                  <td className="px-2.5 py-2 max-w-[14rem] truncate text-slate-500" title={`${r.pickup} → ${r.dropoff}`}>
-                    {r.pickup} → {r.dropoff}
-                  </td>
-                  <td className="px-2.5 py-2 whitespace-nowrap">{r.driver?.name ?? '—'}</td>
-                  <td className="px-2.5 py-2 whitespace-nowrap">{r.vehicle ? `${r.vehicle.brand} ${r.vehicle.model}` : '—'}</td>
-                  <td className="px-2.5 py-2 text-center">{r.passengers}</td>
-                  <td className="px-2.5 py-2">
-                    <StatusBadge status={r.status} size="sm" />
-                  </td>
-                  <td className="px-2.5 py-2 text-right font-medium text-divoc-ink whitespace-nowrap">
-                    {r.fare ? fmt.currency(r.fare) : '—'}
-                  </td>
-                  <td className="px-2.5 py-2">
-                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ${PAYMENT_CLASSES[r.payment] ?? 'bg-slate-100 text-slate-600'}`}>
-                      {r.payment}
-                    </span>
-                  </td>
-                  <td className="px-2.5 py-2 max-w-[10rem] truncate text-content-secondary">{r.comments ?? '—'}</td>
-                </tr>
-              ))}
+              {rows.map(r => {
+                const draft = drafts[r.id] ?? {
+                  driverId: r.driver?.id ?? '',
+                  vehicleId: r.vehicle?.id ?? '',
+                }
+                const changed = draft.driverId !== (r.driver?.id ?? '')
+                  || draft.vehicleId !== (r.vehicle?.id ?? '')
+                const canEdit = canManageAssignments && canAssignTrip(r)
+                const canSubmit = canEdit && changed && Boolean(draft.driverId && draft.vehicleId)
+                const isAssigning = assigningId === r.id
+                const rowFeedback = feedback[r.id]
+                const assignmentState = operationalAssignmentState(r.driver?.id, r.driverConfirmedAt)
+                const missingDriver = r.driver && !drivers.some(driver => driver.id === r.driver?.id)
+                const missingVehicle = r.vehicle && !vehicles.some(vehicle => vehicle.id === r.vehicle?.id)
+
+                return (
+                  <tr key={r.id} className="hover:bg-slate-50/60">
+                    <td className="px-2.5 py-2 font-mono text-divoc-ink whitespace-nowrap">{fmt.time(r.scheduledAt)}</td>
+                    <td className="px-2.5 py-2 whitespace-nowrap">{r.category ? CATEGORY_LABELS[r.category] ?? r.category : '—'}</td>
+                    <td className="px-2.5 py-2 max-w-[9rem] truncate">{r.client?.name ?? '—'}</td>
+                    <td className="px-2.5 py-2 text-slate-500" title={`Origen: ${r.pickup}\nDestino: ${r.dropoff}`}>
+                      <div className="max-w-[14rem] min-w-0" aria-label={`Origen: ${r.pickup}. Destino: ${r.dropoff}`}>
+                        <span className="block truncate">{r.pickup}</span>
+                        <div className="flex min-w-0 items-start gap-1">
+                          <span className="shrink-0" aria-hidden="true">↳</span>
+                          <span className="block min-w-0 truncate">{r.dropoff}</span>
+                        </div>
+                      </div>
+                    </td>
+                    <td colSpan={2} className="px-2.5 py-2">
+                      <div className="grid min-w-[20rem] grid-cols-2 gap-x-2">
+                        {canEdit ? (
+                          <>
+                            <select
+                              aria-label={`Chofer para ${r.folio}`}
+                              value={draft.driverId}
+                              disabled={isAssigning}
+                              onChange={event => onDraftChange(r.id, { ...draft, driverId: event.target.value })}
+                              className="w-full rounded-lg border border-line-control px-2 py-1.5 text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 disabled:opacity-40"
+                            >
+                              <option value="">— Seleccionar —</option>
+                              {missingDriver && <option value={r.driver!.id}>{r.driver!.name}</option>}
+                              {drivers.map(driver => (
+                                <option
+                                  key={driver.id}
+                                  value={driver.id}
+                                  disabled={driver.status !== 'available'}
+                                >
+                                  {driver.name} · {DRIVER_STATUS_LABELS[driver.status]}
+                                </option>
+                              ))}
+                            </select>
+                            <select
+                              aria-label={`Unidad para ${r.folio}`}
+                              value={draft.vehicleId}
+                              disabled={isAssigning}
+                              onChange={event => onDraftChange(r.id, { ...draft, vehicleId: event.target.value })}
+                              className="w-full rounded-lg border border-line-control px-2 py-1.5 text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 disabled:opacity-40"
+                            >
+                              <option value="">— Seleccionar —</option>
+                              {missingVehicle && (
+                                <option value={r.vehicle!.id}>
+                                  {r.vehicle!.plate} — {r.vehicle!.brand} {r.vehicle!.model}
+                                </option>
+                              )}
+                              {vehicles.map(vehicle => (
+                                <option
+                                  key={vehicle.id}
+                                  value={vehicle.id}
+                                  disabled={vehicle.status !== 'available'}
+                                >
+                                  {vehicle.plate} — {vehicle.brand} {vehicle.model} ({vehicle.capacity} pax) · {VEHICLE_STATUS_LABELS[vehicle.status]}
+                                </option>
+                              ))}
+                            </select>
+                          </>
+                        ) : (
+                          <>
+                            <span className="whitespace-nowrap">{r.driver?.name ?? '—'}</span>
+                            <span className="whitespace-nowrap">{r.vehicle ? `${r.vehicle.brand} ${r.vehicle.model}` : '—'}</span>
+                          </>
+                        )}
+                        <div className="col-span-2 min-h-8 pt-1">
+                          {canSubmit && (
+                            <button
+                              type="button"
+                              disabled={isAssigning}
+                              onClick={() => onAssign(r, draft)}
+                              className="w-full rounded-lg bg-divoc-gold px-3 py-1.5 text-xs font-semibold text-divoc-navy transition hover:opacity-90 disabled:opacity-40"
+                            >
+                              {isAssigning ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Asignar'}
+                            </button>
+                          )}
+                          {rowFeedback?.error && <p role="alert" className="text-xs text-red-600">{rowFeedback.error}</p>}
+                          {rowFeedback?.warnings?.map((warning, index) => (
+                            <p key={index} className="text-xs text-amber-700">{warning}</p>
+                          ))}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-2.5 py-2 whitespace-nowrap" aria-disabled={assignmentState === 'unassigned'}>
+                      {assignmentState === 'confirmed' && '✓ Confirmada'}
+                      {assignmentState === 'sent' && '— Enviada'}
+                      {assignmentState === 'unassigned' && '— Sin asignar'}
+                    </td>
+                    <td className="px-2.5 py-2 text-center">{r.passengers}</td>
+                    <td className="px-2.5 py-2">
+                      <StatusBadge status={r.status} size="sm" />
+                    </td>
+                    <td className="px-2.5 py-2 text-right font-medium text-divoc-ink whitespace-nowrap">
+                      {r.fare ? fmt.currency(r.fare) : '—'}
+                    </td>
+                    <td className="px-2.5 py-2">
+                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ${PAYMENT_CLASSES[r.payment] ?? 'bg-slate-100 text-slate-600'}`}>
+                        {r.payment}
+                      </span>
+                    </td>
+                    <td className="px-2.5 py-2 max-w-[10rem] truncate text-content-secondary">{r.comments ?? '—'}</td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         )}
@@ -117,8 +267,13 @@ function AlertRow({ alert, onResolve }: { alert: OperationalAlert; onResolve?: (
 }
 
 function AlertsPanel({ summary, onChanged }: { summary: TodaySummary; onChanged: () => void }) {
-  const { notifications } = useNotifications()
-  const sharedAlerts = notifications.filter(notification => notification.status !== 'resolved').slice(0, 5)
+  const { notifications, reservationRequestOpenCount } = useNotifications()
+  const reservationRequests = notifications.filter(notification => (
+    notification.type === 'public_reservation_request' && notification.status !== 'resolved'
+  ))
+  const sharedAlerts = notifications.filter(notification => (
+    notification.status !== 'resolved' && notification.type !== 'public_reservation_request'
+  )).slice(0, 5)
   const [adding, setAdding] = useState(false)
   const [message, setMessage] = useState('')
   const [severity, setSeverity] = useState<'info' | 'warning' | 'urgent'>('warning')
@@ -150,6 +305,11 @@ function AlertsPanel({ summary, onChanged }: { summary: TodaySummary; onChanged:
         </button>
       </div>
       <div className="p-3 space-y-2">
+        {reservationRequestOpenCount > 0 && (
+          <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">
+            {reservationRequestOpenCount} nueva{reservationRequestOpenCount === 1 ? '' : 's'} solicitud{reservationRequestOpenCount === 1 ? '' : 'es'} de reservación por confirmar
+          </div>
+        )}
         {adding && (
           <div className="mb-2 space-y-2 rounded-lg border border-slate-100 p-2.5">
             <textarea
@@ -174,6 +334,9 @@ function AlertsPanel({ summary, onChanged }: { summary: TodaySummary; onChanged:
         )}
         {summary.alerts.manual.map(a => <AlertRow key={a.id} alert={a} onResolve={resolve} />)}
         {summary.alerts.auto.map(a => <AlertRow key={a.id} alert={a} />)}
+        {reservationRequests.map(notification => (
+          <NotificationCard key={notification.id} notification={notification} />
+        ))}
         {sharedAlerts.length > 0 && (
           <>
             <p className="pt-2 text-[10px] font-bold uppercase tracking-widest text-content-secondary">
@@ -190,10 +353,18 @@ function AlertsPanel({ summary, onChanged }: { summary: TodaySummary; onChanged:
 }
 
 export default function CentroControl() {
+  const { user } = useAuth()
   const connectionState = useOpsConnectionState()
+  const canManageAssignments = canManageOperationalAssignments(user)
   const [summary, setSummary] = useState<TodaySummary | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [drivers, setDrivers] = useState<DriverSummary[]>([])
+  const [vehicles, setVehicles] = useState<VehicleSummary[]>([])
+  const [assignmentDataError, setAssignmentDataError] = useState('')
+  const [assignmentDrafts, setAssignmentDrafts] = useState<Record<string, AssignmentDraft>>({})
+  const [assignmentFeedback, setAssignmentFeedback] = useState<Record<string, AssignmentFeedback>>({})
+  const [assigningId, setAssigningId] = useState('')
   const [collectingId, setCollectingId] = useState('')
   // UX-051: recording a collection is an irreversible financial entry from this view.
   const [pendingCollection, setPendingCollection] = useState<{ id: string; client: string; total: string } | null>(null)
@@ -204,8 +375,8 @@ export default function CentroControl() {
   const loadDueDateRange = useCallback((from: IsoDate, to: IsoDate) => {
     setDueDateRange({ from, to })
     setDueDateError('')
-    const fromIso = new Date(`${from}T00:00:00.000Z`).toISOString()
-    const toIso = new Date(`${to}T23:59:59.999Z`).toISOString()
+    const fromIso = businessDayRange(from).from.toISOString()
+    const toIso = businessDayRange(to).to.toISOString()
     const now = Date.now()
 
     Promise.all([
@@ -241,11 +412,71 @@ export default function CentroControl() {
 
   const load = useCallback(() => {
     setError('')
-    api.dashboardToday.get()
+    return api.dashboardToday.get()
       .then(setSummary)
       .catch(e => setError(e.message))
       .finally(() => setLoading(false))
   }, [])
+
+  const loadAssignmentData = useCallback(async () => {
+    if (!canManageAssignments) {
+      setDrivers([])
+      setVehicles([])
+      setAssignmentDataError('')
+      return
+    }
+    setAssignmentDataError('')
+    try {
+      const [allDrivers, allVehicles] = await Promise.all([
+        loadEveryPage(page => api.drivers.list({ page, limit: 100 })),
+        loadEveryPage(page => api.vehicles.list({ page, limit: 100 })),
+      ])
+      setDrivers(allDrivers)
+      setVehicles(allVehicles)
+    } catch (cause) {
+      setAssignmentDataError((cause as Error).message)
+    }
+  }, [canManageAssignments])
+
+  const refreshOperationalData = useCallback(async () => {
+    await Promise.all([load(), loadAssignmentData()])
+  }, [load, loadAssignmentData])
+
+  const changeAssignmentDraft = useCallback((id: string, draft: AssignmentDraft) => {
+    setAssignmentDrafts(current => ({ ...current, [id]: draft }))
+    setAssignmentFeedback(current => {
+      if (!current[id]) return current
+      const next = { ...current }
+      delete next[id]
+      return next
+    })
+  }, [])
+
+  const assignTrip = useCallback(async (row: TodayTripRow, draft: AssignmentDraft) => {
+    if (!draft.driverId || !draft.vehicleId || !canManageAssignments || !canAssignTrip(row)) return
+    setAssigningId(row.id)
+    setAssignmentFeedback(current => ({ ...current, [row.id]: {} }))
+    try {
+      const result = await api.reservations.assign(row.id, draft.driverId, draft.vehicleId)
+      setAssignmentDrafts(current => {
+        const next = { ...current }
+        delete next[row.id]
+        return next
+      })
+      setAssignmentFeedback(current => ({
+        ...current,
+        [row.id]: { warnings: result.warnings ?? [] },
+      }))
+      await refreshOperationalData()
+    } catch (cause) {
+      setAssignmentFeedback(current => ({
+        ...current,
+        [row.id]: { error: (cause as Error).message },
+      }))
+    } finally {
+      setAssigningId('')
+    }
+  }, [canManageAssignments, refreshOperationalData])
 
   async function markCollected(reservationId: string) {
     setCollectingId(reservationId)
@@ -259,12 +490,16 @@ export default function CentroControl() {
     }
   }
 
-  useEffect(() => { load() }, [load])
-  useRealtimeRefresh(['dashboard', 'reservations', 'invoices', 'notifications'], load, { connectionState })
+  useEffect(() => { void refreshOperationalData() }, [refreshOperationalData])
+  useRealtimeRefresh(
+    ['dashboard', 'reservations', 'drivers', 'vehicles', 'invoices', 'notifications'],
+    refreshOperationalData,
+    { connectionState },
+  )
   useEffect(() => {
-    const interval = setInterval(load, 60_000)
+    const interval = setInterval(refreshOperationalData, 60_000)
     return () => clearInterval(interval)
-  }, [load])
+  }, [refreshOperationalData])
 
   if (loading) return (
     <>
@@ -303,8 +538,9 @@ export default function CentroControl() {
       <div className="bg-slate-50 min-h-full p-5 space-y-4">
 
         {/* KPI strip */}
-        <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2">
+        <div className="grid grid-cols-2 md:grid-cols-5 xl:grid-cols-9 gap-2">
           <KpiTile label="Servicios totales" value={kpis.totalServices} />
+          <KpiTile label="Fuera de horario" value={kpis.afterHours} />
           <KpiTile label="Matutinos" value={kpis.morning} />
           <KpiTile label="Vespertinos" value={kpis.afternoon} />
           <KpiTile label="Cruces" value={kpis.cruce} sublabel={`+${kpis.cruceExpress} express`} />
@@ -317,8 +553,48 @@ export default function CentroControl() {
         {/* Tables + alerts/financial */}
         <div className="grid grid-cols-1 xl:grid-cols-[1fr_320px] gap-4">
           <div className="space-y-4 min-w-0">
-            <TripTable title="Servicios matutinos" rows={summary.morningTrips} />
-            <TripTable title="Servicios vespertinos" rows={summary.afternoonTrips} />
+            {assignmentDataError && canManageAssignments && (
+              <InlineError
+                message={`No se pudieron consultar choferes y unidades: ${assignmentDataError}`}
+                onRetry={loadAssignmentData}
+              />
+            )}
+            <TripTable
+              title="Servicios fuera de horario (FdH)"
+              rows={summary.afterHoursTrips}
+              drivers={drivers}
+              vehicles={vehicles}
+              canManageAssignments={canManageAssignments}
+              drafts={assignmentDrafts}
+              assigningId={assigningId}
+              feedback={assignmentFeedback}
+              onDraftChange={changeAssignmentDraft}
+              onAssign={assignTrip}
+            />
+            <TripTable
+              title="Servicios matutinos"
+              rows={summary.morningTrips}
+              drivers={drivers}
+              vehicles={vehicles}
+              canManageAssignments={canManageAssignments}
+              drafts={assignmentDrafts}
+              assigningId={assigningId}
+              feedback={assignmentFeedback}
+              onDraftChange={changeAssignmentDraft}
+              onAssign={assignTrip}
+            />
+            <TripTable
+              title="Servicios vespertinos"
+              rows={summary.afternoonTrips}
+              drivers={drivers}
+              vehicles={vehicles}
+              canManageAssignments={canManageAssignments}
+              drafts={assignmentDrafts}
+              assigningId={assigningId}
+              feedback={assignmentFeedback}
+              onDraftChange={changeAssignmentDraft}
+              onAssign={assignTrip}
+            />
           </div>
           <div className="space-y-4">
             <AlertsPanel summary={summary} onChanged={load} />

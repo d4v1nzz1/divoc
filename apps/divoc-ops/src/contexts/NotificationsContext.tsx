@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import type { ChangeRequestResolution, OpsNotification } from '@divoc/shared-types'
+import { formatBusinessDateTime, type ChangeRequestResolution, type OpsNotification, type ReservationRequestEmailPurpose } from '@divoc/shared-types'
 import { Bell, X } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useOpsSocket } from './RealtimeContext'
@@ -15,6 +15,7 @@ import { useOpsSocket } from './RealtimeContext'
 interface NotificationsContextValue {
   notifications: OpsNotification[]
   openCount: number
+  reservationRequestOpenCount: number
   loading: boolean
   drawerOpen: boolean
   setDrawerOpen: (open: boolean) => void
@@ -22,6 +23,8 @@ interface NotificationsContextValue {
   claim: (id: string) => Promise<void>
   release: (id: string) => Promise<void>
   resolve: (id: string, note: string, outcome?: ChangeRequestResolution) => Promise<void>
+  retryReservationEmail: (reservationId: string) => Promise<void>
+  retryReservationRequestEmail: (requestId: string, purpose: ReservationRequestEmailPurpose) => Promise<void>
 }
 
 const NotificationsContext = createContext<NotificationsContextValue | null>(null)
@@ -30,15 +33,17 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const socket = useOpsSocket()
   const [notifications, setNotifications] = useState<OpsNotification[]>([])
   const [openCount, setOpenCount] = useState(0)
+  const [reservationRequestOpenCount, setReservationRequestOpenCount] = useState(0)
   const [loading, setLoading] = useState(true)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [toast, setToast] = useState<OpsNotification | null>(null)
 
   const refresh = useCallback(async () => {
     try {
-      const result = await api.notifications.list({ limit: 50 })
+      const result = await api.notifications.list({ limit: 100 })
       setNotifications(result.data)
       setOpenCount(result.meta.openCount)
+      setReservationRequestOpenCount(result.meta.reservationRequestOpenCount)
     } catch {
       // The inbox is advisory; a temporary fetch failure must not break Ops navigation.
     } finally {
@@ -72,6 +77,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const value = useMemo<NotificationsContextValue>(() => ({
     notifications,
     openCount,
+    reservationRequestOpenCount,
     loading,
     drawerOpen,
     setDrawerOpen,
@@ -88,7 +94,15 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       await api.notifications.resolve(id, note, outcome)
       await refresh()
     },
-  }), [drawerOpen, loading, notifications, openCount, refresh])
+    retryReservationEmail: async reservationId => {
+      await api.reservations.retryEmailDelivery(reservationId)
+      await refresh()
+    },
+    retryReservationRequestEmail: async (requestId, purpose) => {
+      await api.reservationRequests.retryEmailDelivery(requestId, purpose)
+      await refresh()
+    },
+  }), [drawerOpen, loading, notifications, openCount, reservationRequestOpenCount, refresh])
 
   return (
     <NotificationsContext.Provider value={value}>
@@ -102,6 +116,11 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
           >
             <p className="text-sm font-semibold text-divoc-ink">{toast.title}</p>
             <p className="mt-1 text-xs text-slate-500">{toast.message}</p>
+            {toast.type === 'public_reservation_request' && toast.reservationRequest && (
+              <p className="mt-1 text-[11px] text-content-secondary">
+                {toast.reservationRequest.passengerPhone} · {formatBusinessDateTime(toast.reservationRequest.scheduledAt)}
+              </p>
+            )}
           </button>
           <button onClick={() => setToast(null)} className="text-slate-500 hover:text-divoc-ink">
             <X className="h-4 w-4" />

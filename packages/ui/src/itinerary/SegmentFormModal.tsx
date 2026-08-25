@@ -6,6 +6,7 @@ import {
   BOOKABLE_TRIP_CATEGORIES,
   TRIP_CATEGORY_LABELS,
   inferGeographicTripCategory,
+  businessTimeValue,
   type LocationCountryCode,
 } from '@divoc/shared-types'
 import LocationAutocomplete from '../LocationAutocomplete'
@@ -31,10 +32,7 @@ interface SegmentFormModalProps {
 }
 
 function currentTimeValue() {
-  const now = new Date()
-  const hour = now.getHours().toString().padStart(2, '0')
-  const minute = now.getMinutes().toString().padStart(2, '0')
-  return `${hour}:${minute}`
+  return businessTimeValue()
 }
 
 export default function SegmentFormModal({
@@ -191,7 +189,7 @@ export default function SegmentFormModal({
           {error && <p className={`${fullSpanCls} text-sm text-red-500 bg-red-50 border border-red-100 rounded-xl px-4 py-3`}>{error}</p>}
 
           <div className={fullSpanCls}>
-            <label className={labelCls}>Hora *</label>
+            <label className={labelCls}>Hora * <span className="font-normal text-slate-500">(Ciudad Juárez)</span></label>
             <TimeWheelPicker value={time} onChange={setTime} variant={timePickerVariant} />
           </div>
 

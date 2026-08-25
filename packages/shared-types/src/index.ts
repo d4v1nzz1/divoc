@@ -1,5 +1,8 @@
 import { z } from 'zod'
 
+export * from './business-time'
+export * from './reservation-folio'
+
 export * from './severity'
 export * from './waiting-time'
 
@@ -26,6 +29,77 @@ export type JwtPayload = {
   email: string
   role: 'admin' | 'ops' | 'driver' | 'client'
 }
+
+export const OPERATIONS_COORDINATOR_EMAIL = 'coordinador@cdivoc.com'
+
+export function canManageOperationalAssignments(
+  actor: Pick<JwtPayload, 'email' | 'role'> | null | undefined,
+): boolean {
+  return actor?.role === 'admin'
+    || actor?.email.toLowerCase() === OPERATIONS_COORDINATOR_EMAIL
+}
+
+export type OperationalAssignmentState = 'confirmed' | 'sent' | 'unassigned'
+
+export function operationalAssignmentState(
+  driverId: string | null | undefined,
+  driverConfirmedAt: string | Date | null | undefined,
+): OperationalAssignmentState {
+  if (!driverId) return 'unassigned'
+  return driverConfirmedAt ? 'confirmed' : 'sent'
+}
+
+export const INTERNAL_USER_ROLES = ['admin', 'ops', 'driver'] as const
+export type InternalUserRole = (typeof INTERNAL_USER_ROLES)[number]
+
+const internalUserBaseSchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  email: z.string().trim().email().max(254),
+  role: z.enum(INTERNAL_USER_ROLES),
+  driverId: z.string().uuid().nullable().optional(),
+})
+
+function validateDriverAssignment(
+  data: { role?: InternalUserRole; driverId?: string | null },
+  ctx: z.RefinementCtx,
+): void {
+  if (data.role === 'driver' && !data.driverId) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['driverId'],
+      message: 'Seleccione el expediente del chofer',
+    })
+  }
+  if (data.role && data.role !== 'driver' && data.driverId) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['driverId'],
+      message: 'Solo las cuentas de conductor pueden vincularse a un chofer',
+    })
+  }
+}
+
+export const createInternalUserSchema = internalUserBaseSchema.extend({
+  password: z.string().min(10).max(128),
+}).strict().superRefine(validateDriverAssignment)
+export type CreateInternalUserPayload = z.infer<typeof createInternalUserSchema>
+
+export const updateInternalUserSchema = internalUserBaseSchema.extend({
+  active: z.boolean(),
+  password: z.string().min(10).max(128).optional(),
+}).partial().strict().superRefine(validateDriverAssignment)
+export type UpdateInternalUserPayload = z.infer<typeof updateInternalUserSchema>
+
+export const internalUserFiltersSchema = z.object({
+  search: z.string().trim().max(100).optional(),
+  role: z.enum(INTERNAL_USER_ROLES).optional(),
+  active: z.enum(['true', 'false']).transform(value => value === 'true').optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+}).strict()
+export type InternalUserFilters = z.infer<typeof internalUserFiltersSchema>
+
+export const internalUserParamsSchema = z.object({ id: z.string().uuid() }).strict()
 
 // ============================================================
 // REALTIME CACHE INVALIDATION
@@ -272,6 +346,40 @@ export const publicBookingSchema = z.object({
 })
 export type PublicBookingPayload = z.infer<typeof publicBookingSchema>
 
+export const RESERVATION_REQUEST_LOCALES = ['es-MX', 'en-US', 'fr-FR', 'de-DE', 'zh-TW', 'zh-CN'] as const
+export type ReservationRequestLocale = (typeof RESERVATION_REQUEST_LOCALES)[number]
+
+// Public website submission. Contact details are mandatory because this flow
+// always sends an acknowledgement and requires a reliable follow-up channel.
+export const publicReservationRequestSchema = z.object({
+  submissionId: z.string().uuid(),
+  passengerName: z.string().trim().min(2).max(100),
+  passengerPhone: z.string().trim().min(7).max(20),
+  passengerEmail: z.string().trim().email().max(254),
+  pickup: z.string().trim().min(3).max(500),
+  dropoff: z.string().trim().min(3).max(500),
+  scheduledAt: z.string().datetime().refine(value => new Date(value).getTime() > Date.now(), {
+    message: 'La fecha y hora deben ser futuras',
+  }),
+  passengers: z.number().int().min(1).max(20),
+  luggage: z.number().int().min(0).max(20),
+  flightNumber: z.string().trim().min(1).max(30).optional(),
+  company: z.string().trim().min(1).max(200).optional(),
+  notes: z.string().trim().min(1).max(1000).optional(),
+  locale: z.enum(RESERVATION_REQUEST_LOCALES).default('es-MX'),
+}).strict()
+export type PublicReservationRequestPayload = z.infer<typeof publicReservationRequestSchema>
+
+export const RESERVATION_REQUEST_STATUSES = ['received', 'in_review', 'converted', 'rejected'] as const
+export type ReservationRequestStatus = (typeof RESERVATION_REQUEST_STATUSES)[number]
+
+export interface PublicReservationRequestResult {
+  id: string
+  folio: string
+  status: ReservationRequestStatus
+  receivedAt: string
+}
+
 // Ops creation — same fields + channel + clientId + internalNotes
 export const createReservationSchema = publicBookingSchema.extend({
   channel: z.enum(RESERVATION_CHANNELS),
@@ -289,6 +397,7 @@ export const createReservationSchema = publicBookingSchema.extend({
   // (itinerary builder) or entered manually by ops. Never set by the public
   // booking form — publicBookingSchema doesn't include it.
   budgetAmount: z.number().min(0).max(999999.99).optional(),
+  pricingAdjustmentReason: z.string().trim().min(3).max(500).optional(),
 }).refine(
   (data) => !data.isMultiDay || !!data.scheduledEndAt,
   { message: 'scheduledEndAt es requerido cuando isMultiDay es true', path: ['scheduledEndAt'] },
@@ -329,6 +438,42 @@ export const createReservationsBulkSchema = z.object({
   })
 })
 export type CreateReservationsBulkPayload = z.infer<typeof createReservationsBulkSchema>
+
+export const quoteTermsAddendumSchema = z.object({
+  inclusions: z.array(z.string().trim().min(1).max(300)).max(20).default([]),
+  exclusions: z.array(z.string().trim().min(1).max(300)).max(20).default([]),
+  additionalCharges: z.string().trim().min(1).max(2000).optional(),
+  cancellationPolicy: z.string().trim().min(1).max(2000).optional(),
+}).strict()
+export type QuoteTermsAddendum = z.infer<typeof quoteTermsAddendumSchema>
+
+export const designReservationRequestSchema = z.object({
+  clientId: z.string().uuid().nullable(),
+  customerName: z.string().trim().min(2).max(200),
+  customerEmail: z.string().trim().email().max(254),
+  customerPhone: z.string().trim().min(7).max(20),
+  customerCompany: z.string().trim().min(1).max(200).nullable().optional(),
+  quoteTermsAddendum: quoteTermsAddendumSchema.optional(),
+  passengers: z.array(itineraryPassengerInputSchema).min(1).max(20),
+  reservations: z.array(bulkReservationSchema).min(1).max(20),
+}).strict().superRefine((data, ctx) => {
+  const keys = new Set(data.passengers.map(passenger => passenger.key))
+  if (keys.size !== data.passengers.length) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['passengers'], message: 'Las claves de pasajeros deben ser únicas' })
+  }
+  data.reservations.forEach((reservation, index) => {
+    if (new Set(reservation.passengerKeys).size !== reservation.passengerKeys.length
+      || reservation.passengerKeys.some(key => !keys.has(key))) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['reservations', index, 'passengerKeys'], message: 'La asignación contiene pasajeros inválidos o duplicados' })
+    }
+  })
+})
+export type DesignReservationRequestPayload = z.infer<typeof designReservationRequestSchema>
+
+export const rejectReservationRequestSchema = z.object({
+  reason: z.string().trim().min(3).max(1000),
+}).strict()
+export type RejectReservationRequestPayload = z.infer<typeof rejectReservationRequestSchema>
 
 export const updateItineraryManifestSchema = z.object({
   passengers: z.array(itineraryPassengerInputSchema).min(1).max(20),
@@ -663,6 +808,17 @@ export interface PassengerServiceTotalView {
 export interface ItineraryView {
   id: string
   folio: string
+  designStatus: ItineraryDesignStatus
+  customer: {
+    clientId: string | null
+    name: string | null
+    email: string | null
+    phone: string | null
+    company: string | null
+    rateGroupId: string | null
+    rateGroupName: string | null
+  }
+  quoteTermsAddendum: QuoteTermsAddendum | null
   createdAt: string
   segmentCount: number
   isMultiSegment: boolean
@@ -697,6 +853,9 @@ export interface ItineraryView {
   }
   segments: ItinerarySegmentView[]
 }
+
+export const ITINERARY_DESIGN_STATUSES = ['in_design', 'quote_sent', 'quote_approved', 'confirmed'] as const
+export type ItineraryDesignStatus = (typeof ITINERARY_DESIGN_STATUSES)[number]
 
 export const SERVICE_NOTE_STATUSES = ['issued', 'cancelled'] as const
 export type ServiceNoteStatus = (typeof SERVICE_NOTE_STATUSES)[number]
@@ -743,7 +902,7 @@ export interface ServiceQuoteView {
   status: ServiceQuoteStatus
   itineraryId: string
   itineraryFolio: string
-  clientId: string
+  clientId: string | null
   clientName: string
   currency: string
   budgetTotal: string
@@ -752,11 +911,20 @@ export interface ServiceQuoteView {
   publishedByName: string
   acceptedAt: string | null
   acceptedByName: string | null
+  acceptanceSource: string | null
+  acceptanceChannel: string | null
+  acceptanceNote: string | null
   cancelledAt: string | null
   cancellationReason: string | null
   lines: ServiceQuoteLineView[]
   deliveries: QuoteDeliveryView[]
 }
+
+export const manualQuoteAcceptanceSchema = z.object({
+  channel: z.enum(['email', 'phone', 'whatsapp', 'in_person', 'other']),
+  note: z.string().trim().min(3).max(1000),
+}).strict()
+export type ManualQuoteAcceptancePayload = z.infer<typeof manualQuoteAcceptanceSchema>
 
 export interface ServiceNoteLineView {
   id: string
@@ -950,6 +1118,32 @@ export const updateTariffRateSchema = z.object({
   amount: z.number().min(0),
 }).strict()
 export type UpdateTariffRatePayload = z.infer<typeof updateTariffRateSchema>
+
+export const quoteTermsTemplateSchema = z.object({
+  inclusions: z.array(z.string().trim().min(1).max(300)).min(1).max(20),
+  exclusions: z.array(z.string().trim().min(1).max(300)).max(20),
+  additionalCharges: z.string().trim().min(1).max(2000).nullable().optional(),
+  cancellationPolicy: z.string().trim().min(1).max(2000).nullable().optional(),
+  taxDisclosure: z.string().trim().min(1).max(1000).nullable().optional(),
+}).strict()
+export type QuoteTermsTemplatePayload = z.infer<typeof quoteTermsTemplateSchema>
+
+export interface QuoteTermsTemplateView extends QuoteTermsTemplatePayload {
+  id: string
+  version: number
+  active: boolean
+  createdAt: string
+  createdByName: string
+}
+
+export interface StandardTariffPreviewCell {
+  vehicleClass: RateVehicleClass
+  serviceType: RateServiceType
+  currency: 'MXN'
+  sourceCount: number
+  currentAmount: string | null
+  calculatedAmount: string
+}
 
 export const OPERATIONAL_NOTE_SEVERITIES = ['info', 'warning', 'urgent'] as const
 export type OperationalNoteSeverity = (typeof OPERATIONAL_NOTE_SEVERITIES)[number]
@@ -1601,6 +1795,9 @@ export const NOTIFICATION_TYPES = [
   'passenger_change_request',
   'client_service_request',
   'service_quote_accepted',
+  'reservation_email_failed',
+  'public_reservation_request',
+  'reservation_request_email_failed',
 ] as const
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number]
 export const NOTIFICATION_STATUSES = ['pending', 'in_progress', 'resolved'] as const
@@ -1632,6 +1829,24 @@ export interface OpsNotification {
   message: string
   data: Record<string, unknown> | null
   reservation: { id: string; folio: string } | null
+  reservationRequest: {
+    id: string
+    folio: string
+    status: ReservationRequestStatus
+    passengerName: string
+    passengerPhone: string
+    passengerEmail: string
+    pickup: string
+    dropoff: string
+    scheduledAt: string
+    passengers: number
+    luggage: number
+    flightNumber: string | null
+    company: string | null
+    notes: string | null
+    locale: ReservationRequestLocale
+    receivedAt: string
+  } | null
   client: { id: string; name: string; commercialName: string | null } | null
   changeRequest: {
     id: string
@@ -1646,6 +1861,59 @@ export interface OpsNotification {
   resolvedBy: { id: string; name: string } | null
   resolutionCode: string | null
   resolutionNote: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export const RESERVATION_EMAIL_DELIVERY_STATUSES = [
+  'queued',
+  'processing',
+  'sent',
+  'failed',
+] as const
+export type ReservationEmailDeliveryStatus = (typeof RESERVATION_EMAIL_DELIVERY_STATUSES)[number]
+
+export const reservationEmailDeliveryParamsSchema = z.object({
+  id: z.string().uuid(),
+}).strict()
+
+export interface ReservationEmailDeliveryView {
+  id: string
+  reservationId: string
+  recipient: string
+  status: ReservationEmailDeliveryStatus
+  attempts: number
+  nextAttemptAt: string
+  lockedAt: string | null
+  lastError: string | null
+  sentAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export const RESERVATION_REQUEST_EMAIL_PURPOSES = [
+  'ops_notification',
+  'passenger_acknowledgement',
+  'rejection_notification',
+] as const
+export type ReservationRequestEmailPurpose = (typeof RESERVATION_REQUEST_EMAIL_PURPOSES)[number]
+
+export const reservationRequestEmailDeliveryParamsSchema = z.object({
+  id: z.string().uuid(),
+  purpose: z.enum(RESERVATION_REQUEST_EMAIL_PURPOSES),
+}).strict()
+
+export interface ReservationRequestEmailDeliveryView {
+  id: string
+  reservationRequestId: string
+  purpose: ReservationRequestEmailPurpose
+  recipient: string
+  status: ReservationEmailDeliveryStatus
+  attempts: number
+  nextAttemptAt: string
+  lockedAt: string | null
+  lastError: string | null
+  sentAt: string | null
   createdAt: string
   updatedAt: string
 }

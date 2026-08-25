@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify'
-import { reportFiltersSchema } from '@divoc/shared-types'
+import { businessDateKey, businessDateTimeToInstant, formatBusinessDate, formatBusinessTime, reportFiltersSchema } from '@divoc/shared-types'
 import { requireRole } from '../middleware/rbac'
 import { isStatusError } from '../lib/errors'
 import {
@@ -15,7 +15,7 @@ import {
 const opsAdmin = requireRole('admin', 'ops')
 
 function toReportFilters(query: { from?: string; to?: string; clientId?: string; driverId?: string; vehicleId?: string; category?: string; status?: string }): ReportFilters {
-  const from = query.from ? new Date(query.from) : (() => { const d = new Date(); d.setDate(1); d.setHours(0, 0, 0, 0); return d })()
+  const from = query.from ? new Date(query.from) : businessDateTimeToInstant(`${businessDateKey().slice(0, 7)}-01`, '00:00')
   const to = query.to ? new Date(query.to) : new Date()
   return {
     from,
@@ -41,8 +41,8 @@ export async function reportRoutes(app: FastifyInstance): Promise<void> {
     if ((request.query as Record<string, string>).format === 'csv') {
       const rows = data.reservations.map(r => ({
         folio: r.folio,
-        fecha: new Date(r.scheduledAt).toLocaleDateString('es-MX'),
-        hora: new Date(r.scheduledAt).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }),
+        fecha: formatBusinessDate(r.scheduledAt),
+        hora: formatBusinessTime(r.scheduledAt),
         pasajero: r.passengerName,
         origen: r.pickup,
         destino: r.dropoff,
@@ -59,7 +59,7 @@ export async function reportRoutes(app: FastifyInstance): Promise<void> {
         metodo_pago: r.service?.paymentMethod ?? '',
       }))
       reply.header('Content-Type', 'text/csv; charset=utf-8')
-      reply.header('Content-Disposition', `attachment; filename="reporte-viajes-${filters.from.toISOString().slice(0, 10)}.csv"`)
+      reply.header('Content-Disposition', `attachment; filename="reporte-viajes-${businessDateKey(filters.from)}.csv"`)
       return reply.send('﻿' + toCSV(rows))
     }
 
@@ -78,17 +78,17 @@ export async function reportRoutes(app: FastifyInstance): Promise<void> {
     if ((request.query as Record<string, string>).format === 'csv') {
       const rows = data.services.map(s => ({
         folio: s.reservation.folio,
-        fecha: new Date(s.reservation.scheduledAt).toLocaleDateString('es-MX'),
+        fecha: formatBusinessDate(s.reservation.scheduledAt),
         cliente: s.reservation.client?.name ?? '',
         chofer: s.reservation.driver?.name ?? '',
         tarifa: Number(s.fare).toFixed(2),
         propina: Number(s.tip).toFixed(2),
         total: Number(s.total).toFixed(2),
         metodo_pago: s.paymentMethod ?? '',
-        fecha_cobro: s.paidAt ? new Date(s.paidAt).toLocaleDateString('es-MX') : '',
+        fecha_cobro: s.paidAt ? formatBusinessDate(s.paidAt) : '',
       }))
       reply.header('Content-Type', 'text/csv; charset=utf-8')
-      reply.header('Content-Disposition', `attachment; filename="reporte-ingresos-${filters.from.toISOString().slice(0, 10)}.csv"`)
+      reply.header('Content-Disposition', `attachment; filename="reporte-ingresos-${businessDateKey(filters.from)}.csv"`)
       return reply.send('﻿' + toCSV(rows))
     }
 

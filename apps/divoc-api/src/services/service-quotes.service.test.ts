@@ -14,6 +14,7 @@ vi.mock('@divoc/db', () => {
       serviceQuote: { findFirst: vi.fn(), findUnique: vi.fn(), findFirstOrThrow: vi.fn() },
       quoteDelivery: { create: vi.fn() },
       notification: { create: vi.fn() },
+      quoteTermsTemplate: { findFirst: vi.fn() },
       user: { findUnique: vi.fn() },
       $transaction: vi.fn(),
     },
@@ -39,6 +40,7 @@ import { Prisma, prisma } from '@divoc/db'
 import { emitDashboardUpdate, emitToOps } from '../realtime/socket'
 import {
   acceptServiceQuoteForClient,
+  acceptServiceQuoteManually,
   getServiceQuotePdf,
   previewServiceQuote,
   publishServiceQuote,
@@ -202,6 +204,7 @@ describe('service-quotes.service', () => {
         },
         auditLog: { create: vi.fn() },
         notification: { create: createNotification },
+        itinerary: { update: vi.fn() },
       }
       return (callback as (tx: unknown) => Promise<unknown>)(tx)
     })
@@ -252,6 +255,44 @@ describe('service-quotes.service', () => {
     expect(emitDashboardUpdate).not.toHaveBeenCalled()
   })
 
+  it('records guest approval without confirming reservation segments', async () => {
+    vi.mocked(prisma.serviceQuote.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.serviceQuote.findUnique).mockResolvedValue({
+      id: 'quote-guest', folio: 'COT-GUEST', status: 'published', itineraryId: 'itin-1',
+      itinerary: { folio: 'ITN-1', customerName: 'Ana' }, clientId: null, currency: 'MXN',
+      budgetTotal: new Prisma.Decimal(1500), version: 1, lines: [{ reservationId: 'res-1' }],
+      validUntil: new Date('2099-08-16T10:00:00Z'), snapshot: quoteSnapshot(),
+    } as never)
+    const updateMany = vi.fn().mockResolvedValue({ count: 1 })
+    const updateItinerary = vi.fn()
+    vi.mocked(prisma.$transaction).mockImplementation(async (callback: unknown) => {
+      const tx = {
+        serviceQuote: {
+          updateMany,
+          findUniqueOrThrow: vi.fn().mockResolvedValue(quoteRow({
+            id: 'quote-guest', clientId: null, client: null, status: 'accepted',
+            acceptedAt: new Date('2026-08-01T12:00:00Z'), acceptedBy: { name: 'Reservaciones' },
+            acceptanceSource: 'ops_manual', acceptanceChannel: 'whatsapp', acceptanceNote: 'Mensaje recibido',
+          })),
+        },
+        itinerary: { update: updateItinerary },
+        auditLog: { create: vi.fn() },
+        notification: { create: vi.fn().mockResolvedValue({ id: 'notification-1' }) },
+      }
+      return (callback as (tx: unknown) => Promise<unknown>)(tx)
+    })
+
+    const quote = await acceptServiceQuoteManually(
+      'quote-guest', { channel: 'whatsapp', note: 'Mensaje recibido' }, 'user-1', null,
+    )
+
+    expect(quote.status).toBe('accepted')
+    expect(updateItinerary).toHaveBeenCalledWith({ where: { id: 'itin-1' }, data: { designStatus: 'quote_approved' } })
+    expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.not.objectContaining({ status: 'confirmed' }),
+    }))
+  })
+
   it('returns the exact stored artifact for subsequent downloads', async () => {
     vi.mocked(prisma.serviceQuote.findUnique).mockResolvedValue({
       id: 'quote-1',
@@ -297,6 +338,7 @@ describe('service-quotes.service', () => {
       const tx = {
         quoteDelivery: { update: vi.fn() },
         auditLog: { create: vi.fn() },
+        itinerary: { update: vi.fn() },
         serviceQuote: { findUniqueOrThrow: vi.fn().mockResolvedValue(quoteRow()) },
       }
       return (callback as (tx: unknown) => Promise<unknown>)(tx)
@@ -333,6 +375,7 @@ describe('service-quotes.service', () => {
       const tx = {
         quoteDelivery: { update: vi.fn() },
         auditLog: { create: vi.fn() },
+        itinerary: { update: vi.fn() },
         serviceQuote: { findUniqueOrThrow: vi.fn().mockResolvedValue(quoteRow()) },
       }
       return (callback as (tx: unknown) => Promise<unknown>)(tx)

@@ -49,6 +49,12 @@ Leyenda: **R** requerida; **C** condicional; **O** opcional/default; **UNUSED** 
 |---|---|---|---|
 | `QUOTE_EMAIL_FROM`, `EMAIL_FROM` | O | remitente | prod compose `77-78`; quote service `647` |
 | `EMAIL_PROVIDER` | C | `resend` o `sendgrid` | prod compose `79`; quote service `648-686` |
+| `RESERVATION_EMAIL_WORKER_ENABLED` | R | activa la cola de avisos de reservaciones web; `false` solo para rollback | prod compose; reservation email worker |
+| `M365_TENANT_ID`, `M365_CLIENT_ID` | C | identidad de la aplicación de Microsoft Entra usada por Graph | reservation email worker |
+| `M365_CLIENT_CERTIFICATE_PATH` | C, secreto | ruta dentro del API al PEM con certificado y llave privada | `/run/secrets/m365_graph_certificate` en producción |
+| `M365_CLIENT_CERTIFICATE_HOST_PATH` | C, secreto | archivo PEM del host montado como secreto de Docker | default `/opt/divoc/secrets/m365-graph.pem` |
+| `RESERVATION_EMAIL_FROM`, `RESERVATIONS_OPS_EMAIL`, `RESERVATION_NOTIFICATION_TO` | R | emisor, audiencia de divoc-ops y destinatario operativo (`RESERVATION_NOTIFICATION_TO` queda como alias compatible) | defaults: `reservaciones@cdivoc.com` |
+| `RESERVATION_EMAIL_TIME_ZONE` | O | zona IANA usada en el mensaje | default `America/Ciudad_Juarez` |
 | `RESEND_API_KEY`, `SENDGRID_API_KEY` | C, secretos | API del proveedor seleccionado | prod compose `80-81`; quote service `649-675` |
 | `QUOTE_ISSUER_LEGAL_NAME` | C contractual | identidad del emisor | prod compose/example; quote service `239` |
 | `QUOTE_ISSUER_COMMERCIAL_NAME` | O | identidad comercial | prod compose/example; quote service `240` |

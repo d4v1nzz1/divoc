@@ -1,0 +1,407 @@
+import { useEffect, useMemo, useState, type FormEvent, type MouseEvent } from 'react'
+import { createPortal } from 'react-dom'
+import {
+  CheckCircle2,
+  Loader2,
+  Pencil,
+  Plus,
+  Search,
+  UserRoundCog,
+  UsersRound,
+  X,
+} from 'lucide-react'
+import {
+  createInternalUserSchema,
+  updateInternalUserSchema,
+  type InternalUserRole,
+} from '@divoc/shared-types'
+import { api } from '@/lib/api'
+import type { DriverSummary, InternalUser } from '@/types'
+
+type Props = {
+  open: boolean
+  currentUserId: string
+  onClose: () => void
+}
+
+type FormState = {
+  name: string
+  email: string
+  role: InternalUserRole
+  driverId: string
+  password: string
+  active: boolean
+}
+
+const EMPTY_FORM: FormState = {
+  name: '',
+  email: '',
+  role: 'ops',
+  driverId: '',
+  password: '',
+  active: true,
+}
+
+const ROLE_LABELS: Record<InternalUserRole, string> = {
+  admin: 'Administración',
+  ops: 'Operaciones',
+  driver: 'Conductor',
+}
+
+const fieldClass = 'mt-1.5 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-divoc-ink outline-none transition focus:border-divoc-navy focus:ring-2 focus:ring-divoc-navy/20'
+
+function dateLabel(value: string | null): string {
+  if (!value) return 'Nunca'
+  return new Intl.DateTimeFormat('es-MX', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
+}
+
+export default function TalentModal({ open, currentUserId, onClose }: Props) {
+  const [users, setUsers] = useState<InternalUser[]>([])
+  const [drivers, setDrivers] = useState<DriverSummary[]>([])
+  const [loading, setLoading] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
+  const [search, setSearch] = useState('')
+  const [roleFilter, setRoleFilter] = useState<'all' | InternalUserRole>('all')
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [form, setForm] = useState<FormState>(EMPTY_FORM)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+
+  async function loadData() {
+    setLoading(true)
+    setError('')
+    try {
+      const [userResult, driverResult] = await Promise.all([
+        api.internalUsers.list({ limit: 100 }),
+        api.drivers.list({ limit: 100 }),
+      ])
+      setUsers(userResult.data)
+      setDrivers(driverResult.data)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo cargar Talento')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    if (!open) return
+    void loadData()
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [open, onClose])
+
+  const filteredUsers = useMemo(() => {
+    const term = search.trim().toLocaleLowerCase('es-MX')
+    return users.filter(user => {
+      if (roleFilter !== 'all' && user.role !== roleFilter) return false
+      if (!term) return true
+      return [user.name, user.email, user.driver?.name ?? '']
+        .some(value => value.toLocaleLowerCase('es-MX').includes(term))
+    })
+  }, [users, search, roleFilter])
+
+  const availableDrivers = useMemo(() => {
+    const assigned = new Set(users.filter(user => user.id !== editingId).map(user => user.driverId).filter(Boolean))
+    return drivers.filter(driver => driver.status !== 'inactive' && !assigned.has(driver.id))
+  }, [drivers, users, editingId])
+
+  function startCreate() {
+    setEditingId(null)
+    setForm(EMPTY_FORM)
+    setFieldErrors({})
+    setError('')
+    setSuccess('')
+  }
+
+  function startEdit(user: InternalUser) {
+    setEditingId(user.id)
+    setForm({
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      driverId: user.driverId ?? '',
+      password: '',
+      active: user.active,
+    })
+    setFieldErrors({})
+    setError('')
+    setSuccess('')
+  }
+
+  function setField<K extends keyof FormState>(field: K, value: FormState[K]) {
+    setForm(current => ({
+      ...current,
+      [field]: value,
+      ...(field === 'role' && value !== 'driver' ? { driverId: '' } : {}),
+    }))
+    setFieldErrors(current => ({ ...current, [field]: '' }))
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    setError('')
+    setSuccess('')
+
+    const payload = {
+      name: form.name,
+      email: form.email,
+      role: form.role,
+      driverId: form.role === 'driver' ? form.driverId || null : null,
+      ...(editingId ? { active: form.active } : { password: form.password }),
+      ...(editingId && form.password ? { password: form.password } : {}),
+    }
+    const parsed = editingId
+      ? updateInternalUserSchema.safeParse(payload)
+      : createInternalUserSchema.safeParse(payload)
+    if (!parsed.success) {
+      const errors = parsed.error.flatten().fieldErrors
+      setFieldErrors(Object.fromEntries(
+        Object.entries(errors).map(([field, messages]) => [field, messages?.[0] ?? 'Dato inválido']),
+      ))
+      return
+    }
+
+    setSaving(true)
+    try {
+      if (editingId) {
+        await api.internalUsers.update(editingId, parsed.data)
+        setSuccess('Cuenta actualizada. Si cambió el acceso, deberá iniciar sesión nuevamente.')
+      } else {
+        await api.internalUsers.create(parsed.data)
+        setSuccess('Cuenta creada correctamente.')
+        setForm(EMPTY_FORM)
+      }
+      await loadData()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo guardar la cuenta')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function toggleActive(user: InternalUser) {
+    setError('')
+    setSuccess('')
+    try {
+      await api.internalUsers.update(user.id, { active: !user.active })
+      setSuccess(user.active ? 'Cuenta desactivada y renovación de sesiones revocada.' : 'Cuenta reactivada.')
+      if (editingId === user.id) setForm(current => ({ ...current, active: !user.active }))
+      await loadData()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo cambiar el acceso')
+    }
+  }
+
+  function backdropClick(event: MouseEvent<HTMLDivElement>) {
+    if (event.target === event.currentTarget) onClose()
+  }
+
+  if (!open) return null
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-divoc-navy/55 p-3 backdrop-blur-sm sm:p-6"
+      onMouseDown={backdropClick}
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="talent-title"
+        className="flex max-h-[94vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-slate-50 shadow-2xl"
+      >
+        <header className="flex items-start gap-4 border-b border-slate-200 bg-white px-5 py-4 sm:px-6">
+          <span className="rounded-xl bg-divoc-sand p-2.5 text-divoc-navy">
+            <UsersRound className="h-5 w-5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 id="talent-title" className="font-display text-xl font-bold text-divoc-navy">Talento</h2>
+            <p className="mt-0.5 text-sm text-slate-500">Asigne cuentas y gestione la rotación del personal administrativo, operativo y conductor.</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar Talento"
+            className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-divoc-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-divoc-navy"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </header>
+
+        <div className="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[1.35fr_0.9fr] lg:overflow-hidden">
+          <div className="min-h-0 border-b border-slate-200 p-5 lg:overflow-y-auto lg:border-b-0 lg:border-r sm:p-6">
+            <div className="mb-4 flex flex-col gap-3 sm:flex-row">
+              <label className="relative flex-1">
+                <span className="sr-only">Buscar personal</span>
+                <Search className="absolute left-3 top-3.5 h-4 w-4 text-slate-400" />
+                <input
+                  value={search}
+                  onChange={event => setSearch(event.target.value)}
+                  placeholder="Buscar por nombre o correo"
+                  className="min-h-11 w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-divoc-navy focus:ring-2 focus:ring-divoc-navy/20"
+                />
+              </label>
+              <select
+                aria-label="Filtrar por rol"
+                value={roleFilter}
+                onChange={event => setRoleFilter(event.target.value as typeof roleFilter)}
+                className="min-h-11 rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-divoc-navy focus:ring-2 focus:ring-divoc-navy/20"
+              >
+                <option value="all">Todos los roles</option>
+                <option value="admin">Administración</option>
+                <option value="ops">Operaciones</option>
+                <option value="driver">Conductores</option>
+              </select>
+              <button
+                type="button"
+                onClick={startCreate}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-divoc-gold px-4 text-sm font-semibold text-divoc-navy transition hover:opacity-90"
+              >
+                <Plus className="h-4 w-4" /> Nueva cuenta
+              </button>
+            </div>
+
+            {loading && users.length === 0 ? (
+              <div className="flex min-h-56 items-center justify-center gap-2 text-sm text-slate-500" role="status">
+                <Loader2 className="h-5 w-5 animate-spin" /> Cargando personal…
+              </div>
+            ) : filteredUsers.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
+                <UserRoundCog className="mx-auto h-8 w-8 text-slate-400" />
+                <p className="mt-3 text-sm font-semibold text-divoc-navy">No hay cuentas que coincidan</p>
+                <p className="mt-1 text-xs text-slate-500">Cambie los filtros o registre una nueva cuenta.</p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {filteredUsers.map(user => (
+                  <article key={user.id} className={`rounded-2xl border bg-white p-4 transition ${editingId === user.id ? 'border-divoc-gold shadow-sm' : 'border-slate-200'}`}>
+                    <div className="flex flex-wrap items-start gap-3">
+                      <span className={`mt-0.5 h-2.5 w-2.5 rounded-full ${user.active ? 'bg-emerald-500' : 'bg-slate-300'}`} aria-hidden="true" />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="truncate text-sm font-semibold text-divoc-navy">{user.name}</h3>
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">{ROLE_LABELS[user.role]}</span>
+                          {!user.active && <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700">Sin acceso</span>}
+                        </div>
+                        <p className="mt-1 truncate text-xs text-slate-500">{user.email}</p>
+                        {user.driver && <p className="mt-1 text-xs text-slate-500">Expediente: {user.driver.name} · Lic. {user.driver.license}</p>}
+                        <p className="mt-1 text-[11px] text-slate-400">Último acceso: {dateLabel(user.lastLogin)}</p>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => startEdit(user)}
+                          className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-divoc-navy"
+                          aria-label={`Editar cuenta de ${user.name}`}
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void toggleActive(user)}
+                          disabled={user.id === currentUserId}
+                          className={`min-h-9 rounded-lg px-3 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${user.active ? 'border border-red-200 text-red-700 hover:bg-red-50' : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'}`}
+                          title={user.id === currentUserId ? 'No puede desactivar su propia cuenta' : undefined}
+                        >
+                          {user.active ? 'Desactivar' : 'Reactivar'}
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <aside className="bg-white p-5 lg:overflow-y-auto sm:p-6">
+            <div className="mb-5">
+              <p className="text-xs font-bold uppercase tracking-widest text-divoc-gold">{editingId ? 'Asignación vigente' : 'Alta de acceso'}</p>
+              <h3 className="mt-1 font-display text-lg font-bold text-divoc-navy">{editingId ? 'Editar cuenta' : 'Nueva cuenta'}</h3>
+              <p className="mt-1 text-xs text-slate-500">{editingId ? 'Puede reasignar el rol, renovar la contraseña o retirar el acceso.' : 'La contraseña temporal debe entregarse por un canal seguro.'}</p>
+            </div>
+
+            {(error || success) && (
+              <div role={error ? 'alert' : 'status'} className={`mb-4 rounded-xl border px-3 py-2.5 text-sm ${error ? 'border-red-200 bg-red-50 text-red-800' : 'border-emerald-200 bg-emerald-50 text-emerald-800'}`}>
+                {error || <span className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4" />{success}</span>}
+              </div>
+            )}
+
+            <form onSubmit={submit} noValidate className="space-y-4">
+              <label className="block text-xs font-semibold text-slate-600">
+                Nombre completo
+                <input value={form.name} onChange={event => setField('name', event.target.value)} className={fieldClass} autoComplete="name" />
+                {fieldErrors.name && <span className="mt-1 block text-xs text-red-600">{fieldErrors.name}</span>}
+              </label>
+              <label className="block text-xs font-semibold text-slate-600">
+                Correo de acceso
+                <input type="email" value={form.email} onChange={event => setField('email', event.target.value)} className={fieldClass} autoComplete="email" />
+                {fieldErrors.email && <span className="mt-1 block text-xs text-red-600">{fieldErrors.email}</span>}
+              </label>
+              <label className="block text-xs font-semibold text-slate-600">
+                Rol
+                <select value={form.role} onChange={event => setField('role', event.target.value as InternalUserRole)} className={fieldClass}>
+                  <option value="admin">Administración</option>
+                  <option value="ops">Operaciones</option>
+                  <option value="driver">Conductor</option>
+                </select>
+                {fieldErrors.role && <span className="mt-1 block text-xs text-red-600">{fieldErrors.role}</span>}
+              </label>
+              {form.role === 'driver' && (
+                <label className="block text-xs font-semibold text-slate-600">
+                  Expediente de chofer
+                  <select value={form.driverId} onChange={event => setField('driverId', event.target.value)} className={fieldClass}>
+                    <option value="">Seleccione un chofer</option>
+                    {availableDrivers.map(driver => <option key={driver.id} value={driver.id}>{driver.name} · {driver.license}</option>)}
+                  </select>
+                  {fieldErrors.driverId && <span className="mt-1 block text-xs text-red-600">{fieldErrors.driverId}</span>}
+                </label>
+              )}
+              <label className="block text-xs font-semibold text-slate-600">
+                {editingId ? 'Nueva contraseña (opcional)' : 'Contraseña temporal'}
+                <input
+                  type="password"
+                  value={form.password}
+                  onChange={event => setField('password', event.target.value)}
+                  className={fieldClass}
+                  autoComplete="new-password"
+                  placeholder={editingId ? 'Dejar en blanco para conservarla' : 'Mínimo 10 caracteres'}
+                />
+                {fieldErrors.password && <span className="mt-1 block text-xs text-red-600">{fieldErrors.password}</span>}
+              </label>
+              {editingId && (
+                <label className="flex items-center gap-3 rounded-xl border border-slate-200 p-3 text-sm text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={form.active}
+                    disabled={editingId === currentUserId}
+                    onChange={event => setField('active', event.target.checked)}
+                    className="h-4 w-4 rounded border-slate-300 text-divoc-navy focus:ring-divoc-navy"
+                  />
+                  <span><strong className="block text-divoc-navy">Acceso activo</strong><span className="text-xs text-slate-500">Al desactivar se revocará la renovación de sus sesiones.</span></span>
+                </label>
+              )}
+              <div className="flex gap-2 pt-2">
+                {editingId && (
+                  <button type="button" onClick={startCreate} className="min-h-11 rounded-xl border border-slate-300 px-4 text-sm font-semibold text-slate-600 hover:bg-slate-50">Cancelar</button>
+                )}
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-divoc-navy px-4 text-sm font-semibold text-white transition hover:bg-divoc-navy-3 disabled:opacity-60"
+                >
+                  {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+                  {editingId ? 'Guardar cambios' : 'Crear cuenta'}
+                </button>
+              </div>
+            </form>
+          </aside>
+        </div>
+      </section>
+    </div>,
+    document.body,
+  )
+}

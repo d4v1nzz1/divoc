@@ -9,6 +9,7 @@ import type {
   MergePreviewView,
   VehicleSummary,
 } from '@/types'
+import { businessDateKey, businessDateTimeToInstant, businessTimeValue } from '@divoc/shared-types'
 
 interface CandidateStop {
   id: string
@@ -65,8 +66,13 @@ interface PairSettings {
 }
 
 function localDateTime(value: string): string {
-  const date = new Date(value)
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+  return `${businessDateKey(value)}T${businessTimeValue(value)}`
+}
+
+function businessInstant(value: string): string {
+  const [date, time] = value.split('T')
+  if (!date || !time) throw new RangeError('Fecha y hora incompletas')
+  return businessDateTimeToInstant(date, time).toISOString()
 }
 
 function toNumber(value: number | string | null): number | null {
@@ -249,7 +255,7 @@ export default function MergeWizard({
         stops: config.stops.map(stop => ({
           key: stop.key,
           address: stop.address,
-          plannedAt: new Date(stop.plannedAt).toISOString(),
+          plannedAt: stop.plannedAt,
           lat: stop.lat,
           lng: stop.lng,
         })),
@@ -391,11 +397,12 @@ export default function MergeWizard({
                               onChange={event => updateSetting(target.id, {
                                 stops: config.stops.map(item => item.key === stop.key ? { ...item, address: event.target.value } : item),
                               })} />
-                            <input type="datetime-local" className="rounded-lg border border-line-control px-2 py-1.5 text-sm"
+                            <label className="text-xs text-content-secondary md:col-start-3">Hora de Ciudad Juárez</label>
+                            <input type="datetime-local" className="rounded-lg border border-line-control px-2 py-1.5 text-sm md:col-start-3"
                               value={localDateTime(stop.plannedAt)}
                               onChange={event => updateSetting(target.id, {
                                 stops: config.stops.map(item => item.key === stop.key
-                                  ? { ...item, plannedAt: new Date(event.target.value).toISOString() }
+                                  ? { ...item, plannedAt: businessInstant(event.target.value) }
                                   : item),
                               })} />
                           </div>

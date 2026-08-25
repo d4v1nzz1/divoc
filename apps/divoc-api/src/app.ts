@@ -37,6 +37,9 @@ import { exportRoutes } from './routes/exports'
 import { backupRoutes } from './routes/backups'
 import { notificationRoutes } from './routes/notifications'
 import { routeMonitoringRoutes } from './routes/route-monitoring'
+import { internalUserRoutes } from './routes/internal-users'
+import { reservationRequestRoutes } from './routes/reservation-requests'
+import { quoteTermsRoutes } from './routes/quote-terms'
 import { isStatusError } from './lib/errors'
 import { publishSuccessfulMutation } from './realtime/mutation-events'
 
@@ -150,6 +153,8 @@ export async function buildApp(): Promise<FastifyInstance> {
 
   await app.register(authRoutes)
   await app.register(reservationRoutes)
+  await app.register(reservationRequestRoutes)
+  await app.register(quoteTermsRoutes)
   await app.register(vehicleRoutes)
   await app.register(driverRoutes)
   await app.register(clientRoutes)
@@ -176,6 +181,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(backupRoutes)
   await app.register(notificationRoutes)
   await app.register(routeMonitoringRoutes)
+  await app.register(internalUserRoutes)
 
   return app
 }

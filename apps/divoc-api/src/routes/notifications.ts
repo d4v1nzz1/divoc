@@ -11,13 +11,13 @@ export async function notificationRoutes(app: FastifyInstance): Promise<void> {
     if (!parsed.success) {
       return reply.status(400).send({ error: 'Invalid filters', details: parsed.error.flatten() })
     }
-    return reply.send(await svc.listNotifications(parsed.data))
+    return reply.send(await svc.listNotifications(parsed.data, request.user))
   })
 
   app.patch('/api/notifications/:id/claim', { preHandler: opsAdmin }, async (request, reply) => {
     const { id } = request.params as { id: string }
     return reply.send({
-      notification: await svc.claimNotification(id, request.user.sub, request.ip ?? null),
+      notification: await svc.claimNotification(id, request.user.sub, request.ip ?? null, request.user),
     })
   })
 
@@ -29,6 +29,7 @@ export async function notificationRoutes(app: FastifyInstance): Promise<void> {
         request.user.sub,
         request.user.role,
         request.ip ?? null,
+        request.user,
       ),
     })
   })
@@ -46,6 +47,7 @@ export async function notificationRoutes(app: FastifyInstance): Promise<void> {
         request.user.sub,
         request.user.role,
         request.ip ?? null,
+        request.user,
       ),
     })
   })

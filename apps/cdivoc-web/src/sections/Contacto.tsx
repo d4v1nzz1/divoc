@@ -13,7 +13,7 @@ const CONTACT_ITEMS = [
   { icon: Clock, label: 'Disponibilidad', value: 'Servicio 24 horas\nLos 365 días del año', href: undefined },
 ]
 
-const INPUT_BASE = 'w-full bg-white border rounded-xl px-4 py-3 text-divoc-navy placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-focus focus:ring-offset-2 focus:border-focus transition'
+const INPUT_BASE = 'w-full bg-white border rounded-cdivoc-input px-4 py-3.5 text-content placeholder-content-secondary text-cdivoc-body-sm focus:outline-none focus:ring-2 focus:ring-focus focus:ring-offset-2 focus:border-focus transition'
 /**
  * SC 1.4.11 asks 3:1 of the visual boundary of a control. `slate-300` gave
  * 1.48:1 and its `slate-400` hover 2.56:1 — both fail. `line-control` (#64748B)
@@ -94,20 +94,16 @@ export default function Contacto() {
   }
 
   return (
-    <section id="contacto" className="bg-slate-50">
-      <div className="max-w-7xl mx-auto px-6 lg:px-8 py-24">
+    <section id="contacto" className="bg-divoc-sand">
+      <div className="max-w-cdivoc-page mx-auto px-6 lg:px-8 py-cdivoc-section lg:py-cdivoc-section-lg">
 
-        <div className="text-center max-w-2xl mx-auto mb-16">
-          <div className="flex items-center justify-center gap-3 mb-6">
-            <span className="w-[3px] h-5 bg-divoc-gold rounded-full shrink-0" />
-            <p className="text-xs font-bold uppercase tracking-widest text-content-accent">{t('Contáctenos')}</p>
-            <span className="w-[3px] h-5 bg-divoc-gold rounded-full shrink-0" />
-          </div>
-          <h2 className="font-display text-4xl md:text-5xl font-bold text-divoc-navy leading-tight">
+        <div className="max-w-2xl mb-16">
+          <p className="text-cdivoc-caption font-semibold uppercase text-content-accent mb-5">{t('Contáctenos')}</p>
+          <h2 className="text-cdivoc-display-xs md:text-cdivoc-display-sm text-content text-balance">
             {t('Estamos para')}{' '}
-            <span className="gold-gradient-text">{t('servirle')}</span>
+            <span className="text-content-accent">{t('servirle')}</span>
           </h2>
-          <p className="mt-5 text-slate-500 leading-relaxed">
+          <p className="mt-6 text-cdivoc-body text-content-secondary-on-tint">
             {t('¿Tiene preguntas o necesita información adicional? Con gusto le atendemos.')}
           </p>
         </div>
@@ -119,18 +115,18 @@ export default function Contacto() {
             {CONTACT_ITEMS.map(item => {
               const Icon = item.icon
               const card = (
-                <div className="bg-white border border-slate-200 rounded-xl p-5 flex items-start gap-4 hover:border-divoc-gold/40 hover:shadow-lux transition-all duration-300">
-                  <div className="w-10 h-10 rounded-xl bg-divoc-gold/10 flex items-center justify-center shrink-0">
+                <div className="bg-white rounded-cdivoc-card p-6 flex items-start gap-4 h-full">
+                  <div className="w-11 h-11 rounded-cdivoc-badge bg-divoc-gold/15 flex items-center justify-center shrink-0">
                     <Icon className="w-5 h-5 text-divoc-gold" />
                   </div>
                   <div>
-                    <p className="text-xs font-bold uppercase tracking-widest text-slate-500 mb-1">{t(item.label)}</p>
-                    <p className="text-divoc-navy text-sm font-medium leading-relaxed whitespace-pre-line">{t(item.value)}</p>
+                    <p className="text-cdivoc-caption font-semibold uppercase text-content-secondary mb-1.5">{t(item.label)}</p>
+                    <p className="text-content text-cdivoc-body-sm font-medium leading-relaxed whitespace-pre-line">{t(item.value)}</p>
                   </div>
                 </div>
               )
               return item.href ? (
-                <a key={item.label} href={item.href} className="block rounded-xl">
+                <a key={item.label} href={item.href} className="block rounded-cdivoc-card">
                   {card}
                 </a>
               ) : (
@@ -140,32 +136,29 @@ export default function Contacto() {
           </div>
 
           {/* Contact form */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-8">
+          <div className="bg-white rounded-cdivoc-card p-8">
             {status === 'success' ? (
               <div className="h-full flex flex-col items-center justify-center text-center py-8">
-                <div className="w-16 h-16 rounded-full bg-divoc-gold/10 border border-divoc-gold/20 flex items-center justify-center mb-4">
+                <div className="w-16 h-16 rounded-full bg-divoc-gold/15 flex items-center justify-center mb-5">
                   <CheckCircle2 className="w-8 h-8 text-divoc-gold" />
                 </div>
-                <h3 className="font-display font-semibold text-divoc-navy text-xl mb-2">{t('¡Mensaje enviado!')}</h3>
-                <p className="text-slate-500 text-sm leading-relaxed max-w-xs mb-6">
+                <h3 className="text-cdivoc-subheading font-semibold text-content mb-2">{t('¡Mensaje enviado!')}</h3>
+                <p className="text-content-secondary text-cdivoc-body-sm leading-relaxed max-w-xs mb-6">
                   {t('Le responderemos a la brevedad posible a su correo electrónico.')}
                 </p>
                 <button
                   onClick={() => { setStatus('idle'); setName(''); setEmail(''); setMessage(''); setErrors({}) }}
-                  className="text-sm text-content-accent hover:text-divoc-navy transition underline underline-offset-4 rounded-sm"
+                  className="text-cdivoc-body-sm text-content-accent hover:text-content transition underline underline-offset-4 rounded-sm"
                 >
                   {t('Enviar otro mensaje')}
                 </button>
               </div>
             ) : (
               <form onSubmit={handleSubmit} noValidate className="space-y-5">
-                <div className="flex items-center gap-3 mb-6">
-                  <span className="w-[3px] h-4 bg-divoc-gold rounded-full shrink-0" />
-                  <h3 className="font-display font-semibold text-divoc-navy text-lg">{t('Envíenos un mensaje')}</h3>
-                </div>
+                <h3 className="text-cdivoc-subheading font-semibold text-content mb-6">{t('Envíenos un mensaje')}</h3>
 
                 <div>
-                  <label htmlFor="contacto-nombre" className="block text-sm font-medium text-slate-700 mb-1.5">
+                  <label htmlFor="contacto-nombre" className="block text-cdivoc-body-sm font-medium text-content mb-2">
                     {t('Nombre')} <span className="text-content-accent">*</span>
                   </label>
                   <input
@@ -182,12 +175,12 @@ export default function Contacto() {
                     className={`${INPUT_BASE} ${errors.name ? INPUT_ERR : INPUT_OK}`}
                   />
                   {errors.name && (
-                    <p id="contacto-nombre-error" role="alert" className="mt-1.5 text-xs text-status-danger">{t(errors.name)}</p>
+                    <p id="contacto-nombre-error" role="alert" className="mt-2 text-cdivoc-body-sm text-status-danger">{t(errors.name)}</p>
                   )}
                 </div>
 
                 <div>
-                  <label htmlFor="contacto-email" className="block text-sm font-medium text-slate-700 mb-1.5">
+                  <label htmlFor="contacto-email" className="block text-cdivoc-body-sm font-medium text-content mb-2">
                     {t('Correo electrónico')} <span className="text-content-accent">*</span>
                   </label>
                   <input
@@ -204,12 +197,12 @@ export default function Contacto() {
                     className={`${INPUT_BASE} ${errors.email ? INPUT_ERR : INPUT_OK}`}
                   />
                   {errors.email && (
-                    <p id="contacto-email-error" role="alert" className="mt-1.5 text-xs text-status-danger">{t(errors.email)}</p>
+                    <p id="contacto-email-error" role="alert" className="mt-2 text-cdivoc-body-sm text-status-danger">{t(errors.email)}</p>
                   )}
                 </div>
 
                 <div>
-                  <label htmlFor="contacto-mensaje" className="block text-sm font-medium text-slate-700 mb-1.5">
+                  <label htmlFor="contacto-mensaje" className="block text-cdivoc-body-sm font-medium text-content mb-2">
                     {t('Mensaje')} <span className="text-content-accent">*</span>
                   </label>
                   <textarea
@@ -226,18 +219,18 @@ export default function Contacto() {
                     className={`${INPUT_BASE} resize-none ${errors.message ? INPUT_ERR : INPUT_OK}`}
                   />
                   {errors.message && (
-                    <p id="contacto-mensaje-error" role="alert" className="mt-1.5 text-xs text-status-danger">{t(errors.message)}</p>
+                    <p id="contacto-mensaje-error" role="alert" className="mt-2 text-cdivoc-body-sm text-status-danger">{t(errors.message)}</p>
                   )}
                 </div>
 
                 {status === 'error' && (
-                  <p role="alert" className="text-sm text-status-danger">{errorMsg}</p>
+                  <p role="alert" className="text-cdivoc-body-sm text-status-danger">{errorMsg}</p>
                 )}
 
                 <button
                   type="submit"
                   disabled={status === 'loading'}
-                  className="w-full py-3.5 rounded-xl bg-divoc-navy text-white font-bold text-sm uppercase tracking-wide
+                  className="w-full py-3.5 rounded-cdivoc-btn bg-divoc-navy text-white font-semibold text-cdivoc-body-sm
                              hover:bg-divoc-navy-2 transition disabled:opacity-50 disabled:cursor-not-allowed
                              flex items-center justify-center gap-2"
                 >

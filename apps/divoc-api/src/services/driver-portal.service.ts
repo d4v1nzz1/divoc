@@ -1,4 +1,5 @@
 import { prisma, Prisma } from '@divoc/db'
+import { addBusinessDateDays, businessDateKey, businessDateTimeToInstant } from '@divoc/shared-types'
 import { createReservationEvent } from './reservation-events.service'
 import { attachWaitingTimeState, attachWaitingTimeStateToMany } from './waiting-time.service'
 import { emitDashboardUpdate, emitToOps, emitToPassenger } from '../realtime/socket'
@@ -31,9 +32,9 @@ export async function getMyTrips(userId: string) {
   if (!user?.driverId) return []
 
   const now = new Date()
-  const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  const sevenDaysOut = new Date(startOfDay)
-  sevenDaysOut.setDate(sevenDaysOut.getDate() + 7)
+  const todayKey = businessDateKey(now)
+  const startOfDay = businessDateTimeToInstant(todayKey, '00:00')
+  const sevenDaysOut = businessDateTimeToInstant(addBusinessDateDays(todayKey, 7), '00:00')
 
   const trips = await prisma.reservation.findMany({
     where: {

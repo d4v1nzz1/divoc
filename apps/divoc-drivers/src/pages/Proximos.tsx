@@ -5,22 +5,18 @@ import TripCard from '@/components/TripCard'
 import type { Trip } from '@/types'
 import { useRealtimeRefresh } from '@divoc/realtime-client'
 import { useDriverConnectionState } from '@/hooks/useDriverConnectionState'
+import { addBusinessDateDays, businessDateKey, formatBusinessDate } from '@divoc/shared-types'
 
 function formatDay(iso: string) {
-  const d = new Date(iso)
-  const now = new Date()
-  const tomorrow = new Date(now)
-  tomorrow.setDate(tomorrow.getDate() + 1)
-
-  if (d.toDateString() === now.toDateString()) return 'Hoy'
-  if (d.toDateString() === tomorrow.toDateString()) return 'Mañana'
-  return d.toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'short' })
+  const day = businessDateKey(iso)
+  const today = businessDateKey()
+  if (day === today) return 'Hoy'
+  if (day === addBusinessDateDays(today, 1)) return 'Mañana'
+  return formatBusinessDate(iso, 'es-MX', { weekday: 'long', day: 'numeric', month: 'short' })
 }
 
 function isToday(iso: string) {
-  const d = new Date(iso)
-  const now = new Date()
-  return d.toDateString() === now.toDateString()
+  return businessDateKey(iso) === businessDateKey()
 }
 
 export default function Proximos() {

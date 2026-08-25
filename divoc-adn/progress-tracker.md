@@ -28,6 +28,14 @@ Cuando estén listos (solo falta #2 y completar #4) → deploy Hetzner (2-4 hrs)
 
 ## Completed
 
+- [x] Día operativo canónico y confirmación SOL → RSV (2026-08-25)
+  - `America/Ciudad_Juarez` centralizado para captura, rangos, clasificación y presentación; FdH 00:00–04:59, Matutino 05:00–11:59 y Vespertino 12:00–23:59.
+  - Centro de Control y agenda de Reservaciones muestran las tres secciones y KPIs; FdH conserva el recargo de 15%.
+  - Confirmación atómica por itinerario exige la cotización vigente aceptada, confirma todos los tramos y cambia sus folios SOL a RSV; la acción individual delega al mismo flujo.
+  - Migraciones `20260825180000_migrate_reservation_folios_sol_rsv` y `20260825183000_repair_confirmed_itinerary_status` aplicadas: 47 folios migrados, cero `DIV-*` restantes, encabezados confirmados reparados y auditoría por registro.
+  - Verificación real: `RSV-202608-000045`, 2026-08-25 21:00 de Ciudad Juárez, aparece en `afternoonTrips` del día operativo 2026-08-25.
+  - Calidad: 421 pruebas API aprobadas, typecheck de 11 proyectos y build completo del monorepo aprobados.
+
 - [x] All `divoc-adn/` context files written and aligned to DIVOC specs (2026-05-22)
 - [x] `docs/` and `config/` cleaned up - merged into `divoc-adn/`, orphans deleted
 - [x] `context/` renamed to `divoc-adn/` - single source of truth

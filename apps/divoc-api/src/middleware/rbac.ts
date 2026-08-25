@@ -1,5 +1,5 @@
 import type { FastifyRequest, FastifyReply, preHandlerHookHandler } from 'fastify'
-import type { JwtPayload } from '@divoc/shared-types'
+import { canManageOperationalAssignments, type JwtPayload } from '@divoc/shared-types'
 
 export function requireRole(...roles: JwtPayload['role'][]): preHandlerHookHandler {
   return async function (request: FastifyRequest, reply: FastifyReply) {
@@ -19,5 +19,11 @@ export const requireAuth: preHandlerHookHandler = async (request, reply) => {
     await request.jwtVerify()
   } catch {
     return reply.status(401).send({ error: 'Unauthorized' })
+  }
+}
+
+export const requireOperationalAssignmentManager: preHandlerHookHandler = async (request, reply) => {
+  if (!canManageOperationalAssignments(request.user)) {
+    return reply.status(403).send({ error: 'Forbidden' })
   }
 }

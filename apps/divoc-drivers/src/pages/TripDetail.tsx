@@ -4,6 +4,8 @@ import {
   OPERATIONAL_STATUS_LABELS,
   computeSeverity,
   waitingTimeMarkThresholdMin,
+  formatBusinessDate,
+  formatBusinessTime,
   type OperationalStatusChangedEvent,
   type SeverityLevel,
 } from '@divoc/shared-types'
@@ -346,12 +348,8 @@ export default function TripDetail() {
   if (!trip) return null
 
   const scheduledAt = new Date(trip.scheduledAt)
-  const time = scheduledAt.toLocaleTimeString('es-MX', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true,
-  })
-  const date = scheduledAt.toLocaleDateString('es-MX', {
+  const time = formatBusinessTime(scheduledAt)
+  const date = formatBusinessDate(scheduledAt, 'es-MX', {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
@@ -499,7 +497,7 @@ export default function TripDetail() {
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-base text-dark-driver-content-secondary">
-                  Parada {index + 1} · {new Date(stop.plannedAt).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}
+                  Parada {index + 1} · {formatBusinessTime(stop.plannedAt, 'es-MX', { hour12: false })}
                 </p>
                 <p className="text-lg font-medium leading-snug text-white">{stop.address}</p>
                 {stop.dropoffs.length > 0 && <p className="text-base text-sky-300">Bajan: {stop.dropoffs.map(item => item.itineraryPassenger.name).join(', ')}</p>}

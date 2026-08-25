@@ -2,6 +2,7 @@ import crypto from 'crypto'
 import { prisma, Prisma } from '@divoc/db'
 import {
   ACTIVE_PATRIMONIAL_STATUSES,
+  businessDateKey,
   type ReservationEventSource,
   type ReservationStatus,
   type DirectPaymentMethod,
@@ -17,7 +18,7 @@ import {
   getEstimatedWaitingCost,
   getTotalWaitingMarksCount,
 } from './waiting-time.service'
-import { createItinerary, generateItineraryFolio } from './itineraries.service'
+import { confirmItineraryDesign, createItinerary, generateItineraryFolio } from './itineraries.service'
 import { createFinancialCloseRecords, getFinancialCloseSnapshot } from './financial-close.service'
 import { resolveTipSelection } from './financial-calculation'
 
@@ -43,25 +44,15 @@ import type {
 
 
 const RESERVATION_FOLIO_SEQUENCE_KEY = 'reservation'
-const BUSINESS_TIME_ZONE = 'America/Ciudad_Juarez'
-
 function currentYearMonth(date: Date): string {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: BUSINESS_TIME_ZONE,
-    year: 'numeric',
-    month: '2-digit',
-  }).formatToParts(date)
-  const year = parts.find(part => part.type === 'year')?.value
-  const month = parts.find(part => part.type === 'month')?.value
-  if (!year || !month) throw new Error('Unable to determine the current folio period')
-  return `${year}${month}`
+  return businessDateKey(date).slice(0, 7).replace('-', '')
 }
 
 export function formatReservationFolio(sequence: number, date = new Date()): string {
   if (!Number.isInteger(sequence) || sequence < 1 || sequence > 999_999) {
     throw new Error('Reservation folio sequence is out of range')
   }
-  return `DIV-${currentYearMonth(date)}-${String(sequence).padStart(6, '0')}`
+  return `SOL-${currentYearMonth(date)}-${String(sequence).padStart(6, '0')}`
 }
 
 // Allocate the complete range in the same transaction as the reservations.
@@ -373,6 +364,17 @@ export async function createReservationsBulk(
       pricingSnapshot?: Prisma.InputJsonObject
       requestedVehicleClass?: 'sedan' | 'suv' | 'suv_blindada' | 'van_s' | 'van_m' | 'van_l'
     }>
+    designContext?: {
+      requestId: string
+      notificationId: string
+      clientId: string | null
+      customerName: string
+      customerEmail: string
+      customerPhone: string
+      customerCompany?: string | null
+      rateGroupId: string
+      quoteTermsAddendum?: Prisma.InputJsonValue
+    }
   },
   createdById: string | null,
   ip: string | null,
@@ -398,10 +400,27 @@ export async function createReservationsBulk(
 
   let clientRequestNotification: Awaited<ReturnType<typeof createClientServiceRequestNotification>> | null = null
   const created = await prisma.$transaction(async tx => {
+    if (payload.designContext) {
+      const lock = await tx.reservationRequest.updateMany({
+        where: { id: payload.designContext.requestId, status: 'in_review', itineraryId: null },
+        data: { updatedAt: new Date() },
+      })
+      if (lock.count !== 1) {
+        throw Object.assign(new Error('La solicitud ya fue convertida, rechazada o dejó de estar en revisión'), { statusCode: 409 })
+      }
+    }
     const folios = await allocateReservationFolios(tx, items.length)
     // One Itinerary for the whole batch — every tramo of this itinerary
     // confirmation belongs to the same Servicio, in submission order.
-    const itinerary = await createItinerary(tx, itineraryFolio, createdById)
+    const itinerary = await createItinerary(tx, itineraryFolio, createdById, payload.designContext ? {
+      clientId: payload.designContext.clientId,
+      customerName: payload.designContext.customerName,
+      customerEmail: payload.designContext.customerEmail,
+      customerPhone: payload.designContext.customerPhone,
+      customerCompany: payload.designContext.customerCompany,
+      rateGroupId: payload.designContext.rateGroupId,
+      quoteTermsAddendum: payload.designContext.quoteTermsAddendum,
+    } : undefined)
     const rosterByKey = new Map<string, {
       id: string
       passengerId: string | null
@@ -519,8 +538,24 @@ export async function createReservationsBulk(
           channel: data.channel, bulk: true, bulkIndex: i,
           itineraryId: itinerary.id, itineraryFolio: itinerary.folio, budgetAmount: data.budgetAmount ?? null,
           ...(data.pricingMetadata && { pricing: data.pricingMetadata }),
+          ...(data.pricingSnapshot && { pricingSnapshot: data.pricingSnapshot }),
         },
       })
+      if (data.pricingStatus === 'manual_override' && data.pricingSnapshot) {
+        await tx.auditLog.create({
+          data: {
+            action: 'UPDATE',
+            resource: 'reservation_pricing',
+            resourceId: reservation.id,
+            userId: createdById ?? undefined,
+            ip: ip ?? undefined,
+            payload: {
+              operation: 'manual_pricing_adjustment',
+              snapshot: data.pricingSnapshot,
+            } as unknown as Prisma.InputJsonObject,
+          },
+        })
+      }
       results.push(withItinerary(reservation))
     }
     if (source === 'client') {
@@ -530,6 +565,32 @@ export async function createReservationsBulk(
         itinerary,
         reservations: results,
         clientId,
+      })
+    }
+    if (payload.designContext) {
+      await tx.reservationRequest.update({
+        where: { id: payload.designContext.requestId },
+        data: { status: 'converted', itineraryId: itinerary.id },
+      })
+      await tx.notification.update({
+        where: { id: payload.designContext.notificationId },
+        data: {
+          status: 'resolved',
+          resolvedAt: new Date(),
+          resolvedById: createdById ?? undefined,
+          resolutionCode: 'reservation_designed',
+          resolutionNote: `Convertida en reservación en diseño ${itinerary.folio}.`,
+        },
+      })
+      await tx.auditLog.create({
+        data: {
+          action: 'UPDATE',
+          resource: 'reservation_request',
+          resourceId: payload.designContext.requestId,
+          userId: createdById ?? undefined,
+          ip: ip ?? undefined,
+          payload: { operation: 'convert_to_design', itineraryId: itinerary.id, itineraryFolio: itinerary.folio },
+        },
       })
     }
     return results
@@ -760,7 +821,13 @@ export async function updateReservation(
 }
 
 export async function confirmReservation(id: string, userId: string, ip: string | null) {
-  return transitionStatus(id, 'confirmed', userId, ip, { confirmedAt: new Date() })
+  const existing = await prisma.reservation.findUnique({
+    where: { id },
+    select: { itineraryId: true },
+  })
+  if (!existing) throw Object.assign(new Error('Reservation not found'), { statusCode: 404 })
+  await confirmItineraryDesign(existing.itineraryId, userId, ip)
+  return getReservation(id)
 }
 
 // Ops authorizes the final amount a 'direct' trip's driver may collect — reviewed
@@ -953,6 +1020,7 @@ export async function assignReservation(
         operationalStatus: nextOperationalStatus,
         driverId: data.driverId,
         vehicleId: data.vehicleId,
+        ...(existing.driverId !== data.driverId ? { driverConfirmedAt: null } : {}),
         passengerToken,
         passengerTokenExpiresAt,
       },
@@ -1068,6 +1136,7 @@ export async function assignReservation(
           operationalStatus: nextOperationalStatus,
           driverId: data.driverId,
           vehicleId: data.vehicleId,
+          ...(existing.driverId !== data.driverId ? { driverConfirmedAt: null } : {}),
         },
       },
     })

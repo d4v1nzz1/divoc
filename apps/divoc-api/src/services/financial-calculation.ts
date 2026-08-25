@@ -1,5 +1,5 @@
 import { Prisma } from '@divoc/db'
-import type { ClientContractType, VatRate } from '@divoc/shared-types'
+import { isAfterHoursScheduled, type ClientContractType, type VatRate } from '@divoc/shared-types'
 
 /** Financial amounts are non-negative. Percentage-derived concepts are
  * truncated (never rounded) to Mexican centavos. */
@@ -8,12 +8,7 @@ export function truncateMoney(value: Prisma.Decimal): Prisma.Decimal {
 }
 
 export function isNightScheduled(scheduledAt: Date): boolean {
-  const hour = Number(new Intl.DateTimeFormat('en-US', {
-    timeZone: 'America/Ciudad_Juarez',
-    hour: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(scheduledAt).find(part => part.type === 'hour')?.value ?? '-1')
-  return hour >= 0 && hour < 5
+  return isAfterHoursScheduled(scheduledAt)
 }
 
 export type FinancialCalculationInput = {

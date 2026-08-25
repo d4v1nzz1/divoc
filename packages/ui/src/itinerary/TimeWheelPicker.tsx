@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { getBusinessDateTimeParts } from '@divoc/shared-types'
 
 interface TimeWheelPickerProps {
   value: string
@@ -142,14 +143,14 @@ function WheelColumn({
 }
 
 export default function TimeWheelPicker({ value, onChange, variant = 'default' }: TimeWheelPickerProps) {
-  const now = new Date()
+  const now = getBusinessDateTimeParts(new Date())
   const compact = variant === 'compact'
   const rowHeight = compact ? COMPACT_ROW_HEIGHT : DEFAULT_ROW_HEIGHT
   const [hStr, mStr] = value.split(':')
   const parsedHour = hStr !== undefined ? parseInt(hStr, 10) : NaN
   const parsedMinute = mStr !== undefined ? parseInt(mStr, 10) : NaN
-  const hour = Number.isFinite(parsedHour) ? parsedHour : now.getHours()
-  const minute = Number.isFinite(parsedMinute) ? parsedMinute : now.getMinutes()
+  const hour = Number.isFinite(parsedHour) ? parsedHour : now.hour
+  const minute = Number.isFinite(parsedMinute) ? parsedMinute : now.minute
 
   function setHour(next: number) {
     onChange(`${pad(next)}:${pad(minute)}`)

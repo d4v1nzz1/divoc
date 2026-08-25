@@ -1,17 +1,13 @@
 import { prisma, Prisma } from '@divoc/db'
-import { resolveVehicleClass, resolveServiceType, resolveWaitingServiceType } from '@divoc/shared-types'
-
-function startOfDay(d: Date): Date {
-  const r = new Date(d)
-  r.setUTCHours(0, 0, 0, 0)
-  return r
-}
-
-function endOfDay(d: Date): Date {
-  const r = new Date(d)
-  r.setUTCHours(23, 59, 59, 999)
-  return r
-}
+import {
+  BUSINESS_TIME_ZONE,
+  businessDateKey,
+  classifyServicePeriod,
+  currentBusinessDayRange,
+  resolveVehicleClass,
+  resolveServiceType,
+  resolveWaitingServiceType,
+} from '@divoc/shared-types'
 
 interface TripRow {
   id: string
@@ -26,6 +22,7 @@ interface TripRow {
   dropoff: string
   status: string
   operationalStatus: string | null
+  driverConfirmedAt: Date | null
   paymentType: string
   notes: string | null
   internalNotes: string | null
@@ -99,7 +96,7 @@ const TRIP_SELECT = {
   id: true, folio: true, scheduledAt: true, category: true,
   dispositionHours: true, waitingHours: true,
   passengerName: true, passengers: true, pickup: true, dropoff: true,
-  status: true, operationalStatus: true, paymentType: true,
+  status: true, operationalStatus: true, driverConfirmedAt: true, paymentType: true,
   notes: true, internalNotes: true,
   client: { select: { id: true, rateGroupId: true, name: true, commercialName: true } },
   driver: { select: { id: true, name: true } },
@@ -109,8 +106,7 @@ const TRIP_SELECT = {
 
 export async function getTodaySummary() {
   const now = new Date()
-  const todayStart = startOfDay(now)
-  const todayEnd = endOfDay(now)
+  const { from: todayStart, to: todayEnd } = currentBusinessDayRange(now)
 
   const [trips, tariffRates, unassignedCount, incidentVehicles, inServiceCount, overdueInvoices, currentInvoices, pastDueInvoices, openNotes, upcomingCollectionServices] = await Promise.all([
     prisma.reservation.findMany({
@@ -170,8 +166,9 @@ export async function getTodaySummary() {
   const zero = new Prisma.Decimal(0)
   const rowsWithFare = trips.map(t => ({ trip: t, fare: computeFare(t, tariffIndex) }))
 
-  const am = rowsWithFare.filter(r => r.trip.scheduledAt.getUTCHours() < 12)
-  const pm = rowsWithFare.filter(r => r.trip.scheduledAt.getUTCHours() >= 12)
+  const afterHours = rowsWithFare.filter(r => classifyServicePeriod(r.trip.scheduledAt) === 'after_hours')
+  const am = rowsWithFare.filter(r => classifyServicePeriod(r.trip.scheduledAt) === 'morning')
+  const pm = rowsWithFare.filter(r => classifyServicePeriod(r.trip.scheduledAt) === 'afternoon')
 
   const toRow = ({ trip, fare }: typeof rowsWithFare[number]) => ({
     id: trip.id,
@@ -184,6 +181,7 @@ export async function getTodaySummary() {
     dropoff: trip.dropoff,
     status: trip.status,
     operationalStatus: trip.operationalStatus,
+    driverConfirmedAt: trip.driverConfirmedAt,
     client: trip.client ? { id: trip.client.id, name: trip.client.commercialName ?? trip.client.name } : null,
     driver: trip.driver,
     vehicle: trip.vehicle ? { id: trip.vehicle.id, plate: trip.vehicle.plate, brand: trip.vehicle.brand, model: trip.vehicle.model } : null,
@@ -297,8 +295,11 @@ export async function getTodaySummary() {
 
   return {
     generatedAt: now.toISOString(),
+    operationalDate: businessDateKey(now),
+    timeZone: BUSINESS_TIME_ZONE,
     kpis: {
       totalServices: trips.length,
+      afterHours: afterHours.length,
       morning: am.length,
       afternoon: pm.length,
       cruce: countByCategory('cruce'),
@@ -324,6 +325,7 @@ export async function getTodaySummary() {
       avgPerTrip: trips.length > 0 ? totalRevenue.div(trips.length).toFixed(2) : '0.00',
       avgPerPassenger: totalPassengers > 0 ? totalRevenue.div(totalPassengers).toFixed(2) : '0.00',
     },
+    afterHoursTrips: afterHours.map(toRow),
     morningTrips: am.map(toRow),
     afternoonTrips: pm.map(toRow),
     revenueByCategory,

@@ -6,13 +6,10 @@ import type { Trip } from '@/types'
 import { RefreshCw, WifiOff } from 'lucide-react'
 import { useRealtimeRefresh } from '@divoc/realtime-client'
 import { useDriverConnectionState } from '@/hooks/useDriverConnectionState'
+import { businessDateKey, formatBusinessDate } from '@divoc/shared-types'
 
 function isToday(iso: string) {
-  const d = new Date(iso)
-  const now = new Date()
-  return d.getFullYear() === now.getFullYear()
-    && d.getMonth() === now.getMonth()
-    && d.getDate() === now.getDate()
+  return businessDateKey(iso) === businessDateKey()
 }
 
 export default function Hoy() {
@@ -56,7 +53,7 @@ export default function Hoy() {
     || (!t.operationalStatus && t.status !== 'completed' && t.status !== 'cancelled'))
   const done = trips.filter(t => t.status === 'completed' || t.status === 'cancelled')
 
-  const today = new Date().toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' })
+  const today = formatBusinessDate(new Date(), 'es-MX', { weekday: 'long', day: 'numeric', month: 'long' })
 
   return (
     <div className="px-4 py-6 space-y-6">

@@ -5,6 +5,7 @@ import { api } from '@/lib/api'
 import type { ClientItinerarySummary } from '@/types'
 import { useRealtimeRefresh } from '@divoc/realtime-client'
 import { useClientConnectionState } from '@/contexts/RealtimeContext'
+import { formatBusinessDate } from '@divoc/shared-types'
 
 const mxn = (value: string | number) =>
   new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(Number(value))
@@ -91,7 +92,7 @@ export default function MisServicios() {
                     </div>
                     <p className="text-sm font-semibold text-gray-900">{first?.passengerName ?? 'Servicio corporativo'}</p>
                     <div className="flex flex-wrap items-center gap-4 text-xs text-content-secondary">
-                      <span className="flex items-center gap-1"><Clock className="h-3 w-3" />{new Date(itinerary.scheduledFrom).toLocaleDateString('es-MX')}</span>
+                      <span className="flex items-center gap-1"><Clock className="h-3 w-3" />{formatBusinessDate(itinerary.scheduledFrom)}</span>
                       {first && last && <span className="flex min-w-0 items-center gap-1"><MapPin className="h-3 w-3" /><span className="truncate">{first.pickup} → {last.dropoff}</span></span>}
                     </div>
                   </div>

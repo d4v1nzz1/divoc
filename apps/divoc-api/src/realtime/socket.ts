@@ -32,8 +32,10 @@ export function initSocketServer(httpServer: HttpServer, logger?: FastifyBaseLog
   })
 
   ops.on('connection', (socket) => {
-    const { sub, role } = socket.data.user as { sub: string; role: string }
+    const { sub, role, email } = socket.data.user as { sub: string; role: string; email: string }
     socket.join(`role:${role}`)
+    socket.join(`user:${sub}`)
+    socket.join(`email:${email.toLowerCase()}`)
     socket.emit('connected', { userId: sub, role })
     logger?.info({ namespace: '/ops', userId: sub, role }, 'realtime client connected')
     socket.on('disconnect', reason => logger?.info({ namespace: '/ops', userId: sub, reason }, 'realtime client disconnected'))
@@ -153,6 +155,15 @@ export function initSocketServer(httpServer: HttpServer, logger?: FastifyBaseLog
 // Fire-and-forget — safe to call even before initSocketServer
 export function emitToOps(event: string, data: unknown): void {
   io?.of('/ops').emit(event, data)
+}
+
+// Reservation requests contain public PII and are intentionally restricted to
+// the reservations mailbox account plus administrators.
+export function emitToReservationsTeam(email: string, event: string, data: unknown): void {
+  io?.of('/ops')
+    .to(`email:${email.toLowerCase()}`)
+    .to('role:admin')
+    .emit(event, data)
 }
 
 export function emitDashboardUpdate(trigger: string): void {

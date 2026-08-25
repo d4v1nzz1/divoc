@@ -12,13 +12,14 @@ vi.mock('@divoc/db', async importOriginal => {
         findUniqueOrThrow: vi.fn(),
         update: vi.fn(),
       },
+      reservationRequest: { update: vi.fn() },
       passengerChangeRequest: { update: vi.fn() },
       auditLog: { create: vi.fn() },
     },
   }
 })
 
-vi.mock('../realtime/socket', () => ({ emitToOps: vi.fn() }))
+vi.mock('../realtime/socket', () => ({ emitToOps: vi.fn(), emitToReservationsTeam: vi.fn() }))
 
 import { prisma } from '@divoc/db'
 import { claimNotification, resolveNotification } from './notifications.service'
@@ -38,6 +39,47 @@ describe('notifications.service', () => {
 
     await expect(claimNotification('notification-1', 'user-1', null))
       .rejects.toMatchObject({ statusCode: 409 })
+  })
+
+  it('hides reservations-team notifications from unrelated OPS users', async () => {
+    vi.mocked(prisma.notification.findUnique).mockResolvedValue({
+      audience: 'reservations_team',
+      type: 'public_reservation_request',
+      reservationRequestId: 'request-1',
+    } as never)
+
+    await expect(claimNotification(
+      'notification-1',
+      'user-1',
+      null,
+      { role: 'ops', email: 'operaciones@cdivoc.com' },
+    )).rejects.toMatchObject({ statusCode: 403 })
+    expect(prisma.notification.updateMany).not.toHaveBeenCalled()
+  })
+
+  it('moves the request to in_review when the reservations account takes it', async () => {
+    vi.mocked(prisma.notification.findUnique).mockResolvedValue({
+      audience: 'reservations_team',
+      type: 'public_reservation_request',
+      reservationRequestId: 'request-1',
+    } as never)
+    vi.mocked(prisma.notification.updateMany).mockResolvedValue({ count: 1 } as never)
+    vi.mocked(prisma.reservationRequest.update).mockResolvedValue({} as never)
+    vi.mocked(prisma.notification.findUniqueOrThrow).mockResolvedValue({
+      id: 'notification-1', audience: 'reservations_team',
+    } as never)
+    vi.mocked(prisma.auditLog.create).mockResolvedValue({} as never)
+
+    await claimNotification(
+      'notification-1',
+      'user-1',
+      null,
+      { role: 'ops', email: 'reservaciones@cdivoc.com' },
+    )
+    expect(prisma.reservationRequest.update).toHaveBeenCalledWith({
+      where: { id: 'request-1' },
+      data: { status: 'in_review' },
+    })
   })
 
   it('requires a claimed alert and an outcome for passenger change requests', async () => {

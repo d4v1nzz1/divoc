@@ -7,9 +7,10 @@ import type { StatementSummary, ReservationSummary } from '@/types'
 import { TrendingUp, Car, AlertTriangle, ChevronRight, Clock, RefreshCw, WifiOff } from 'lucide-react'
 import { useRealtimeRefresh } from '@divoc/realtime-client'
 import { useClientConnectionState } from '@/contexts/RealtimeContext'
+import { formatBusinessDateTime } from '@divoc/shared-types'
 
 function fmt(date: string) {
-  return new Date(date).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true })
+  return formatBusinessDateTime(date, 'es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true })
 }
 function mxn(v: number) {
   return new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(v)

@@ -37,21 +37,19 @@ const FEATURES = [
 export default function PorQueElegirnos() {
   const { t } = useI18n()
   return (
-    <section id="porque" className="bg-slate-50">
-      <div className="max-w-7xl mx-auto px-6 lg:px-8 py-24">
+    <section id="porque" className="bg-white">
+      <div className="max-w-cdivoc-page mx-auto px-6 lg:px-8 py-cdivoc-section lg:py-cdivoc-section-lg">
 
-        <div className="text-center max-w-2xl mx-auto mb-16">
-          <div className="flex items-center justify-center gap-3 mb-6">
-            <span className="w-[3px] h-5 bg-divoc-gold rounded-full shrink-0" />
-            {/* On slate-50: gold is 2.15:1 as text, `content-accent` is 5.35:1. */}
-            <p className="text-xs font-bold uppercase tracking-widest text-content-accent">{t('Nuestras ventajas')}</p>
-            <span className="w-[3px] h-5 bg-divoc-gold rounded-full shrink-0" />
-          </div>
-          <h2 className="font-display text-4xl md:text-5xl font-bold text-divoc-navy leading-tight">
+        <div className="max-w-2xl mb-16">
+          {/* On white, `content-accent` renders 5.60:1. */}
+          <p className="text-cdivoc-caption font-semibold uppercase text-content-accent mb-5">
+            {t('Nuestras ventajas')}
+          </p>
+          <h2 className="text-cdivoc-display-xs md:text-cdivoc-display-sm text-content text-balance">
             {t('Por qué elegir')}{' '}
-            <span className="gold-gradient-text">DIVOC</span>
+            <span className="text-content-accent">DIVOC</span>
           </h2>
-          <p className="mt-5 text-slate-500 leading-relaxed">
+          <p className="mt-6 text-cdivoc-body text-content-secondary">
             {t('No somos solo un servicio de transporte. Somos su socio de movilidad profesional en la frontera.')}
           </p>
         </div>
@@ -60,17 +58,18 @@ export default function PorQueElegirnos() {
           {FEATURES.map(f => {
             const Icon = f.icon
             return (
-              <div
-                key={f.title}
-                className="group bg-white border border-slate-200 rounded-xl p-6
-                           border-l-4 border-l-transparent hover:border-l-divoc-gold
-                           hover:shadow-lux transition-all duration-300"
-              >
-                <div className="w-11 h-11 rounded-xl bg-divoc-gold/10 group-hover:bg-divoc-gold/20 transition flex items-center justify-center mb-5">
+              /*
+               * No shadow and no border: the card is legible as a card because of
+               * its tint and its 36px corner. The only hover affordance is the
+               * icon chip deepening, which needs no elevation to read.
+               */
+              <div key={f.title} className="group bg-divoc-sand rounded-cdivoc-card p-8">
+                <div className="w-11 h-11 rounded-cdivoc-badge bg-divoc-gold/15 group-hover:bg-divoc-gold/30 transition-colors duration-300 flex items-center justify-center mb-6">
                   <Icon className="w-5 h-5 text-divoc-gold" />
                 </div>
-                <h3 className="font-display font-semibold text-divoc-navy text-base mb-2">{t(f.title)}</h3>
-                <p className="text-slate-500 text-sm leading-relaxed">{t(f.body)}</p>
+                <h3 className="text-cdivoc-heading-sm text-content mb-3">{t(f.title)}</h3>
+                {/* Sand is a tint, so the on-tint secondary token (6.72:1) applies. */}
+                <p className="text-cdivoc-body-sm text-content-secondary-on-tint leading-relaxed">{t(f.body)}</p>
               </div>
             )
           })}

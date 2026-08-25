@@ -200,7 +200,7 @@ describe('reservations.service — createReservationsBulk', () => {
       ([arg]) => (arg as { data: { folio: string } }).data.folio,
     )
     expect(folios.map(folio => folio.slice(-6))).toEqual(['000041', '000042', '000043'])
-    expect(folios.every(folio => /^DIV-\d{6}-\d{6}$/.test(folio))).toBe(true)
+    expect(folios.every(folio => /^SOL-\d{6}-\d{6}$/.test(folio))).toBe(true)
   })
 
   it('rejects the whole batch when a passengerId does not exist, without creating anything', async () => {

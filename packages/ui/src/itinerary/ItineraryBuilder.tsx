@@ -1,4 +1,4 @@
-import { type ComponentProps, useEffect, useMemo, useState } from 'react'
+import { type ComponentProps, useEffect, useMemo, useRef, useState } from 'react'
 import { Plus, Copy, Pencil, Trash2 } from 'lucide-react'
 import { RATE_VEHICLE_CLASS_LABELS } from '@divoc/shared-types'
 import DateRangePicker from './DateRangePicker'
@@ -36,6 +36,7 @@ interface ItineraryBuilderProps {
   timePickerVariant?: ComponentProps<typeof SegmentFormModal>['timePickerVariant']
   dateRangeVariant?: ComponentProps<typeof DateRangePicker>['variant']
   selectSingleDayOnFirstPick?: boolean
+  initialSegments?: SegmentDraft[]
 }
 
 interface CopyConfirmation {
@@ -68,12 +69,27 @@ export default function ItineraryBuilder({
   timePickerVariant = 'default',
   dateRangeVariant = 'default',
   selectSingleDayOnFirstPick = false,
+  initialSegments = [],
 }: ItineraryBuilderProps) {
   const b = useItineraryBuilder()
+  const initializedSegments = useRef<string | null>(null)
   const [editing, setEditing] = useState<{ day: IsoDate; segment?: SegmentDraft } | null>(null)
   const [copyDaySource, setCopyDaySource] = useState<IsoDate | ''>('')
   const [copyDayTarget, setCopyDayTarget] = useState<IsoDate | ''>('')
   const [copyConfirmation, setCopyConfirmation] = useState<CopyConfirmation | null>(null)
+
+  useEffect(() => {
+    if (initialSegments.length === 0) return
+    const fingerprint = initialSegments.map(segment => `${segment.localId}:${segment.date}:${segment.time}`).join('|')
+    if (initializedSegments.current === fingerprint) return
+    initializedSegments.current = fingerprint
+    const dates = initialSegments.map(segment => segment.date).sort()
+    b.setRange(dates[0] ?? null, dates[dates.length - 1] ?? null)
+    for (const segment of initialSegments) {
+      const { localId: _localId, date: _date, ...payload } = segment
+      b.addSegment(segment.date, payload)
+    }
+  }, [initialSegments, b.setRange, b.addSegment])
 
   const tariffIndex = useMemo(
     () => (tariff?.rateGroupId ? buildTariffIndex(tariff.rateGroupId, tariff.rates) : null),

@@ -1,5 +1,6 @@
 import { prisma, Prisma } from '@divoc/db'
 import type { ServiceNoteView } from '@divoc/shared-types'
+import { businessDateKey } from '@divoc/shared-types'
 import { getEstimatedWaitingCost, getTotalWaitingMarksCount } from './waiting-time.service'
 
 const TERMINAL = ['completed', 'cancelled', 'no_show'] as const
@@ -384,7 +385,7 @@ export async function previewServiceNote(itineraryId: string) {
 }
 
 function generateNoteFolio(version: number): string {
-  const date = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+  const date = businessDateKey().replace(/-/g, '')
   const suffix = crypto.randomUUID().replace(/-/g, '').slice(0, 6).toUpperCase()
   return `NOT-${date}-${suffix}-V${version}`
 }

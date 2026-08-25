@@ -6,6 +6,8 @@ vi.mock('@divoc/db', () => {
     constructor(v: number | Decimal) { this.value = v instanceof Decimal ? v.value : Number(v) }
     add(o: number | Decimal) { return new Decimal(this.value + (o instanceof Decimal ? o.value : Number(o))) }
     sub(o: number | Decimal) { return new Decimal(this.value - (o instanceof Decimal ? o.value : Number(o))) }
+    mul(o: number | Decimal) { return new Decimal(this.value * (o instanceof Decimal ? o.value : Number(o))) }
+    div(o: number | Decimal) { return new Decimal(this.value / (o instanceof Decimal ? o.value : Number(o))) }
     comparedTo(o: number | Decimal) { return this.value - (o instanceof Decimal ? o.value : Number(o)) }
     toFixed(n: number) { return this.value.toFixed(n) }
     toString() { return String(this.value) }
@@ -28,6 +30,7 @@ import { getTodaySummary } from './dashboard-today.service'
 
 describe('dashboard-today.service — upcomingCollections', () => {
   beforeEach(() => {
+    vi.useRealTimers()
     vi.clearAllMocks()
     vi.mocked(prisma.reservation.findMany).mockResolvedValue([])
     vi.mocked(prisma.tariffRate.findMany).mockResolvedValue([])
@@ -66,5 +69,36 @@ describe('dashboard-today.service — upcomingCollections', () => {
     const summary = await getTodaySummary()
 
     expect(summary.upcomingCollections).toEqual([])
+  })
+
+  it('includes 21:00 Ciudad Juarez in the operational date and classifies it as afternoon', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-08-25T18:00:00.000Z'))
+    vi.mocked(prisma.reservation.findMany).mockResolvedValue([{
+      id: 'res-45', folio: 'RSV-202608-000045', scheduledAt: new Date('2026-08-26T03:00:00.000Z'),
+      category: 'local', dispositionHours: null, waitingHours: null,
+      passengerName: 'Cliente', passengers: 1, pickup: 'A', dropoff: 'B',
+      status: 'assigned', operationalStatus: 'assigned', driverConfirmedAt: new Date('2026-08-25T19:00:00.000Z'),
+      paymentType: 'cxc', notes: null, internalNotes: null,
+      client: null, driver: { id: 'driver-1', name: 'Chofer' }, vehicle: null, service: null,
+    }] as never)
+    vi.mocked(prisma.service.findMany).mockResolvedValue([])
+
+    const summary = await getTodaySummary()
+
+    expect(prisma.reservation.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { scheduledAt: {
+        gte: new Date('2026-08-25T06:00:00.000Z'),
+        lte: new Date('2026-08-26T05:59:59.999Z'),
+      } },
+    }))
+    expect(summary.operationalDate).toBe('2026-08-25')
+    expect(summary.timeZone).toBe('America/Ciudad_Juarez')
+    expect(summary.kpis).toMatchObject({ afterHours: 0, morning: 0, afternoon: 1 })
+    expect(summary.afternoonTrips.map(trip => trip.folio)).toEqual(['RSV-202608-000045'])
+    expect(summary.afternoonTrips[0]).toMatchObject({
+      driver: { id: 'driver-1', name: 'Chofer' },
+      driverConfirmedAt: new Date('2026-08-25T19:00:00.000Z'),
+    })
   })
 })

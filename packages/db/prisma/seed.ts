@@ -329,7 +329,7 @@ async function main() {
   const reservationDefs = [
     // pending x2
     {
-      folio: 'DIV-2026-001',
+      folio: 'SOL-2026-001',
       clientId: clientNorteno.id,
       passengerName: 'Lic. Fernando Ríos',
       passengerPhone: '+52 81 8888 1100',
@@ -344,7 +344,7 @@ async function main() {
       notes: 'Vuelo AM-456 llegada 14:30. Tiempo de espera incluido.',
     },
     {
-      folio: 'DIV-2026-002',
+      folio: 'SOL-2026-002',
       clientId: clientPacifico.id,
       passengerName: 'Ing. Mariana Solís',
       passengerPhone: '+52 33 3777 2200',
@@ -359,7 +359,7 @@ async function main() {
     },
     // confirmed x2
     {
-      folio: 'DIV-2026-003',
+      folio: 'RSV-2026-003',
       clientId: clientConsultores.id,
       passengerName: 'Dr. Alejandro Vega',
       passengerPhone: '+52 81 8222 5500',
@@ -374,7 +374,7 @@ async function main() {
       confirmedAt: h(-2),
     },
     {
-      folio: 'DIV-2026-004',
+      folio: 'RSV-2026-004',
       clientId: clientTecno.id,
       passengerName: 'Ing. Patricia Garza',
       passengerPhone: '+52 81 8100 3300',
@@ -390,7 +390,7 @@ async function main() {
     },
     // assigned x2
     {
-      folio: 'DIV-2026-005',
+      folio: 'RSV-2026-005',
       clientId: clientNorteno.id,
       passengerName: 'Sr. Ricardo Morales',
       passengerPhone: '+52 81 9900 1122',
@@ -406,7 +406,7 @@ async function main() {
       vehicleId: vehLincoln.id,
     },
     {
-      folio: 'DIV-2026-006',
+      folio: 'RSV-2026-006',
       clientId: clientPacifico.id,
       passengerName: 'Sra. Claudia Espinoza',
       passengerPhone: '+52 81 7755 8899',
@@ -423,7 +423,7 @@ async function main() {
     },
     // in_progress x1
     {
-      folio: 'DIV-2026-007',
+      folio: 'RSV-2026-007',
       clientId: clientConsultores.id,
       passengerName: 'Lic. Ana Beltrán',
       passengerPhone: '+52 81 8111 4455',
@@ -441,7 +441,7 @@ async function main() {
     },
     // completed x4
     {
-      folio: 'DIV-2026-008',
+      folio: 'RSV-2026-008',
       clientId: clientNorteno.id,
       passengerName: 'Lic. Fernando Ríos',
       passengerPhone: '+52 81 8888 1100',
@@ -459,7 +459,7 @@ async function main() {
       completedAt: new Date(d(-2).getTime() + 55 * 60 * 1000),
     },
     {
-      folio: 'DIV-2026-009',
+      folio: 'RSV-2026-009',
       clientId: clientPacifico.id,
       passengerName: 'Sr. Arturo Leal',
       passengerPhone: '+52 81 9988 7766',
@@ -477,7 +477,7 @@ async function main() {
       completedAt: new Date(d(-3).getTime() + 40 * 60 * 1000),
     },
     {
-      folio: 'DIV-2026-010',
+      folio: 'RSV-2026-010',
       clientId: clientConsultores.id,
       passengerName: 'Dr. Alejandro Vega',
       passengerPhone: '+52 81 8222 5500',
@@ -495,7 +495,7 @@ async function main() {
       completedAt: new Date(d(-5).getTime() + 50 * 60 * 1000),
     },
     {
-      folio: 'DIV-2026-011',
+      folio: 'RSV-2026-011',
       clientId: clientTecno.id,
       passengerName: 'Ing. Patricia Garza',
       passengerPhone: '+52 81 8100 3300',
@@ -514,7 +514,7 @@ async function main() {
     },
     // cancelled x2
     {
-      folio: 'DIV-2026-012',
+      folio: 'SOL-2026-012',
       passengerName: 'Sr. Joaquín Garza',
       passengerPhone: '+52 81 7744 0011',
       pickup: 'Centro Comercial Galerías, Monterrey',
@@ -529,7 +529,7 @@ async function main() {
       cancellationReason: 'Cliente canceló por cambio de planes.',
     },
     {
-      folio: 'DIV-2026-013',
+      folio: 'SOL-2026-013',
       clientId: clientNorteno.id,
       passengerName: 'Sra. Mónica Ríos',
       passengerPhone: '+52 81 9900 5544',
@@ -546,7 +546,7 @@ async function main() {
     },
     // no_show x1
     {
-      folio: 'DIV-2026-014',
+      folio: 'RSV-2026-014',
       passengerName: 'Sr. Ernesto Sánchez',
       passengerPhone: '+52 81 6655 4433',
       pickup: 'Hotel Novotel, Monterrey',
@@ -577,7 +577,7 @@ async function main() {
     // one-Itinerary-per-Reservation invariant the app enforces at creation
     // time. Folio derived from the reservation's own folio so re-running the
     // seed stays idempotent (upsert by folio, no duplicate Itinerary rows).
-    const itineraryFolio = data.folio.replace('DIV-', 'ITN-')
+    const itineraryFolio = data.folio.replace(/^(SOL|RSV)-/, 'ITN-')
     const itinerary = await prisma.itinerary.upsert({
       where: { folio: itineraryFolio },
       update: {},
@@ -612,10 +612,10 @@ async function main() {
   // ---- SERVICES (viajes completados) ----
   console.log('  Services...')
   const serviceData = [
-    { folio: 'DIV-2026-008', fare: 1800, tip: 200, total: 2000, method: PaymentMethod.transfer },
-    { folio: 'DIV-2026-009', fare: 3200, tip: 0,   total: 3200, method: PaymentMethod.credit },
-    { folio: 'DIV-2026-010', fare: 1800, tip: 300, total: 2100, method: PaymentMethod.card_zettle },
-    { folio: 'DIV-2026-011', fare: 1800, tip: 150, total: 1950, method: PaymentMethod.transfer },
+    { folio: 'RSV-2026-008', fare: 1800, tip: 200, total: 2000, method: PaymentMethod.transfer },
+    { folio: 'RSV-2026-009', fare: 3200, tip: 0,   total: 3200, method: PaymentMethod.credit },
+    { folio: 'RSV-2026-010', fare: 1800, tip: 300, total: 2100, method: PaymentMethod.card_zettle },
+    { folio: 'RSV-2026-011', fare: 1800, tip: 150, total: 1950, method: PaymentMethod.transfer },
   ]
   let odometer = 42000
   for (const { folio, fare, tip, total, method } of serviceData) {

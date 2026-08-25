@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { PAYMENT_METHOD_LABELS } from '@divoc/shared-types'
+import { isAfterHoursScheduled, PAYMENT_METHOD_LABELS } from '@divoc/shared-types'
 import { ArrowLeft, Loader2, AlertTriangle, WifiOff } from 'lucide-react'
 import { api, isRetryableError } from '@/lib/api'
 import type { Trip } from '@/types'
@@ -16,10 +16,7 @@ function truncateMoney(amount: number): number {
 }
 
 function isNightScheduled(value: string): boolean {
-  const hour = Number(new Intl.DateTimeFormat('en-US', {
-    timeZone: 'America/Ciudad_Juarez', hour: '2-digit', hourCycle: 'h23',
-  }).formatToParts(new Date(value)).find(part => part.type === 'hour')?.value ?? '-1')
-  return hour >= 0 && hour < 5
+  return isAfterHoursScheduled(value)
 }
 
 export default function CobroDirecto() {
@@ -240,7 +237,7 @@ export default function CobroDirecto() {
               <div className="space-y-1 text-base text-dark-driver-content-secondary">
                 <p className="flex justify-between"><span>Propina</span><span>{currency(tipValue)}</span></p>
                 {serviceAmount > 0 && <p className="flex justify-between"><span>Servicio 10%</span><span>{currency(serviceAmount)}</span></p>}
-                {nightAmount > 0 && <p className="flex justify-between"><span>Recargo nocturno 15%</span><span>{currency(nightAmount)}</span></p>}
+                {nightAmount > 0 && <p className="flex justify-between"><span>Recargo FdH 15%</span><span>{currency(nightAmount)}</span></p>}
                 <p className="flex justify-between"><span>IVA {vatRate * 100}%</span><span>{currency(vatAmount)}</span></p>
               </div>
               <div className="mt-3 flex items-center justify-between gap-3 border-t border-divoc-gold/20 pt-3">

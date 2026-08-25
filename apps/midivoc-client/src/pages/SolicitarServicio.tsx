@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ItineraryBuilder, type SegmentWithEstimate } from '@divoc/ui'
-import { RATE_VEHICLE_CLASS_LABELS } from '@divoc/shared-types'
+import { businessDateKey, businessDateTimeToInstant, formatBusinessDateTime, RATE_VEHICLE_CLASS_LABELS } from '@divoc/shared-types'
 import { AlertCircle, CalendarDays, CheckCircle2, Loader2, Plus, Route, Trash2, UserCheck, Users } from 'lucide-react'
 import { api } from '@/lib/api'
 import type { PassengerSummary } from '@/types'
@@ -21,8 +21,7 @@ function manifestKey(): string {
 }
 
 function formatSegmentDate(segment: SegmentWithEstimate): string {
-  const date = new Date(`${segment.date}T${segment.time}:00`)
-  return date.toLocaleString('es-MX', {
+  return formatBusinessDateTime(businessDateTimeToInstant(segment.date, segment.time), 'es-MX', {
     weekday: 'short',
     day: '2-digit',
     month: 'short',
@@ -32,11 +31,12 @@ function formatSegmentDate(segment: SegmentWithEstimate): string {
 }
 
 function formatReviewDay(date: string): string {
-  return new Date(`${date}T00:00:00`).toLocaleDateString('es-MX', {
+  return new Intl.DateTimeFormat('es-MX', {
+    timeZone: 'UTC',
     weekday: 'long',
     day: '2-digit',
     month: 'long',
-  })
+  }).format(new Date(`${date}T12:00:00.000Z`))
 }
 
 export default function SolicitarServicio() {
@@ -191,7 +191,7 @@ export default function SolicitarServicio() {
             dropoffCountryCode: segment.dropoffCountryCode ?? undefined,
             dropoffPlaceId: segment.dropoffPlaceId ?? undefined,
             dropoffVerificationToken: segment.dropoffVerificationToken ?? undefined,
-            scheduledAt: new Date(`${segment.date}T${segment.time}:00`).toISOString(),
+            scheduledAt: businessDateTimeToInstant(segment.date, segment.time).toISOString(),
             passengers: segment.passengerKeys.length,
             luggage: segment.luggage,
             notes: notes || undefined,
@@ -393,7 +393,7 @@ export default function SolicitarServicio() {
           <ItineraryBuilder
             onConfirm={captureSegments}
             onCancel={() => setStep('passengers')}
-            minDate={new Date().toISOString().slice(0, 10)}
+            minDate={businessDateKey()}
             busy={loading}
             errorMessage={error}
             passengers={passengerOptions}

@@ -16,6 +16,7 @@ vi.mock('@divoc/db', () => ({
     itineraryPassenger: { create: vi.fn() },
     reservationPassenger: { create: vi.fn() },
     reservationStop: { create: vi.fn() },
+    reservationEmailDelivery: { create: vi.fn() },
     passenger: { findUnique: vi.fn() },
     service: { create: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
     vehicle: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
@@ -56,6 +57,11 @@ vi.mock('../realtime/socket', () => ({
   emitToPassenger: vi.fn(),
 }))
 
+vi.mock('./itineraries.service', async importOriginal => {
+  const actual = await importOriginal<typeof import('./itineraries.service')>()
+  return { ...actual, confirmItineraryDesign: vi.fn() }
+})
+
 import { Prisma, prisma } from '@divoc/db'
 import { emitToOps, emitDashboardUpdate, emitToPassenger } from '../realtime/socket'
 import {
@@ -71,6 +77,7 @@ import {
   updateReservation,
 } from './reservations.service'
 import { isValidTransition } from '../lib/reservation-transitions'
+import { confirmItineraryDesign } from './itineraries.service'
 import type { ReservationStatus } from '@divoc/shared-types'
 
 const mockReservation = {
@@ -96,6 +103,7 @@ const mockReservation = {
   completedAt: null,
   cancelledAt: null,
   cancellationReason: null,
+  driverConfirmedAt: null,
   vehicleId: null,
   createdAt: new Date(),
   updatedAt: new Date(),
@@ -191,6 +199,7 @@ describe('reservations.service — status transitions integration', () => {
       phone: null, email: null, sequence: 1,
     } as never)
     vi.mocked(prisma.reservationPassenger.create).mockResolvedValue({} as never)
+    vi.mocked(prisma.reservationEmailDelivery.create).mockResolvedValue({} as never)
     let stopCounter = 0
     vi.mocked(prisma.reservationStop.create).mockImplementation((async () => ({
       id: `stop-${++stopCounter}`,
@@ -202,8 +211,8 @@ describe('reservations.service — status transitions integration', () => {
     it('uses the Ciudad Juarez year/month and a six-digit global sequence', () => {
       const nearUtcMonthBoundary = new Date('2026-08-01T05:30:00.000Z')
 
-      expect(formatReservationFolio(1, nearUtcMonthBoundary)).toBe('DIV-202607-000001')
-      expect(formatReservationFolio(2, nearUtcMonthBoundary)).toBe('DIV-202607-000002')
+      expect(formatReservationFolio(1, nearUtcMonthBoundary)).toBe('SOL-202607-000001')
+      expect(formatReservationFolio(2, nearUtcMonthBoundary)).toBe('SOL-202607-000002')
     })
   })
 
@@ -232,30 +241,27 @@ describe('reservations.service — status transitions integration', () => {
   })
 
   describe('confirmReservation', () => {
-    it('transitions pending → confirmed and emits to ops', async () => {
-      vi.mocked(prisma.reservation.findUnique).mockResolvedValue({
-        ...mockReservation, status: 'pending', driverId: null,
+    it('delegates the individual endpoint to atomic itinerary confirmation', async () => {
+      vi.mocked(prisma.reservation.findUnique).mockResolvedValueOnce({ itineraryId: 'itin-uuid-1' } as never)
+      vi.mocked(prisma.reservation.findFirst).mockResolvedValueOnce({
+        ...mockReservation, folio: 'RSV-20260530-AAABBB', status: 'confirmed',
       } as never)
-      vi.mocked(prisma.reservation.update).mockResolvedValue({
-        ...mockReservation, status: 'confirmed',
-      } as never)
+      vi.mocked(confirmItineraryDesign).mockResolvedValue({ id: 'itin-uuid-1' } as never)
 
-      await confirmReservation('res-uuid-1', 'user-admin', null)
+      const result = await confirmReservation('res-uuid-1', 'user-admin', null)
 
-      expect(prisma.reservation.update).toHaveBeenCalledWith(
-        expect.objectContaining({ data: expect.objectContaining({ status: 'confirmed' }) }),
-      )
-      expect(emitToOps).toHaveBeenCalledWith('reservation:status_changed', expect.objectContaining({ to: 'confirmed' }))
-      expect(emitDashboardUpdate).toHaveBeenCalled()
+      expect(confirmItineraryDesign).toHaveBeenCalledWith('itin-uuid-1', 'user-admin', null)
+      expect(prisma.reservation.update).not.toHaveBeenCalled()
+      expect(result.folio).toBe('RSV-20260530-AAABBB')
     })
 
-    it('throws 422 on invalid transition (e.g. completed → confirmed)', async () => {
-      vi.mocked(prisma.reservation.findUnique).mockResolvedValue({
-        ...mockReservation, status: 'completed', driverId: null,
-      } as never)
+    it('propagates an atomic confirmation rejection without partial updates', async () => {
+      vi.mocked(prisma.reservation.findUnique).mockResolvedValueOnce({ itineraryId: 'itin-uuid-1' } as never)
+      vi.mocked(confirmItineraryDesign).mockRejectedValue(Object.assign(new Error('Cotización no aprobada'), { statusCode: 409 }))
 
       await expect(confirmReservation('res-uuid-1', 'user-admin', null))
-        .rejects.toMatchObject({ statusCode: 422 })
+        .rejects.toMatchObject({ statusCode: 409 })
+      expect(prisma.reservation.update).not.toHaveBeenCalled()
     })
   })
 
@@ -472,6 +478,52 @@ describe('reservations.service — status transitions integration', () => {
       expect(result.warnings).toEqual([])
     })
 
+    it('resets driver confirmation when the driver changes', async () => {
+      stubHappyPathAssignment()
+      const previousDriverId = 'dd220ac8-67a8-4e78-909e-7c22e4531f01'
+      const confirmedAt = new Date('2026-08-25T12:00:00.000Z')
+      vi.mocked(prisma.reservation.findUnique).mockResolvedValue({
+        ...mockReservation,
+        status: 'assigned',
+        operationalStatus: 'assigned',
+        driverId: previousDriverId,
+        vehicleId,
+        driverConfirmedAt: confirmedAt,
+        driver: { name: 'Chofer anterior' },
+        vehicle: { plate: 'ABC-123' },
+      } as never)
+      vi.mocked(prisma.reservation.findMany).mockResolvedValue([] as never)
+
+      await assignReservation('res-uuid-1', { driverId, vehicleId }, 'user-admin', null)
+
+      expect(prisma.reservation.update).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ driverId, vehicleId, driverConfirmedAt: null }),
+      }))
+    })
+
+    it('keeps driver confirmation when only the vehicle changes', async () => {
+      stubHappyPathAssignment()
+      const previousVehicleId = 'b2dd23d1-2483-4f2f-9300-5213624e61e4'
+      const confirmedAt = new Date('2026-08-25T12:00:00.000Z')
+      vi.mocked(prisma.reservation.findUnique).mockResolvedValue({
+        ...mockReservation,
+        status: 'assigned',
+        operationalStatus: 'assigned',
+        driverId,
+        vehicleId: previousVehicleId,
+        driverConfirmedAt: confirmedAt,
+        driver: { name: 'Carlos Ruiz' },
+        vehicle: { plate: 'OLD-123' },
+      } as never)
+      vi.mocked(prisma.reservation.findMany).mockResolvedValue([] as never)
+
+      await assignReservation('res-uuid-1', { driverId, vehicleId }, 'user-admin', null)
+
+      const update = vi.mocked(prisma.reservation.update).mock.calls.at(-1)?.[0]
+      expect(update?.data).toMatchObject({ driverId, vehicleId })
+      expect(update?.data).not.toHaveProperty('driverConfirmedAt')
+    })
+
     it('rejects with 409 when a concurrent request already claimed the driver (race condition)', async () => {
       stubHappyPathAssignment()
       vi.mocked(prisma.reservation.findMany).mockResolvedValue([] as never)
@@ -494,6 +546,41 @@ describe('reservations.service — status transitions integration', () => {
   })
 
   describe('createReservation', () => {
+    it('does not attach public-request email delivery to an operational reservation', async () => {
+      vi.mocked(prisma.reservation.create).mockResolvedValue(mockReservation as never)
+
+      await createReservation({
+        passengerName: 'Juan Garcia',
+        passengerPhone: '6561234567',
+        passengerEmail: 'juan@example.com',
+        pickup: 'Hotel Camino Real',
+        dropoff: 'Puente Cordova',
+        scheduledAt: mockReservation.scheduledAt.toISOString(),
+        passengers: 2,
+        luggage: 1,
+        notes: 'Silla infantil',
+        channel: 'web',
+      }, null, null, 'public')
+
+      expect(prisma.reservationEmailDelivery.create).not.toHaveBeenCalled()
+    })
+
+    it('does not queue an operational email for an OPS booking', async () => {
+      vi.mocked(prisma.reservation.create).mockResolvedValue(mockReservation as never)
+
+      await createReservation({
+        passengerName: 'Juan Garcia',
+        pickup: 'Hotel Camino Real',
+        dropoff: 'Puente Cordova',
+        scheduledAt: mockReservation.scheduledAt.toISOString(),
+        passengers: 1,
+        luggage: 0,
+        channel: 'web',
+      }, 'user-admin', null, 'ops')
+
+      expect(prisma.reservationEmailDelivery.create).not.toHaveBeenCalled()
+    })
+
     it('rejects a passengerId that does not exist', async () => {
       vi.mocked(prisma.passenger.findUnique).mockResolvedValue(null)
 

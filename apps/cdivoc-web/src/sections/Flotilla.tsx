@@ -1,120 +1,119 @@
-import { Users, Briefcase, Star } from 'lucide-react'
+import { Users, Briefcase } from 'lucide-react'
 import { useI18n } from '@/i18n'
 
 const CATEGORIES = [
   {
     tier: 'Sedán Ejecutivo',
     models: 'Nissan Altima · Toyota Camry',
+    seats: '1–3',
     capacity: '1–3 pasajeros',
     luggage: '2 maletas',
     ideal: 'Traslados aeropuerto, reuniones corporativas',
     features: ['Aire acondicionado', 'Wi-Fi a bordo', 'Agua cortesía', 'GPS tiempo real'],
     badge: 'Más solicitado',
-    badgeColor: 'bg-divoc-gold text-divoc-navy',
-    accentTop: 'bg-divoc-gold',
+    /* Gold marks the one category we want chosen; text on gold is `content`, 7.93:1. */
+    badgeColor: 'bg-divoc-gold text-content',
   },
   {
     tier: 'SUV Premium',
     models: 'Chevrolet Tahoe · Ford Explorer',
+    seats: '1–5',
     capacity: '1–5 pasajeros',
     luggage: '4 maletas',
     ideal: 'Grupos ejecutivos, viajes de negocios',
     features: ['Espacio ampliado', 'Asientos de piel', 'Cargadores USB', 'Privacidad total'],
     badge: 'Más cómodo',
-    badgeColor: 'bg-divoc-electric text-white',
-    accentTop: 'bg-divoc-electric',
+    badgeColor: 'bg-divoc-sand text-content',
   },
   {
     tier: 'Suburban / Van',
     models: 'Chevrolet Suburban · Ford Transit',
+    seats: '6–14',
     capacity: '6–14 pasajeros',
     luggage: '8+ maletas',
     ideal: 'Grupos grandes, traslados de personal',
     features: ['Capacidad grupal', 'Carga extra', 'Rutas personalizadas', 'Servicio corporativo'],
     badge: 'Para grupos',
-    badgeColor: 'bg-slate-100 text-slate-600',
-    accentTop: 'bg-emerald-500',
+    badgeColor: 'bg-divoc-sand text-content',
   },
 ]
 
 export default function Flotilla() {
   const { t } = useI18n()
   return (
-    <section id="flotilla" className="bg-white">
-      <div className="max-w-7xl mx-auto px-6 lg:px-8 py-24">
+    <section id="flotilla" className="bg-divoc-sand">
+      <div className="max-w-cdivoc-page mx-auto px-6 lg:px-8 py-cdivoc-section lg:py-cdivoc-section-lg">
 
-        <div className="text-center max-w-2xl mx-auto mb-16">
-          <div className="flex items-center justify-center gap-3 mb-6">
-            <span className="w-[3px] h-5 bg-divoc-gold rounded-full shrink-0" />
-            <p className="text-xs font-bold uppercase tracking-widest text-content-accent">{t('Nuestra flotilla')}</p>
-            <span className="w-[3px] h-5 bg-divoc-gold rounded-full shrink-0" />
-          </div>
-          <h2 className="font-display text-4xl md:text-5xl font-bold text-divoc-navy leading-tight">
+        <div className="max-w-2xl mb-16">
+          <p className="text-cdivoc-caption font-semibold uppercase text-content-accent mb-5">
+            {t('Nuestra flotilla')}
+          </p>
+          <h2 className="text-cdivoc-display-xs md:text-cdivoc-display-sm text-content text-balance">
             {t('Vehículos para')}{' '}
-            <span className="gold-gradient-text">{t('cada ocasión')}</span>
+            <span className="text-content-accent">{t('cada ocasión')}</span>
           </h2>
-          <p className="mt-5 text-slate-500 leading-relaxed">
+          <p className="mt-6 text-cdivoc-body text-content-secondary-on-tint">
             {t('14 unidades certificadas, mantenidas con los más altos estándares de seguridad y confort.')}
           </p>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-7">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {CATEGORIES.map(cat => (
             <div
               key={cat.tier}
-              className="relative bg-white border border-slate-200 rounded-2xl overflow-hidden flex flex-col
-                         hover:border-divoc-gold/50 hover:shadow-gold transition-all duration-300"
+              className="relative bg-white rounded-cdivoc-card overflow-hidden flex flex-col"
             >
-              {/* Accent top line */}
-              <span className={`absolute top-0 left-0 right-0 h-[3px] ${cat.accentTop}`} />
-
               {/* Badge */}
-              <span className={`absolute top-5 right-5 text-xs font-bold px-3 py-1 rounded-full ${cat.badgeColor}`}>
+              <span className={`absolute top-5 right-5 z-10 text-cdivoc-caption font-semibold uppercase px-3 py-1 rounded-cdivoc-badge ${cat.badgeColor}`}>
                 {t(cat.badge)}
               </span>
 
-              {/* Vehicle image placeholder */}
-              <div className="w-full h-36 bg-slate-100 flex items-center justify-center mx-0 mt-0">
-                <div className="text-center">
-                  <div className="w-14 h-14 mx-auto mb-2 rounded-full bg-slate-200 flex items-center justify-center">
-                    <Star className="w-7 h-7 text-slate-400" />
-                  </div>
-                  {/* On slate-100 `content-secondary`/slate-500 drops to 4.34:1 and fails
-                      AA; slate-600 is 6.92:1 on the same tint. */}
-                  <p className="text-xs text-slate-600">{t('Foto próximamente')}</p>
-                </div>
+              {/*
+                * Vehicle image slot. Fixed 4:3 so the three cards stay aligned
+                * whatever lands here; when the fleet photography arrives it drops
+                * in as a single `img` with `h-full w-full object-cover` and the
+                * layout does not move. Until then the slot carries the one number
+                * a visitor actually scans for, rather than an apology for the
+                * missing photo.
+                */}
+              <div className="aspect-[4/3] bg-divoc-sand flex flex-col items-center justify-center">
+                <p className="text-cdivoc-display-sm text-content tabular-nums">{cat.seats}</p>
+                <p className="text-cdivoc-caption uppercase text-content-secondary-on-tint mt-1">{t('pasajeros')}</p>
               </div>
 
               {/* Content */}
-              <div className="p-7 flex flex-col flex-1">
-                <h3 className="font-display font-bold text-divoc-navy text-xl mb-1">{t(cat.tier)}</h3>
-                <p className="text-content-accent text-sm font-medium mb-4">{cat.models}</p>
+              <div className="p-8 flex flex-col flex-1">
+                <h3 className="text-cdivoc-heading-sm text-content mb-1">{t(cat.tier)}</h3>
+                {/* On the white card, `content-accent` is 5.60:1. */}
+                <p className="text-cdivoc-body-sm text-content-accent font-medium mb-5">{cat.models}</p>
 
-                <div className="flex items-center gap-4 mb-4">
-                  <div className="flex items-center gap-1.5 text-slate-500 text-sm">
-                    <Users className="w-4 h-4" />
+                <div className="flex items-center gap-5 mb-4">
+                  <div className="flex items-center gap-2 text-content-secondary text-cdivoc-body-sm">
+                    <Users className="w-4 h-4 shrink-0" />
                     {t(cat.capacity)}
                   </div>
-                  <div className="flex items-center gap-1.5 text-slate-500 text-sm">
-                    <Briefcase className="w-4 h-4" />
+                  <div className="flex items-center gap-2 text-content-secondary text-cdivoc-body-sm">
+                    <Briefcase className="w-4 h-4 shrink-0" />
                     {t(cat.luggage)}
                   </div>
                 </div>
 
-                <p className="text-slate-500 text-xs mb-5 italic">{t('Ideal')}: {t(cat.ideal)}</p>
+                <p className="text-cdivoc-body-sm text-content-secondary mb-6">{t('Ideal')}: {t(cat.ideal)}</p>
 
-                <ul className="space-y-2 mt-auto mb-6">
+                <ul className="space-y-2.5 mt-auto mb-7">
                   {cat.features.map(feat => (
-                    <li key={feat} className="flex items-center gap-2 text-sm text-slate-600">
+                    <li key={feat} className="flex items-center gap-2.5 text-cdivoc-body-sm text-content-secondary">
                       <span className="w-1.5 h-1.5 rounded-full bg-divoc-gold shrink-0" />
                       {t(feat)}
                     </li>
                   ))}
                 </ul>
 
+                {/* Secondary CTA: the gold fill is reserved for the hero and the
+                    navbar, so the card button takes the dark pill instead. */}
                 <a
                   href="#reservar"
-                  className="block w-full py-3 rounded-xl text-center text-sm font-bold uppercase tracking-wide
+                  className="block w-full py-3.5 rounded-cdivoc-btn text-center text-cdivoc-body-sm font-semibold
                              bg-divoc-navy text-white hover:bg-divoc-navy-2 transition"
                   aria-label={`${t('Reservar servicio')} ${t(cat.tier)}`}
                 >

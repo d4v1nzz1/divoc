@@ -60,7 +60,7 @@ describeDatabase("reservations.service - migrated database", () => {
       null,
     );
 
-    expect(reservation.folio).toMatch(/^DIV-\d{6}-\d{6}$/);
+    expect(reservation.folio).toMatch(/^SOL-\d{6}-\d{6}$/);
     expect(sequenceFromFolio(reservation.folio)).toBe(before + 1);
     expect(await currentSequence()).toBe(before + 1);
     expect(reservation.itinerary.segmentCount).toBe(1);

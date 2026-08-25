@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import TopBar from '@/components/layout/TopBar'
-import { ItineraryBuilder, type SegmentWithEstimate, type TariffRateLike } from '@divoc/ui'
+import { ItineraryBuilder, type SegmentDraft, type SegmentWithEstimate, type TariffRateLike } from '@divoc/ui'
 import {
   RATE_VEHICLE_CLASS_LABELS,
   PAYMENT_TYPES, PAYMENT_TYPE_LABELS,
+  businessDateKey, businessDateTimeToInstant,
   type PaymentType,
 } from '@divoc/shared-types'
 import { InlineError } from '@/components/ui/ErrorState'
@@ -37,6 +38,8 @@ function manifestKey(): string {
 
 export default function NuevaReservacion() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const requestId = searchParams.get('request')
 
   const [passengerName, setPassengerName] = useState('')
   const [passengerPhone, setPassengerPhone] = useState('')
@@ -48,6 +51,17 @@ export default function NuevaReservacion() {
   const [paymentType, setPaymentType] = useState<PaymentType>('cxc')
   const [internalNotes, setInternalNotes] = useState('')
   const [manifest, setManifest] = useState<ManifestPassengerDraft[]>([])
+  const [sourceFolio, setSourceFolio] = useState('')
+  const [customerName, setCustomerName] = useState('')
+  const [customerEmail, setCustomerEmail] = useState('')
+  const [customerPhone, setCustomerPhone] = useState('')
+  const [customerCompany, setCustomerCompany] = useState('')
+  const [customerDecision, setCustomerDecision] = useState<'pending' | 'public' | 'client'>('pending')
+  const [initialSegments, setInitialSegments] = useState<SegmentDraft[]>([])
+  const [particularInclusions, setParticularInclusions] = useState('')
+  const [particularExclusions, setParticularExclusions] = useState('')
+  const [particularCharges, setParticularCharges] = useState('')
+  const [particularCancellation, setParticularCancellation] = useState('')
 
   const [passengerSuggestions, setPassengerSuggestions] = useState<PassengerSummary[]>([])
   const [showPassengerSuggestions, setShowPassengerSuggestions] = useState(false)
@@ -66,6 +80,63 @@ export default function NuevaReservacion() {
   const [passengerLookupError, setPassengerLookupError] = useState('')
   const [clientLookupError, setClientLookupError] = useState('')
   const passengerNameRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (!requestId) return
+    let cancelled = false
+    api.reservationRequests.get(requestId).then(({ request }) => {
+      if (cancelled) return
+      const key = manifestKey()
+      const scheduled = new Date(request.scheduledAt)
+      const localDate = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Ciudad_Juarez', year: 'numeric', month: '2-digit', day: '2-digit',
+      }).format(scheduled)
+      const localTime = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'America/Ciudad_Juarez', hour: '2-digit', minute: '2-digit', hour12: false,
+      }).format(scheduled)
+      setSourceFolio(request.folio)
+      setCustomerName(request.passengerName)
+      setCustomerEmail(request.passengerEmail)
+      setCustomerPhone(request.passengerPhone)
+      setCustomerCompany(request.company ?? '')
+      setClientName(request.company ?? request.passengerEmail)
+      setChannel('web')
+      setManifest([{ key, name: request.passengerName, phone: request.passengerPhone, email: request.passengerEmail }])
+      setInternalNotes([request.flightNumber ? `Vuelo: ${request.flightNumber}` : '', request.notes ?? ''].filter(Boolean).join(' · '))
+      setInitialSegments([{
+        localId: `request-${request.id}`,
+        date: localDate,
+        time: localTime,
+        pickup: request.pickup,
+        dropoff: request.dropoff,
+        passengerKeys: [key],
+        luggage: request.luggage,
+        vehicleClass: '',
+        category: '',
+        dispositionHours: '',
+        waitingHours: 0,
+        notes: '',
+      }])
+    }).catch((e: Error) => setError(e.message))
+    return () => { cancelled = true }
+  }, [requestId])
+
+  async function selectPublicCustomer() {
+    setClientId('')
+    setCustomerDecision('public')
+    setShowClientSuggestions(false)
+    try {
+      const { data } = await api.rateGroups.list()
+      const standard = data.find(group => group.systemKey === 'STANDARD_PUBLIC')
+      if (!standard) throw new Error('Administración aún no ha generado el tarifario estándar')
+      const { group } = await api.rateGroups.get(standard.id)
+      setTariff({ rateGroupId: group.id, rates: group.rates })
+      setError('')
+    } catch (e) {
+      setTariff({ rateGroupId: null, rates: [] })
+      setError((e as Error).message)
+    }
+  }
 
   function reportPassengerError(message: string) {
     setPassengerError(message)
@@ -176,6 +247,7 @@ export default function NuevaReservacion() {
     setClientName(name)
     setShowClientSuggestions(false)
     setClientActiveIndex(-1)
+    setCustomerDecision('client')
     try {
       const { client } = await api.clients.get(id)
       if (client.rateGroupId) {
@@ -221,6 +293,10 @@ export default function NuevaReservacion() {
   }
 
   async function handleConfirm(segments: SegmentWithEstimate[]) {
+    if (requestId && customerDecision === 'pending') {
+      setError('Confirme expresamente un cliente registrado o seleccione Público general.')
+      return
+    }
     if (manifest.length === 0) {
       reportPassengerError('Agregue al menos un pasajero al servicio.')
       return
@@ -254,7 +330,7 @@ export default function NuevaReservacion() {
           dropoffCountryCode: seg.dropoffCountryCode ?? undefined,
           dropoffPlaceId: seg.dropoffPlaceId ?? undefined,
           dropoffVerificationToken: seg.dropoffVerificationToken ?? undefined,
-          scheduledAt: new Date(`${seg.date}T${seg.time}:00`).toISOString(),
+          scheduledAt: businessDateTimeToInstant(seg.date, seg.time).toISOString(),
           passengers: seg.passengerKeys.length,
           passengerKeys: seg.passengerKeys,
           luggage: seg.luggage,
@@ -270,8 +346,27 @@ export default function NuevaReservacion() {
           budgetAmount: seg.estimatedAmount ?? undefined,
         }
       })
-      await api.reservations.createBulk({ passengers: manifest, reservations })
-      navigate('/reservaciones')
+      if (requestId) {
+        const { itinerary } = await api.reservationRequests.design(requestId, {
+          clientId: clientId || null,
+          customerName,
+          customerEmail,
+          customerPhone,
+          customerCompany: customerCompany.trim() || null,
+          passengers: manifest,
+          reservations,
+          quoteTermsAddendum: {
+            inclusions: particularInclusions.split('\n').map(value => value.trim()).filter(Boolean),
+            exclusions: particularExclusions.split('\n').map(value => value.trim()).filter(Boolean),
+            ...(particularCharges.trim() ? { additionalCharges: particularCharges.trim() } : {}),
+            ...(particularCancellation.trim() ? { cancellationPolicy: particularCancellation.trim() } : {}),
+          },
+        })
+        navigate(itinerary.segments[0] ? `/reservaciones?open=${itinerary.segments[0].id}` : '/reservaciones')
+      } else {
+        await api.reservations.createBulk({ passengers: manifest, reservations })
+        navigate('/reservaciones')
+      }
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -281,13 +376,19 @@ export default function NuevaReservacion() {
 
   const inputClass = 'w-full text-sm border border-line-control rounded-xl px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 text-divoc-ink placeholder-content-secondary'
   const labelClass = 'block text-xs font-medium text-slate-500 mb-1'
-  const today = new Date().toISOString().slice(0, 10)
+  const today = businessDateKey()
 
   return (
     <>
       <TopBar title="Nueva Reservación" subtitle="Construir itinerario" />
       <div className="p-8">
         <div className="space-y-6">
+          {requestId && (
+            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">Diseño desde solicitud {sourceFolio || '…'}</p>
+              <p className="mt-1 text-sm text-amber-900">Revise los datos originales, confirme el tipo de cliente y complete los datos tarifarios de cada tramo.</p>
+            </div>
+          )}
           <div className="rounded-2xl border border-slate-200 p-4">
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-3">Pasajero y cliente</p>
             {passengerError && (
@@ -369,7 +470,7 @@ export default function NuevaReservacion() {
                   id="client-name"
                   className={inputClass}
                   value={clientName}
-                  onChange={e => { setClientName(e.target.value); if (clientId) { setClientId(''); setTariff({ rateGroupId: null, rates: [] }) } }}
+                  onChange={e => { setClientName(e.target.value); if (clientId) { setClientId(''); setCustomerDecision('pending'); setTariff({ rateGroupId: null, rates: [] }) } }}
                   onFocus={() => clientSuggestions.length > 0 && setShowClientSuggestions(true)}
                   onBlur={() => setTimeout(() => setShowClientSuggestions(false), 150)}
                   onKeyDown={handleClientKeyDown}
@@ -398,6 +499,34 @@ export default function NuevaReservacion() {
                   </div>
                 )}
               </div>
+              {requestId && (
+                <div className="flex items-end">
+                  <button type="button" onClick={selectPublicCustomer}
+                    className={`w-full rounded-xl border px-4 py-2 text-sm font-semibold ${customerDecision === 'public' ? 'border-divoc-navy bg-divoc-navy text-white' : 'border-slate-300 text-divoc-ink'}`}>
+                    Público general
+                  </button>
+                </div>
+              )}
+              {requestId && (
+                <>
+                  <div>
+                    <label className={labelClass} htmlFor="customer-name">Contacto de la cotización *</label>
+                    <input id="customer-name" className={inputClass} value={customerName} onChange={e => setCustomerName(e.target.value)} />
+                  </div>
+                  <div>
+                    <label className={labelClass} htmlFor="customer-company">Empresa</label>
+                    <input id="customer-company" className={inputClass} value={customerCompany} onChange={e => setCustomerCompany(e.target.value)} />
+                  </div>
+                  <div>
+                    <label className={labelClass} htmlFor="customer-email">Correo de cotización *</label>
+                    <input id="customer-email" type="email" className={inputClass} value={customerEmail} onChange={e => setCustomerEmail(e.target.value)} />
+                  </div>
+                  <div>
+                    <label className={labelClass} htmlFor="customer-phone">Teléfono *</label>
+                    <input id="customer-phone" className={inputClass} value={customerPhone} onChange={e => setCustomerPhone(e.target.value)} />
+                  </div>
+                </>
+              )}
               <div>
                 <label className={labelClass} htmlFor="reservation-channel">Canal</label>
                 <select id="reservation-channel" className={inputClass} value={channel} onChange={e => setChannel(e.target.value)}>
@@ -425,6 +554,30 @@ export default function NuevaReservacion() {
             </div>
           </div>
 
+          {requestId && (
+            <div className="rounded-2xl border border-slate-200 p-4">
+              <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Condiciones particulares</p>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className={labelClass} htmlFor="particular-inclusions">Inclusiones adicionales (una por línea)</label>
+                  <textarea id="particular-inclusions" rows={3} className={`${inputClass} resize-y`} value={particularInclusions} onChange={e => setParticularInclusions(e.target.value)} />
+                </div>
+                <div>
+                  <label className={labelClass} htmlFor="particular-exclusions">Exclusiones adicionales (una por línea)</label>
+                  <textarea id="particular-exclusions" rows={3} className={`${inputClass} resize-y`} value={particularExclusions} onChange={e => setParticularExclusions(e.target.value)} />
+                </div>
+                <div>
+                  <label className={labelClass} htmlFor="particular-charges">Cargos adicionales</label>
+                  <textarea id="particular-charges" rows={3} className={`${inputClass} resize-y`} value={particularCharges} onChange={e => setParticularCharges(e.target.value)} />
+                </div>
+                <div>
+                  <label className={labelClass} htmlFor="particular-cancellation">Condición de cancelación particular</label>
+                  <textarea id="particular-cancellation" rows={3} className={`${inputClass} resize-y`} value={particularCancellation} onChange={e => setParticularCancellation(e.target.value)} />
+                </div>
+              </div>
+            </div>
+          )}
+
           <ItineraryBuilder
             onConfirm={handleConfirm}
             onCancel={() => navigate('/reservaciones')}
@@ -433,6 +586,8 @@ export default function NuevaReservacion() {
             busy={busy}
             errorMessage={error}
             passengers={manifest.map(passenger => ({ key: passenger.key, name: passenger.name }))}
+            initialSegments={initialSegments}
+            confirmLabel={requestId ? 'Crear reservación en diseño' : undefined}
           />
         </div>
       </div>

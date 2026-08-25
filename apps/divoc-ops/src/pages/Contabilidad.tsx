@@ -14,6 +14,7 @@ import {
   ACCOUNTING_ENTRY_CATEGORY_LABELS,
   ACCOUNTING_CATEGORIES_BY_TYPE,
   PAYMENT_METHOD_LABELS,
+  addBusinessDateDays, businessDateKey, businessDayRange,
 } from '@divoc/shared-types'
 import { useRealtimeRefresh } from '@divoc/realtime-client'
 import { useOpsConnectionState } from '@/contexts/RealtimeContext'
@@ -28,26 +29,24 @@ type Tab = 'movimientos' | 'propinas' | 'resultados' | 'balance' | 'flujo'
 type Preset = 'daily' | 'weekly' | 'monthly' | 'custom'
 
 function localDate(value = new Date()): string {
-  const offset = value.getTimezoneOffset() * 60_000
-  return new Date(value.getTime() - offset).toISOString().slice(0, 10)
+  return businessDateKey(value)
 }
 
 function toIso(date: string, endOfDay = false): string {
-  return new Date(`${date}T${endOfDay ? '23:59:59' : '00:00:00'}`).toISOString()
+  const range = businessDayRange(date)
+  return (endOfDay ? range.to : range.from).toISOString()
 }
 
 function rangeForPreset(preset: Preset): { from: string; to: string } {
   const today = new Date()
+  const todayKey = localDate(today)
   if (preset === 'weekly') {
-    const start = new Date(today)
-    start.setDate(start.getDate() - 6)
-    return { from: localDate(start), to: localDate(today) }
+    return { from: addBusinessDateDays(todayKey, -6), to: todayKey }
   }
   if (preset === 'monthly') {
-    const start = new Date(today.getFullYear(), today.getMonth(), 1)
-    return { from: localDate(start), to: localDate(today) }
+    return { from: `${todayKey.slice(0, 7)}-01`, to: todayKey }
   }
-  return { from: localDate(today), to: localDate(today) }
+  return { from: todayKey, to: todayKey }
 }
 
 const input = 'w-full text-sm border border-line-control rounded-xl px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 text-divoc-ink'

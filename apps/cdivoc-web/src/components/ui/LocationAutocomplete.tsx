@@ -170,13 +170,13 @@ export default function LocationAutocomplete({
         )}
       </div>
 
-      {error && <p id={searchErrorId} role="alert" className="mt-1.5 text-xs text-status-danger">{error}</p>}
+      {error && <p id={searchErrorId} role="alert" className="mt-2 text-cdivoc-body-sm text-status-danger">{error}</p>}
 
       {isOpen && suggestions.length > 0 && (
         <ul
           id={`${id}-suggestions`}
           role="listbox"
-          className="absolute z-50 w-full mt-1 bg-white border border-slate-200 rounded-xl shadow-lux max-h-60 overflow-y-auto"
+          className="absolute z-50 w-full mt-1 bg-white border border-line-control rounded-cdivoc-input max-h-60 overflow-y-auto"
         >
           {suggestions.map((s, idx) => (
             <li
@@ -185,11 +185,11 @@ export default function LocationAutocomplete({
               aria-selected={idx === activeIndex}
               onMouseDown={() => selectSuggestion(s)}
               className={[
-                'flex items-start gap-2 px-4 py-2.5 text-sm cursor-pointer transition-colors',
+                'flex items-start gap-2 px-4 py-3 text-cdivoc-body-sm cursor-pointer transition-colors',
                 idx === activeIndex
-                  ? 'bg-divoc-gold/10 text-divoc-ink'
-                  : 'text-slate-700 hover:bg-slate-50',
-                idx < suggestions.length - 1 ? 'border-b border-slate-50' : '',
+                  ? 'bg-divoc-gold/15 text-content'
+                  : 'text-content hover:bg-divoc-sand',
+                idx < suggestions.length - 1 ? 'border-b border-line' : '',
               ].join(' ')}
             >
               <MapPin className="w-3.5 h-3.5 mt-0.5 shrink-0 text-divoc-gold/70" />

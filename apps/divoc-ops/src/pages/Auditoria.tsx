@@ -6,7 +6,7 @@ import SkeletonRow from '@/components/ui/SkeletonRow'
 import EmptyState from '@/components/ui/EmptyState'
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
-import { AUDIT_ACTIONS } from '@divoc/shared-types'
+import { AUDIT_ACTIONS, businessDayRange } from '@divoc/shared-types'
 import type { AuditLog, Paginated } from '@/types'
 import ExportButtons from '@/components/ui/ExportButtons'
 import Pagination from '@/components/ui/Pagination'
@@ -36,7 +36,8 @@ const ACTION_BADGE: Record<string, string> = {
 }
 
 function toIso(date: string, endOfDay = false): string {
-  return new Date(`${date}T${endOfDay ? '23:59:59' : '00:00:00'}`).toISOString()
+  const range = businessDayRange(date)
+  return (endOfDay ? range.to : range.from).toISOString()
 }
 
 export default function Auditoria() {

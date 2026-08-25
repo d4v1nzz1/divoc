@@ -19,6 +19,7 @@ import type {
   ServiceQuoteView,
   GlobalSearchResult,
   MergePreviewView,
+  InternalUser,
 } from '@/types'
 import type {
   BackupFileDto,
@@ -29,6 +30,11 @@ import type {
   ChangeRequestResolution,
   MapsRuntimeConfig,
   RouteView,
+  ReservationEmailDeliveryView,
+  ReservationRequestEmailDeliveryView,
+  ReservationRequestEmailPurpose,
+  StandardTariffPreviewCell,
+  QuoteTermsTemplateView,
 } from '@divoc/shared-types'
 import { completeServerMutation, fetchServerQuery } from '@divoc/realtime-client'
 
@@ -146,6 +152,21 @@ export const api = {
     logout: () => req<void>('/auth/logout', { method: 'POST', body: '{}' }),
   },
 
+  internalUsers: {
+    list: (params: Record<string, string | number | boolean> = {}) =>
+      req<Paginated<InternalUser>>(`/internal-users${qs(params)}`),
+    create: (data: unknown) =>
+      req<{ user: InternalUser }>('/internal-users', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    update: (id: string, data: unknown) =>
+      req<{ user: InternalUser }>(`/internal-users/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(data),
+      }),
+  },
+
   dashboard: {
     kpis: () => req<KPIData>('/dashboard/kpis'),
   },
@@ -159,7 +180,7 @@ export const api = {
     list: (params: Record<string, string | number> = {}) =>
       req<{
         data: OpsNotification[]
-        meta: { page: number; limit: number; total: number; totalPages: number; openCount: number }
+        meta: { page: number; limit: number; total: number; totalPages: number; openCount: number; reservationRequestOpenCount: number }
       }>(`/notifications${qs(params)}`),
     claim: (id: string) =>
       req<{ notification: OpsNotification }>(`/notifications/${id}/claim`, {
@@ -178,11 +199,43 @@ export const api = {
       }),
   },
 
+  reservationRequests: {
+    get: (id: string) =>
+      req<{ request: {
+        id: string; folio: string; status: string; passengerName: string; passengerPhone: string
+        passengerEmail: string; pickup: string; dropoff: string; scheduledAt: string
+        passengers: number; luggage: number; flightNumber: string | null; company: string | null
+        notes: string | null; itineraryId: string | null
+      } }>(`/reservation-requests/${id}`),
+    design: (id: string, data: unknown) =>
+      req<{ itinerary: ItineraryView }>(`/reservation-requests/${id}/design`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    reject: (id: string, reason: string) =>
+      req<{ request: unknown }>(`/reservation-requests/${id}/reject`, {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      }),
+    retryEmailDelivery: (id: string, purpose: ReservationRequestEmailPurpose) =>
+      req<{ delivery: ReservationRequestEmailDeliveryView }>(`/reservation-requests/${id}/email-deliveries/${purpose}/retry`, {
+        method: 'POST',
+        body: '{}',
+      }),
+  },
+
   reservations: {
     list: (params: Record<string, string | number> = {}) =>
       req<Paginated<ReservationSummary>>(`/reservations${qs(params)}`),
     get: (id: string) =>
       req<{ reservation: ReservationDetail }>(`/reservations/${id}`),
+    getEmailDelivery: (id: string) =>
+      req<{ delivery: ReservationEmailDeliveryView }>(`/reservations/${id}/email-delivery`),
+    retryEmailDelivery: (id: string) =>
+      req<{ delivery: ReservationEmailDeliveryView }>(`/reservations/${id}/email-delivery/retry`, {
+        method: 'POST',
+        body: '{}',
+      }),
     events: (id: string) =>
       req<{ events: ReservationEvent[] }>(`/reservations/${id}/events`),
     getItinerary: (id: string) =>
@@ -197,6 +250,16 @@ export const api = {
       req<{ quote: ServiceQuoteView }>(`/service-quotes/${quoteId}/send-email`, {
         method: 'POST',
         body: JSON.stringify(recipient ? { recipient } : {}),
+      }),
+    acceptQuoteManually: (quoteId: string, channel: string, note: string) =>
+      req<{ quote: ServiceQuoteView }>(`/service-quotes/${quoteId}/accept-manually`, {
+        method: 'POST',
+        body: JSON.stringify({ channel, note }),
+      }),
+    confirmItinerary: (itineraryId: string) =>
+      req<{ itinerary: ItineraryView }>(`/itineraries/${itineraryId}/confirm`, {
+        method: 'POST',
+        body: '{}',
       }),
     downloadQuotePdf: (quoteId: string, folio: string) =>
       downloadFile(`/service-quotes/${quoteId}/pdf`, `cotizacion-${folio}.pdf`),
@@ -419,6 +482,21 @@ export const api = {
         method: 'PATCH',
         body: JSON.stringify({ amount }),
       }),
+    standardPreview: () =>
+      req<{ cells: StandardTariffPreviewCell[] }>('/rate-groups/standard/recalculation-preview'),
+    recalculateStandard: () =>
+      req<{ group: RateGroupDetail; cells: StandardTariffPreviewCell[] }>('/rate-groups/standard/recalculate', {
+        method: 'POST',
+        body: '{}',
+      }),
+  },
+
+  quoteTerms: {
+    getActive: () => req<{ template: QuoteTermsTemplateView }>('/quote-terms-template'),
+    createVersion: (data: unknown) => req<{ template: QuoteTermsTemplateView }>('/quote-terms-template', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
   },
 
   dashboardToday: {

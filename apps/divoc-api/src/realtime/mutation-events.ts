@@ -39,6 +39,7 @@ export function describeMutationRoute(url: string): MutationDescriptor | null {
 
 export function shouldPublishMutationRoute(url: string): boolean {
   if (url.startsWith('/api/auth/') || url.startsWith('/api/backups')) return false
+  if (url.startsWith('/api/public/reservation')) return false
   if (url.includes('/preview') || url.includes('/send-email') || url === '/api/driver/me/location') return false
   return describeMutationRoute(url) !== null
 }

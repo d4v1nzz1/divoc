@@ -1,5 +1,5 @@
 import { prisma, Prisma } from '@divoc/db'
-import type { ExportCatalogItem, ExportQuery, ExportReportKey, JwtPayload } from '@divoc/shared-types'
+import { businessDateKey, businessDateTimeToInstant, type ExportCatalogItem, type ExportQuery, type ExportReportKey, type JwtPayload } from '@divoc/shared-types'
 import { getIncomeStatement, getBalanceSheet, getCashFlowStatement } from './accounting.service'
 import { getTripsReport, getRevenueReport, getFuelReport, getVehicleReport } from './reports.service'
 import type { ExportCell, ExportDataset, ExportRow } from './export-renderer'
@@ -33,7 +33,9 @@ type Filters = Omit<ExportQuery, 'format'>
 
 function dates(filters: Filters): { from: Date; to: Date } {
   const to = filters.to ? new Date(filters.to) : new Date()
-  const from = filters.from ? new Date(filters.from) : new Date(to.getFullYear(), to.getMonth(), 1)
+  const from = filters.from
+    ? new Date(filters.from)
+    : businessDateTimeToInstant(`${businessDateKey(to).slice(0, 7)}-01`, '00:00')
   return { from, to }
 }
 
@@ -60,7 +62,7 @@ function dataset(key: ExportReportKey, filters: Filters, summary: Record<string,
   const item = exportCatalog.find(entry => entry.key === key)!
   return assertLimit({
     title: item.title,
-    filename: `${key}-${new Date().toISOString().slice(0, 10)}`,
+    filename: `${key}-${businessDateKey()}`,
     filters: filterLabels(filters),
     summary,
     sheets,
@@ -94,7 +96,7 @@ export async function buildExport(key: ExportReportKey, filters: Filters): Promi
       Estatus: r.status, Canal: r.channel, Cliente: r.client?.name ?? null,
       Chofer: r.driver?.name ?? null, Unidad: r.vehicle?.plate ?? null,
       Tarifa: number(r.service?.fare), Propina: number(r.service?.tip), Servicio: number(r.service?.serviceAmount),
-      Nocturno: number(r.service?.nightAmount), IVA: number(r.service?.vatAmount), Total: number(r.service?.total),
+      FdH: number(r.service?.nightAmount), IVA: number(r.service?.vatAmount), Total: number(r.service?.total),
     }))
     return dataset(key, filters, {
       Viajes: report.summary.total, Completados: report.summary.completed,
@@ -110,13 +112,13 @@ export async function buildExport(key: ExportReportKey, filters: Filters): Promi
       Folio: s.reservation.folio, Fecha: s.reservation.scheduledAt,
       Cliente: s.reservation.client?.name ?? null, Chofer: s.reservation.driver?.name ?? null,
       Tarifa: number(s.fare), Propina: number(s.tip), Servicio: number(s.serviceAmount),
-      Nocturno: number(s.nightAmount), IVA: number(s.vatAmount), Total: number(s.total),
+      FdH: number(s.nightAmount), IVA: number(s.vatAmount), Total: number(s.total),
       Método: s.paymentMethod, Cobrado: s.paidAt,
     }))
     return dataset(key, filters, {
       Servicios: report.summary.count, Ingresos: report.summary.totalRevenue,
       Tarifas: report.summary.totalFares, Propinas: report.summary.totalTips,
-      Servicio: report.summary.totalService, Nocturno: report.summary.totalNight, IVA: report.summary.totalVat,
+      Servicio: report.summary.totalService, FdH: report.summary.totalNight, IVA: report.summary.totalVat,
     }, [{ name: 'Servicios', rows }, { name: 'Por chofer', rows: report.byDriver.map(d => ({ Chofer: d.name, Servicios: d.count, Ingresos: d.revenue })) }])
   }
 
@@ -447,7 +449,7 @@ export async function buildServiceNote(noteId: string): Promise<ExportDataset> {
       Tarifa: number(note.fareTotal),
       Propinas: number(note.tipTotal),
       'Cargo de servicio': number(note.serviceTotal),
-      'Recargo nocturno': number(note.nightTotal),
+      'Recargo FdH': number(note.nightTotal),
       IVA: number(note.vatTotal),
       Total: number(note.total),
       Moneda: note.currency,
@@ -466,7 +468,7 @@ export async function buildServiceNote(noteId: string): Promise<ExportDataset> {
           Propina: number(line.tip),
           '% Propina': number(line.tipPercent),
           Servicio: number(line.serviceAmount),
-          Nocturno: number(line.nightAmount),
+          FdH: number(line.nightAmount),
           'Tasa IVA': line.vatRate === 'reduced_8' ? '8%' : '16%',
           IVA: number(line.vatAmount),
           Total: number(line.total),
@@ -526,8 +528,8 @@ export async function buildServiceQuote(quoteId: string): Promise<ExportDataset>
     filename: `cotizacion-${quote.folio}`,
     filters: {},
     summary: {
-      Cliente: quote.client.name,
-      RFC: quote.client.rfc,
+      Cliente: quote.client?.name ?? 'Público general',
+      RFC: quote.client?.rfc ?? '—',
       Servicio: quote.itinerary.folio,
       Versión: quote.version,
       Estado: quote.status,

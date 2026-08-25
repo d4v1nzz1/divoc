@@ -1,12 +1,8 @@
 import { prisma, Prisma } from '@divoc/db'
 import type { CreatePassengerPayload, CreateReservationsBulkPayload, PassengerFilters, UpdatePassengerPayload } from '@divoc/shared-types'
-import { emitDashboardUpdate, emitToOps } from '../realtime/socket'
-import { createReservationEvent } from './reservation-events.service'
-import { createItinerary, generateItineraryFolio } from './itineraries.service'
 import { createReservationsBulk } from './reservations.service'
 import { passengerDetailSelect, passengerSummarySelect, writeAuditLog } from './passengers.service'
 import { acceptServiceQuoteForClient, serializeServiceQuote } from './service-quotes.service'
-import { createClientServiceRequestNotification } from './client-service-request-notifications.service'
 import {
   priceClientRequestSegment,
   type ClientCountryCode,
@@ -337,7 +333,7 @@ export async function getMyItinerary(userId: string, itineraryId: string) {
           version: true,
           status: true,
           itineraryId: true,
-          itinerary: { select: { folio: true } },
+          itinerary: { select: { folio: true, customerName: true } },
           clientId: true,
           client: { select: { name: true } },
           currency: true,
@@ -347,6 +343,9 @@ export async function getMyItinerary(userId: string, itineraryId: string) {
           publishedBy: { select: { name: true } },
           acceptedAt: true,
           acceptedBy: { select: { name: true } },
+          acceptanceSource: true,
+          acceptanceChannel: true,
+          acceptanceNote: true,
           cancelledAt: true,
           cancellationReason: true,
           lines: {
@@ -613,103 +612,8 @@ export async function createMyBooking(
   data: ClientBookingInput,
   ip: string | null,
 ) {
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { clientId: true, client: { select: { vatRate: true, contractType: true, tipAllowed: true } } },
-  })
-  if (!user?.clientId) return null
-  const clientId = user.clientId
-
-  const passenger = data.passengerId
-    ? await prisma.passenger.findFirst({
-        where: { id: data.passengerId, clientId, active: true },
-        select: { id: true, name: true, phone: true, email: true },
-      })
-    : null
-  if (data.passengerId && !passenger) {
-    throw Object.assign(new Error('Passenger not found in this client account'), { statusCode: 404 })
-  }
-
-  const d = new Date()
-  const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`
-  const suffix = Math.random().toString(36).substring(2, 8).toUpperCase()
-  const folio = `DIV-${ymd}-${suffix}`
-  const itineraryFolio = await generateItineraryFolio()
-
-  let clientRequestNotification: Awaited<ReturnType<typeof createClientServiceRequestNotification>> | null = null
-  const reservation = await prisma.$transaction(async tx => {
-    const itinerary = await createItinerary(tx, itineraryFolio, userId)
-    const created = await tx.reservation.create({
-      data: {
-        folio,
-        itineraryId: itinerary.id,
-        clientId,
-        vatRateSnapshot: user.client?.vatRate ?? 'standard_16',
-        contractTypeSnapshot: user.client?.contractType ?? 'without_service',
-        tipAllowedSnapshot: user.client?.tipAllowed ?? true,
-        passengerId: passenger?.id,
-        passengerName: passenger?.name ?? data.passengerName,
-        passengerPhone: passenger?.phone ?? data.passengerPhone,
-        passengerEmail: passenger?.email ?? data.passengerEmail,
-        pickup: data.pickup,
-        pickupLat: data.pickupLat ?? undefined,
-        pickupLng: data.pickupLng ?? undefined,
-        dropoff: data.dropoff,
-        dropoffLat: data.dropoffLat ?? undefined,
-        dropoffLng: data.dropoffLng ?? undefined,
-        scheduledAt: new Date(data.scheduledAt),
-        passengers: data.passengers,
-        luggage: data.luggage ?? 0,
-        notes: data.notes,
-        channel: 'email',
-        createdById: userId,
-        status: 'pending',
-      },
-      select: { id: true, folio: true, status: true, scheduledAt: true },
-    })
-    await createReservationEvent(tx, {
-      reservationId: created.id,
-      type: 'service_created',
-      source: 'client',
-      actorUserId: userId,
-      newValue: created.status,
-      metadata: { channel: 'email' },
-    })
-    await tx.auditLog.create({
-      data: {
-        action: 'CREATE',
-        resource: 'reservation',
-        resourceId: created.id,
-        userId,
-        ip: ip ?? undefined,
-        payload: { folio: created.folio, source: 'client_portal' } satisfies Prisma.InputJsonObject,
-      },
-    })
-    clientRequestNotification = await createClientServiceRequestNotification(tx, {
-      itinerary,
-      reservations: [{
-        ...created,
-        pickup: data.pickup,
-        dropoff: data.dropoff,
-      }],
-      clientId,
-    })
-    return created
-  })
-
-  emitToOps('reservation:created', {
-    id: reservation.id,
-    folio: reservation.folio,
-    scheduledAt: reservation.scheduledAt,
-    status: reservation.status,
-    channel: 'email',
-  })
-  if (clientRequestNotification) {
-    emitToOps('notification:created', clientRequestNotification)
-  }
-  emitDashboardUpdate('reservation:created')
-
-  return reservation
+  const created = await createMyBookingsBulk(userId, [data], ip)
+  return created?.reservations[0] ?? null
 }
 
 export async function createMyItineraryBooking(

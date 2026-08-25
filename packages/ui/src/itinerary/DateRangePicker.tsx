@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { businessDateKey } from '@divoc/shared-types'
 import { fromIsoDate, toIsoDate, monthLabel, WEEKDAY_LABELS } from './dateUtils'
 import type { IsoDate } from './types'
 
@@ -13,12 +14,12 @@ interface DateRangePickerProps {
 }
 
 function monthGrid(year: number, month: number): (IsoDate | null)[] {
-  const first = new Date(year, month, 1)
-  const startOffset = first.getDay()
-  const daysInMonth = new Date(year, month + 1, 0).getDate()
+  const first = new Date(Date.UTC(year, month, 1, 12))
+  const startOffset = first.getUTCDay()
+  const daysInMonth = new Date(Date.UTC(year, month + 1, 0, 12)).getUTCDate()
   const cells: (IsoDate | null)[] = []
   for (let i = 0; i < startOffset; i++) cells.push(null)
-  for (let d = 1; d <= daysInMonth; d++) cells.push(toIsoDate(new Date(year, month, d)))
+  for (let d = 1; d <= daysInMonth; d++) cells.push(toIsoDate(new Date(Date.UTC(year, month, d, 12))))
   return cells
 }
 
@@ -30,14 +31,14 @@ export default function DateRangePicker({
   variant = 'default',
   selectSingleDayOnFirstPick = false,
 }: DateRangePickerProps) {
-  const initial = start ? fromIsoDate(start) : new Date()
-  const [baseYear, setBaseYear] = useState(initial.getFullYear())
-  const [baseMonth, setBaseMonth] = useState(initial.getMonth())
+  const initial = start ? fromIsoDate(start) : fromIsoDate(businessDateKey())
+  const [baseYear, setBaseYear] = useState(initial.getUTCFullYear())
+  const [baseMonth, setBaseMonth] = useState(initial.getUTCMonth())
 
   function shiftMonth(delta: number) {
-    const d = new Date(baseYear, baseMonth + delta, 1)
-    setBaseYear(d.getFullYear())
-    setBaseMonth(d.getMonth())
+    const d = new Date(Date.UTC(baseYear, baseMonth + delta, 1, 12))
+    setBaseYear(d.getUTCFullYear())
+    setBaseMonth(d.getUTCMonth())
   }
 
   function handlePick(day: IsoDate) {
@@ -122,13 +123,13 @@ export default function DateRangePicker({
     )
   }
 
-  const nextMonthDate = new Date(baseYear, baseMonth + 1, 1)
+  const nextMonthDate = new Date(Date.UTC(baseYear, baseMonth + 1, 1, 12))
 
   return (
     <div>
       <div className={variant === 'wide' ? 'flex flex-col md:flex-row gap-10 xl:gap-16' : 'flex flex-col sm:flex-row gap-6'}>
         {renderMonth(baseYear, baseMonth, true, false)}
-        {renderMonth(nextMonthDate.getFullYear(), nextMonthDate.getMonth(), false, true)}
+        {renderMonth(nextMonthDate.getUTCFullYear(), nextMonthDate.getUTCMonth(), false, true)}
       </div>
       {start && (
         <p className="mt-3 text-xs text-slate-400">

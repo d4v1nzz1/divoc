@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState, useCallback, useId } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Plus, RefreshCw, X, Loader2, CheckCircle, UserCheck, Play, Flag, Ban, AlertCircle, Link2, Copy, Clock, Pencil, Save, ChevronDown, ChevronLeft, ChevronRight, CalendarDays, MapPin, Car, Mail } from 'lucide-react'
+import { Plus, RefreshCw, X, Loader2, UserCheck, Play, Flag, Ban, AlertCircle, Link2, Copy, Clock, Pencil, Save, ChevronDown, ChevronLeft, ChevronRight, CalendarDays, MapPin, Car, Mail } from 'lucide-react'
 import TopBar from '@/components/layout/TopBar'
 import StatusBadge, { RESERVATION_STATUS_LABELS } from '@/components/ui/StatusBadge'
 import Spinner from '@/components/ui/Spinner'
@@ -15,6 +15,8 @@ import {
   BOOKABLE_TRIP_CATEGORIES,
   TRIP_CATEGORY_LABELS,
   PAYMENT_METHODS, PAYMENT_METHOD_LABELS, PAYMENT_TYPE_LABELS,
+  businessDateKey, businessDayRange, businessDateTimeToInstant, businessTimeValue, classifyServicePeriod,
+  canManageOperationalAssignments,
   updateReservationSchema,
   type PaymentType,
   type UpdateReservationPayload,
@@ -46,6 +48,7 @@ import type {
 import { useNotifications } from '@/contexts/NotificationsContext'
 import { NotificationCard } from '@/components/layout/NotificationCenter'
 import Pagination from '@/components/ui/Pagination'
+import { useAuth } from '@/contexts/AuthContext'
 
 function formatWaitingElapsed(ms: number): string {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000))
@@ -157,6 +160,8 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
   drivers: DriverSummary[]
 }) {
   const fieldId = useId()
+  const { user } = useAuth()
+  const canFinalizeDesign = user?.role === 'admin' || user?.email.toLowerCase() === 'reservaciones@cdivoc.com'
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState('')
   const [expandedSegments, setExpandedSegments] = useState<Set<string>>(new Set())
@@ -200,20 +205,47 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
     }
   }
 
-  async function publishQuote() {
+  async function finalizeAndSendQuote() {
     const message = itinerary!.quote
-      ? '¿Publicar una nueva versión de la cotización con los tramos vigentes?'
-      : '¿Publicar la cotización del servicio para el cliente?'
+      ? '¿Publicar una nueva versión y enviarla al correo revisado del cliente?'
+      : '¿Finalizar, publicar y enviar la cotización al cliente?'
     if (!window.confirm(message)) return
     setBusy(true); setActionError('')
     try {
-      await api.reservations.publishQuote(itinerary!.id)
+      const { quote } = await api.reservations.publishQuote(itinerary!.id)
+      await api.reservations.sendQuoteEmail(quote.id, itinerary!.customer.email ?? undefined)
       await onChanged()
     } catch (e) {
       setActionError((e as Error).message)
+      await onChanged()
     } finally {
       setBusy(false)
     }
+  }
+
+  async function acceptQuoteManually() {
+    if (!itinerary!.quote) return
+    const channel = window.prompt('Canal de aprobación: email, phone, whatsapp, in_person u other:')?.trim()
+    if (!channel || !['email', 'phone', 'whatsapp', 'in_person', 'other'].includes(channel)) {
+      setActionError('Seleccione un canal válido: email, phone, whatsapp, in_person u other.')
+      return
+    }
+    const note = window.prompt('Nota o referencia de la evidencia de aprobación:')?.trim()
+    if (!note || note.length < 3) return
+    setBusy(true); setActionError('')
+    try {
+      await api.reservations.acceptQuoteManually(itinerary!.quote.id, channel, note)
+      await onChanged()
+    } catch (e) { setActionError((e as Error).message) } finally { setBusy(false) }
+  }
+
+  async function confirmDesignedItinerary() {
+    if (!window.confirm('¿Confirmar atómicamente todos los tramos vigentes de este servicio?')) return
+    setBusy(true); setActionError('')
+    try {
+      await api.reservations.confirmItinerary(itinerary!.id)
+      await onChanged()
+    } catch (e) { setActionError((e as Error).message) } finally { setBusy(false) }
   }
 
   async function sendQuoteEmail() {
@@ -320,6 +352,9 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary">Servicio</p>
           <p className="font-medium text-divoc-ink">{itinerary.folio}</p>
+          <span className="rounded-full bg-blue-50 px-2 py-1 text-[11px] font-semibold text-blue-700">
+            {itinerary.designStatus === 'in_design' ? 'En diseño' : itinerary.designStatus === 'quote_sent' ? 'Cotización enviada' : itinerary.designStatus === 'quote_approved' ? 'Cotización aprobada' : 'Confirmado'}
+          </span>
         </div>
         <div className="flex items-center gap-2">
           {!itinerary.mergedInto && (
@@ -535,8 +570,8 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
         noteBlockReason={itinerary.note?.status === 'issued' ? null : itinerary.noteBlockReason}
         quoteActions={(
           <div className="flex flex-wrap gap-2">
-            <ActionButton onClick={publishQuote} disabled={busy}>
-              {itinerary.quote ? 'Publicar nueva version' : 'Publicar cotizacion'}
+            <ActionButton onClick={finalizeAndSendQuote} disabled={busy}>
+              {itinerary.quote ? 'Publicar y enviar nueva versión' : 'Finalizar y enviar cotización'}
             </ActionButton>
             {itinerary.quote && (
               <>
@@ -547,7 +582,13 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
                 <PdfButton variant="light" onClick={() => api.reservations.downloadQuotePdf(itinerary.quote!.id, itinerary.quote!.folio)}>
                   Descargar PDF
                 </PdfButton>
+                {canFinalizeDesign && !itinerary.customer.clientId && itinerary.quote.status !== 'accepted' && (
+                  <ActionButton onClick={acceptQuoteManually} disabled={busy}>Registrar aprobación</ActionButton>
+                )}
               </>
+            )}
+            {canFinalizeDesign && itinerary.designStatus === 'quote_approved' && (
+              <ActionButton onClick={confirmDesignedItinerary} disabled={busy}>Confirmar todos los tramos</ActionButton>
             )}
           </div>
         )}
@@ -642,7 +683,7 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
           <div><p className="text-xs text-content-secondary">Tarifa cerrada</p><p className="font-medium">{fmt.currencyDecimal(itinerary.totals.fareTotal)}</p></div>
           <div><p className="text-xs text-content-secondary">Propinas</p><p className="font-medium">{fmt.currencyDecimal(itinerary.totals.tipTotal)}</p></div>
           <div><p className="text-xs text-content-secondary">Servicio</p><p className="font-medium">{fmt.currencyDecimal(itinerary.totals.serviceTotal)}</p></div>
-          <div><p className="text-xs text-content-secondary">Nocturno</p><p className="font-medium">{fmt.currencyDecimal(itinerary.totals.nightTotal)}</p></div>
+          <div><p className="text-xs text-content-secondary">FdH (Fuera de Horario)</p><p className="font-medium">{fmt.currencyDecimal(itinerary.totals.nightTotal)}</p></div>
           <div><p className="text-xs text-content-secondary">IVA</p><p className="font-medium">{fmt.currencyDecimal(itinerary.totals.vatTotal)}</p></div>
           <div><p className="text-xs text-content-secondary">Nota</p><p className="text-lg font-bold">{fmt.currencyDecimal(itinerary.totals.noteTotal)}</p></div>
         </div>
@@ -717,9 +758,13 @@ interface ReservationEditValues {
 
 function toDateTimeLocal(value: string | null): string {
   if (!value) return ''
-  const date = new Date(value)
-  const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
-  return localDate.toISOString().slice(0, 16)
+  return `${businessDateKey(value)}T${businessTimeValue(value)}`
+}
+
+function fromDateTimeLocal(value: string): string {
+  const [date, time] = value.split('T')
+  if (!date || !time) throw new RangeError('Fecha y hora incompletas')
+  return businessDateTimeToInstant(date, time).toISOString()
 }
 
 function ReservationEditForm({ reservation, clients, busy, onCancel, onSave }: ReservationEditFormProps) {
@@ -758,15 +803,24 @@ function ReservationEditForm({ reservation, clients, busy, onCancel, onSave }: R
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    let scheduledAt = ''
+    let scheduledEndAt: string | null = null
+    try {
+      scheduledAt = values.scheduledAt ? fromDateTimeLocal(values.scheduledAt) : ''
+      scheduledEndAt = values.isMultiDay && values.scheduledEndAt
+        ? fromDateTimeLocal(values.scheduledEndAt)
+        : null
+    } catch {
+      setFieldErrors({ scheduledAt: 'La fecha u hora no existe en la zona de Ciudad Juárez.' })
+      return
+    }
     const payload = {
       passengerName: values.passengerName.trim(),
       passengerPhone: values.passengerPhone.trim() || null,
       passengerEmail: values.passengerEmail.trim() || null,
       clientId: values.clientId || null,
-      scheduledAt: values.scheduledAt ? new Date(values.scheduledAt).toISOString() : '',
-      scheduledEndAt: values.isMultiDay && values.scheduledEndAt
-        ? new Date(values.scheduledEndAt).toISOString()
-        : null,
+      scheduledAt,
+      scheduledEndAt,
       isMultiDay: values.isMultiDay,
       pickup: values.pickup.trim(),
       dropoff: values.dropoff.trim(),
@@ -857,7 +911,7 @@ function ReservationEditForm({ reservation, clients, busy, onCancel, onSave }: R
           {fieldErrors.clientId && <p className={errorClass}>{fieldErrors.clientId}</p>}
         </div>
         <div>
-          <label className={labelClass} htmlFor={`${fieldId}-fecha-y-hora-de`}>Fecha y hora de inicio *</label>
+          <label className={labelClass} htmlFor={`${fieldId}-fecha-y-hora-de`}>Fecha y hora de inicio * · Hora de Ciudad Juárez</label>
           <input id={`${fieldId}-fecha-y-hora-de`} type="datetime-local" className={inputClass} value={values.scheduledAt} onChange={e => setField('scheduledAt', e.target.value)} />
           {fieldErrors.scheduledAt && <p className={errorClass}>{fieldErrors.scheduledAt}</p>}
         </div>
@@ -869,7 +923,7 @@ function ReservationEditForm({ reservation, clients, busy, onCancel, onSave }: R
         </div>
         {values.isMultiDay && (
           <div>
-            <label className={labelClass} htmlFor={`${fieldId}-scheduled-end`}>Fecha y hora final *</label>
+            <label className={labelClass} htmlFor={`${fieldId}-scheduled-end`}>Fecha y hora final * · Hora de Ciudad Juárez</label>
             <input id={`${fieldId}-scheduled-end`} type="datetime-local" className={inputClass} value={values.scheduledEndAt} onChange={e => setField('scheduledEndAt', e.target.value)} />
             {fieldErrors.scheduledEndAt && <p className={errorClass}>{fieldErrors.scheduledEndAt}</p>}
           </div>
@@ -973,8 +1027,10 @@ function ReservationEditForm({ reservation, clients, busy, onCancel, onSave }: R
 
 function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => void; onUpdated: () => void }) {
   const fieldId = useId()
+  const { user } = useAuth()
   const { notifications } = useNotifications()
   const connectionState = useOpsConnectionState()
+  const canManageAssignments = canManageOperationalAssignments(user)
   const [res, setRes] = useState<ReservationDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [drivers, setDrivers] = useState<DriverSummary[]>([])
@@ -1030,10 +1086,15 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
     setLoading(true)
     void refreshReservation().finally(() => setLoading(false))
 
-    api.drivers.list({ status: 'available', limit: 100 }).then(d => setDrivers(d.data)).catch(() => {})
-    api.vehicles.list({ status: 'available', limit: 100 }).then(v => setVehicles(v.data)).catch(() => {})
+    if (canManageAssignments) {
+      api.drivers.list({ status: 'available', limit: 100 }).then(d => setDrivers(d.data)).catch(() => {})
+      api.vehicles.list({ status: 'available', limit: 100 }).then(v => setVehicles(v.data)).catch(() => {})
+    } else {
+      setDrivers([])
+      setVehicles([])
+    }
     api.clients.list({ limit: 100 }).then(c => setClients(c.data)).catch(() => {})
-  }, [id, refreshReservation])
+  }, [canManageAssignments, id, refreshReservation])
 
   // Switching between reservations shouldn't leave the previous one's tab/tramos state showing
   useEffect(() => {
@@ -1406,7 +1467,7 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
       {activeTab === 'detalles' && !isEditing && (
       <>
       {/* Assign panel */}
-      {showAssign && (s === 'confirmed' || canReassignOperationalStatus(res.operationalStatus)) && (
+      {canManageAssignments && showAssign && (s === 'confirmed' || (s === 'assigned' && canReassignOperationalStatus(res.operationalStatus))) && (
         <div className="bg-slate-50 rounded-xl p-4 mb-4 space-y-3">
           <p className="text-sm font-semibold text-divoc-ink">Asignar chofer y unidad</p>
           <div className="grid grid-cols-2 gap-3">
@@ -1565,7 +1626,7 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
             <div><p className="text-xs text-content-secondary">Subtotal cierre</p><p className="font-medium">{fmt.currencyDecimal(res.service.fare)}</p></div>
             <div><p className="text-xs text-content-secondary">Propina</p><p className="font-medium">{fmt.currencyDecimal(res.service.tip)}</p></div>
             <div><p className="text-xs text-content-secondary">Servicio {res.service.servicePercent}%</p><p className="font-medium">{fmt.currencyDecimal(res.service.serviceAmount)}</p></div>
-            <div><p className="text-xs text-content-secondary">Nocturno {res.service.nightPercent}%</p><p className="font-medium">{fmt.currencyDecimal(res.service.nightAmount)}</p></div>
+            <div><p className="text-xs text-content-secondary">FdH {res.service.nightPercent}%</p><p className="font-medium">{fmt.currencyDecimal(res.service.nightAmount)}</p></div>
             <div><p className="text-xs text-content-secondary">Base IVA</p><p className="font-medium">{fmt.currencyDecimal(res.service.taxBase)}</p></div>
             <div><p className="text-xs text-content-secondary">IVA {res.service.vatRate === 'reduced_8' ? '8' : '16'}%</p><p className="font-medium">{fmt.currencyDecimal(res.service.vatAmount)}</p></div>
             <div className="col-span-2"><p className="text-xs text-content-secondary">Total neto</p><p className="text-lg font-bold text-divoc-ink">{fmt.currencyDecimal(res.service.total)}</p></div>
@@ -1575,13 +1636,7 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
 
       {/* Action buttons */}
       <div className="flex flex-wrap gap-2 pt-4 border-t border-slate-100">
-        {s === 'pending' && (
-          <button onClick={() => action(() => api.reservations.confirm(res.id))} disabled={busy}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-medium hover:opacity-90 transition disabled:opacity-40">
-            <CheckCircle className="w-4 h-4" /> Confirmar reservación
-          </button>
-        )}
-        {(s === 'confirmed' || canReassignOperationalStatus(res.operationalStatus)) && (
+        {canManageAssignments && (s === 'confirmed' || (s === 'assigned' && canReassignOperationalStatus(res.operationalStatus))) && (
           <button onClick={() => setShowAssign(v => !v)} disabled={busy}
             className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-medium hover:opacity-90 transition">
             <UserCheck className="w-4 h-4" /> {res.driver ? 'Reasignar' : 'Asignar'}
@@ -1674,66 +1729,65 @@ const agendaDateFormatter = new Intl.DateTimeFormat('es-MX', {
   day: 'numeric',
   month: 'long',
   year: 'numeric',
+  timeZone: 'UTC',
 })
 
 const calendarMonthFormatter = new Intl.DateTimeFormat('es-MX', {
   month: 'long',
   year: 'numeric',
+  timeZone: 'UTC',
 })
 
 const CALENDAR_WEEKDAYS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
 
 function toLocalDateValue(date: Date): string {
   return [
-    date.getFullYear(),
-    String(date.getMonth() + 1).padStart(2, '0'),
-    String(date.getDate()).padStart(2, '0'),
+    date.getUTCFullYear(),
+    String(date.getUTCMonth() + 1).padStart(2, '0'),
+    String(date.getUTCDate()).padStart(2, '0'),
   ].join('-')
 }
 
 function fromLocalDateValue(value: string): Date {
   const [year, month, day] = value.split('-').map(Number)
-  return new Date(year ?? 1970, (month ?? 1) - 1, day ?? 1)
+  return new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, day ?? 1, 12))
 }
 
 function addLocalDays(value: string, amount: number): string {
   const date = fromLocalDateValue(value)
-  date.setDate(date.getDate() + amount)
+  date.setUTCDate(date.getUTCDate() + amount)
   return toLocalDateValue(date)
 }
 
 function startOfLocalMonth(value: string): string {
   const date = fromLocalDateValue(value)
-  date.setDate(1)
+  date.setUTCDate(1)
   return toLocalDateValue(date)
 }
 
 function addLocalMonths(value: string, amount: number): string {
   const date = fromLocalDateValue(value)
-  date.setDate(1)
-  date.setMonth(date.getMonth() + amount)
+  date.setUTCDate(1)
+  date.setUTCMonth(date.getUTCMonth() + amount)
   return toLocalDateValue(date)
 }
 
 function calendarMonthDays(value: string): Array<{ date: string; inMonth: boolean }> {
   const month = fromLocalDateValue(value)
-  const monthIndex = month.getMonth()
-  const gridStart = new Date(month.getFullYear(), monthIndex, 1)
-  gridStart.setDate(gridStart.getDate() - gridStart.getDay())
+  const monthIndex = month.getUTCMonth()
+  const gridStart = new Date(Date.UTC(month.getUTCFullYear(), monthIndex, 1, 12))
+  gridStart.setUTCDate(gridStart.getUTCDate() - gridStart.getUTCDay())
 
   return Array.from({ length: 42 }, (_, index) => {
     const date = new Date(gridStart)
-    date.setDate(gridStart.getDate() + index)
-    return { date: toLocalDateValue(date), inMonth: date.getMonth() === monthIndex }
+    date.setUTCDate(gridStart.getUTCDate() + index)
+    return { date: toLocalDateValue(date), inMonth: date.getUTCMonth() === monthIndex }
   })
 }
 
 function localDayRange(value: string): { from: string; to: string } {
-  const start = fromLocalDateValue(value)
-  start.setHours(0, 0, 0, 0)
-  const end = fromLocalDateValue(value)
-  end.setHours(23, 59, 59, 999)
-  return { from: start.toISOString(), to: end.toISOString() }
+  const range = businessDayRange(value)
+  return { from: range.from.toISOString(), to: range.to.toISOString() }
 }
 
 function AgendaDateNavigator({ selectedDate, onChange }: {
@@ -1744,7 +1798,7 @@ function AgendaDateNavigator({ selectedDate, onChange }: {
   const [visibleMonth, setVisibleMonth] = useState(() => startOfLocalMonth(selectedDate))
   const containerRef = useRef<HTMLDivElement>(null)
   const days = useMemo(() => calendarMonthDays(visibleMonth), [visibleMonth])
-  const today = toLocalDateValue(new Date())
+  const today = businessDateKey()
   const selectedDateLabel = agendaDateFormatter.format(fromLocalDateValue(selectedDate))
   const visibleMonthLabel = calendarMonthFormatter.format(fromLocalDateValue(visibleMonth))
 
@@ -1856,7 +1910,7 @@ function AgendaDateNavigator({ selectedDate, onChange }: {
                             : 'text-content-secondary hover:bg-slate-50'
                     }`}
                   >
-                    {fromLocalDateValue(day.date).getDate()}
+                    {fromLocalDateValue(day.date).getUTCDate()}
                   </button>
                 )
               })}
@@ -1888,7 +1942,7 @@ export default function Reservaciones() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [selectedDate, setSelectedDate] = useState(() => toLocalDateValue(new Date()))
+  const [selectedDate, setSelectedDate] = useState(() => businessDateKey())
 
   const selectedDayRange = useMemo(() => localDayRange(selectedDate), [selectedDate])
   const orderedReservations = useMemo(
@@ -1899,15 +1953,21 @@ export default function Reservaciones() {
   )
   const agendaSections = useMemo(() => [
     {
+      title: 'Servicios fuera de horario (FdH)',
+      reservations: orderedReservations.filter(
+        reservation => classifyServicePeriod(reservation.scheduledAt) === 'after_hours',
+      ),
+    },
+    {
       title: 'Servicios Matutinos',
       reservations: orderedReservations.filter(
-        reservation => new Date(reservation.scheduledAt).getHours() < 12,
+        reservation => classifyServicePeriod(reservation.scheduledAt) === 'morning',
       ),
     },
     {
       title: 'Servicios Vespertinos',
       reservations: orderedReservations.filter(
-        reservation => new Date(reservation.scheduledAt).getHours() >= 12,
+        reservation => classifyServicePeriod(reservation.scheduledAt) === 'afternoon',
       ),
     },
   ], [orderedReservations])

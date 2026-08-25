@@ -6,6 +6,7 @@ import type {
   VehicleBalanceFilters,
 } from '@divoc/shared-types'
 import { ACTIVE_PATRIMONIAL_STATUSES } from '@divoc/shared-types'
+import { businessDateKey, businessDateTimeToInstant } from '@divoc/shared-types'
 
 async function writeAuditLog(
   action: 'CREATE' | 'UPDATE',
@@ -158,7 +159,7 @@ export async function getVehicleBalance(id: string, filters: VehicleBalanceFilte
 
 export async function getFleetSummary() {
   const now = new Date()
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
+  const monthStart = businessDateTimeToInstant(`${businessDateKey(now).slice(0, 7)}-01`, '00:00')
   const next30 = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000)
 
   const [vehicles, activeRecords, monthlyServices] = await prisma.$transaction([

@@ -1,6 +1,5 @@
 import type { FastifyInstance } from 'fastify'
 import {
-  publicBookingSchema,
   createReservationSchema,
   createReservationsBulkSchema,
   updateReservationSchema,
@@ -15,12 +14,14 @@ import {
   sendServiceQuoteEmailSchema,
   mergePreviewSchema,
   executeMergeSchema,
+  reservationEmailDeliveryParamsSchema,
+  manualQuoteAcceptanceSchema,
 } from '@divoc/shared-types'
-import { requireRole } from '../middleware/rbac'
+import { requireOperationalAssignmentManager, requireRole } from '../middleware/rbac'
 import * as svc from '../services/reservations.service'
 import { transitionOperationalStatus } from '../services/operational-flow.service'
 import { listReservationEvents } from '../services/reservation-events.service'
-import { getItineraryForReservation, updateItineraryManifest } from '../services/itineraries.service'
+import { confirmItineraryDesign, getItineraryForReservation, updateItineraryManifest } from '../services/itineraries.service'
 import {
   cancelServiceNote,
   getServiceNote,
@@ -33,6 +34,7 @@ import {
   previewServiceQuote,
   publishServiceQuote,
   sendServiceQuoteEmail,
+  acceptServiceQuoteManually,
 } from '../services/service-quotes.service'
 import { isStatusError } from '../lib/errors'
 import {
@@ -41,34 +43,15 @@ import {
   previewMerge,
   reverseMerge,
 } from '../services/merges.service'
+import {
+  getReservationEmailDelivery,
+  retryReservationEmailDelivery,
+} from '../services/reservation-email-deliveries.service'
+import { reservationsTeamEmail } from '../services/microsoft-graph-email.service'
 
 const opsAdmin = requireRole('admin', 'ops')
 
 export async function reservationRoutes(app: FastifyInstance): Promise<void> {
-  // ---- Public booking (cdivoc.com form) ----
-  app.post(
-    '/api/public/reservations',
-    { config: { rateLimit: { max: 5, timeWindow: 60_000 } } },
-    async (request, reply) => {
-      // Honeypot: bots fill hidden fields, humans don't. Silently accept to avoid fingerprinting.
-      if ((request.body as Record<string, unknown>).website) {
-        return reply.status(201).send({})
-      }
-
-      const parsed = publicBookingSchema.safeParse(request.body)
-      if (!parsed.success) {
-        return reply.status(400).send({ error: 'Invalid request', details: parsed.error.flatten() })
-      }
-
-      const reservation = await svc.createReservation(
-        { ...parsed.data, channel: 'web' },
-        null,
-        request.ip ?? null,
-      )
-      return reply.status(201).send({ reservation })
-    },
-  )
-
   // ---- Ops: create with full control ----
   app.post(
     '/api/reservations',
@@ -87,6 +70,34 @@ export async function reservationRoutes(app: FastifyInstance): Promise<void> {
       return reply.status(201).send({ reservation })
     },
   )
+
+  app.get('/api/reservations/:id/email-delivery', { preHandler: opsAdmin }, async (request, reply) => {
+    const parsed = reservationEmailDeliveryParamsSchema.safeParse(request.params)
+    if (!parsed.success) return reply.status(400).send({ error: 'Invalid request', details: parsed.error.flatten() })
+    try {
+      return reply.send({ delivery: await getReservationEmailDelivery(parsed.data.id) })
+    } catch (err) {
+      if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+      throw err
+    }
+  })
+
+  app.post('/api/reservations/:id/email-delivery/retry', { preHandler: opsAdmin }, async (request, reply) => {
+    const parsed = reservationEmailDeliveryParamsSchema.safeParse(request.params)
+    if (!parsed.success) return reply.status(400).send({ error: 'Invalid request', details: parsed.error.flatten() })
+    try {
+      return reply.send({
+        delivery: await retryReservationEmailDelivery(
+          parsed.data.id,
+          request.user.sub,
+          request.ip ?? null,
+        ),
+      })
+    } catch (err) {
+      if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+      throw err
+    }
+  })
 
   // ---- Ops: bulk-create an itinerary's tramos as N reservations, atomically ----
   app.post(
@@ -259,6 +270,34 @@ export async function reservationRoutes(app: FastifyInstance): Promise<void> {
     }
   })
 
+  app.post('/api/service-quotes/:id/accept-manually', { preHandler: opsAdmin }, async (request, reply) => {
+    if (request.user.role !== 'admin' && request.user.email.toLowerCase() !== reservationsTeamEmail()) {
+      return reply.status(403).send({ error: 'Forbidden' })
+    }
+    const { id } = request.params as { id: string }
+    const parsed = manualQuoteAcceptanceSchema.safeParse(request.body)
+    if (!parsed.success) return reply.status(400).send({ error: 'Invalid request', details: parsed.error.flatten() })
+    try {
+      return reply.send({ quote: await acceptServiceQuoteManually(id, parsed.data, request.user.sub, request.ip ?? null) })
+    } catch (err) {
+      if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+      throw err
+    }
+  })
+
+  app.post('/api/itineraries/:id/confirm', { preHandler: opsAdmin }, async (request, reply) => {
+    if (request.user.role !== 'admin' && request.user.email.toLowerCase() !== reservationsTeamEmail()) {
+      return reply.status(403).send({ error: 'Forbidden' })
+    }
+    const { id } = request.params as { id: string }
+    try {
+      return reply.send({ itinerary: await confirmItineraryDesign(id, request.user.sub, request.ip ?? null) })
+    } catch (err) {
+      if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+      throw err
+    }
+  })
+
   app.get('/api/service-quotes/:id/pdf', { preHandler: opsAdmin }, async (request, reply) => {
     const { id } = request.params as { id: string }
     try {
@@ -368,7 +407,7 @@ export async function reservationRoutes(app: FastifyInstance): Promise<void> {
     }
   })
 
-  app.post('/api/reservations/:id/assign', { preHandler: opsAdmin }, async (request, reply) => {
+  app.post('/api/reservations/:id/assign', { preHandler: [opsAdmin, requireOperationalAssignmentManager] }, async (request, reply) => {
     const { id } = request.params as { id: string }
     const parsed = assignSchema.safeParse(request.body)
     if (!parsed.success) {

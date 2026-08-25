@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@azure/identity": "4.13.2",
     "@divoc/db": "workspace:*",
     "@divoc/shared-types": "workspace:*",
     "@fastify/cookie": "^11.0.2",

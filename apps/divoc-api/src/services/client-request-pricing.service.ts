@@ -49,11 +49,11 @@ export function deriveClientTripCategory(input: Pick<
   ClientRequestPricingInput,
   'requestedCategory' | 'pickupCountryCode' | 'dropoffCountryCode'
 >): { category: TripCategory | undefined; source: ClientRequestPricingResult['metadata']['categorySource'] } {
-  if (input.requestedCategory === 'disposicion' || input.requestedCategory === 'cruce_express') {
-    return { category: input.requestedCategory, source: 'explicit_override' }
-  }
+  if (input.requestedCategory === 'disposicion') return { category: 'disposicion', source: 'explicit_override' }
   if (!input.pickupCountryCode || !input.dropoffCountryCode) {
-    return { category: undefined, source: 'unresolved' }
+    return input.requestedCategory
+      ? { category: input.requestedCategory, source: 'explicit_override' }
+      : { category: undefined, source: 'unresolved' }
   }
   if (input.pickupCountryCode === 'MX' && input.dropoffCountryCode === 'MX') {
     return { category: 'local', source: 'geography' }
@@ -61,7 +61,7 @@ export function deriveClientTripCategory(input: Pick<
   if (input.pickupCountryCode === 'US' && input.dropoffCountryCode === 'US') {
     return { category: 'local_el_paso', source: 'geography' }
   }
-  return { category: 'cruce', source: 'geography' }
+  return { category: input.requestedCategory === 'cruce_express' ? 'cruce_express' : 'cruce', source: 'geography' }
 }
 
 export async function priceClientRequestSegment(

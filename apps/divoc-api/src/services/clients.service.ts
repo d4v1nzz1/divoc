@@ -5,6 +5,15 @@ import type {
   ClientFilters,
 } from '@divoc/shared-types'
 
+async function assertCorporateRateGroup(rateGroupId: string | null | undefined): Promise<void> {
+  if (!rateGroupId) return
+  const group = await prisma.rateGroup.findUnique({ where: { id: rateGroupId }, select: { systemKey: true } })
+  if (!group) throw Object.assign(new Error('Rate group not found'), { statusCode: 404 })
+  if (group.systemKey === 'STANDARD_PUBLIC') {
+    throw Object.assign(new Error('El tarifario estándar está reservado para público general'), { statusCode: 422 })
+  }
+}
+
 async function writeAuditLog(
   action: 'CREATE' | 'UPDATE',
   resourceId: string,
@@ -113,6 +122,7 @@ export async function createClient(
   userId: string,
   ip: string | null,
 ) {
+  await assertCorporateRateGroup(data.rateGroupId)
   try {
     const client = await prisma.client.create({
       data: {
@@ -165,6 +175,7 @@ export async function updateClient(
   userId: string,
   ip: string | null,
 ) {
+  await assertCorporateRateGroup(data.rateGroupId)
   const existing = await prisma.client.findUnique({
     where: { id },
     select: { id: true },

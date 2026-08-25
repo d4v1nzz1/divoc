@@ -8,6 +8,7 @@ import {
   ClipboardList,
   Loader2,
   MapPin,
+  MailWarning,
   UserCheck,
 } from 'lucide-react'
 import type { ChangeRequestResolution, OpsNotification } from '@divoc/shared-types'
@@ -15,6 +16,7 @@ import Drawer from '@/components/ui/Drawer'
 import { useAuth } from '@/contexts/AuthContext'
 import { useNotifications } from '@/contexts/NotificationsContext'
 import { fmt } from '@/lib/format'
+import { api } from '@/lib/api'
 
 function money(data: Record<string, unknown> | null, key: string): string {
   const value = data?.[key]
@@ -24,17 +26,25 @@ function money(data: Record<string, unknown> | null, key: string): string {
 export function NotificationCard({ notification }: { notification: OpsNotification }) {
   const navigate = useNavigate()
   const { user } = useAuth()
-  const { claim, release, resolve, setDrawerOpen } = useNotifications()
+  const { claim, release, resolve, retryReservationEmail, retryReservationRequestEmail, setDrawerOpen } = useNotifications()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [resolving, setResolving] = useState(false)
   const [note, setNote] = useState('')
   const [outcome, setOutcome] = useState<ChangeRequestResolution | ''>('')
+  const [rejecting, setRejecting] = useState(false)
+  const [rejectionReason, setRejectionReason] = useState('')
   const isMine = notification.claimedBy?.id === user?.id
-  const canManage = isMine || user?.role === 'admin'
+  const isReservationsOperator = user?.role === 'admin'
+    || user?.email.toLowerCase() === 'reservaciones@cdivoc.com'
+  const canManage = isReservationsOperator && (isMine || user?.role === 'admin')
   const isChange = notification.type === 'passenger_change_request'
   const isClientRequest = notification.type === 'client_service_request'
   const isQuoteAccepted = notification.type === 'service_quote_accepted'
+  const isReservationEmailFailure = notification.type === 'reservation_email_failed'
+  const isPublicRequest = notification.type === 'public_reservation_request'
+  const isRequestEmailFailure = notification.type === 'reservation_request_email_failed'
+  const isRequestRelated = isPublicRequest || isRequestEmailFailure
 
   async function run(action: () => Promise<void>) {
     setBusy(true)
@@ -53,6 +63,14 @@ export function NotificationCard({ notification }: { notification: OpsNotificati
     await run(() => resolve(notification.id, note.trim(), outcome || undefined))
   }
 
+  async function submitRejection() {
+    if (!notification.reservationRequest || rejectionReason.trim().length < 3) return
+    await run(async () => {
+      await api.reservationRequests.reject(notification.reservationRequest!.id, rejectionReason.trim())
+      setRejecting(false)
+    })
+  }
+
   return (
     <article className={`rounded-xl border p-4 ${
       notification.severity === 'urgent'
@@ -66,6 +84,10 @@ export function NotificationCard({ notification }: { notification: OpsNotificati
             ? <ClipboardList className="mt-0.5 h-5 w-5 shrink-0 text-blue-600" />
             : isQuoteAccepted
               ? <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+            : isReservationEmailFailure || isRequestEmailFailure
+              ? <MailWarning className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
+            : isPublicRequest
+              ? <ClipboardList className="mt-0.5 h-5 w-5 shrink-0 text-divoc-gold" />
             : <CircleDollarSign className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -111,7 +133,23 @@ export function NotificationCard({ notification }: { notification: OpsNotificati
         </div>
       )}
 
-      {!isChange && !isClientRequest && !isQuoteAccepted && (
+      {isRequestRelated && notification.reservationRequest && (
+        <div className="mt-3 grid grid-cols-2 gap-2 rounded-lg bg-white/80 p-3 text-xs">
+          <div><span className="text-content-secondary">Folio</span><p className="font-semibold">{notification.reservationRequest.folio}</p></div>
+          <div><span className="text-content-secondary">Servicio</span><p className="font-semibold">{fmt.datetime(notification.reservationRequest.scheduledAt)}</p></div>
+          <div><span className="text-content-secondary">Pasajero</span><p className="font-semibold">{notification.reservationRequest.passengerName}</p></div>
+          <div><span className="text-content-secondary">Contacto</span><p className="font-semibold">{notification.reservationRequest.passengerPhone}</p></div>
+          <div className="col-span-2"><span className="text-content-secondary">Correo</span><p className="break-all font-semibold">{notification.reservationRequest.passengerEmail}</p></div>
+          <div className="col-span-2"><span className="text-content-secondary">Ruta</span><p className="font-semibold">{notification.reservationRequest.pickup} → {notification.reservationRequest.dropoff}</p></div>
+          <div><span className="text-content-secondary">Pasajeros</span><p className="font-semibold">{notification.reservationRequest.passengers}</p></div>
+          <div><span className="text-content-secondary">Equipaje</span><p className="font-semibold">{notification.reservationRequest.luggage}</p></div>
+          {notification.reservationRequest.flightNumber && <div><span className="text-content-secondary">Vuelo</span><p className="font-semibold">{notification.reservationRequest.flightNumber}</p></div>}
+          {notification.reservationRequest.company && <div><span className="text-content-secondary">Empresa</span><p className="font-semibold">{notification.reservationRequest.company}</p></div>}
+          {notification.reservationRequest.notes && <div className="col-span-2"><span className="text-content-secondary">Notas</span><p className="whitespace-pre-wrap font-semibold">{notification.reservationRequest.notes}</p></div>}
+        </div>
+      )}
+
+      {!isChange && !isClientRequest && !isQuoteAccepted && !isReservationEmailFailure && !isRequestRelated && (
         <div className="mt-3 grid grid-cols-2 gap-2 rounded-lg bg-white/80 p-3 text-xs">
           <div><span className="text-content-secondary">Límite</span><p className="font-semibold">{money(notification.data, 'creditLimit')}</p></div>
           <div><span className="text-content-secondary">Exposición</span><p className="font-semibold">{money(notification.data, 'exposure')}</p></div>
@@ -147,9 +185,30 @@ export function NotificationCard({ notification }: { notification: OpsNotificati
               Abrir reservación
             </button>
           )}
-          {!isChange && !isClientRequest && !isQuoteAccepted && (
+          {!isChange && !isClientRequest && !isQuoteAccepted && !isReservationEmailFailure && !isRequestRelated && (
             <button onClick={() => navigate('/facturacion')} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:border-divoc-gold">
               Ir a Facturación
+            </button>
+          )}
+          {isReservationEmailFailure && notification.reservation && (
+            <button
+              disabled={busy}
+              onClick={() => run(() => retryReservationEmail(notification.reservation!.id))}
+              className="rounded-lg bg-divoc-gold px-3 py-1.5 text-xs font-semibold text-divoc-navy disabled:opacity-50"
+            >
+              Reintentar correo
+            </button>
+          )}
+          {isRequestEmailFailure && notification.reservationRequest && (
+            <button
+              disabled={busy}
+              onClick={() => run(() => retryReservationRequestEmail(
+                notification.reservationRequest!.id,
+                String(notification.data?.purpose) as 'ops_notification' | 'passenger_acknowledgement' | 'rejection_notification',
+              ))}
+              className="rounded-lg bg-divoc-gold px-3 py-1.5 text-xs font-semibold text-divoc-navy disabled:opacity-50"
+            >
+              Reintentar correo
             </button>
           )}
           {notification.status === 'pending' && (
@@ -159,12 +218,27 @@ export function NotificationCard({ notification }: { notification: OpsNotificati
           )}
           {notification.status === 'in_progress' && canManage && (
             <>
+              {isPublicRequest && notification.reservationRequest && (
+                <button disabled={busy} onClick={() => {
+                  setDrawerOpen(false)
+                  navigate(`/reservaciones/nueva?request=${notification.reservationRequest!.id}`)
+                }} className="rounded-lg bg-divoc-gold px-3 py-1.5 text-xs font-semibold text-divoc-navy disabled:opacity-50">
+                  Diseñar reservación
+                </button>
+              )}
               <button disabled={busy} onClick={() => run(() => release(notification.id))} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-500 disabled:opacity-50">
                 Liberar
               </button>
-              <button disabled={busy} onClick={() => setResolving(current => !current)} className="rounded-lg bg-divoc-gold px-3 py-1.5 text-xs font-semibold text-divoc-navy disabled:opacity-50">
-                Resolver
-              </button>
+              {isPublicRequest && (
+                <button disabled={busy} onClick={() => setRejecting(current => !current)} className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 disabled:opacity-50">
+                  Rechazar solicitud
+                </button>
+              )}
+              {!isRequestRelated && (
+                <button disabled={busy} onClick={() => setResolving(current => !current)} className="rounded-lg bg-divoc-gold px-3 py-1.5 text-xs font-semibold text-divoc-navy disabled:opacity-50">
+                  Resolver
+                </button>
+              )}
             </>
           )}
           {busy && <Loader2 className="h-4 w-4 animate-spin text-content-secondary" />}
@@ -183,6 +257,14 @@ export function NotificationCard({ notification }: { notification: OpsNotificati
           <textarea value={note} onChange={event => setNote(event.target.value)} rows={3} placeholder="Nota de resolución obligatoria" className="w-full resize-none rounded-lg border border-line-control bg-white px-3 py-2 text-xs" />
           <button disabled={busy || note.trim().length < 3 || (isChange && !outcome)} onClick={submitResolution} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">
             Confirmar resolución
+          </button>
+        </div>
+      )}
+      {rejecting && isPublicRequest && notification.status === 'in_progress' && (
+        <div className="mt-3 space-y-2 border-t border-red-200 pt-3">
+          <textarea value={rejectionReason} onChange={event => setRejectionReason(event.target.value)} rows={3} placeholder="Motivo obligatorio; se incluirá en el correo al cliente" className="w-full resize-none rounded-lg border border-red-200 bg-white px-3 py-2 text-xs" />
+          <button disabled={busy || rejectionReason.trim().length < 3} onClick={submitRejection} className="rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">
+            Confirmar rechazo y notificar
           </button>
         </div>
       )}

@@ -27,8 +27,8 @@ vi.mock('../realtime/socket', () => ({
 
 vi.mock('./reservations.service', () => ({
   createReservationsBulk: vi.fn().mockResolvedValue([
-    { id: 'res-1', folio: 'DIV-1', status: 'pending', scheduledAt: new Date(), itinerary: { id: 'itin-1', folio: 'ITN-1' } },
-    { id: 'res-2', folio: 'DIV-2', status: 'pending', scheduledAt: new Date(), itinerary: { id: 'itin-1', folio: 'ITN-1' } },
+    { id: 'res-1', folio: 'SOL-1', status: 'pending', scheduledAt: new Date(), itinerary: { id: 'itin-1', folio: 'ITN-1' } },
+    { id: 'res-2', folio: 'SOL-2', status: 'pending', scheduledAt: new Date(), itinerary: { id: 'itin-1', folio: 'ITN-1' } },
   ]),
 }))
 
@@ -142,53 +142,25 @@ describe('client-portal.service', () => {
     vi.mocked(prisma.tariffRate.findUnique)
       .mockResolvedValueOnce({ id: 'base-rate', amount: 900 } as never)
       .mockResolvedValueOnce({ id: 'waiting-rate', amount: 50 } as never)
-    const created = { id: 'res-1', folio: 'DIV-1', status: 'pending', scheduledAt: new Date() }
-    const notificationCreate = vi.fn().mockResolvedValue({
-      id: 'notification-1', type: 'client_service_request', status: 'pending',
-    })
-    vi.mocked(prisma.$transaction).mockImplementation(async callback => callback({
-      itinerary: { create: vi.fn().mockResolvedValue({ id: 'itin-1', folio: 'ITN-1' }) },
-      reservation: { create: vi.fn().mockResolvedValue(created) },
-      notification: { create: notificationCreate },
-      auditLog: { create: vi.fn() },
-    } as never))
-
     const result = await createMyBooking('user-1', {
       passengerName: 'Juan', pickup: 'A', dropoff: 'B',
       scheduledAt: new Date().toISOString(), passengers: 1,
     }, '1.2.3.4')
 
-    expect(result).toEqual(created)
-    expect(notificationCreate).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({
-        type: 'client_service_request',
-        reservationId: 'res-1',
-        clientId: 'client-1',
-        dedupeKey: 'client-service-request:itin-1',
-      }),
-    }))
-    expect(emitToOps).toHaveBeenCalledWith('reservation:created', expect.objectContaining({ id: 'res-1' }))
-    expect(emitToOps).toHaveBeenCalledWith('notification:created', expect.objectContaining({ id: 'notification-1' }))
-    expect(emitDashboardUpdate).toHaveBeenCalledWith('reservation:created')
+    expect(result).toMatchObject({ id: 'res-1', folio: 'SOL-1', status: 'pending' })
+    expect(createReservationsBulk).toHaveBeenCalledWith(expect.objectContaining({
+      reservations: [expect.objectContaining({ clientId: 'client-1', passengerName: 'Juan' })],
+    }), 'user-1', '1.2.3.4', 'client')
   })
 
   it('validates a selected passenger and copies its current data into the reservation snapshot', async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ clientId: 'client-1' } as never)
-    vi.mocked(prisma.passenger.findFirst).mockResolvedValue({
+    vi.mocked(prisma.passenger.findMany).mockResolvedValue([{
       id: 'passenger-1',
       name: 'Ana Directorio',
       phone: '5551002000',
       email: 'ana@empresa.mx',
-    } as never)
-    const reservationCreate = vi.fn().mockResolvedValue({
-      id: 'res-1', folio: 'DIV-1', status: 'pending', scheduledAt: new Date(),
-    })
-    vi.mocked(prisma.$transaction).mockImplementation(async callback => callback({
-      itinerary: { create: vi.fn().mockResolvedValue({ id: 'itin-1', folio: 'ITN-1' }) },
-      reservation: { create: reservationCreate },
-      notification: { create: vi.fn().mockResolvedValue({ id: 'notification-1' }) },
-      auditLog: { create: vi.fn() },
-    } as never))
+    }] as never)
 
     await createMyBooking('user-1', {
       passengerId: 'passenger-1',
@@ -200,22 +172,20 @@ describe('client-portal.service', () => {
       passengers: 1,
     }, null)
 
-    expect(prisma.passenger.findFirst).toHaveBeenCalledWith(expect.objectContaining({
-      where: { id: 'passenger-1', clientId: 'client-1', active: true },
+    expect(prisma.passenger.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: { in: ['passenger-1'] }, clientId: 'client-1', active: true },
     }))
-    expect(reservationCreate).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({
-        passengerId: 'passenger-1',
-        passengerName: 'Ana Directorio',
-        passengerPhone: '5551002000',
-        passengerEmail: 'ana@empresa.mx',
-      }),
-    }))
+    expect(createReservationsBulk).toHaveBeenCalledWith(expect.objectContaining({
+      passengers: [expect.objectContaining({
+        passengerId: 'passenger-1', name: 'Ana Directorio', phone: '5551002000', email: 'ana@empresa.mx',
+      })],
+      reservations: [expect.objectContaining({ passengerName: 'Ana Directorio', passengerKeys: ['legacy-1'] })],
+    }), 'user-1', null, 'client')
   })
 
   it('rejects a passenger outside the client before creating the reservation', async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ clientId: 'client-1' } as never)
-    vi.mocked(prisma.passenger.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.passenger.findMany).mockResolvedValue([])
 
     await expect(createMyBooking('user-1', {
       passengerId: 'passenger-other-client',
@@ -226,7 +196,7 @@ describe('client-portal.service', () => {
       passengers: 1,
     }, null)).rejects.toMatchObject({ statusCode: 404 })
 
-    expect(prisma.$transaction).not.toHaveBeenCalled()
+    expect(createReservationsBulk).not.toHaveBeenCalled()
   })
 
   it('creates an itinerary booking with a scoped manifest and assigned passenger keys', async () => {

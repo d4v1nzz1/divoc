@@ -1,38 +1,14 @@
 import { prisma, Prisma } from '@divoc/db'
-
-function startOfDay(d: Date): Date {
-  const r = new Date(d)
-  r.setUTCHours(0, 0, 0, 0)
-  return r
-}
-
-function endOfDay(d: Date): Date {
-  const r = new Date(d)
-  r.setUTCHours(23, 59, 59, 999)
-  return r
-}
-
-function startOfWeek(d: Date): Date {
-  const r = new Date(d)
-  const day = r.getUTCDay()
-  r.setUTCDate(r.getUTCDate() - (day === 0 ? 6 : day - 1))
-  r.setUTCHours(0, 0, 0, 0)
-  return r
-}
-
-function startOfMonth(d: Date): Date {
-  const r = new Date(d)
-  r.setUTCDate(1)
-  r.setUTCHours(0, 0, 0, 0)
-  return r
-}
+import { addBusinessDateDays, businessDateKey, businessDateTimeToInstant, currentBusinessDayRange } from '@divoc/shared-types'
 
 export async function getKpis() {
   const now = new Date()
-  const todayStart = startOfDay(now)
-  const todayEnd = endOfDay(now)
-  const weekStart = startOfWeek(now)
-  const monthStart = startOfMonth(now)
+  const todayKey = businessDateKey(now)
+  const { from: todayStart, to: todayEnd } = currentBusinessDayRange(now)
+  const weekday = new Date(`${todayKey}T00:00:00.000Z`).getUTCDay()
+  const weekStartKey = addBusinessDateDays(todayKey, -(weekday === 0 ? 6 : weekday - 1))
+  const weekStart = businessDateTimeToInstant(weekStartKey, '00:00')
+  const monthStart = businessDateTimeToInstant(`${todayKey.slice(0, 7)}-01`, '00:00')
 
   const [
     // Reservations

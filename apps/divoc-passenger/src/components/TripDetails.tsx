@@ -1,5 +1,5 @@
 import { CalendarDays, Users, BriefcaseBusiness, Hash, StickyNote, CircleX } from 'lucide-react'
-import type { PassengerTrip } from '@divoc/shared-types'
+import { formatBusinessDateTime, type PassengerTrip } from '@divoc/shared-types'
 import { useI18n } from '@/i18n'
 
 interface Props {
@@ -7,8 +7,7 @@ interface Props {
 }
 
 function fmt(iso: string, locale: string) {
-  const d = new Date(iso)
-  return d.toLocaleString(locale, {
+  return formatBusinessDateTime(iso, locale, {
     weekday: 'long',
     year: 'numeric',
     month: 'long',

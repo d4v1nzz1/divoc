@@ -36,6 +36,8 @@ describe('realtime mutation route coverage', () => {
     '/api/itineraries/:id/quotes/preview',
     '/api/merges/preview',
     '/api/service-quotes/:id/send-email',
+    '/api/public/reservation-requests',
+    '/api/public/reservations',
   ])('does not publish noisy or read-only POST route %s', route => {
     expect(shouldPublishMutationRoute(route)).toBe(false)
   })

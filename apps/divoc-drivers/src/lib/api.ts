@@ -218,16 +218,26 @@ export function watchMyLocation(): () => void {
   if (!navigator.geolocation) return () => {}
 
   let lastSentAt = 0
-  const watchId = navigator.geolocation.watchPosition(
-    pos => {
-      const now = Date.now()
-      if (now - lastSentAt < LOCATION_UPDATE_INTERVAL_MS) return
-      lastSentAt = now
-      api.updateMyLocation(pos.coords.latitude, pos.coords.longitude).catch(() => {})
-    },
-    () => {},
-    { enableHighAccuracy: false, maximumAge: 10_000 },
-  )
+  const options: PositionOptions = { enableHighAccuracy: false, maximumAge: 10_000 }
+  const sendPosition = (pos: GeolocationPosition) => {
+    const now = Date.now()
+    if (now - lastSentAt < LOCATION_UPDATE_INTERVAL_MS) return
+    lastSentAt = now
+    api.updateMyLocation(pos.coords.latitude, pos.coords.longitude).catch(() => {})
+  }
+  const ignoreError = () => {}
 
-  return () => navigator.geolocation.clearWatch(watchId)
+  // `watchPosition` is allowed to stay silent while the device is stationary.
+  // Send immediately and keep a heartbeat so Ops/Passenger do not discard an
+  // otherwise valid location as stale after five minutes without movement.
+  navigator.geolocation.getCurrentPosition(sendPosition, ignoreError, options)
+  const watchId = navigator.geolocation.watchPosition(sendPosition, ignoreError, options)
+  const heartbeatId = window.setInterval(() => {
+    navigator.geolocation.getCurrentPosition(sendPosition, ignoreError, options)
+  }, LOCATION_UPDATE_INTERVAL_MS)
+
+  return () => {
+    navigator.geolocation.clearWatch(watchId)
+    window.clearInterval(heartbeatId)
+  }
 }

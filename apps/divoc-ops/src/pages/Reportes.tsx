@@ -3,7 +3,7 @@ import { BarChart2, Download, Loader2 } from 'lucide-react'
 import TopBar from '@/components/layout/TopBar'
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
-import { TRIP_CATEGORY_LABELS } from '@divoc/shared-types'
+import { addBusinessDateDays, businessDateKey, businessDayRange, TRIP_CATEGORY_LABELS } from '@divoc/shared-types'
 import type {
   DriverSummary,
   FuelReport,
@@ -30,27 +30,25 @@ const METHOD_LABELS: Record<string, string> = {
 }
 
 function localDate(value = new Date()): string {
-  const offset = value.getTimezoneOffset() * 60_000
-  return new Date(value.getTime() - offset).toISOString().slice(0, 10)
+  return businessDateKey(value)
 }
 
 function toIso(date: string, endOfDay = false): string {
-  return new Date(`${date}T${endOfDay ? '23:59:59' : '00:00:00'}`).toISOString()
+  const range = businessDayRange(date)
+  return (endOfDay ? range.to : range.from).toISOString()
 }
 
 function rangeForPreset(preset: Preset): { from: string; to: string } {
   const today = new Date()
-  if (preset === 'daily') return { from: localDate(today), to: localDate(today) }
+  const todayKey = localDate(today)
+  if (preset === 'daily') return { from: todayKey, to: todayKey }
   if (preset === 'weekly') {
-    const start = new Date(today)
-    start.setDate(start.getDate() - 6)
-    return { from: localDate(start), to: localDate(today) }
+    return { from: addBusinessDateDays(todayKey, -6), to: todayKey }
   }
   if (preset === 'monthly') {
-    const start = new Date(today.getFullYear(), today.getMonth(), 1)
-    return { from: localDate(start), to: localDate(today) }
+    return { from: `${todayKey.slice(0, 7)}-01`, to: todayKey }
   }
-  return { from: localDate(today), to: localDate(today) }
+  return { from: todayKey, to: todayKey }
 }
 
 function Stat({ label, value }: { label: string; value: string }) {
@@ -322,7 +320,7 @@ export default function Reportes() {
               <Stat label="Tarifas" value={fmt.currency(revenueReport.summary.totalFares)} />
               <Stat label="Propinas" value={fmt.currency(revenueReport.summary.totalTips)} />
               <Stat label="Servicio" value={fmt.currency(revenueReport.summary.totalService)} />
-              <Stat label="Nocturno" value={fmt.currency(revenueReport.summary.totalNight)} />
+              <Stat label="FdH (Fuera de Horario)" value={fmt.currency(revenueReport.summary.totalNight)} />
               <Stat label="IVA" value={fmt.currency(revenueReport.summary.totalVat)} />
               <Stat label="Servicios cobrados" value={String(revenueReport.summary.count)} />
             </div>

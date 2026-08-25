@@ -98,7 +98,7 @@ export default function AuthorizedAmountEditor({
           {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Guardar'}
         </button>
       </div>
-      <p className="mt-2 text-xs text-slate-500">Drive agregará propina, servicio contractual, recargo nocturno e IVA conforme al snapshot del servicio.</p>
+      <p className="mt-2 text-xs text-slate-500">Drive agregará propina, servicio contractual, recargo FdH e IVA conforme al snapshot del servicio.</p>
       {error && <p className="mt-1.5 text-xs text-red-600">{error}</p>}
       {authorizedAmount && authorizedPaymentMethod ? (
         <p className="mt-2 text-xs text-slate-500">

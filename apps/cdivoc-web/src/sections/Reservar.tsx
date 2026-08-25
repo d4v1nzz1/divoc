@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react'
-import { publicBookingSchema } from '@divoc/shared-types'
+import { useRef, useState, type FormEvent } from 'react'
+import { businessDateKey, businessDateTimeToInstant, publicReservationRequestSchema } from '@divoc/shared-types'
 import { CheckCircle2, AlertCircle, Loader2 } from 'lucide-react'
 import LocationAutocomplete from '@/components/ui/LocationAutocomplete'
 import { useI18n } from '@/i18n'
@@ -19,8 +19,8 @@ const FIELD_GROUPS: { heading: string; fields: Field[] }[] = [
     heading: 'Sus datos',
     fields: [
       { label: 'Nombre completo', name: 'nombre', type: 'text', placeholder: 'Ej. Juan Rodríguez', required: true },
-      { label: 'Teléfono', name: 'telefono', type: 'tel', placeholder: 'Ej. (656) 100 2030' },
-      { label: 'Correo electrónico', name: 'email', type: 'email', placeholder: 'correo@empresa.com' },
+      { label: 'Teléfono', name: 'telefono', type: 'tel', placeholder: 'Ej. (656) 100 2030', required: true },
+      { label: 'Correo electrónico', name: 'email', type: 'email', placeholder: 'correo@empresa.com', required: true },
     ],
   },
   {
@@ -34,7 +34,7 @@ const FIELD_GROUPS: { heading: string; fields: Field[] }[] = [
     heading: 'Fecha y hora',
     fields: [
       { label: 'Fecha del servicio', name: 'fecha', type: 'date', placeholder: '', required: true },
-      { label: 'Hora de recogida', name: 'hora', type: 'time', placeholder: '', required: true },
+      { label: 'Hora de recogida (Ciudad Juárez)', name: 'hora', type: 'time', placeholder: '', required: true },
     ],
   },
   {
@@ -54,7 +54,7 @@ const FIELD_GROUPS: { heading: string; fields: Field[] }[] = [
   },
 ]
 
-const INPUT_BASE = 'w-full bg-white border rounded-xl px-4 py-3 text-divoc-navy placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-focus focus:ring-offset-2 focus:border-focus transition'
+const INPUT_BASE = 'w-full bg-white border rounded-cdivoc-input px-4 py-3.5 text-content placeholder-content-secondary text-cdivoc-body-sm focus:outline-none focus:ring-2 focus:ring-focus focus:ring-offset-2 focus:border-focus transition'
 /**
  * SC 1.4.11 asks 3:1 of the visual boundary of a control. `slate-300` gave
  * 1.48:1 and its `slate-400` hover 2.56:1 — both fail. `line-control` (#64748B)
@@ -65,7 +65,7 @@ const INPUT_OK  = 'border-line-control hover:border-content'
 const INPUT_ERR = 'border-status-danger'
 
 /**
- * Maps every `publicBookingSchema` path to the form field that renders it.
+ * Maps every public request schema path to the form field that renders it.
  * The payload uses English keys while the form is indexed by Spanish field
  * names, so without this map a schema rejection produces errors nobody can see.
  */
@@ -79,6 +79,8 @@ const SCHEMA_FIELD_ERRORS: Record<string, { field: string; message: string }> = 
   passengers:     { field: 'pasajeros', message: 'Indique un número de pasajeros entre 1 y 20.' },
   luggage:        { field: 'maletas',   message: 'Indique un número de maletas entre 0 y 20.' },
   notes:          { field: 'notas',     message: 'Las notas no pueden exceder 1,000 caracteres.' },
+  flightNumber:   { field: 'vuelo',     message: 'El número de vuelo no puede exceder 30 caracteres.' },
+  company:        { field: 'empresa',   message: 'La empresa no puede exceder 200 caracteres.' },
 }
 
 const GENERIC_VALIDATION_ERROR =
@@ -86,21 +88,21 @@ const GENERIC_VALIDATION_ERROR =
 
 /** Fecha local de hoy en formato `YYYY-MM-DD`, para el atributo `min` del campo de fecha. */
 function todayLocalISO(): string {
-  const now = new Date()
-  const offsetMs = now.getTimezoneOffset() * 60_000
-  return new Date(now.getTime() - offsetMs).toISOString().slice(0, 10)
+  return businessDateKey()
 }
 
 type Status = 'idle' | 'loading' | 'success' | 'error'
 
 export default function Reservar() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const todayIso = todayLocalISO()
   const [form, setForm] = useState<Record<string, string>>({})
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [status, setStatus] = useState<Status>('idle')
   const [serverError, setServerError] = useState('')
   const [honeypot, setHoneypot] = useState('')
+  const [requestFolio, setRequestFolio] = useState('')
+  const submissionId = useRef(crypto.randomUUID())
 
   function handleChange(name: string, value: string) {
     setForm(f => ({ ...f, [name]: value }))
@@ -112,47 +114,50 @@ export default function Reservar() {
     setErrors({})
     setServerError('')
 
-    if (honeypot) { setStatus('success'); return }
+    if (honeypot) { setRequestFolio(''); setStatus('success'); return }
 
     const newErrors: Record<string, string> = {}
     if (!form.nombre?.trim()) newErrors.nombre = 'El nombre es obligatorio.'
+    if (!form.telefono?.trim()) newErrors.telefono = 'El teléfono es obligatorio.'
+    if (!form.email?.trim()) newErrors.email = 'El correo electrónico es obligatorio.'
     if (!form.origen?.trim()) newErrors.origen = 'Indique el punto de recogida.'
     if (!form.destino?.trim()) newErrors.destino = 'Indique el destino.'
     if (!form.fecha) newErrors.fecha = 'Seleccione una fecha.'
     if (!form.hora) newErrors.hora = 'Seleccione una hora.'
     if (!form.pasajeros || Number(form.pasajeros) < 1) newErrors.pasajeros = 'Mínimo 1 pasajero.'
 
-    const scheduled = new Date(`${form.fecha}T${form.hora}:00`)
+    let scheduled: Date | null = null
     if (!newErrors.fecha && !newErrors.hora) {
-      if (Number.isNaN(scheduled.getTime())) {
+      try {
+        scheduled = businessDateTimeToInstant(form.fecha, form.hora)
+      } catch {
         newErrors.fecha = 'La fecha y hora capturadas no son válidas.'
-      } else if (scheduled.getTime() <= Date.now()) {
+      }
+      if (scheduled && scheduled.getTime() <= Date.now()) {
         newErrors.fecha = 'Seleccione una fecha y hora futuras.'
       }
     }
 
     if (Object.keys(newErrors).length > 0) { setErrors(newErrors); return }
 
-    const scheduledAt = scheduled.toISOString()
-    const noteParts = [
-      form.vuelo ? `Vuelo: ${form.vuelo}` : '',
-      form.empresa ? `Empresa: ${form.empresa}` : '',
-      form.notas?.trim() ?? '',
-    ].filter(Boolean)
-
+    const scheduledAt = scheduled!.toISOString()
     const raw = {
+      submissionId: submissionId.current,
       passengerName: form.nombre.trim(),
-      passengerPhone: form.telefono?.trim() || undefined,
-      passengerEmail: form.email?.trim() || undefined,
+      passengerPhone: form.telefono.trim(),
+      passengerEmail: form.email.trim(),
       pickup: form.origen.trim(),
       dropoff: form.destino.trim(),
       scheduledAt,
       passengers: Number(form.pasajeros) || 1,
       luggage: Number(form.maletas) || 0,
-      notes: noteParts.length > 0 ? noteParts.join(' · ') : undefined,
+      flightNumber: form.vuelo?.trim() || undefined,
+      company: form.empresa?.trim() || undefined,
+      notes: form.notas?.trim() || undefined,
+      locale,
     }
 
-    const parsed = publicBookingSchema.safeParse(raw)
+    const parsed = publicReservationRequestSchema.safeParse(raw)
     if (!parsed.success) {
       const fieldErrs: Record<string, string> = {}
       let hasUnmapped = false
@@ -172,17 +177,20 @@ export default function Reservar() {
 
     setStatus('loading')
     try {
-      const res = await fetch('/api/public/reservations', {
+      const res = await fetch('/api/public/reservation-requests', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(parsed.data),
       })
       if (!res.ok) {
-        const body = await res.json().catch(() => ({})) as { message?: string }
-        throw new Error(body.message ?? `Error ${res.status}`)
+        const body = await res.json().catch(() => ({})) as { error?: string; message?: string }
+        throw new Error(body.error ?? body.message ?? `Error ${res.status}`)
       }
+      const body = await res.json() as { request: { folio: string } }
+      setRequestFolio(body.request.folio)
       setStatus('success')
       setForm({})
+      submissionId.current = crypto.randomUUID()
     } catch (err) {
       setStatus('error')
       setServerError(err instanceof Error ? err.message : 'Error desconocido')
@@ -192,17 +200,22 @@ export default function Reservar() {
   if (status === 'success') {
     return (
       <section id="reservar" className="bg-white">
-        <div className="max-w-7xl mx-auto px-6 lg:px-8 py-24 flex flex-col items-center text-center">
-          <div className="w-20 h-20 rounded-full bg-divoc-gold/10 border border-divoc-gold/20 flex items-center justify-center mb-6">
+        <div className="max-w-cdivoc-page mx-auto px-6 lg:px-8 py-cdivoc-section lg:py-cdivoc-section-lg flex flex-col items-center text-center">
+          <div className="w-20 h-20 rounded-full bg-divoc-gold/15 flex items-center justify-center mb-8">
             <CheckCircle2 className="w-10 h-10 text-divoc-gold" />
           </div>
-          <h2 className="font-display text-3xl font-bold text-divoc-navy mb-4">{t('¡Solicitud recibida!')}</h2>
-          <p className="text-slate-500 max-w-md leading-relaxed mb-8">
+          <h2 className="text-cdivoc-display-xs text-content mb-4">{t('¡Solicitud recibida!')}</h2>
+          <p className="text-cdivoc-body text-content-secondary max-w-md mb-10">
             {t('Nuestro equipo revisará su solicitud y le contactará en breve para confirmar su reservación. Revise su correo electrónico o teléfono.')}
           </p>
+          {requestFolio && (
+            <p className="mb-10 rounded-cdivoc-input bg-divoc-sand px-5 py-3 text-cdivoc-body-sm font-semibold text-content">
+              {t('Folio de solicitud: {folio}', { folio: requestFolio })}
+            </p>
+          )}
           <button
-            onClick={() => setStatus('idle')}
-            className="px-8 py-3 rounded-xl bg-divoc-navy text-white font-semibold text-sm hover:bg-divoc-navy-2 transition"
+            onClick={() => { setRequestFolio(''); setStatus('idle') }}
+            className="px-8 py-3.5 rounded-cdivoc-btn bg-divoc-navy text-white font-semibold text-cdivoc-body-sm hover:bg-divoc-navy-2 transition"
           >
             {t('Realizar otra reservación')}
           </button>
@@ -213,35 +226,29 @@ export default function Reservar() {
 
   return (
     <section id="reservar" className="bg-white">
-      <div className="max-w-7xl mx-auto px-6 lg:px-8 py-24">
+      <div className="max-w-cdivoc-page mx-auto px-6 lg:px-8 py-cdivoc-section lg:py-cdivoc-section-lg">
 
-        <div className="text-center max-w-2xl mx-auto mb-16">
-          <div className="flex items-center justify-center gap-3 mb-6">
-            <span className="w-[3px] h-5 bg-divoc-gold rounded-full shrink-0" />
-            <p className="text-xs font-bold uppercase tracking-widest text-content-accent">{t('Reservaciones')}</p>
-            <span className="w-[3px] h-5 bg-divoc-gold rounded-full shrink-0" />
-          </div>
-          <h2 className="font-display text-4xl md:text-5xl font-bold text-divoc-navy leading-tight">
+        <div className="max-w-2xl mb-16">
+          <p className="text-cdivoc-caption font-semibold uppercase text-content-accent mb-5">{t('Reservaciones')}</p>
+          <h2 className="text-cdivoc-display-xs md:text-cdivoc-display-sm text-content text-balance">
             {t('Reserve su')}{' '}
-            <span className="gold-gradient-text">{t('servicio')}</span>
+            <span className="text-content-accent">{t('servicio')}</span>
           </h2>
-          <p className="mt-5 text-slate-500 leading-relaxed">
+          <p className="mt-6 text-cdivoc-body text-content-secondary">
             {t('Complete el formulario y nuestro equipo le confirmará su reservación en menos de 30 minutos.')}
           </p>
         </div>
 
-        <div className="max-w-3xl mx-auto">
+        <div className="max-w-3xl">
           <form onSubmit={handleSubmit} noValidate className="space-y-10">
 
             {FIELD_GROUPS.map(group => (
               <div key={group.heading}>
-                {/* F1-style group header */}
-                <div className="flex items-center gap-3 mb-5">
-                  <span className="w-[3px] h-4 bg-divoc-gold rounded-full shrink-0" />
-                  <h3 className="text-xs font-bold uppercase tracking-widest text-content-accent">
+                <div className="flex items-center gap-4 mb-6">
+                  <h3 className="text-cdivoc-caption font-semibold uppercase text-content-accent shrink-0">
                     {t(group.heading)}
                   </h3>
-                  <span className="flex-1 h-px bg-slate-200" />
+                  <span className="flex-1 h-px bg-line" />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
@@ -254,7 +261,7 @@ export default function Reservar() {
                     const describedBy = err ? errorId : undefined
                     return (
                       <div key={field.name} className={isWide ? 'sm:col-span-2' : ''}>
-                        <label htmlFor={fieldId} className="block text-sm font-medium text-slate-700 mb-1.5">
+                        <label htmlFor={fieldId} className="block text-cdivoc-body-sm font-medium text-content mb-2">
                           {t(field.label)}
                           {field.required && <span className="text-content-accent ml-1">*</span>}
                         </label>
@@ -296,8 +303,8 @@ export default function Reservar() {
                           />
                         )}
                         {err && (
-                          <p id={errorId} role="alert" className="mt-1.5 text-xs text-status-danger flex items-center gap-1">
-                            <AlertCircle className="w-3 h-3 shrink-0" />
+                          <p id={errorId} role="alert" className="mt-2 text-cdivoc-body-sm text-status-danger flex items-center gap-1.5">
+                            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                             {t(err)}
                           </p>
                         )}
@@ -309,17 +316,17 @@ export default function Reservar() {
             ))}
 
             {serverError && (
-              <div role="alert" className="flex items-start gap-3 bg-red-50 border border-red-200 rounded-xl px-5 py-4">
+              <div role="alert" className="flex items-start gap-3 bg-status-danger-bg rounded-cdivoc-input px-5 py-4">
                 <AlertCircle className="w-5 h-5 text-status-danger shrink-0 mt-0.5" />
-                <p className="text-sm text-status-danger">{t(serverError)}</p>
+                <p className="text-cdivoc-body-sm text-status-danger">{t(serverError)}</p>
               </div>
             )}
 
             <button
               type="submit"
               disabled={status === 'loading'}
-              className="w-full py-4 rounded-xl bg-divoc-navy text-white font-bold text-sm uppercase tracking-wide
-                         hover:bg-divoc-navy-2 transition disabled:opacity-50 disabled:cursor-not-allowed
+              className="w-full py-4 rounded-cdivoc-btn bg-divoc-gold text-content font-semibold text-cdivoc-body-sm
+                         hover:bg-divoc-gold-2 transition disabled:opacity-50 disabled:cursor-not-allowed
                          flex items-center justify-center gap-2"
             >
               {status === 'loading' ? (
@@ -335,7 +342,7 @@ export default function Reservar() {
               <input id="website" name="website" type="text" tabIndex={-1} autoComplete="off" value={honeypot} onChange={e => setHoneypot(e.target.value)} />
             </div>
 
-            <p className="text-center text-xs text-slate-500">
+            <p className="text-cdivoc-body-sm text-content-secondary">
               {t('Al enviar acepta nuestro aviso de privacidad. Sus datos son tratados de manera confidencial.')}
             </p>
           </form>

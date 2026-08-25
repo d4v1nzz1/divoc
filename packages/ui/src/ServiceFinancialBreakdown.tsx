@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { CheckCircle2, Download, FileText, MapPin, TrendingDown, TrendingUp } from 'lucide-react'
+import { formatBusinessDateTime } from '@divoc/shared-types'
 
 type QuoteLine = {
   id?: string
@@ -103,8 +104,7 @@ const currency = new Intl.NumberFormat('es-MX', { style: 'currency', currency: '
 const mxn = (value: string | number | null | undefined) =>
   value == null ? '-' : currency.format(Number(value))
 
-const dateTime = (value: string) =>
-  new Date(value).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })
+const dateTime = (value: string) => formatBusinessDateTime(value)
 
 const numberValue = (value: string | number | null | undefined) =>
   value == null || value === '' ? null : Number(value)
@@ -187,7 +187,7 @@ export default function ServiceFinancialBreakdown({
     { label: 'ajustes operativos', value: adjustmentTotal },
     { label: 'propinas', value: tipTotal },
     { label: 'servicio', value: serviceTotal },
-    { label: 'recargo nocturno', value: nightTotal },
+    { label: 'recargo FdH', value: nightTotal },
     { label: 'IVA', value: vatTotal },
   ].filter(item => Math.abs(item.value) >= 0.005).sort((a, b) => Math.abs(b.value) - Math.abs(a.value))[0]
 
@@ -244,7 +244,7 @@ export default function ServiceFinancialBreakdown({
           description="Importes agregados por propina en el cierre del servicio."
         />
         <CauseCard label="Servicio" value={serviceTotal} description="Cargo contractual de servicio incluido." />
-        <CauseCard label="Recargo nocturno" value={nightTotal} description="15% para servicios programados de 00:00 a 04:59." />
+        <CauseCard label="Recargo FdH" value={nightTotal} description="15% para servicios programados de 00:00 a 04:59, hora de Ciudad Juárez." />
         <CauseCard label="IVA" value={vatTotal} description="Impuesto aplicable según el snapshot del cliente." />
       </div>
 
@@ -268,7 +268,7 @@ export default function ServiceFinancialBreakdown({
                   <th className="px-3 py-2 text-right">Ajuste</th>
                   <th className="px-3 py-2 text-right">Propina</th>
                   <th className="px-3 py-2 text-right">Servicio</th>
-                  <th className="px-3 py-2 text-right">Nocturno</th>
+                  <th className="px-3 py-2 text-right">FdH</th>
                   <th className="px-3 py-2 text-right">IVA</th>
                   <th className="px-3 py-2 text-right">Nota final</th>
                   <th className="px-3 py-2 text-right">Diferencia</th>
@@ -325,7 +325,7 @@ export default function ServiceFinancialBreakdown({
       </div>
 
       <div className="border-t border-slate-100 bg-slate-50 px-5 py-3 text-xs text-slate-500">
-        Fórmula: cotización + waiting time + ajuste + propina + servicio + recargo nocturno + IVA = nota final.
+        Fórmula: cotización + waiting time + ajuste + propina + servicio + recargo FdH + IVA = nota final.
       </div>
     </section>
   )

@@ -29,6 +29,8 @@ export interface QuoteDocumentLineV1 {
   unit: string
   unitPrice: string
   amount: string
+  waitingHours?: string
+  pricingSnapshot?: Record<string, unknown> | null
 }
 
 export interface QuoteDocumentV1 {
@@ -57,6 +59,7 @@ export interface QuoteDocumentV1 {
     taxDisclosure: string
   }
   terms: {
+    templateVersion?: number
     paymentTerms?: string | null
     inclusions: string[]
     exclusions: string[]

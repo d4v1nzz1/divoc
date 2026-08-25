@@ -9,6 +9,32 @@ const adminOnly = requireRole('admin')
 
 export async function rateGroupRoutes(app: FastifyInstance): Promise<void> {
   app.get(
+    '/api/rate-groups/standard/recalculation-preview',
+    { preHandler: adminOnly },
+    async (_request, reply) => {
+      try {
+        return reply.send({ cells: await svc.previewStandardTariff() })
+      } catch (err) {
+        if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+        throw err
+      }
+    },
+  )
+
+  app.post(
+    '/api/rate-groups/standard/recalculate',
+    { preHandler: adminOnly },
+    async (request, reply) => {
+      try {
+        return reply.send(await svc.recalculateStandardTariff(request.user.sub, request.ip ?? null))
+      } catch (err) {
+        if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+        throw err
+      }
+    },
+  )
+
+  app.get(
     '/api/rate-groups',
     { preHandler: opsAdmin },
     async (_request, reply) => {
