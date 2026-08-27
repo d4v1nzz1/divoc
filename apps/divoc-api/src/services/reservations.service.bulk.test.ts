@@ -76,6 +76,8 @@ describe('reservations.service — createReservationsBulk', () => {
     vi.mocked(prisma.reservationEvent.create).mockResolvedValue({} as never)
     vi.mocked(prisma.client.findUnique).mockResolvedValue({
       vatRate: 'standard_16', contractType: 'without_service', tipAllowed: true,
+      name: 'Cliente Uno', commercialName: 'Cliente Uno Comercial',
+      email: 'contacto@cliente.test', phone: '6560000000', rateGroupId: 'rate-group-1',
     } as never)
     vi.mocked(prisma.notification.create).mockResolvedValue({
       id: 'notification-1',
@@ -128,6 +130,8 @@ describe('reservations.service — createReservationsBulk', () => {
   it('freezes the client financial terms on every new tramo', async () => {
     vi.mocked(prisma.client.findUnique).mockResolvedValueOnce({
       vatRate: 'reduced_8', contractType: 'service_included', tipAllowed: false,
+      name: 'Cliente Uno', commercialName: 'Cliente Uno Comercial',
+      email: 'contacto@cliente.test', phone: '6560000000', rateGroupId: 'rate-group-1',
     } as never)
 
     await createReservationsBulk(payload([segment({ clientId: 'client-1' })]) as never, 'user-admin', null)
@@ -139,6 +143,26 @@ describe('reservations.service — createReservationsBulk', () => {
         tipAllowedSnapshot: false,
       }),
     }))
+    expect(prisma.itinerary.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        clientId: 'client-1',
+        customerName: 'Tony Stark',
+        customerEmail: 'contacto@cliente.test',
+        customerPhone: '6560000000',
+        customerCompany: 'Cliente Uno Comercial',
+        rateGroupId: 'rate-group-1',
+      }),
+    }))
+  })
+
+  it('rejects a batch that mixes public and corporate tramos before opening a transaction', async () => {
+    await expect(createReservationsBulk(payload([
+      segment({ clientId: 'client-1' }),
+      segment({ clientId: undefined }),
+    ]) as never, 'user-admin', null)).rejects.toMatchObject({ statusCode: 422 })
+
+    expect(prisma.$transaction).not.toHaveBeenCalled()
+    expect(prisma.reservation.create).not.toHaveBeenCalled()
   })
 
   it('assigns a distinct folio to every tramo', async () => {

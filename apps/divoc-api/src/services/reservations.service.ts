@@ -23,10 +23,30 @@ import { createFinancialCloseRecords, getFinancialCloseSnapshot } from './financ
 import { resolveTipSelection } from './financial-calculation'
 
 async function resolveFinancialTerms(clientId: string | null | undefined) {
-  if (!clientId) return { vatRate: 'standard_16' as const, contractType: 'without_service' as const, tipAllowed: true }
+  if (!clientId) {
+    return {
+      vatRate: 'standard_16' as const,
+      contractType: 'without_service' as const,
+      tipAllowed: true,
+      name: null,
+      commercialName: null,
+      email: null,
+      phone: null,
+      rateGroupId: null,
+    }
+  }
   const client = await prisma.client.findUnique({
     where: { id: clientId },
-    select: { vatRate: true, contractType: true, tipAllowed: true },
+    select: {
+      vatRate: true,
+      contractType: true,
+      tipAllowed: true,
+      name: true,
+      commercialName: true,
+      email: true,
+      phone: true,
+      rateGroupId: true,
+    },
   })
   if (!client) throw Object.assign(new Error('Client not found'), { statusCode: 404 })
   return client
@@ -326,7 +346,14 @@ export async function createReservation(
     try {
       reservation = await prisma.$transaction(async tx => {
         const [folio] = await allocateReservationFolios(tx, 1)
-        const itinerary = await createItinerary(tx, itineraryFolio, createdById)
+        const itinerary = await createItinerary(tx, itineraryFolio, createdById, {
+          clientId: data.clientId ?? null,
+          customerName: data.passengerName,
+          customerEmail: data.passengerEmail ?? financialTerms.email,
+          customerPhone: data.passengerPhone ?? financialTerms.phone,
+          customerCompany: financialTerms.commercialName ?? financialTerms.name,
+          rateGroupId: financialTerms.rateGroupId,
+        })
         const created = await tx.reservation.create({
           data: {
             folio: folio as string,
@@ -483,6 +510,14 @@ export async function createReservationsBulk(
   source: ReservationEventSource = createdById ? 'ops' : 'public',
 ) {
   const { passengers: roster, reservations: items } = payload
+  const clientIds = [...new Set(items.map(item => item.clientId ?? null))]
+  if (clientIds.length !== 1) {
+    throw Object.assign(new Error('Todos los tramos del servicio deben pertenecer al mismo cliente o ser de público general'), { statusCode: 422 })
+  }
+  const batchClientId = clientIds[0] ?? null
+  if (payload.designContext && payload.designContext.clientId !== batchClientId) {
+    throw Object.assign(new Error('El cliente del servicio no coincide con el cliente de sus tramos'), { statusCode: 422 })
+  }
   const passengerIds = [...new Set(roster.filter(i => i.passengerId).map(i => i.passengerId as string))]
   if (passengerIds.length > 0) {
     const found = await prisma.passenger.findMany({
@@ -499,6 +534,10 @@ export async function createReservationsBulk(
   for (const clientId of [...new Set(items.map(item => item.clientId).filter(Boolean) as string[])]) {
     financialTermsByClient.set(clientId, await resolveFinancialTerms(clientId))
   }
+  const batchFinancialTerms = batchClientId
+    ? financialTermsByClient.get(batchClientId)!
+    : await resolveFinancialTerms(null)
+  const primaryCustomer = roster[0]
 
   const created = await prisma.$transaction(async tx => {
     if (payload.designContext) {
@@ -520,7 +559,14 @@ export async function createReservationsBulk(
       customerCompany: payload.designContext.customerCompany,
       rateGroupId: payload.designContext.rateGroupId,
       quoteTermsAddendum: payload.designContext.quoteTermsAddendum,
-    } : undefined)
+    } : {
+      clientId: batchClientId,
+      customerName: primaryCustomer?.name ?? items[0]?.passengerName,
+      customerEmail: primaryCustomer?.email ?? batchFinancialTerms.email,
+      customerPhone: primaryCustomer?.phone ?? batchFinancialTerms.phone,
+      customerCompany: batchFinancialTerms.commercialName ?? batchFinancialTerms.name,
+      rateGroupId: batchFinancialTerms.rateGroupId,
+    })
     const requestDraft = Boolean(payload.designContext)
     const folios = requestDraft
       ? items.map((_, index) => `DRF-${itinerary.folio}-${String(index + 1).padStart(2, '0')}`)
@@ -891,6 +937,12 @@ export async function updateReservation(
       pickup: true,
       dropoff: true,
       budgetAmount: true,
+      clientId: true,
+      itineraryId: true,
+      itinerary: { select: { _count: { select: { reservations: true } } } },
+      passengerName: true,
+      passengerEmail: true,
+      passengerPhone: true,
       service: { select: { id: true } },
     },
   })
@@ -902,6 +954,10 @@ export async function updateReservation(
   }
   if (data.budgetAmount !== undefined && existing.service) {
     throw Object.assign(new Error('No se puede modificar el presupuesto después del cierre financiero'), { statusCode: 409 })
+  }
+  const clientChanged = data.clientId !== undefined && data.clientId !== existing.clientId
+  if (clientChanged && existing.itinerary._count.reservations > 1) {
+    throw Object.assign(new Error('El cliente de un servicio multitramos debe cambiarse a nivel del servicio completo'), { statusCode: 422 })
   }
 
   const finalIsMultiDay = data.isMultiDay ?? existing.isMultiDay
@@ -964,6 +1020,24 @@ export async function updateReservation(
       },
       select: reservationDetailSelect,
     })
+
+    if (clientChanged) {
+      await tx.itinerary.update({
+        where: { id: existing.itineraryId },
+        data: {
+          clientId: data.clientId,
+          customerName: data.passengerName ?? existing.passengerName,
+          customerEmail: data.passengerEmail === undefined
+            ? existing.passengerEmail ?? refreshedFinancialTerms?.email
+            : data.passengerEmail,
+          customerPhone: data.passengerPhone === undefined
+            ? existing.passengerPhone ?? refreshedFinancialTerms?.phone
+            : data.passengerPhone,
+          customerCompany: refreshedFinancialTerms?.commercialName ?? refreshedFinancialTerms?.name,
+          rateGroupId: refreshedFinancialTerms?.rateGroupId ?? null,
+        },
+      })
+    }
 
     if (data.scheduledAt && new Date(data.scheduledAt).getTime() !== existing.scheduledAt.getTime()) {
       await createReservationEvent(tx, {

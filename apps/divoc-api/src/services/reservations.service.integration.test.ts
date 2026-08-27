@@ -11,13 +11,14 @@ vi.mock('@divoc/db', () => ({
       count: vi.fn(),
       findMany: vi.fn(),
     },
-    itinerary: { create: vi.fn() },
+    itinerary: { create: vi.fn(), update: vi.fn() },
     folioSequence: { upsert: vi.fn() },
     itineraryPassenger: { create: vi.fn() },
     reservationPassenger: { create: vi.fn() },
     reservationStop: { create: vi.fn() },
     reservationEmailDelivery: { create: vi.fn() },
     passenger: { findUnique: vi.fn() },
+    client: { findUnique: vi.fn() },
     service: { create: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
     vehicle: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     driver: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
@@ -335,6 +336,12 @@ describe('reservations.service — status transitions integration', () => {
   describe('updateReservation', () => {
     const editableReservation = {
       id: 'res-uuid-1',
+      itineraryId: 'itinerary-1',
+      itinerary: { _count: { reservations: 1 } },
+      clientId: null,
+      passengerName: 'Juan Garcia',
+      passengerEmail: 'juan@empresa-demo.com',
+      passengerPhone: null,
       status: 'pending',
       operationalStatus: null,
       scheduledAt: new Date('2026-08-01T15:00:00.000Z'),
@@ -417,6 +424,47 @@ describe('reservations.service — status transitions integration', () => {
           }),
         }),
       )
+    })
+
+    it('keeps a single-tramo itinerary header in sync when its client changes', async () => {
+      vi.mocked(prisma.reservation.findUnique).mockResolvedValue(editableReservation as never)
+      vi.mocked(prisma.client.findUnique).mockResolvedValue({
+        vatRate: 'reduced_8', contractType: 'service_included', tipAllowed: false,
+        name: 'Cliente Corporativo', commercialName: 'Cliente Comercial',
+        email: 'contacto@cliente.test', phone: '6560000000', rateGroupId: 'rate-group-1',
+      } as never)
+      vi.mocked(prisma.reservation.update).mockResolvedValue({
+        ...mockReservation, clientId: 'client-1',
+      } as never)
+      vi.mocked(prisma.itinerary.update).mockResolvedValue({} as never)
+
+      await updateReservation('res-uuid-1', { clientId: 'client-1' }, 'user-admin', null)
+
+      expect(prisma.itinerary.update).toHaveBeenCalledWith({
+        where: { id: 'itinerary-1' },
+        data: expect.objectContaining({
+          clientId: 'client-1',
+          customerCompany: 'Cliente Comercial',
+          rateGroupId: 'rate-group-1',
+        }),
+      })
+    })
+
+    it('rejects changing the client on only one tramo of a multi-tramo service', async () => {
+      vi.mocked(prisma.reservation.findUnique).mockResolvedValue({
+        ...editableReservation,
+        itinerary: { _count: { reservations: 2 } },
+      } as never)
+      vi.mocked(prisma.client.findUnique).mockResolvedValue({
+        vatRate: 'standard_16', contractType: 'without_service', tipAllowed: true,
+        name: 'Cliente Corporativo', commercialName: null,
+        email: null, phone: null, rateGroupId: 'rate-group-1',
+      } as never)
+
+      await expect(updateReservation('res-uuid-1', { clientId: 'client-1' }, 'user-admin', null))
+        .rejects.toMatchObject({ statusCode: 422 })
+      expect(prisma.reservation.update).not.toHaveBeenCalled()
+      expect(prisma.itinerary.update).not.toHaveBeenCalled()
     })
 
     it('validates multi-day and disposition dependencies against the final state', async () => {

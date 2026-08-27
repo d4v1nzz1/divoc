@@ -173,6 +173,8 @@ describe('service-quotes.service', () => {
     vi.mocked(prisma.itinerary.findUnique).mockResolvedValue({
       id: 'itin-1',
       folio: 'ITN-1',
+      clientId: 'client-1',
+      client: { name: 'Cliente' },
       reservations: [segment(), segment({ id: 'res-2', folio: 'DIV-2', itinerarySequence: 2, budgetAmount: new Prisma.Decimal(500) })],
     } as never)
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ name: 'Ops' } as never)
@@ -183,6 +185,21 @@ describe('service-quotes.service', () => {
     expect(preview.budgetTotal).toBe('1500.00')
     expect(preview.lines).toHaveLength(2)
     expect(preview.lines[0]).toMatchObject({ reservationFolio: 'DIV-1', budgetAmount: '1000.00' })
+  })
+
+  it('rejects a public itinerary header that contains a corporate tramo', async () => {
+    vi.mocked(prisma.itinerary.findUnique).mockResolvedValue({
+      id: 'itin-public',
+      folio: 'ITN-PUBLIC',
+      clientId: null,
+      client: null,
+      reservations: [segment({ clientId: 'client-1' })],
+    } as never)
+
+    await expect(previewServiceQuote('itin-public')).rejects.toMatchObject({
+      statusCode: 422,
+      message: 'Los tramos de público general no deben mezclar clientes corporativos',
+    })
   })
 
   it('excludes cancelled, no-show and merged segments from the quote', async () => {
