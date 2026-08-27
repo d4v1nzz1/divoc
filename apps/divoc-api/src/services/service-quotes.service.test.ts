@@ -41,8 +41,19 @@ vi.mock('./reservations.service', () => ({
   convertApprovedRequestToReservations: vi.fn().mockResolvedValue([]),
 }))
 
+vi.mock('./microsoft-graph-email.service', () => ({
+  microsoftGraphEmailConfigured: vi.fn(() => Boolean(
+    process.env.M365_TENANT_ID
+    && process.env.M365_CLIENT_ID
+    && process.env.M365_CLIENT_CERTIFICATE_PATH,
+  )),
+  reservationsTeamEmail: vi.fn(() => 'reservaciones@cdivoc.com'),
+  sendMicrosoftGraphEmail: vi.fn().mockResolvedValue(undefined),
+}))
+
 import { Prisma, prisma } from '@divoc/db'
 import { emitDashboardUpdate, emitToOps } from '../realtime/socket'
+import { sendMicrosoftGraphEmail } from './microsoft-graph-email.service'
 import {
   acceptServiceQuoteForClient,
   acceptServiceQuoteFromEmail,
@@ -156,6 +167,9 @@ describe('service-quotes.service', () => {
     delete process.env.EMAIL_PROVIDER
     delete process.env.RESEND_API_KEY
     delete process.env.SENDGRID_API_KEY
+    delete process.env.M365_TENANT_ID
+    delete process.env.M365_CLIENT_ID
+    delete process.env.M365_CLIENT_CERTIFICATE_PATH
     vi.mocked(prisma.itinerary.findUnique).mockResolvedValue({
       id: 'itin-1',
       folio: 'ITN-1',
@@ -511,6 +525,53 @@ describe('service-quotes.service', () => {
     await expect(sendServiceQuoteEmail('quote-1', 'user-1', null)).rejects.toMatchObject({ statusCode: 422 })
     expect(prisma.quoteDelivery.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ channel: 'email', status: 'queued', recipient: 'cliente@example.com' }),
+    }))
+  })
+
+  it('sends quote email and PDF through the configured Microsoft 365 mailbox', async () => {
+    process.env.EMAIL_PROVIDER = 'm365'
+    process.env.M365_TENANT_ID = 'tenant-id'
+    process.env.M365_CLIENT_ID = 'client-id'
+    process.env.M365_CLIENT_CERTIFICATE_PATH = '/run/secrets/m365_graph_certificate'
+    vi.mocked(prisma.serviceQuote.findUnique).mockResolvedValue({
+      id: 'quote-1',
+      folio: 'COT-1',
+      status: 'published',
+      itineraryId: 'itin-1',
+      version: 1,
+      validUntil: new Date('2099-08-16T10:00:00Z'),
+      budgetTotal: new Prisma.Decimal(1500),
+      client: { email: 'cliente@example.com', apContactEmail: null, name: 'Cliente' },
+      snapshot: quoteSnapshot(),
+      acceptedAt: null,
+      acceptedBy: null,
+      publishedPdfData: Buffer.from('%PDF-official'),
+      publishedPdfSha256: 'a'.repeat(64),
+      acceptedPdfData: null,
+      acceptedPdfSha256: null,
+    } as never)
+    vi.mocked(prisma.quoteDelivery.create).mockResolvedValue({ id: 'delivery-1' } as never)
+    vi.mocked(prisma.$transaction).mockImplementation(async (callback: unknown) => {
+      const tx = {
+        quoteDelivery: { update: vi.fn(), updateMany: vi.fn() },
+        auditLog: { create: vi.fn() },
+        itinerary: { update: vi.fn() },
+        serviceQuote: { findUniqueOrThrow: vi.fn().mockResolvedValue(quoteRow()) },
+      }
+      return (callback as (tx: unknown) => Promise<unknown>)(tx)
+    })
+
+    await sendServiceQuoteEmail('quote-1', 'user-1', null)
+
+    expect(sendMicrosoftGraphEmail).toHaveBeenCalledWith(expect.objectContaining({
+      recipient: 'cliente@example.com',
+      subject: expect.stringContaining('COT-1 - DIVOC'),
+      replyTo: 'reservaciones@cdivoc.com',
+      attachments: [expect.objectContaining({
+        filename: 'cotizacion-COT-1.pdf',
+        contentType: 'application/pdf',
+        content: Buffer.from('%PDF-official'),
+      })],
     }))
   })
 

@@ -31,7 +31,7 @@ divoc-api:3000 (Fastify + Socket.io + cron cada minuto)
   +-- PostgreSQL 17:5432 (Prisma; única fuente de verdad)
   +-- volumen de backups montado read-only
   +-- HTTPS -> Google Maps o Nominatim
-  +-- HTTPS -> Resend o SendGrid, si se configura email
+  +-- HTTPS -> Microsoft Graph (M365), Resend o SendGrid para email
 
 divoc-backup (cron diario 02:00, pg_dump + gzip + SHA-256)
   +-- PostgreSQL 17:5432
@@ -126,7 +126,7 @@ El Compose usa named volumes locales: todos residen en el disco del servidor sal
 | Let's Encrypt/ACME | TLS automático Caddy | HTTPS/ACME saliente y 80/443 entrante | `ACME_EMAIL`; DNS debe resolver antes de emitir |
 | Google Places + Geocoding | autocomplete y verificación | HTTPS | key server-side; sin callback/webhook |
 | Nominatim/OpenStreetMap | fallback de geocoding | HTTPS | user-agent hardcoded; sin key |
-| Resend o SendGrid | enviar PDFs de cotización | HTTPS | provider + key + remitente; sin webhook observado |
+| Microsoft Graph, Resend o SendGrid | enviar PDFs de cotización | HTTPS | M365 usa certificado y buzón restringido; los alternativos usan provider + key + remitente |
 | S3-compatible Object Storage + Restic | backup cifrado off-site | HTTPS | endpoint/repo, región, access key, secret, contraseña Restic |
 | OSM/CARTO tiles, Google Fonts, unpkg, maps.google.com | mapas, fuentes, CSS/enlace en navegador | salida HTTPS desde clientes, no necesariamente servidor | CSP/privacidad/availability operator decision |
 

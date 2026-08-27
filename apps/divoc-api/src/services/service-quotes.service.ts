@@ -20,6 +20,11 @@ import {
   type QuoteDocumentV1,
 } from './quote-document-renderer'
 import { convertApprovedRequestToReservations } from './reservations.service'
+import {
+  microsoftGraphEmailConfigured,
+  reservationsTeamEmail,
+  sendMicrosoftGraphEmail,
+} from './microsoft-graph-email.service'
 
 const EXCLUDED_STATUSES = ['cancelled', 'no_show', 'merged'] as const
 const DEFAULT_EMAIL_FROM = 'divocte@outlook.com'
@@ -1359,10 +1364,14 @@ type ProviderResult = { ok: boolean; error?: string }
 
 async function sendViaProvider(input: { to: string; subject: string; html: string; pdf: Buffer; filename: string }): Promise<ProviderResult> {
   const from = process.env.QUOTE_EMAIL_FROM ?? process.env.EMAIL_FROM ?? DEFAULT_EMAIL_FROM
-  const provider = process.env.EMAIL_PROVIDER
+  const configuredProvider = process.env.EMAIL_PROVIDER?.trim().toLowerCase()
   const resendKey = process.env.RESEND_API_KEY
   const sendgridKey = process.env.SENDGRID_API_KEY
-  if (provider === 'sendgrid' || sendgridKey) {
+  const provider = configuredProvider
+    || (sendgridKey ? 'sendgrid' : undefined)
+    || (resendKey ? 'resend' : undefined)
+    || (microsoftGraphEmailConfigured() ? 'm365' : undefined)
+  if (provider === 'sendgrid') {
     if (!sendgridKey) return { ok: false, error: 'Configura SENDGRID_API_KEY para enviar cotizaciones' }
     const response = await fetch('https://api.sendgrid.com/v3/mail/send', {
       method: 'POST',
@@ -1382,7 +1391,7 @@ async function sendViaProvider(input: { to: string; subject: string; html: strin
     })
     return response.ok ? { ok: true } : { ok: false, error: `SendGrid respondió ${response.status}` }
   }
-  if (provider === 'resend' || resendKey) {
+  if (provider === 'resend') {
     if (!resendKey) return { ok: false, error: 'Configura RESEND_API_KEY para enviar cotizaciones' }
     const response = await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -1397,7 +1406,31 @@ async function sendViaProvider(input: { to: string; subject: string; html: strin
     })
     return response.ok ? { ok: true } : { ok: false, error: `Resend respondió ${response.status}` }
   }
-  return { ok: false, error: 'Configura EMAIL_PROVIDER=resend|sendgrid y su API key para enviar cotizaciones' }
+  if (provider === 'm365' || provider === 'microsoft_graph') {
+    if (!microsoftGraphEmailConfigured()) {
+      return { ok: false, error: 'Configura las credenciales M365 para enviar cotizaciones' }
+    }
+    try {
+      await sendMicrosoftGraphEmail({
+        recipient: input.to,
+        subject: input.subject,
+        html: input.html,
+        replyTo: reservationsTeamEmail(),
+        attachments: [{
+          filename: `${input.filename}.pdf`,
+          contentType: 'application/pdf',
+          content: input.pdf,
+        }],
+      })
+      return { ok: true }
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : 'Microsoft 365 no pudo enviar la cotizacion',
+      }
+    }
+  }
+  return { ok: false, error: 'Configura EMAIL_PROVIDER=m365|resend|sendgrid y las credenciales del proveedor' }
 }
 
 export async function sendServiceQuoteEmail(

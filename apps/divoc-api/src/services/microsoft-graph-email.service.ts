@@ -33,6 +33,12 @@ interface GraphConfig {
   timeZone: string
 }
 
+export interface MicrosoftGraphEmailAttachment {
+  filename: string
+  contentType: string
+  content: Buffer
+}
+
 let cachedCredential: { key: string; value: ClientCertificateCredential } | null = null
 
 function required(name: 'M365_TENANT_ID' | 'M365_CLIENT_ID' | 'M365_CLIENT_CERTIFICATE_PATH'): string {
@@ -103,6 +109,14 @@ export function reservationEmailWorkerEnabled(): boolean {
   if (explicit === 'true') return true
   if (explicit === 'false') return false
   return process.env.NODE_ENV === 'production'
+}
+
+export function microsoftGraphEmailConfigured(): boolean {
+  return Boolean(
+    process.env.M365_TENANT_ID?.trim()
+    && process.env.M365_CLIENT_ID?.trim()
+    && process.env.M365_CLIENT_CERTIFICATE_PATH?.trim(),
+  )
 }
 
 export function reservationNotificationRecipient(): string {
@@ -300,6 +314,47 @@ async function accessToken(settings: GraphConfig): Promise<string> {
   })
   if (!token?.token) throw new Error('Microsoft identity platform returned an invalid access token')
   return token.token
+}
+
+export async function sendMicrosoftGraphEmail(input: {
+  recipient: string
+  subject: string
+  html: string
+  attachments?: MicrosoftGraphEmailAttachment[]
+  replyTo?: string
+}): Promise<void> {
+  const settings = config()
+  const token = await accessToken(settings)
+  const response = await fetch(
+    `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(settings.sender)}/sendMail`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: {
+          subject: input.subject,
+          body: { contentType: 'HTML', content: input.html },
+          toRecipients: [{ emailAddress: { address: input.recipient } }],
+          ...(input.replyTo
+            ? { replyTo: [{ emailAddress: { address: input.replyTo } }] }
+            : {}),
+          ...(input.attachments?.length
+            ? {
+                attachments: input.attachments.map(attachment => ({
+                  '@odata.type': '#microsoft.graph.fileAttachment',
+                  name: attachment.filename,
+                  contentType: attachment.contentType,
+                  contentBytes: attachment.content.toString('base64'),
+                })),
+              }
+            : {}),
+        },
+        saveToSentItems: true,
+      }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    },
+  )
+  if (!response.ok) throw new Error(`Microsoft Graph sendMail responded ${response.status}`)
 }
 
 export async function sendReservationNotificationEmail(

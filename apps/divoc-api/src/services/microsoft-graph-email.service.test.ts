@@ -36,6 +36,7 @@ import {
   renderReservationEmail,
   renderReservationRequestEmail,
   resetMicrosoftGraphCredentialCacheForTests,
+  sendMicrosoftGraphEmail,
   sendReservationNotificationEmail,
   sendReservationRequestEmail,
 } from './microsoft-graph-email.service'
@@ -196,6 +197,39 @@ describe('Microsoft Graph reservation email', () => {
     expect(body.message.toRecipients[0]?.emailAddress.address).toBe('ana@example.com')
     expect(body.message.replyTo[0]?.emailAddress.address).toBe('reservaciones@cdivoc.com')
     expect(body.saveToSentItems).toBe(true)
+  })
+
+  it('sends a generic message with a PDF attachment through the restricted mailbox', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 202 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await sendMicrosoftGraphEmail({
+      recipient: 'cliente@example.com',
+      subject: 'Cotizacion COT-1 - DIVOC',
+      html: '<p>Revisa tu cotizacion</p>',
+      replyTo: 'reservaciones@cdivoc.com',
+      attachments: [{
+        filename: 'COT-1.pdf',
+        contentType: 'application/pdf',
+        content: Buffer.from('%PDF-official'),
+      }],
+    })
+
+    const body = JSON.parse(String((fetchMock.mock.calls[0]?.[1] as RequestInit).body)) as {
+      message: {
+        toRecipients: Array<{ emailAddress: { address: string } }>
+        replyTo: Array<{ emailAddress: { address: string } }>
+        attachments: Array<Record<string, string>>
+      }
+    }
+    expect(body.message.toRecipients[0]?.emailAddress.address).toBe('cliente@example.com')
+    expect(body.message.replyTo[0]?.emailAddress.address).toBe('reservaciones@cdivoc.com')
+    expect(body.message.attachments[0]).toEqual({
+      '@odata.type': '#microsoft.graph.fileAttachment',
+      name: 'COT-1.pdf',
+      contentType: 'application/pdf',
+      contentBytes: Buffer.from('%PDF-official').toString('base64'),
+    })
   })
 
   it.each([401, 403, 429, 500, 503])(
