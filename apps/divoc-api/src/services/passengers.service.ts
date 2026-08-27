@@ -100,7 +100,7 @@ export async function getPassengerTrips(id: string) {
   if (!exists) throw Object.assign(new Error('Passenger not found'), { statusCode: 404 })
 
   return prisma.reservation.findMany({
-    where: { passengerId: id },
+    where: { passengerId: id, requestDraft: false, archivedAt: null },
     select: {
       id: true,
       folio: true,

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
   transaction: vi.fn(),
   requestFindUnique: vi.fn(),
+  requestFindFirst: vi.fn(),
   requestCreate: vi.fn(),
   requestUpdate: vi.fn(),
   folioUpsert: vi.fn(),
@@ -12,7 +13,11 @@ const mocks = vi.hoisted(() => ({
   notificationFindUnique: vi.fn(),
   deliveryUpsert: vi.fn(),
   auditCreate: vi.fn(),
+  auditFindMany: vi.fn(),
   reservationCreate: vi.fn(),
+  requestPassengerCreate: vi.fn(),
+  requestSegmentCreate: vi.fn(),
+  requestSegmentPassengerCreate: vi.fn(),
   emitTargeted: vi.fn(),
   emitDashboard: vi.fn(),
   clientFindFirst: vi.fn(),
@@ -27,13 +32,13 @@ vi.mock('@divoc/db', async importOriginal => {
   const actual = await importOriginal<typeof import('@divoc/db')>()
   const prisma = {
     $transaction: mocks.transaction,
-    reservationRequest: { findUnique: mocks.requestFindUnique, create: mocks.requestCreate },
+    reservationRequest: { findUnique: mocks.requestFindUnique, findFirst: mocks.requestFindFirst, create: mocks.requestCreate },
     folioSequence: { upsert: mocks.folioUpsert },
     reservationRequestEmailDelivery: { createMany: mocks.deliveriesCreateMany },
     notification: { create: mocks.notificationCreate, findUnique: mocks.notificationFindUnique },
     client: { findFirst: mocks.clientFindFirst },
     rateGroup: { findUnique: mocks.rateGroupFindUnique },
-    auditLog: { create: mocks.auditCreate },
+    auditLog: { create: mocks.auditCreate, findMany: mocks.auditFindMany },
     reservation: { create: mocks.reservationCreate },
   }
   return { ...actual, prisma }
@@ -79,12 +84,16 @@ describe('reservation requests service', () => {
     vi.clearAllMocks()
     mocks.transaction.mockImplementation(async callback => callback({
       reservationRequest: { create: mocks.requestCreate },
+      reservationRequestPassenger: { create: mocks.requestPassengerCreate },
+      reservationRequestSegment: { create: mocks.requestSegmentCreate },
+      reservationRequestSegmentPassenger: { create: mocks.requestSegmentPassengerCreate },
       folioSequence: { upsert: mocks.folioUpsert },
       reservationRequestEmailDelivery: { createMany: mocks.deliveriesCreateMany },
       notification: { create: mocks.notificationCreate },
       auditLog: { create: mocks.auditCreate },
     }))
     mocks.requestFindUnique.mockResolvedValue(null)
+    mocks.requestFindFirst.mockResolvedValue(null)
     mocks.folioUpsert.mockResolvedValue({ lastValue: 1 })
     mocks.requestCreate.mockImplementation(async ({ data }) => ({
       id: 'request-1',
@@ -94,12 +103,16 @@ describe('reservation requests service', () => {
     mocks.deliveriesCreateMany.mockResolvedValue({ count: 2 })
     mocks.notificationCreate.mockResolvedValue({ id: 'notification-1', audience: 'reservations_team' })
     mocks.auditCreate.mockResolvedValue({})
+    mocks.auditFindMany.mockResolvedValue([])
+    mocks.requestPassengerCreate.mockResolvedValue({ id: 'request-passenger-1' })
+    mocks.requestSegmentCreate.mockResolvedValue({ id: 'request-segment-1' })
+    mocks.requestSegmentPassengerCreate.mockResolvedValue({})
     mocks.getItinerary.mockResolvedValue({ id: 'itinerary-1', designStatus: 'in_design' })
   })
 
-  it('formats the daily folio using the Ciudad Juárez calendar date', () => {
+  it('formats a monthly SOL folio using the Ciudad Juárez calendar month', () => {
     expect(formatReservationRequestFolio(7, new Date('2026-08-24T05:30:00.000Z')))
-      .toBe('SOL-20260823-0007')
+      .toBe('SOL-202608-000007')
   })
 
   it('atomically creates one request, its targeted notification and two independent deliveries', async () => {
@@ -122,12 +135,40 @@ describe('reservation requests service', () => {
     }))
     expect(result.request).toEqual({
       id: 'request-1',
-      folio: expect.stringMatching(/^SOL-\d{8}-0001$/),
+      folio: expect.stringMatching(/^SOL-\d{6}-000001$/),
       status: 'received',
       receivedAt: expect.any(Date),
     })
     expect(mocks.reservationCreate).not.toHaveBeenCalled()
     expect(mocks.emitTargeted).toHaveBeenCalledOnce()
+  })
+
+  it('creates one public SOL with multiple independent request segments and no operational reservation', async () => {
+    const result = await createReservationRequest({
+      submissionId: '22222222-2222-4222-8222-222222222222',
+      passengerName: 'Ana PÃ©rez',
+      passengerPhone: '6561234567',
+      passengerEmail: 'ana@example.com',
+      company: 'Ejemplo SA',
+      locale: 'es-MX',
+      segments: [
+        { pickup: 'Hotel Centro', dropoff: 'Aeropuerto CJS', scheduledAt: '2099-08-24T16:30:00.000Z', passengers: 2, luggage: 1 },
+        { pickup: 'Aeropuerto CJS', dropoff: 'Hotel Centro', scheduledAt: '2099-08-27T21:00:00.000Z', passengers: 2, luggage: 2 },
+      ],
+    }, null)
+
+    expect(result.request.folio).toMatch(/^SOL-/)
+    expect(mocks.requestCreate).toHaveBeenCalledTimes(1)
+    expect(mocks.requestCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        pickup: 'Hotel Centro',
+        dropoff: 'Hotel Centro',
+        luggage: 2,
+      }),
+    }))
+    expect(mocks.requestSegmentCreate).toHaveBeenCalledTimes(2)
+    expect(mocks.requestSegmentCreate.mock.calls.map(([call]) => call.data.sequence)).toEqual([1, 2])
+    expect(mocks.reservationCreate).not.toHaveBeenCalled()
   })
 
   it('returns the existing request for the same submission without duplicating side effects', async () => {
@@ -141,11 +182,13 @@ describe('reservation requests service', () => {
     expect(mocks.emitTargeted).not.toHaveBeenCalled()
   })
 
-  it('allows only the reservations account or Administration to open a request for design', async () => {
-    mocks.requestFindUnique.mockResolvedValue({ id: 'request-1', status: 'in_review' })
+  it('allows OPS to read a request while mutation permissions remain restricted', async () => {
+    mocks.requestFindFirst.mockResolvedValue({ id: 'request-1', status: 'in_review' })
 
-    await expect(getReservationRequestForDesign('request-1', 'ops', 'contabilidad@cdivoc.com'))
+    await expect(getReservationRequestForDesign('request-1', 'client', 'cliente@empresa.com'))
       .rejects.toMatchObject({ statusCode: 403 })
+    await expect(getReservationRequestForDesign('request-1', 'ops', 'contabilidad@cdivoc.com'))
+      .resolves.toMatchObject({ id: 'request-1' })
     await expect(getReservationRequestForDesign('request-1', 'ops', 'reservaciones@cdivoc.com'))
       .resolves.toMatchObject({ id: 'request-1' })
     await expect(getReservationRequestForDesign('request-1', 'admin', 'admin@divoc.mx'))

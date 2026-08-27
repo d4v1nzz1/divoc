@@ -71,6 +71,7 @@ import {
   cancelReservation,
   createReservation,
   completeReservation,
+  convertApprovedRequestToReservations,
   formatReservationFolio,
   markServiceCollected,
   getReservation,
@@ -79,6 +80,72 @@ import {
 import { isValidTransition } from '../lib/reservation-transitions'
 import { confirmItineraryDesign } from './itineraries.service'
 import type { ReservationStatus } from '@divoc/shared-types'
+
+describe('digital request conversion', () => {
+  it('atomically assigns consecutive RSV folios to every approved segment', async () => {
+    const reservationUpdate = vi.fn().mockResolvedValue({})
+    const requestUpdateMany = vi.fn().mockResolvedValue({ count: 1 })
+    const itineraryUpdate = vi.fn().mockResolvedValue({})
+    const tx = {
+      reservationRequest: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'request-1', folio: 'SOL-202608-000031', status: 'quote_approved',
+          segments: [
+            { id: 'segment-1', sequence: 1, draftReservationId: 'draft-1' },
+            { id: 'segment-2', sequence: 2, draftReservationId: 'draft-2' },
+          ],
+        }),
+        updateMany: requestUpdateMany,
+      },
+      reservation: {
+        findUniqueOrThrow: vi.fn().mockImplementation(({ where }: { where: { id: string } }) => ({
+          folio: `DRF-${where.id}`, status: 'pending', requestDraft: true,
+        })),
+        update: reservationUpdate,
+        findMany: vi.fn(),
+      },
+      folioSequence: { upsert: vi.fn().mockResolvedValue({ lastValue: 42 }) },
+      itinerary: { update: itineraryUpdate },
+      auditLog: { create: vi.fn().mockResolvedValue({}) },
+    }
+
+    const converted = await convertApprovedRequestToReservations(
+      tx as never, 'itinerary-1', 'user-1', null, new Date('2026-08-26T20:00:00Z'),
+    )
+
+    expect(converted.map(row => row.folio)).toEqual(['RSV-202608-000041', 'RSV-202608-000042'])
+    expect(requestUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'request-1', status: 'quote_approved' }, data: { status: 'converted' },
+    }))
+    expect(reservationUpdate).toHaveBeenCalledTimes(2)
+    expect(reservationUpdate).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      where: { id: 'draft-1' },
+      data: expect.objectContaining({ folio: 'RSV-202608-000041', requestDraft: false, status: 'confirmed' }),
+    }))
+    expect(itineraryUpdate).toHaveBeenCalledWith({ where: { id: 'itinerary-1' }, data: { designStatus: 'confirmed' } })
+  })
+
+  it('returns the existing mapping without allocating a second range when retried', async () => {
+    const findMany = vi.fn().mockResolvedValue([{ id: 'rsv-1', folio: 'RSV-202608-000041' }])
+    const folioUpsert = vi.fn()
+    const tx = {
+      reservationRequest: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'request-1', folio: 'SOL-202608-000031', status: 'converted', segments: [],
+        }),
+      },
+      reservation: { findMany },
+      folioSequence: { upsert: folioUpsert },
+    }
+
+    const converted = await convertApprovedRequestToReservations(
+      tx as never, 'itinerary-1', 'user-1', null, new Date('2026-08-26T20:00:00Z'),
+    )
+
+    expect(converted).toEqual([{ id: 'rsv-1', folio: 'RSV-202608-000041' }])
+    expect(folioUpsert).not.toHaveBeenCalled()
+  })
+})
 
 const mockReservation = {
   id: 'res-uuid-1',
@@ -211,8 +278,8 @@ describe('reservations.service — status transitions integration', () => {
     it('uses the Ciudad Juarez year/month and a six-digit global sequence', () => {
       const nearUtcMonthBoundary = new Date('2026-08-01T05:30:00.000Z')
 
-      expect(formatReservationFolio(1, nearUtcMonthBoundary)).toBe('SOL-202607-000001')
-      expect(formatReservationFolio(2, nearUtcMonthBoundary)).toBe('SOL-202607-000002')
+      expect(formatReservationFolio(1, nearUtcMonthBoundary)).toBe('RSV-202607-000001')
+      expect(formatReservationFolio(2, nearUtcMonthBoundary)).toBe('RSV-202607-000002')
     })
   })
 

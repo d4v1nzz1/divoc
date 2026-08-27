@@ -32,7 +32,6 @@ async function resolveFinancialTerms(clientId: string | null | undefined) {
   return client
 }
 import { evaluateCreditForReservations } from './credit-alerts.service'
-import { createClientServiceRequestNotification } from './client-service-request-notifications.service'
 import type {
   CreateReservationPayload,
   CreateReservationsBulkPayload,
@@ -52,13 +51,13 @@ export function formatReservationFolio(sequence: number, date = new Date()): str
   if (!Number.isInteger(sequence) || sequence < 1 || sequence > 999_999) {
     throw new Error('Reservation folio sequence is out of range')
   }
-  return `SOL-${currentYearMonth(date)}-${String(sequence).padStart(6, '0')}`
+  return `RSV-${currentYearMonth(date)}-${String(sequence).padStart(6, '0')}`
 }
 
 // Allocate the complete range in the same transaction as the reservations.
 // The database upsert increments atomically, so parallel API requests cannot
 // receive the same number and a failed reservation rolls the increment back.
-async function allocateReservationFolios(
+export async function allocateReservationFolios(
   tx: Prisma.TransactionClient,
   count: number,
   date = new Date(),
@@ -72,6 +71,107 @@ async function allocateReservationFolios(
   })
   const first = sequence.lastValue - count + 1
   return Array.from({ length: count }, (_, index) => formatReservationFolio(first + index, date))
+}
+
+export async function convertApprovedRequestToReservations(
+  tx: Prisma.TransactionClient,
+  itineraryId: string,
+  userId: string | null,
+  ip: string | null,
+  confirmedAt: Date,
+) {
+  const request = await tx.reservationRequest.findUnique({
+    where: { itineraryId },
+    select: {
+      id: true,
+      folio: true,
+      status: true,
+      segments: {
+        orderBy: { sequence: 'asc' },
+        select: { id: true, sequence: true, draftReservationId: true },
+      },
+    },
+  })
+  if (!request) return []
+  if (request.status === 'converted') {
+    return tx.reservation.findMany({
+      where: { sourceRequestId: request.id, requestDraft: false, archivedAt: null },
+      orderBy: { itinerarySequence: 'asc' },
+      select: { id: true, folio: true },
+    })
+  }
+
+  const claimed = await tx.reservationRequest.updateMany({
+    where: { id: request.id, status: 'quote_approved' },
+    data: { status: 'converted' },
+  })
+  if (claimed.count !== 1) {
+    throw Object.assign(new Error('La solicitud no está aprobada o ya fue convertida'), { statusCode: 409 })
+  }
+  if (request.segments.length === 0 || request.segments.some(segment => !segment.draftReservationId)) {
+    throw Object.assign(new Error('La solicitud aprobada no tiene todos sus tramos diseñados'), { statusCode: 422 })
+  }
+
+  const folios = await allocateReservationFolios(tx, request.segments.length, confirmedAt)
+  const converted: Array<{ id: string; folio: string }> = []
+  for (const [index, segment] of request.segments.entries()) {
+    const reservationId = segment.draftReservationId!
+    const prior = await tx.reservation.findUniqueOrThrow({
+      where: { id: reservationId },
+      select: { folio: true, status: true, requestDraft: true },
+    })
+    if (!prior.requestDraft) {
+      throw Object.assign(new Error('La solicitud contiene un tramo que ya fue promovido'), { statusCode: 409 })
+    }
+    const folio = folios[index]!
+    await tx.reservation.update({
+      where: { id: reservationId },
+      data: {
+        folio,
+        requestDraft: false,
+        archivedAt: null,
+        archiveReason: null,
+        sourceRequestId: request.id,
+        supersededByRequestId: null,
+        status: 'confirmed',
+        confirmedAt,
+      },
+    })
+    await tx.auditLog.create({
+      data: {
+        action: 'UPDATE',
+        resource: 'reservation',
+        resourceId: reservationId,
+        userId,
+        ip: ip ?? undefined,
+        payload: {
+          operation: 'request_conversion',
+          requestId: request.id,
+          requestFolio: request.folio,
+          requestSegmentId: segment.id,
+          sequence: segment.sequence,
+          previousFolio: prior.folio,
+          folio,
+          previousStatus: prior.status,
+          status: 'confirmed',
+        } satisfies Prisma.InputJsonObject,
+      },
+    })
+    converted.push({ id: reservationId, folio })
+  }
+  await tx.itinerary.update({ where: { id: itineraryId }, data: { designStatus: 'confirmed' } })
+  await tx.auditLog.create({
+    data: {
+      action: 'UPDATE', resource: 'reservation_request', resourceId: request.id, userId, ip: ip ?? undefined,
+      payload: {
+        operation: 'convert_after_quote_approval',
+        requestFolio: request.folio,
+        itineraryId,
+        reservations: converted,
+      } satisfies Prisma.InputJsonObject,
+    },
+  })
+  return converted
 }
 
 async function writeAuditLog(
@@ -99,6 +199,8 @@ async function writeAuditLog(
 const reservationSummarySelect = {
   id: true,
   folio: true,
+  requestDraft: true,
+  sourceRequest: { select: { id: true, folio: true, origin: true, status: true } },
   status: true,
   operationalStatus: true,
   channel: true,
@@ -398,7 +500,6 @@ export async function createReservationsBulk(
     financialTermsByClient.set(clientId, await resolveFinancialTerms(clientId))
   }
 
-  let clientRequestNotification: Awaited<ReturnType<typeof createClientServiceRequestNotification>> | null = null
   const created = await prisma.$transaction(async tx => {
     if (payload.designContext) {
       const lock = await tx.reservationRequest.updateMany({
@@ -409,7 +510,6 @@ export async function createReservationsBulk(
         throw Object.assign(new Error('La solicitud ya fue convertida, rechazada o dejó de estar en revisión'), { statusCode: 409 })
       }
     }
-    const folios = await allocateReservationFolios(tx, items.length)
     // One Itinerary for the whole batch — every tramo of this itinerary
     // confirmation belongs to the same Servicio, in submission order.
     const itinerary = await createItinerary(tx, itineraryFolio, createdById, payload.designContext ? {
@@ -421,6 +521,10 @@ export async function createReservationsBulk(
       rateGroupId: payload.designContext.rateGroupId,
       quoteTermsAddendum: payload.designContext.quoteTermsAddendum,
     } : undefined)
+    const requestDraft = Boolean(payload.designContext)
+    const folios = requestDraft
+      ? items.map((_, index) => `DRF-${itinerary.folio}-${String(index + 1).padStart(2, '0')}`)
+      : await allocateReservationFolios(tx, items.length)
     const rosterByKey = new Map<string, {
       id: string
       passengerId: string | null
@@ -440,6 +544,37 @@ export async function createReservationsBulk(
         },
       })
       rosterByKey.set(passenger.key, createdPassenger)
+    }
+    const requestPassengerByKey = new Map<string, { id: string }>()
+    if (payload.designContext) {
+      for (const [sequence, passenger] of roster.entries()) {
+        const requestPassenger = await tx.reservationRequestPassenger.upsert({
+          where: {
+            reservationRequestId_key: {
+              reservationRequestId: payload.designContext.requestId,
+              key: passenger.key,
+            },
+          },
+          create: {
+            reservationRequestId: payload.designContext.requestId,
+            passengerId: passenger.passengerId,
+            key: passenger.key,
+            name: passenger.name,
+            phone: passenger.phone,
+            email: passenger.email,
+            sequence: sequence + 1,
+          },
+          update: {
+            passengerId: passenger.passengerId,
+            name: passenger.name,
+            phone: passenger.phone,
+            email: passenger.email,
+            sequence: sequence + 1,
+          },
+          select: { id: true },
+        })
+        requestPassengerByKey.set(passenger.key, requestPassenger)
+      }
     }
     const results = []
     for (const [i, data] of items.entries()) {
@@ -491,6 +626,8 @@ export async function createReservationsBulk(
           contractTypeSnapshot: financialTerms.contractType,
           tipAllowedSnapshot: financialTerms.tipAllowed,
           createdById: createdById ?? undefined,
+          requestDraft,
+          sourceRequestId: payload.designContext?.requestId,
         },
         select: reservationDetailSelect,
       })
@@ -528,6 +665,55 @@ export async function createReservationsBulk(
           dropoffStopId: dropoffStop.id,
         })),
       })
+      if (payload.designContext) {
+        const requestSegmentData = {
+            reservationRequestId: payload.designContext.requestId,
+            draftReservationId: reservation.id,
+            sequence: i + 1,
+            passengerName: primary.name,
+            pickup: data.pickup,
+            pickupLat: data.pickupLat ?? undefined,
+            pickupLng: data.pickupLng ?? undefined,
+            pickupPlaceId: data.pickupPlaceId ?? undefined,
+            pickupCountryCode: data.pickupCountryCode ?? undefined,
+            dropoff: data.dropoff,
+            dropoffLat: data.dropoffLat ?? undefined,
+            dropoffLng: data.dropoffLng ?? undefined,
+            dropoffPlaceId: data.dropoffPlaceId ?? undefined,
+            dropoffCountryCode: data.dropoffCountryCode ?? undefined,
+            scheduledAt: new Date(data.scheduledAt),
+            scheduledEndAt: data.scheduledEndAt ? new Date(data.scheduledEndAt) : undefined,
+            category: data.category as never,
+            requestedVehicleClass: data.requestedVehicleClass,
+            dispositionHours: data.dispositionHours ?? undefined,
+            waitingHours: data.waitingHours ?? undefined,
+            passengers: assigned.length,
+            luggage: data.luggage,
+            notes: data.notes,
+            internalNotes: data.internalNotes,
+            paymentType: (data.paymentType ?? 'cxc') as never,
+            budgetAmount: data.budgetAmount != null ? new Prisma.Decimal(data.budgetAmount) : undefined,
+            pricingStatus: data.pricingStatus ?? (data.budgetAmount != null ? 'manual_override' : 'requires_review'),
+            pricingSnapshot: data.pricingSnapshot,
+        }
+        const requestSegment = await tx.reservationRequestSegment.upsert({
+          where: {
+            reservationRequestId_sequence: {
+              reservationRequestId: payload.designContext.requestId,
+              sequence: i + 1,
+            },
+          },
+          create: requestSegmentData,
+          update: requestSegmentData,
+        })
+        await tx.reservationRequestSegmentPassenger.deleteMany({ where: { segmentId: requestSegment.id } })
+        await tx.reservationRequestSegmentPassenger.createMany({
+          data: data.passengerKeys.map(key => ({
+            segmentId: requestSegment.id,
+            requestPassengerId: requestPassengerByKey.get(key)!.id,
+          })),
+        })
+      }
       await createReservationEvent(tx, {
         reservationId: reservation.id,
         type: 'service_created',
@@ -558,19 +744,10 @@ export async function createReservationsBulk(
       }
       results.push(withItinerary(reservation))
     }
-    if (source === 'client') {
-      const clientId = items[0]?.clientId
-      if (!clientId) throw new Error('Client service requests require a client')
-      clientRequestNotification = await createClientServiceRequestNotification(tx, {
-        itinerary,
-        reservations: results,
-        clientId,
-      })
-    }
     if (payload.designContext) {
       await tx.reservationRequest.update({
         where: { id: payload.designContext.requestId },
-        data: { status: 'converted', itineraryId: itinerary.id },
+        data: { status: 'in_design', itineraryId: itinerary.id },
       })
       await tx.notification.update({
         where: { id: payload.designContext.notificationId },
@@ -598,21 +775,20 @@ export async function createReservationsBulk(
 
   for (const reservation of created) {
     await writeAuditLog('CREATE', reservation.id, createdById, ip, { bulk: true } as Prisma.InputJsonObject)
-    emitToOps('reservation:created', {
-      id: reservation.id,
-      folio: reservation.folio,
-      passengerName: reservation.passengerName,
-      pickup: reservation.pickup,
-      dropoff: reservation.dropoff,
-      scheduledAt: reservation.scheduledAt,
-      channel: reservation.channel,
-      status: reservation.status,
-    })
+    if (!payload.designContext) {
+      emitToOps('reservation:created', {
+        id: reservation.id,
+        folio: reservation.folio,
+        passengerName: reservation.passengerName,
+        pickup: reservation.pickup,
+        dropoff: reservation.dropoff,
+        scheduledAt: reservation.scheduledAt,
+        channel: reservation.channel,
+        status: reservation.status,
+      })
+    }
   }
-  emitDashboardUpdate('reservation:created')
-  if (clientRequestNotification) {
-    emitToOps('notification:created', clientRequestNotification)
-  }
+  emitDashboardUpdate(payload.designContext ? 'reservation-request:designed' : 'reservation:created')
   try { await evaluateCreditForReservations(created.map(reservation => reservation.id)) } catch {
     // Credit alerts are advisory and must never roll back an already-created itinerary.
   }
@@ -624,6 +800,8 @@ export async function listReservations(filters: ReservationFilters) {
   const { status, operationalStatus, driverId, clientId, from, to, page, limit } = filters
 
   const where: Prisma.ReservationWhereInput = {
+    requestDraft: false,
+    archivedAt: null,
     ...(status && { status: status as never }),
     ...(operationalStatus && { operationalStatus: operationalStatus as never }),
     ...(driverId && { driverId }),
@@ -654,8 +832,14 @@ export async function listReservations(filters: ReservationFilters) {
 }
 
 export async function getReservation(id: string) {
+  const uuid = id.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i)
   const found = await prisma.reservation.findFirst({
-    where: { OR: [{ id }, { folio: id }] },
+    where: {
+      OR: [
+        ...(uuid ? [{ id }] : []),
+        { folio: id, requestDraft: false, archivedAt: null },
+      ],
+    },
     select: reservationDetailSelect,
   })
   if (!found) throw Object.assign(new Error('Reservation not found'), { statusCode: 404 })
@@ -696,6 +880,7 @@ export async function updateReservation(
     where: { id },
     select: {
       id: true,
+      requestDraft: true,
       status: true,
       operationalStatus: true,
       scheduledAt: true,
@@ -710,6 +895,7 @@ export async function updateReservation(
     },
   })
   if (!existing) throw Object.assign(new Error('Reservation not found'), { statusCode: 404 })
+  if (existing.requestDraft) throw Object.assign(new Error('Edite la SOL desde el módulo Solicitudes'), { statusCode: 409 })
 
   if (!['pending', 'confirmed'].includes(existing.status)) {
     throw Object.assign(new Error('La reservación solo puede editarse antes de asignarla'), { statusCode: 422 })
@@ -823,9 +1009,10 @@ export async function updateReservation(
 export async function confirmReservation(id: string, userId: string, ip: string | null) {
   const existing = await prisma.reservation.findUnique({
     where: { id },
-    select: { itineraryId: true },
+    select: { itineraryId: true, requestDraft: true },
   })
   if (!existing) throw Object.assign(new Error('Reservation not found'), { statusCode: 404 })
+  if (existing.requestDraft) throw Object.assign(new Error('La SOL se confirma al aprobar su cotización'), { statusCode: 409 })
   await confirmItineraryDesign(existing.itineraryId, userId, ip)
   return getReservation(id)
 }
@@ -843,6 +1030,7 @@ export async function authorizeAmount(
   const existing = await prisma.reservation.findUnique({
     where: { id },
     select: {
+      requestDraft: true,
       authorizedAmount: true,
       authorizedPaymentMethod: true,
       paymentType: true,
@@ -850,6 +1038,7 @@ export async function authorizeAmount(
     },
   })
   if (!existing) throw Object.assign(new Error('Reservation not found'), { statusCode: 404 })
+  if (existing.requestDraft) throw Object.assign(new Error('El borrador financiero pertenece a la SOL'), { statusCode: 409 })
   if (existing.paymentType !== 'direct') {
     throw Object.assign(
       new Error('El monto y la forma de pago solo se autorizan para cobros directos'),
@@ -924,6 +1113,7 @@ export async function assignReservation(
   const existing = await prisma.reservation.findUnique({
     where: { id },
     select: {
+      requestDraft: true,
       status: true,
       operationalStatus: true,
       scheduledAt: true,
@@ -941,6 +1131,7 @@ export async function assignReservation(
     },
   })
   if (!existing) throw Object.assign(new Error('Reservation not found'), { statusCode: 404 })
+  if (existing.requestDraft) throw Object.assign(new Error('Una SOL no puede recibir asignación operativa'), { statusCode: 409 })
 
   const firstAssignment = existing.status === 'confirmed'
   const reassignment = existing.status === 'assigned'
@@ -1207,7 +1398,7 @@ export async function completeReservation(
   const existing = await prisma.reservation.findUnique({
     where: { id },
     select: {
-      status: true, operationalStatus: true, paymentType: true, budgetAmount: true, category: true, scheduledAt: true,
+      requestDraft: true, status: true, operationalStatus: true, paymentType: true, budgetAmount: true, category: true, scheduledAt: true,
       vatRateSnapshot: true, contractTypeSnapshot: true, tipAllowedSnapshot: true,
       service: { select: { id: true } },
       client: { select: { creditDays: true, rateGroupId: true } },
@@ -1215,6 +1406,7 @@ export async function completeReservation(
     },
   })
   if (!existing) throw Object.assign(new Error('Reservation not found'), { statusCode: 404 })
+  if (existing.requestDraft) throw Object.assign(new Error('La SOL no admite estados operativos de reservación'), { statusCode: 409 })
   if (existing.status !== 'completed' || existing.operationalStatus !== 'completed') {
     throw Object.assign(new Error('Service must be operationally completed before financial close'), {
       statusCode: 422,
@@ -1379,6 +1571,7 @@ async function transitionStatus(
   const existing = await prisma.reservation.findUnique({
     where: { id },
     select: {
+      requestDraft: true,
       status: true,
       operationalStatus: true,
       folio: true,
@@ -1387,6 +1580,7 @@ async function transitionStatus(
     },
   })
   if (!existing) throw Object.assign(new Error('Reservation not found'), { statusCode: 404 })
+  if (existing.requestDraft) throw Object.assign(new Error('La SOL no admite estados operativos de reservación'), { statusCode: 409 })
 
   const from = existing.status as ReservationStatus
   assertValidTransition(from, next)

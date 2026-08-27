@@ -203,6 +203,31 @@ export async function clientPortalRoutes(app: FastifyInstance): Promise<void> {
   )
 
   // ---- Request a new service ----
+  app.get(
+    '/api/client/me/service-requests',
+    { preHandler: requireClient },
+    async (request, reply) => reply.send({ requests: await svc.getMyServiceRequests(request.user.sub) }),
+  )
+
+  app.post(
+    '/api/client/me/service-requests',
+    { preHandler: requireClient },
+    async (request, reply) => {
+      const parsed = itineraryBookingSchema.safeParse(request.body)
+      if (!parsed.success) return reply.status(400).send({ error: 'Invalid request', details: parsed.error.flatten() })
+      try {
+        const created = await svc.createMyItineraryBooking(request.user.sub, parsed.data, request.ip ?? null)
+        if (!created) return reply.status(403).send({ error: 'No client account linked' })
+        return reply.status(201).send({ request: created })
+      } catch (err) {
+        if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+        throw err
+      }
+    },
+  )
+
+  // Compatibility adapter kept while older client deployments move to
+  // /api/client/me/service-requests.
   app.post(
     '/api/client/me/booking',
     { preHandler: requireClient },
@@ -217,13 +242,13 @@ export async function clientPortalRoutes(app: FastifyInstance): Promise<void> {
         const itineraryParsed = itineraryBookingSchema.safeParse(body)
         if (itineraryParsed.success) {
           try {
-            const reservations = await svc.createMyItineraryBooking(
+            const created = await svc.createMyItineraryBooking(
               request.user.sub,
               itineraryParsed.data,
               request.ip ?? null,
             )
-            if (!reservations) return reply.status(403).send({ error: 'No client account linked' })
-            return reply.status(201).send({ reservations })
+            if (!created) return reply.status(403).send({ error: 'No client account linked' })
+            return reply.status(201).send({ request: created })
           } catch (err) {
             if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
             throw err
@@ -256,13 +281,13 @@ export async function clientPortalRoutes(app: FastifyInstance): Promise<void> {
         return reply.status(400).send({ error: 'Invalid request', details: parsed.error.flatten() })
       }
       try {
-        const reservation = await svc.createMyBooking(
+        const created = await svc.createMyBooking(
           request.user.sub,
           parsed.data,
           request.ip ?? null,
         )
-        if (!reservation) return reply.status(403).send({ error: 'No client account linked' })
-        return reply.status(201).send({ reservation })
+        if (!created) return reply.status(403).send({ error: 'No client account linked' })
+        return reply.status(201).send({ request: created })
       } catch (err) {
         if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
         throw err

@@ -1,7 +1,6 @@
 import { z } from 'zod'
 
 export * from './business-time'
-export * from './reservation-folio'
 
 export * from './severity'
 export * from './waiting-time'
@@ -349,29 +348,52 @@ export type PublicBookingPayload = z.infer<typeof publicBookingSchema>
 export const RESERVATION_REQUEST_LOCALES = ['es-MX', 'en-US', 'fr-FR', 'de-DE', 'zh-TW', 'zh-CN'] as const
 export type ReservationRequestLocale = (typeof RESERVATION_REQUEST_LOCALES)[number]
 
-// Public website submission. Contact details are mandatory because this flow
-// always sends an acknowledgement and requires a reliable follow-up channel.
+const futureRequestDateSchema = z.string().datetime().refine(value => new Date(value).getTime() > Date.now(), {
+  message: 'La fecha y hora deben ser futuras',
+})
+
+export const publicReservationRequestSegmentSchema = z.object({
+  pickup: z.string().trim().min(3).max(500),
+  dropoff: z.string().trim().min(3).max(500),
+  scheduledAt: futureRequestDateSchema,
+  passengers: z.number().int().min(1).max(20),
+  luggage: z.number().int().min(0).max(20),
+  notes: z.string().trim().min(1).max(1000).optional(),
+}).strict()
+
+// Public website submission. The top-level route fields remain as a rollout
+// adapter; new consumers may send segments and still receive one SOL header.
+// Contact details are mandatory because this flow always sends an acknowledgement.
 export const publicReservationRequestSchema = z.object({
   submissionId: z.string().uuid(),
   passengerName: z.string().trim().min(2).max(100),
   passengerPhone: z.string().trim().min(7).max(20),
   passengerEmail: z.string().trim().email().max(254),
-  pickup: z.string().trim().min(3).max(500),
-  dropoff: z.string().trim().min(3).max(500),
-  scheduledAt: z.string().datetime().refine(value => new Date(value).getTime() > Date.now(), {
-    message: 'La fecha y hora deben ser futuras',
-  }),
-  passengers: z.number().int().min(1).max(20),
-  luggage: z.number().int().min(0).max(20),
+  pickup: z.string().trim().min(3).max(500).optional(),
+  dropoff: z.string().trim().min(3).max(500).optional(),
+  scheduledAt: futureRequestDateSchema.optional(),
+  passengers: z.number().int().min(1).max(20).optional(),
+  luggage: z.number().int().min(0).max(20).optional(),
+  segments: z.array(publicReservationRequestSegmentSchema).min(1).max(20).optional(),
   flightNumber: z.string().trim().min(1).max(30).optional(),
   company: z.string().trim().min(1).max(200).optional(),
   notes: z.string().trim().min(1).max(1000).optional(),
   locale: z.enum(RESERVATION_REQUEST_LOCALES).default('es-MX'),
-}).strict()
+}).strict().superRefine((data, ctx) => {
+  if (data.segments?.length) return
+  for (const field of ['pickup', 'dropoff', 'scheduledAt', 'passengers', 'luggage'] as const) {
+    if (data[field] == null) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [field], message: 'Campo requerido' })
+  }
+})
 export type PublicReservationRequestPayload = z.infer<typeof publicReservationRequestSchema>
 
-export const RESERVATION_REQUEST_STATUSES = ['received', 'in_review', 'converted', 'rejected'] as const
+export const RESERVATION_REQUEST_STATUSES = [
+  'received', 'in_review', 'in_design', 'quote_sent', 'quote_approved', 'converted', 'rejected', 'cancelled',
+] as const
 export type ReservationRequestStatus = (typeof RESERVATION_REQUEST_STATUSES)[number]
+
+export const RESERVATION_REQUEST_ORIGINS = ['cdivoc_web', 'client_portal', 'legacy_web'] as const
+export type ReservationRequestOrigin = (typeof RESERVATION_REQUEST_ORIGINS)[number]
 
 export interface PublicReservationRequestResult {
   id: string
@@ -876,6 +898,9 @@ export interface QuoteDeliveryView {
   sentAt: string | null
   sentByName: string | null
   createdAt: string
+  acceptanceLinkExpiresAt: string | null
+  acceptanceLinkUsedAt: string | null
+  acceptanceLinkRevokedAt: string | null
 }
 
 export interface ServiceQuoteLineView {
@@ -914,6 +939,7 @@ export interface ServiceQuoteView {
   acceptanceSource: string | null
   acceptanceChannel: string | null
   acceptanceNote: string | null
+  acceptanceRecipient: string | null
   cancelledAt: string | null
   cancellationReason: string | null
   lines: ServiceQuoteLineView[]
@@ -923,8 +949,38 @@ export interface ServiceQuoteView {
 export const manualQuoteAcceptanceSchema = z.object({
   channel: z.enum(['email', 'phone', 'whatsapp', 'in_person', 'other']),
   note: z.string().trim().min(3).max(1000),
+  acceptedAt: z.string().datetime(),
 }).strict()
 export type ManualQuoteAcceptancePayload = z.infer<typeof manualQuoteAcceptanceSchema>
+
+export const publicQuoteAcceptanceSchema = z.object({
+  consent: z.literal(true),
+}).strict()
+export type PublicQuoteAcceptancePayload = z.infer<typeof publicQuoteAcceptanceSchema>
+
+export type PublicQuoteAcceptanceState = 'available' | 'accepted' | 'expired' | 'superseded' | 'revoked'
+
+export interface PublicQuoteAcceptanceView {
+  state: PublicQuoteAcceptanceState
+  folio: string
+  version: number
+  itineraryFolio: string
+  customerName: string
+  currency: string
+  budgetTotal: string
+  publishedAt: string
+  validUntil: string
+  acceptedAt: string | null
+  lines: Array<{
+    sequence: number
+    scheduledAt: string
+    passengerName: string
+    pickup: string
+    dropoff: string
+    passengers: number
+    budgetAmount: string
+  }>
+}
 
 export interface ServiceNoteLineView {
   id: string
@@ -1928,7 +1984,7 @@ export const globalSearchSchema = z.object({
 export type GlobalSearchQuery = z.infer<typeof globalSearchSchema>
 
 export const GLOBAL_SEARCH_RESULT_TYPES = [
-  'reservation', 'client', 'passenger', 'driver', 'vehicle',
+  'request', 'reservation', 'client', 'passenger', 'driver', 'vehicle',
 ] as const
 export type GlobalSearchResultType = (typeof GLOBAL_SEARCH_RESULT_TYPES)[number]
 

@@ -108,6 +108,7 @@ services:
       QUOTE_VALIDITY_DAYS: ${QUOTE_VALIDITY_DAYS:-15}
       QUOTE_TIME_ZONE: ${QUOTE_TIME_ZONE:-America/Ciudad_Juarez}
       QUOTE_VERIFY_BASE_URL: ${QUOTE_VERIFY_BASE_URL:-https://clientes.cdivoc.com/verificar-cotizacion}
+      QUOTE_ACCEPT_BASE_URL: ${QUOTE_ACCEPT_BASE_URL:-https://clientes.cdivoc.com/aceptar-cotizacion}
       QUOTE_INCLUSIONS: ${QUOTE_INCLUSIONS:-}
       QUOTE_EXCLUSIONS: ${QUOTE_EXCLUSIONS:-}
       QUOTE_TAX_DISCLOSURE: ${QUOTE_TAX_DISCLOSURE:-}

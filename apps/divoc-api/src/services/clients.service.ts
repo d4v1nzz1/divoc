@@ -295,7 +295,7 @@ export async function getClientStatement(id: string) {
       orderBy: { issuedAt: 'desc' },
       take: 100,
     }),
-    prisma.reservation.count({ where: { clientId: id } }),
+    prisma.reservation.count({ where: { clientId: id, requestDraft: false, archivedAt: null } }),
   ])
 
   const zero = new Prisma.Decimal(0)

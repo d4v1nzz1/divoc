@@ -329,7 +329,7 @@ async function main() {
   const reservationDefs = [
     // pending x2
     {
-      folio: 'SOL-2026-001',
+      folio: 'RSV-2026-001',
       clientId: clientNorteno.id,
       passengerName: 'Lic. Fernando Ríos',
       passengerPhone: '+52 81 8888 1100',
@@ -339,12 +339,12 @@ async function main() {
       passengers: 1,
       luggage: 2,
       status: ReservationStatus.pending,
-      channel: ReservationChannel.web,
+      channel: ReservationChannel.email,
       createdById: adminId,
       notes: 'Vuelo AM-456 llegada 14:30. Tiempo de espera incluido.',
     },
     {
-      folio: 'SOL-2026-002',
+      folio: 'RSV-2026-002',
       clientId: clientPacifico.id,
       passengerName: 'Ing. Mariana Solís',
       passengerPhone: '+52 33 3777 2200',

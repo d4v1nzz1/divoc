@@ -202,7 +202,7 @@ export default function SolicitarServicio() {
           }
         }),
       })
-      setCreatedFolios(result.reservations.map(reservation => reservation.folio))
+      setCreatedFolios([result.request.folio])
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo enviar la solicitud.')
     } finally {
@@ -218,11 +218,11 @@ export default function SolicitarServicio() {
         </div>
         <h2 className="text-xl font-bold text-divoc-navy">Solicitud enviada</h2>
         <p className="text-gray-500 text-sm mt-2 leading-relaxed">
-          Recibimos {createdFolios.length} tramo{createdFolios.length === 1 ? '' : 's'} para validación operativa.
+          Recibimos tu solicitud multitramos para validación operativa.
           Nuestro equipo confirmará disponibilidad y seguimiento a la brevedad.
         </p>
         <div className="mt-4 rounded-xl border border-gray-100 bg-white px-4 py-3 text-left">
-          <p className="text-xs font-semibold uppercase tracking-widest text-content-secondary">Folios</p>
+          <p className="text-xs font-semibold uppercase tracking-widest text-content-secondary">Folio de solicitud</p>
           <p className="mt-1 font-mono text-sm text-divoc-navy">{createdFolios.join(', ')}</p>
         </div>
         <div className="flex gap-3 mt-6 justify-center">
@@ -236,7 +236,7 @@ export default function SolicitarServicio() {
             Nueva solicitud
           </button>
           <button onClick={() => navigate('/servicios')} className="px-5 py-2.5 rounded-xl bg-divoc-navy text-white text-sm hover:bg-divoc-navy-2 transition">
-            Ver mis servicios
+            Ver mis solicitudes
           </button>
         </div>
       </div>

@@ -4,12 +4,16 @@ import {
   publicReservationRequestSchema,
   rejectReservationRequestSchema,
   reservationRequestEmailDeliveryParamsSchema,
+  RESERVATION_REQUEST_ORIGINS,
+  RESERVATION_REQUEST_STATUSES,
 } from '@divoc/shared-types'
 import { requireRole } from '../middleware/rbac'
 import {
   createReservationRequest,
+  cancelReservationRequest,
   designReservationRequest,
   getReservationRequestForDesign,
+  listReservationRequests,
   rejectReservationRequest,
 } from '../services/reservation-requests.service'
 import { isStatusError } from '../lib/errors'
@@ -42,6 +46,28 @@ export async function reservationRequestRoutes(app: FastifyInstance): Promise<vo
   app.post('/api/public/reservation-requests', publicOptions, receivePublicRequest)
   // Compatibility alias for an older cdivoc-web deployment during rollout.
   app.post('/api/public/reservations', publicOptions, receivePublicRequest)
+
+  app.get('/api/reservation-requests', { preHandler: opsAdmin }, async (request, reply) => {
+    const query = request.query as Record<string, string | undefined>
+    const status = query.status && RESERVATION_REQUEST_STATUSES.includes(query.status as never)
+      ? query.status as (typeof RESERVATION_REQUEST_STATUSES)[number]
+      : undefined
+    const origin = query.origin && RESERVATION_REQUEST_ORIGINS.includes(query.origin as never)
+      ? query.origin as (typeof RESERVATION_REQUEST_ORIGINS)[number]
+      : undefined
+    const page = Math.max(1, Number(query.page) || 1)
+    const limit = Math.min(100, Math.max(1, Number(query.limit) || 25))
+    return reply.send(await listReservationRequests({
+      status,
+      origin,
+      clientId: query.clientId,
+      search: query.search?.trim() || undefined,
+      from: query.from,
+      to: query.to,
+      page,
+      limit,
+    }))
+  })
 
   app.get('/api/reservation-requests/:id', { preHandler: opsAdmin }, async (request, reply) => {
     const { id } = request.params as { id: string }
@@ -76,6 +102,24 @@ export async function reservationRequestRoutes(app: FastifyInstance): Promise<vo
     if (!parsed.success) return reply.status(400).send({ error: 'Invalid request', details: parsed.error.flatten() })
     try {
       return reply.send({ request: await rejectReservationRequest(id, parsed.data, {
+        id: request.user.sub,
+        role: request.user.role,
+        email: request.user.email,
+      }, request.ip ?? null) })
+    } catch (error) {
+      if (isStatusError(error)) return reply.status(error.statusCode).send({ error: error.message })
+      throw error
+    }
+  })
+
+  app.post('/api/reservation-requests/:id/cancel', { preHandler: opsAdmin }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const reason = typeof (request.body as { reason?: unknown } | null)?.reason === 'string'
+      ? (request.body as { reason: string }).reason.trim()
+      : ''
+    if (reason.length < 3 || reason.length > 1000) return reply.status(400).send({ error: 'Capture un motivo válido' })
+    try {
+      return reply.send({ request: await cancelReservationRequest(id, reason, {
         id: request.user.sub,
         role: request.user.role,
         email: request.user.email,

@@ -62,6 +62,9 @@ export interface AuthUser {
   email: string
   name: string
   role: 'admin' | 'ops' | 'driver' | 'client'
+  capabilities?: {
+    canAcceptQuotesManually: boolean
+  }
 }
 
 export interface InternalUser {
@@ -113,6 +116,8 @@ export interface UpcomingReservation {
 export interface ReservationSummary {
   id: string
   folio: string
+  requestDraft: boolean
+  sourceRequest: { id: string; folio: string; origin: 'cdivoc_web' | 'client_portal' | 'legacy_web'; status: string } | null
   status: ReservationStatus
   operationalStatus: OperationalStatus | null
   channel: string
@@ -196,6 +201,52 @@ export interface ReservationDetail extends ReservationSummary {
     scheduledCollectionAt: string | null
     notes: string | null
   } | null
+}
+
+export type ReservationRequestStatus = 'received' | 'in_review' | 'in_design' | 'quote_sent' | 'quote_approved' | 'converted' | 'rejected' | 'cancelled'
+export type ReservationRequestOrigin = 'cdivoc_web' | 'client_portal' | 'legacy_web'
+
+export interface ReservationRequestSummary {
+  id: string
+  folio: string
+  status: ReservationRequestStatus
+  origin: ReservationRequestOrigin
+  passengerName: string
+  passengerEmail: string
+  company: string | null
+  pickup: string
+  dropoff: string
+  scheduledAt: string
+  receivedAt: string
+  itineraryId: string | null
+  client: { id: string; name: string; commercialName: string | null } | null
+  aliases: { folio: string }[]
+  _count: { segments: number; resultReservations: number }
+}
+
+export interface ReservationRequestDetail extends Omit<ReservationRequestSummary, '_count'> {
+  passengerPhone: string
+  passengers: number
+  luggage: number
+  flightNumber: string | null
+  notes: string | null
+  aliases: { folio: string; reason: string | null }[]
+  requestPassengers: Array<{ id: string; key: string; passengerId: string | null; name: string; phone: string | null; email: string | null; sequence: number }>
+  segments: Array<{
+    id: string; sequence: number; passengerName: string; pickup: string; dropoff: string
+    scheduledAt: string; scheduledEndAt: string | null; category: TripCategory | null
+    requestedVehicleClass: 'sedan' | 'suv' | 'suv_blindada' | 'van_s' | 'van_m' | 'van_l' | null; dispositionHours: number | null; waitingHours: string | null
+    passengers: number; luggage: number; notes: string | null; paymentType: string
+    budgetAmount: string | null; pricingStatus: string; draftAuthorizedAmount: string | null
+    draftAuthorizedPaymentMethod: string | null; draftReservationId: string | null
+    assignments: { requestPassengerId: string }[]
+  }>
+  resultReservations: Array<{ id: string; folio: string; status: string; confirmedAt: string | null }>
+  notifications: Array<{ id: string; status: string; claimedById: string | null }>
+  auditTrail: Array<{
+    id: string; action: string; timestamp: string; payload: unknown; userEmail: string | null
+    user: { id: string; name: string; email: string } | null
+  }>
 }
 
 export interface ReservationEvent {

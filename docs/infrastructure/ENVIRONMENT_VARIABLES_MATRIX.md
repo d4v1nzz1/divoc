@@ -59,7 +59,7 @@ Leyenda: **R** requerida; **C** condicional; **O** opcional/default; **UNUSED** 
 | `QUOTE_ISSUER_LEGAL_NAME` | C contractual | identidad del emisor | prod compose/example; quote service `239` |
 | `QUOTE_ISSUER_COMMERCIAL_NAME` | O | identidad comercial | prod compose/example; quote service `240` |
 | `QUOTE_ISSUER_RFC`, `QUOTE_ISSUER_ADDRESS`, `QUOTE_ISSUER_EMAIL`, `QUOTE_ISSUER_PHONE` | C contractual | datos legales/contacto | prod compose/example; quote service `241-244` |
-| `QUOTE_VALIDITY_DAYS`, `QUOTE_TIME_ZONE`, `QUOTE_VERIFY_BASE_URL` | C/O | vigencia, timezone, verificación | prod compose/example; quote service `233-271` |
+| `QUOTE_VALIDITY_DAYS`, `QUOTE_TIME_ZONE`, `QUOTE_VERIFY_BASE_URL`, `QUOTE_ACCEPT_BASE_URL` | C/O | vigencia, timezone, verificación y enlace seguro de aceptación | prod compose/example; servicio de cotizaciones |
 | `QUOTE_INCLUSIONS`, `QUOTE_EXCLUSIONS`, `QUOTE_TAX_DISCLOSURE`, `QUOTE_ADDITIONAL_CHARGES`, `QUOTE_CANCELLATION_POLICY` | O/C | términos del documento | prod compose/example; quote service `319-328` |
 
 Compose inyecta explícitamente estas variables al contenedor API; editar el `.env` productivo configura el documento y su verificación sin montar el archivo dentro del contenedor.

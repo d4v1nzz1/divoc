@@ -5,6 +5,7 @@ import Login from '@/pages/Login'
 import Dashboard from '@/pages/Dashboard'
 import CentroControl from '@/pages/CentroControl'
 import Reservaciones from '@/pages/Reservaciones'
+import Solicitudes from '@/pages/Solicitudes'
 import NuevaReservacion from '@/pages/NuevaReservacion'
 import Operaciones from '@/pages/Operaciones'
 import Flotilla from '@/pages/Flotilla'
@@ -37,6 +38,7 @@ function AppRoutes() {
         <Route path="/" element={<Dashboard />} />
         <Route path="/centro-control" element={<CentroControl />} />
         <Route path="/reservaciones" element={<Reservaciones />} />
+        <Route path="/solicitudes" element={<Solicitudes />} />
         <Route path="/reservaciones/nueva" element={<NuevaReservacion />} />
         <Route path="/operaciones" element={<Operaciones />} />
         <Route path="/flotilla" element={<Flotilla />} />

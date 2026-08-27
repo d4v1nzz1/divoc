@@ -20,6 +20,8 @@ import type {
   GlobalSearchResult,
   MergePreviewView,
   InternalUser,
+  ReservationRequestSummary,
+  ReservationRequestDetail,
 } from '@/types'
 import type {
   BackupFileDto,
@@ -200,13 +202,10 @@ export const api = {
   },
 
   reservationRequests: {
+    list: (params: Record<string, string | number> = {}) =>
+      req<Paginated<ReservationRequestSummary>>(`/reservation-requests${qs(params)}`),
     get: (id: string) =>
-      req<{ request: {
-        id: string; folio: string; status: string; passengerName: string; passengerPhone: string
-        passengerEmail: string; pickup: string; dropoff: string; scheduledAt: string
-        passengers: number; luggage: number; flightNumber: string | null; company: string | null
-        notes: string | null; itineraryId: string | null
-      } }>(`/reservation-requests/${id}`),
+      req<{ request: ReservationRequestDetail }>(`/reservation-requests/${id}`),
     design: (id: string, data: unknown) =>
       req<{ itinerary: ItineraryView }>(`/reservation-requests/${id}/design`, {
         method: 'POST',
@@ -214,6 +213,11 @@ export const api = {
       }),
     reject: (id: string, reason: string) =>
       req<{ request: unknown }>(`/reservation-requests/${id}/reject`, {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      }),
+    cancel: (id: string, reason: string) =>
+      req<{ request: ReservationRequestDetail }>(`/reservation-requests/${id}/cancel`, {
         method: 'POST',
         body: JSON.stringify({ reason }),
       }),
@@ -251,10 +255,10 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(recipient ? { recipient } : {}),
       }),
-    acceptQuoteManually: (quoteId: string, channel: string, note: string) =>
+    acceptQuoteManually: (quoteId: string, channel: string, note: string, acceptedAt: string) =>
       req<{ quote: ServiceQuoteView }>(`/service-quotes/${quoteId}/accept-manually`, {
         method: 'POST',
-        body: JSON.stringify({ channel, note }),
+        body: JSON.stringify({ channel, note, acceptedAt }),
       }),
     confirmItinerary: (itineraryId: string) =>
       req<{ itinerary: ItineraryView }>(`/itineraries/${itineraryId}/confirm`, {

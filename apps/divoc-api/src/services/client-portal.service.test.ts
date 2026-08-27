@@ -32,6 +32,12 @@ vi.mock('./reservations.service', () => ({
   ]),
 }))
 
+vi.mock('./reservation-requests.service', () => ({
+  createClientPortalRequest: vi.fn().mockResolvedValue({
+    id: 'request-1', folio: 'SOL-202608-000001', status: 'received', receivedAt: new Date(),
+  }),
+}))
+
 vi.mock('./geocoding-verification.service', () => ({
   verifyGeocodingSelection: vi.fn((input: { placeId?: string; countryCode?: 'MX' | 'US'; verificationToken?: string }) =>
     input.verificationToken && input.placeId && input.countryCode
@@ -41,7 +47,7 @@ vi.mock('./geocoding-verification.service', () => ({
 
 import { prisma } from '@divoc/db'
 import { emitDashboardUpdate, emitToOps } from '../realtime/socket'
-import { createReservationsBulk } from './reservations.service'
+import { createClientPortalRequest } from './reservation-requests.service'
 import {
   createMyBooking,
   createMyBookingsBulk,
@@ -147,10 +153,11 @@ describe('client-portal.service', () => {
       scheduledAt: new Date().toISOString(), passengers: 1,
     }, '1.2.3.4')
 
-    expect(result).toMatchObject({ id: 'res-1', folio: 'SOL-1', status: 'pending' })
-    expect(createReservationsBulk).toHaveBeenCalledWith(expect.objectContaining({
-      reservations: [expect.objectContaining({ clientId: 'client-1', passengerName: 'Juan' })],
-    }), 'user-1', '1.2.3.4', 'client')
+    expect(result).toMatchObject({ id: 'request-1', folio: 'SOL-202608-000001', status: 'received' })
+    expect(createClientPortalRequest).toHaveBeenCalledWith(expect.objectContaining({
+      clientId: 'client-1',
+      segments: [expect.objectContaining({ passengerName: 'Juan' })],
+    }), 'user-1', '1.2.3.4')
   })
 
   it('validates a selected passenger and copies its current data into the reservation snapshot', async () => {
@@ -175,12 +182,12 @@ describe('client-portal.service', () => {
     expect(prisma.passenger.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: { in: ['passenger-1'] }, clientId: 'client-1', active: true },
     }))
-    expect(createReservationsBulk).toHaveBeenCalledWith(expect.objectContaining({
+    expect(createClientPortalRequest).toHaveBeenCalledWith(expect.objectContaining({
       passengers: [expect.objectContaining({
         passengerId: 'passenger-1', name: 'Ana Directorio', phone: '5551002000', email: 'ana@empresa.mx',
       })],
-      reservations: [expect.objectContaining({ passengerName: 'Ana Directorio', passengerKeys: ['legacy-1'] })],
-    }), 'user-1', null, 'client')
+      segments: [expect.objectContaining({ passengerName: 'Ana Directorio', passengerKeys: ['legacy-1'] })],
+    }), 'user-1', null)
   })
 
   it('rejects a passenger outside the client before creating the reservation', async () => {
@@ -196,7 +203,7 @@ describe('client-portal.service', () => {
       passengers: 1,
     }, null)).rejects.toMatchObject({ statusCode: 404 })
 
-    expect(createReservationsBulk).not.toHaveBeenCalled()
+    expect(createClientPortalRequest).not.toHaveBeenCalled()
   })
 
   it('creates an itinerary booking with a scoped manifest and assigned passenger keys', async () => {
@@ -245,31 +252,28 @@ describe('client-portal.service', () => {
       ],
     }, '1.2.3.4')
 
-    expect(result).toHaveLength(2)
+    expect(result).toMatchObject({ id: 'request-1', folio: 'SOL-202608-000001', status: 'received' })
     expect(prisma.passenger.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: { in: ['passenger-1'] }, clientId: 'client-1', active: true },
     }))
-    expect(createReservationsBulk).toHaveBeenCalledWith(
+    expect(createClientPortalRequest).toHaveBeenCalledWith(
       expect.objectContaining({
         passengers: [
           { key: 'p1', passengerId: 'passenger-1', name: 'Ana Directorio', phone: '5551002000', email: 'ana@empresa.mx' },
           { key: 'p2', passengerId: undefined, name: 'Luis Manual', phone: '5552003000', email: undefined },
         ],
-        reservations: [
+        segments: [
           expect.objectContaining({
-            clientId: 'client-1',
             passengerKeys: ['p1', 'p2'],
             pickup: 'Hotel',
             dropoff: 'Aeropuerto',
             passengers: 2,
             luggage: 1,
-            channel: 'web',
-            paymentType: 'cxc',
             category: 'disposicion',
             dispositionHours: 8,
             waitingHours: 1,
             budgetAmount: 950,
-            pricingMetadata: expect.objectContaining({
+            pricingSnapshot: expect.objectContaining({
               status: 'calculated',
               baseTariffRateId: 'base-rate',
               waitingTariffRateId: 'waiting-rate',
@@ -279,7 +283,6 @@ describe('client-portal.service', () => {
       }),
       'user-1',
       '1.2.3.4',
-      'client',
     )
   })
 
@@ -300,7 +303,7 @@ describe('client-portal.service', () => {
     }, null)).rejects.toMatchObject({ statusCode: 400 })
 
     expect(prisma.user.findUnique).not.toHaveBeenCalled()
-    expect(createReservationsBulk).not.toHaveBeenCalled()
+    expect(createClientPortalRequest).not.toHaveBeenCalled()
   })
 
   it('rejects a client disposicion segment without disposition hours', async () => {
@@ -321,7 +324,7 @@ describe('client-portal.service', () => {
     }, null)).rejects.toMatchObject({ statusCode: 400 })
 
     expect(prisma.user.findUnique).not.toHaveBeenCalled()
-    expect(createReservationsBulk).not.toHaveBeenCalled()
+    expect(createClientPortalRequest).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -344,7 +347,7 @@ describe('client-portal.service', () => {
     }, null)).rejects.toMatchObject({ statusCode: 400 })
 
     expect(prisma.user.findUnique).not.toHaveBeenCalled()
-    expect(createReservationsBulk).not.toHaveBeenCalled()
+    expect(createClientPortalRequest).not.toHaveBeenCalled()
   })
 
   it('creates multiple client booking tramos under a single itinerary', async () => {
@@ -368,40 +371,32 @@ describe('client-portal.service', () => {
       },
     ], '1.2.3.4')
 
-    expect(result?.itinerary).toEqual({ id: 'itin-1', folio: 'ITN-1' })
-    expect(result?.reservations).toHaveLength(2)
-    expect(createReservationsBulk).toHaveBeenCalledWith(
+    expect(result?.request).toBeDefined()
+    expect(createClientPortalRequest).toHaveBeenCalledWith(
       expect.objectContaining({
         passengers: [
           expect.objectContaining({ key: 'legacy-1', name: 'Juan' }),
           expect.objectContaining({ key: 'legacy-2', name: 'Juan' }),
         ],
-        reservations: [
+        segments: [
           expect.objectContaining({
-            clientId: 'client-1',
             passengerKeys: ['legacy-1'],
             pickup: 'Hotel',
             dropoff: 'Aeropuerto',
             passengers: 3,
             luggage: 0,
-            channel: 'email',
-            paymentType: 'cxc',
           }),
           expect.objectContaining({
-            clientId: 'client-1',
             passengerKeys: ['legacy-2'],
             pickup: 'Aeropuerto',
             dropoff: 'Hotel',
             passengers: 2,
             luggage: 1,
-            channel: 'email',
-            paymentType: 'cxc',
           }),
         ],
       }),
       'user-1',
       '1.2.3.4',
-      'client',
     )
     expect(prisma.$transaction).not.toHaveBeenCalled()
     expect(emitToOps).not.toHaveBeenCalled()
@@ -427,7 +422,7 @@ describe('client-portal.service', () => {
       passengers: 1,
     }], null)
 
-    expect(createReservationsBulk).toHaveBeenCalledWith(
+    expect(createClientPortalRequest).toHaveBeenCalledWith(
       expect.objectContaining({
         passengers: [
           {
@@ -438,17 +433,15 @@ describe('client-portal.service', () => {
             email: 'ana@empresa.mx',
           },
         ],
-        reservations: [
+        segments: [
           expect.objectContaining({
             passengerName: 'Ana Directorio',
-            clientId: 'client-1',
             passengerKeys: ['legacy-1'],
           }),
         ],
       }),
       'user-1',
       null,
-      'client',
     )
   })
 

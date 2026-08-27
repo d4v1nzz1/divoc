@@ -116,6 +116,15 @@ export interface ClientItinerarySummary {
   } | null
 }
 
+export interface ClientServiceRequest {
+  id: string
+  folio: string
+  status: 'received' | 'in_review' | 'in_design' | 'quote_sent' | 'quote_approved'
+  receivedAt: string
+  itineraryId: string | null
+  segments: Array<{ id: string; sequence: number; pickup: string; dropoff: string; scheduledAt: string }>
+}
+
 export interface ClientItineraryDetail extends ClientItinerarySummary {
   reservations: {
     id: string

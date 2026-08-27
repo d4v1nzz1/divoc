@@ -110,7 +110,7 @@ export async function getTodaySummary() {
 
   const [trips, tariffRates, unassignedCount, incidentVehicles, inServiceCount, overdueInvoices, currentInvoices, pastDueInvoices, openNotes, upcomingCollectionServices] = await Promise.all([
     prisma.reservation.findMany({
-      where: { scheduledAt: { gte: todayStart, lte: todayEnd } },
+      where: { requestDraft: false, archivedAt: null, scheduledAt: { gte: todayStart, lte: todayEnd } },
       select: TRIP_SELECT,
       orderBy: { scheduledAt: 'asc' },
     }),
@@ -120,6 +120,8 @@ export async function getTodaySummary() {
     }),
     prisma.reservation.count({
       where: {
+        requestDraft: false,
+        archivedAt: null,
         scheduledAt: { gte: todayStart, lte: todayEnd },
         vehicleId: null,
         status: { notIn: ['cancelled', 'no_show', 'completed', 'merged'] },

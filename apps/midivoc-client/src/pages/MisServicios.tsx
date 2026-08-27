@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronRight, Clock, FileText, MapPin, RefreshCw, WifiOff } from 'lucide-react'
 import { api } from '@/lib/api'
-import type { ClientItinerarySummary } from '@/types'
+import type { ClientItinerarySummary, ClientServiceRequest } from '@/types'
 import { useRealtimeRefresh } from '@divoc/realtime-client'
 import { useClientConnectionState } from '@/contexts/RealtimeContext'
 import { formatBusinessDate } from '@divoc/shared-types'
@@ -15,6 +15,7 @@ const limit = 20
 export default function MisServicios() {
   const connectionState = useClientConnectionState()
   const [itineraries, setItineraries] = useState<ClientItinerarySummary[]>([])
+  const [requests, setRequests] = useState<ClientServiceRequest[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
@@ -23,9 +24,9 @@ export default function MisServicios() {
   const load = useCallback(() => {
     setLoading(true)
     setFailed(false)
-    api.getMyItineraries(page, limit)
-      .then(result => { setItineraries(result.itineraries); setTotal(result.total) })
-      .catch(() => { setItineraries([]); setTotal(0); setFailed(true) })
+    Promise.all([api.getMyItineraries(page, limit), api.getMyServiceRequests()])
+      .then(([result, requestResult]) => { setItineraries(result.itineraries); setTotal(result.total); setRequests(requestResult.requests) })
+      .catch(() => { setItineraries([]); setRequests([]); setTotal(0); setFailed(true) })
       .finally(() => setLoading(false))
   }, [page])
 
@@ -39,6 +40,28 @@ export default function MisServicios() {
         <h1 className="text-2xl font-bold text-divoc-navy">Mis servicios</h1>
         <p className="mt-1 text-sm text-gray-500">Servicios completos, tramos y Notas emitidas</p>
       </div>
+      {requests.length > 0 && (
+        <section className="overflow-hidden rounded-2xl border border-amber-200 bg-amber-50/40">
+          <div className="border-b border-amber-100 px-5 py-3">
+            <h2 className="text-sm font-semibold text-divoc-navy">Solicitudes en proceso</h2>
+            <p className="text-xs text-gray-500">Estos folios SOL aún no son viajes operativos.</p>
+          </div>
+          <div className="divide-y divide-amber-100">
+            {requests.map(request => {
+              const first = request.segments[0]
+              const last = request.segments.at(-1)
+              const status = {
+                received: 'Recibida', in_review: 'En revisión', in_design: 'En diseño',
+                quote_sent: 'Cotización disponible', quote_approved: 'Aprobación en proceso',
+              }[request.status]
+              return <div key={request.id} className="flex items-center justify-between gap-4 px-5 py-4">
+                <div className="min-w-0"><p className="font-mono text-sm font-semibold text-divoc-navy">{request.folio}</p><p className="mt-1 truncate text-xs text-gray-500">{first?.pickup ?? 'Origen pendiente'} → {last?.dropoff ?? 'Destino pendiente'} · {request.segments.length} tramo{request.segments.length === 1 ? '' : 's'}</p></div>
+                <span className="shrink-0 rounded-lg bg-white px-3 py-1 text-xs font-semibold text-amber-700">{status}</span>
+              </div>
+            })}
+          </div>
+        </section>
+      )}
       <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
         {loading ? (
           <div className="space-y-3 p-5" aria-live="polite" aria-busy="true">{Array.from({ length: 5 }).map((_, i) => <div key={i} className="h-24 animate-pulse rounded-xl bg-gray-50" />)}</div>

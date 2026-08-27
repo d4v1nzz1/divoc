@@ -37,6 +37,8 @@ export async function findSchedulingConflicts(
 
   const conflicts = await prisma.reservation.findMany({
     where: {
+      requestDraft: false,
+      archivedAt: null,
       ...(excludeReservationId && { id: { not: excludeReservationId } }),
       status: { notIn: [...NON_BLOCKING_STATUSES] as never[] },
       OR: [{ driverId }, { vehicleId }],

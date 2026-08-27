@@ -26,6 +26,8 @@ export async function calculateCreditExposure(clientId: string): Promise<CreditE
     }),
     prisma.reservation.findMany({
       where: {
+        requestDraft: false,
+        archivedAt: null,
         clientId,
         paymentType: 'cxc',
         budgetAmount: { not: null },
@@ -56,7 +58,7 @@ export async function evaluateCreditForReservations(reservationIds: string[]): P
   if (reservationIds.length === 0) return
   const zero = new Prisma.Decimal(0)
   const targets = await prisma.reservation.findMany({
-    where: { id: { in: reservationIds } },
+    where: { id: { in: reservationIds }, requestDraft: false, archivedAt: null },
     select: {
       id: true,
       folio: true,

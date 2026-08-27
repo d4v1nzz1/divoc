@@ -96,7 +96,7 @@ async function loadItineraryHeader(id: string) {
       id: true,
       folio: true,
       mergedIntoId: true,
-      reservations: { select: { id: true, clientId: true, paymentType: true } },
+      reservations: { where: { requestDraft: false, archivedAt: null }, select: { id: true, clientId: true, paymentType: true } },
       serviceNotes: { where: { status: BLOCKING_NOTE_STATUS }, select: { id: true }, take: 1 },
     },
   })
@@ -112,7 +112,7 @@ async function loadPairReservations(targetId: string, sourceId: string): Promise
 }> {
   if (targetId === sourceId) throw statusError('No puede fusionar un tramo consigo mismo', 400)
   const rows = await prisma.reservation.findMany({
-    where: { id: { in: [targetId, sourceId] } },
+    where: { id: { in: [targetId, sourceId] }, requestDraft: false, archivedAt: null },
     select: mergeReservationSelect,
   })
   const target = rows.find(row => row.id === targetId)
@@ -321,7 +321,7 @@ export async function previewMerge(payload: MergePreviewPayload): Promise<MergeP
       throw statusError('El merge del servicio debe emparejar o transferir todos sus tramos', 400)
     }
     const unpairedRows = await prisma.reservation.findMany({
-      where: { id: { in: payload.unpairedSourceReservationIds } },
+      where: { id: { in: payload.unpairedSourceReservationIds }, requestDraft: false, archivedAt: null },
       select: mergeReservationSelect,
     })
     if (unpairedRows.length !== payload.unpairedSourceReservationIds.length

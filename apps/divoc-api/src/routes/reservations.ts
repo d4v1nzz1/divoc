@@ -16,6 +16,7 @@ import {
   executeMergeSchema,
   reservationEmailDeliveryParamsSchema,
   manualQuoteAcceptanceSchema,
+  publicQuoteAcceptanceSchema,
 } from '@divoc/shared-types'
 import { requireOperationalAssignmentManager, requireRole } from '../middleware/rbac'
 import * as svc from '../services/reservations.service'
@@ -35,6 +36,9 @@ import {
   publishServiceQuote,
   sendServiceQuoteEmail,
   acceptServiceQuoteManually,
+  acceptServiceQuoteFromEmail,
+  getPublicQuoteAcceptance,
+  getPublicQuoteAcceptancePdf,
 } from '../services/service-quotes.service'
 import { isStatusError } from '../lib/errors'
 import {
@@ -52,6 +56,49 @@ import { reservationsTeamEmail } from '../services/microsoft-graph-email.service
 const opsAdmin = requireRole('admin', 'ops')
 
 export async function reservationRoutes(app: FastifyInstance): Promise<void> {
+  const publicAcceptanceOptions = { config: { rateLimit: { max: 20, timeWindow: 60_000 } } }
+  const acceptanceSecret = (request: { headers: Record<string, unknown> }) => {
+    const value = request.headers['x-quote-acceptance-secret']
+    return typeof value === 'string' ? value : ''
+  }
+
+  app.get('/api/public/service-quotes/acceptance/:token', publicAcceptanceOptions, async (request, reply) => {
+    const { token } = request.params as { token: string }
+    try {
+      return reply.send({ quote: await getPublicQuoteAcceptance(token, acceptanceSecret(request)) })
+    } catch (error) {
+      if (isStatusError(error)) return reply.status(error.statusCode).send({ error: error.message })
+      throw error
+    }
+  })
+
+  app.get('/api/public/service-quotes/acceptance/:token/pdf', publicAcceptanceOptions, async (request, reply) => {
+    const { token } = request.params as { token: string }
+    try {
+      const artifact = await getPublicQuoteAcceptancePdf(token, acceptanceSecret(request))
+      return reply
+        .header('Content-Type', 'application/pdf')
+        .header('Content-Disposition', `attachment; filename="${artifact.filename}.pdf"`)
+        .header('ETag', `"sha256-${artifact.sha256}"`)
+        .send(artifact.pdf)
+    } catch (error) {
+      if (isStatusError(error)) return reply.status(error.statusCode).send({ error: error.message })
+      throw error
+    }
+  })
+
+  app.post('/api/public/service-quotes/acceptance/:token/accept', publicAcceptanceOptions, async (request, reply) => {
+    const { token } = request.params as { token: string }
+    const parsed = publicQuoteAcceptanceSchema.safeParse(request.body)
+    if (!parsed.success) return reply.status(400).send({ error: 'Se requiere confirmación explícita' })
+    try {
+      return reply.send({ quote: await acceptServiceQuoteFromEmail(token, acceptanceSecret(request), request.ip ?? null) })
+    } catch (error) {
+      if (isStatusError(error)) return reply.status(error.statusCode).send({ error: error.message })
+      throw error
+    }
+  })
+
   // ---- Ops: create with full control ----
   app.post(
     '/api/reservations',
@@ -60,6 +107,9 @@ export async function reservationRoutes(app: FastifyInstance): Promise<void> {
       const parsed = createReservationSchema.safeParse(request.body)
       if (!parsed.success) {
         return reply.status(400).send({ error: 'Invalid request', details: parsed.error.flatten() })
+      }
+      if (parsed.data.channel === 'web') {
+        return reply.status(400).send({ error: 'La captura manual solo admite WhatsApp, teléfono, correo o presencial' })
       }
 
       const reservation = await svc.createReservation(
@@ -107,6 +157,9 @@ export async function reservationRoutes(app: FastifyInstance): Promise<void> {
       const parsed = createReservationsBulkSchema.safeParse(request.body)
       if (!parsed.success) {
         return reply.status(400).send({ error: 'Invalid request', details: parsed.error.flatten() })
+      }
+      if (parsed.data.reservations.some(item => item.channel === 'web')) {
+        return reply.status(400).send({ error: 'La captura manual solo admite WhatsApp, teléfono, correo o presencial' })
       }
 
       try {

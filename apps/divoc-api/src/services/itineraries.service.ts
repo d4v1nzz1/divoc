@@ -6,7 +6,7 @@ import type {
   PassengerAllocationView,
   UpdateItineraryManifestPayload,
 } from '@divoc/shared-types'
-import { businessDateKey, toConfirmedReservationFolio } from '@divoc/shared-types'
+import { businessDateKey } from '@divoc/shared-types'
 import { getEstimatedWaitingCost, getTotalWaitingMarksCount } from './waiting-time.service'
 import { getLatestNoteForItinerary } from './service-notes.service'
 import { currentQuoteHasUnpublishedChanges, getLatestQuoteForItinerary } from './service-quotes.service'
@@ -523,8 +523,9 @@ export async function confirmItineraryDesign(itineraryId: string, userId: string
       id: true,
       folio: true,
       designStatus: true,
+      reservationRequest: { select: { id: true, folio: true, status: true } },
       reservations: {
-        where: { status: { notIn: ['cancelled', 'no_show', 'merged'] } },
+        where: { requestDraft: false, archivedAt: null, status: { notIn: ['cancelled', 'no_show', 'merged'] } },
         select: { id: true, folio: true, status: true, confirmedAt: true },
       },
       serviceQuotes: { orderBy: { version: 'desc' }, take: 1, select: { id: true, status: true } },
@@ -532,27 +533,27 @@ export async function confirmItineraryDesign(itineraryId: string, userId: string
   })
   if (!itinerary) throw Object.assign(new Error('Servicio no encontrado'), { statusCode: 404 })
   if (itinerary.designStatus === 'confirmed') return getItinerary(itineraryId)
-  if (itinerary.designStatus !== 'quote_approved' || itinerary.serviceQuotes[0]?.status !== 'accepted') {
-    throw Object.assign(new Error('La cotización vigente debe estar aprobada antes de confirmar el servicio'), { statusCode: 409 })
+  if (itinerary.reservationRequest) {
+    throw Object.assign(new Error('Las solicitudes digitales se confirman al aprobar su cotización'), { statusCode: 409 })
   }
   if (itinerary.reservations.length === 0) throw Object.assign(new Error('El servicio no tiene tramos vigentes'), { statusCode: 422 })
   const invalid = itinerary.reservations.find(row => row.status !== 'pending' && row.status !== 'confirmed')
   if (invalid) throw Object.assign(new Error('Todos los tramos vigentes deben permanecer pendientes para confirmar el diseño'), { statusCode: 409 })
+  const invalidFolio = itinerary.reservations.find(row => !row.folio.startsWith('RSV-'))
+  if (invalidFolio) throw Object.assign(new Error('La captura manual contiene un folio que no es RSV'), { statusCode: 409 })
   const now = new Date()
   await prisma.$transaction(async tx => {
     const claimed = await tx.itinerary.updateMany({
-      where: { id: itineraryId, designStatus: 'quote_approved' },
+      where: { id: itineraryId, designStatus: { not: 'confirmed' } },
       data: { designStatus: 'confirmed' },
     })
     if (claimed.count !== 1) {
       throw Object.assign(new Error('El servicio ya fue confirmado o cambió mientras se procesaba'), { statusCode: 409 })
     }
     for (const reservation of itinerary.reservations) {
-      const confirmedFolio = toConfirmedReservationFolio(reservation.folio)
       await tx.reservation.update({
         where: { id: reservation.id },
         data: {
-          folio: confirmedFolio,
           status: 'confirmed',
           confirmedAt: reservation.confirmedAt ?? now,
         },
@@ -563,8 +564,7 @@ export async function confirmItineraryDesign(itineraryId: string, userId: string
           payload: {
             status: 'confirmed',
             previousStatus: reservation.status,
-            previousFolio: reservation.folio,
-            folio: confirmedFolio,
+            folio: reservation.folio,
             itineraryConfirmation: true,
             itineraryId,
           },
@@ -581,7 +581,7 @@ export async function confirmItineraryDesign(itineraryId: string, userId: string
   emitToOps('itinerary:confirmed', {
     id: itineraryId,
     folio: itinerary.folio,
-    reservationFolios: itinerary.reservations.map(reservation => toConfirmedReservationFolio(reservation.folio)),
+    reservationFolios: itinerary.reservations.map(reservation => reservation.folio),
   })
   emitDashboardUpdate('itinerary:confirmed')
   return getItinerary(itineraryId)

@@ -275,13 +275,13 @@ describe('itineraries.service', () => {
   })
 
   describe('confirmItineraryDesign', () => {
-    it('confirms every current pending segment in the same transaction after quote approval', async () => {
+    it('confirms every manual RSV segment in the same transaction without renaming its folio', async () => {
       vi.mocked(prisma.itinerary.findUnique)
         .mockResolvedValueOnce({
           id: 'itin-1', folio: 'ITN-1', designStatus: 'quote_approved',
           reservations: [
-            { id: 'res-1', folio: 'SOL-202608-000001', status: 'pending', confirmedAt: null },
-            { id: 'res-2', folio: 'SOL-202608-000002', status: 'pending', confirmedAt: null },
+            { id: 'res-1', folio: 'RSV-202608-000001', status: 'pending', confirmedAt: null },
+            { id: 'res-2', folio: 'RSV-202608-000002', status: 'pending', confirmedAt: null },
           ],
           serviceQuotes: [{ id: 'quote-1', status: 'accepted' }],
         } as never)
@@ -304,23 +304,24 @@ describe('itineraries.service', () => {
 
       expect(result.designStatus).toBe('confirmed')
       expect(updateManyItinerary).toHaveBeenCalledWith({
-        where: { id: 'itin-1', designStatus: 'quote_approved' }, data: { designStatus: 'confirmed' },
+        where: { id: 'itin-1', designStatus: { not: 'confirmed' } }, data: { designStatus: 'confirmed' },
       })
       expect(updateReservation).toHaveBeenCalledTimes(2)
       expect(updateReservation).toHaveBeenNthCalledWith(1, {
         where: { id: 'res-1' },
-        data: expect.objectContaining({ folio: 'RSV-202608-000001', status: 'confirmed', confirmedAt: expect.any(Date) }),
+        data: expect.objectContaining({ status: 'confirmed', confirmedAt: expect.any(Date) }),
       })
       expect(updateReservation).toHaveBeenNthCalledWith(2, {
         where: { id: 'res-2' },
-        data: expect.objectContaining({ folio: 'RSV-202608-000002', status: 'confirmed', confirmedAt: expect.any(Date) }),
+        data: expect.objectContaining({ status: 'confirmed', confirmedAt: expect.any(Date) }),
       })
     })
 
-    it('rejects confirmation when the latest quote is not accepted', async () => {
+    it('rejects direct confirmation for a digital SOL because quote approval performs conversion', async () => {
       vi.mocked(prisma.itinerary.findUnique).mockResolvedValueOnce({
         id: 'itin-1', folio: 'ITN-1', designStatus: 'quote_approved',
-        reservations: [{ id: 'res-1', folio: 'SOL-202608-000001', status: 'pending', confirmedAt: null }],
+        reservationRequest: { id: 'request-1', folio: 'SOL-202608-000001', status: 'in_design' },
+        reservations: [],
         serviceQuotes: [{ id: 'quote-2', status: 'pending' }],
       } as never)
 
@@ -347,7 +348,7 @@ describe('itineraries.service', () => {
     it('does not emit confirmation when the transaction rolls back', async () => {
       vi.mocked(prisma.itinerary.findUnique).mockResolvedValueOnce({
         id: 'itin-1', folio: 'ITN-1', designStatus: 'quote_approved',
-        reservations: [{ id: 'res-1', folio: 'SOL-202608-000001', status: 'pending', confirmedAt: null }],
+        reservations: [{ id: 'res-1', folio: 'RSV-202608-000001', status: 'pending', confirmedAt: null }],
         serviceQuotes: [{ id: 'quote-1', status: 'accepted' }],
       } as never)
       vi.mocked(prisma.$transaction).mockRejectedValueOnce(new Error('folio collision'))

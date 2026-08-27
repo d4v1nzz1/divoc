@@ -12,7 +12,7 @@ import { InlineError } from '@/components/ui/ErrorState'
 import { api } from '@/lib/api'
 import type { PassengerSummary, ClientSummary } from '@/types'
 
-const CHANNELS = ['web','whatsapp','phone','email','in_person'] as const
+const CHANNELS = ['whatsapp','phone','email','in_person'] as const
 // UX-086: the UI is in Spanish; never surface raw API identifiers to the operator.
 const CHANNEL_LABELS: Record<string, string> = {
   web: 'Sitio web',
@@ -52,6 +52,7 @@ export default function NuevaReservacion() {
   const [internalNotes, setInternalNotes] = useState('')
   const [manifest, setManifest] = useState<ManifestPassengerDraft[]>([])
   const [sourceFolio, setSourceFolio] = useState('')
+  const [sourceOrigin, setSourceOrigin] = useState('cdivoc_web')
   const [customerName, setCustomerName] = useState('')
   const [customerEmail, setCustomerEmail] = useState('')
   const [customerPhone, setCustomerPhone] = useState('')
@@ -86,37 +87,55 @@ export default function NuevaReservacion() {
     let cancelled = false
     api.reservationRequests.get(requestId).then(({ request }) => {
       if (cancelled) return
-      const key = manifestKey()
-      const scheduled = new Date(request.scheduledAt)
-      const localDate = new Intl.DateTimeFormat('en-CA', {
-        timeZone: 'America/Ciudad_Juarez', year: 'numeric', month: '2-digit', day: '2-digit',
-      }).format(scheduled)
-      const localTime = new Intl.DateTimeFormat('en-GB', {
-        timeZone: 'America/Ciudad_Juarez', hour: '2-digit', minute: '2-digit', hour12: false,
-      }).format(scheduled)
+      const requestPassengers = request.requestPassengers.length > 0
+        ? request.requestPassengers.map(passenger => ({
+            key: passenger.key,
+            passengerId: passenger.passengerId ?? undefined,
+            name: passenger.name,
+            phone: passenger.phone ?? undefined,
+            email: passenger.email ?? undefined,
+          }))
+        : [{ key: manifestKey(), name: request.passengerName, phone: request.passengerPhone, email: request.passengerEmail }]
+      const passengerKeyById = new Map(request.requestPassengers.map(passenger => [passenger.id, passenger.key]))
+      const toLocalParts = (instant: string) => {
+        const scheduled = new Date(instant)
+        return {
+          date: new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'America/Ciudad_Juarez', year: 'numeric', month: '2-digit', day: '2-digit',
+          }).format(scheduled),
+          time: new Intl.DateTimeFormat('en-GB', {
+            timeZone: 'America/Ciudad_Juarez', hour: '2-digit', minute: '2-digit', hour12: false,
+          }).format(scheduled),
+        }
+      }
       setSourceFolio(request.folio)
+      setSourceOrigin(request.origin)
       setCustomerName(request.passengerName)
       setCustomerEmail(request.passengerEmail)
       setCustomerPhone(request.passengerPhone)
       setCustomerCompany(request.company ?? '')
-      setClientName(request.company ?? request.passengerEmail)
+      setClientName(request.client?.commercialName ?? request.client?.name ?? request.company ?? request.passengerEmail)
       setChannel('web')
-      setManifest([{ key, name: request.passengerName, phone: request.passengerPhone, email: request.passengerEmail }])
+      setManifest(requestPassengers)
       setInternalNotes([request.flightNumber ? `Vuelo: ${request.flightNumber}` : '', request.notes ?? ''].filter(Boolean).join(' · '))
-      setInitialSegments([{
-        localId: `request-${request.id}`,
-        date: localDate,
-        time: localTime,
-        pickup: request.pickup,
-        dropoff: request.dropoff,
-        passengerKeys: [key],
-        luggage: request.luggage,
-        vehicleClass: '',
-        category: '',
-        dispositionHours: '',
-        waitingHours: 0,
-        notes: '',
-      }])
+      setInitialSegments(request.segments.map(segment => {
+        const local = toLocalParts(segment.scheduledAt)
+        return {
+          localId: `request-${segment.id}`,
+          date: local.date,
+          time: local.time,
+          pickup: segment.pickup,
+          dropoff: segment.dropoff,
+          passengerKeys: segment.assignments.map(assignment => passengerKeyById.get(assignment.requestPassengerId)).filter(Boolean) as string[],
+          luggage: segment.luggage,
+          vehicleClass: segment.requestedVehicleClass ?? '',
+          category: segment.category ?? '',
+          dispositionHours: segment.dispositionHours === 8 || segment.dispositionHours === 12 ? segment.dispositionHours : '',
+          waitingHours: Number(segment.waitingHours ?? 0),
+          notes: segment.notes ?? '',
+        }
+      }))
+      if (request.client) void applyClient(request.client.id, request.client.commercialName ?? request.client.name)
     }).catch((e: Error) => setError(e.message))
     return () => { cancelled = true }
   }, [requestId])
@@ -528,10 +547,16 @@ export default function NuevaReservacion() {
                 </>
               )}
               <div>
-                <label className={labelClass} htmlFor="reservation-channel">Canal</label>
-                <select id="reservation-channel" className={inputClass} value={channel} onChange={e => setChannel(e.target.value)}>
-                  {CHANNELS.map(c => <option key={c} value={c}>{CHANNEL_LABELS[c] ?? c}</option>)}
-                </select>
+                <label className={labelClass} htmlFor="reservation-channel">{requestId ? 'Origen digital' : 'Canal de captura'}</label>
+                {requestId ? (
+                  <div id="reservation-channel" className={`${inputClass} bg-slate-50 font-semibold`}>
+                    {sourceOrigin === 'client_portal' ? 'DIVOC-CLIENT' : 'CDIVOC.COM'}
+                  </div>
+                ) : (
+                  <select id="reservation-channel" className={inputClass} value={channel} onChange={e => setChannel(e.target.value)}>
+                    {CHANNELS.map(c => <option key={c} value={c}>{CHANNEL_LABELS[c] ?? c}</option>)}
+                  </select>
+                )}
               </div>
               <div className="col-span-2">
                 <p className={labelClass} id="payment-type-label">Forma de pago</p>

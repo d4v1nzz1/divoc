@@ -118,7 +118,7 @@ export async function listNotifications(filters: NotificationFilters, viewer: No
     prisma.notification.count({
       where: {
         ...audienceWhere(viewer),
-        type: 'public_reservation_request',
+        type: { in: ['public_reservation_request', 'client_service_request'] },
         status: { in: ['pending', 'in_progress'] },
       },
     }),
@@ -149,7 +149,7 @@ export async function claimNotification(id: string, userId: string, ip: string |
       where: { id, status: 'pending', claimedById: null },
       data: { status: 'in_progress', claimedById: userId, claimedAt: now },
     })
-    if (result.count === 1 && candidate.type === 'public_reservation_request' && candidate.reservationRequestId) {
+    if (result.count === 1 && ['public_reservation_request', 'client_service_request'].includes(candidate.type) && candidate.reservationRequestId) {
       await tx.reservationRequest.update({
         where: { id: candidate.reservationRequestId },
         data: { status: 'in_review' },
@@ -200,7 +200,7 @@ export async function releaseNotification(
       data: { status: 'pending', claimedById: null, claimedAt: null },
       select: notificationSelect,
     })
-    if (existing.type === 'public_reservation_request' && existing.reservationRequestId) {
+    if (['public_reservation_request', 'client_service_request'].includes(existing.type) && existing.reservationRequestId) {
       await tx.reservationRequest.update({
         where: { id: existing.reservationRequestId },
         data: { status: 'received' },
@@ -227,7 +227,7 @@ export async function resolveNotification(
   })
   if (!existing) throw Object.assign(new Error('Notification not found'), { statusCode: 404 })
   if (!viewerCanAccess(existing.audience, viewer)) throw Object.assign(new Error('Forbidden'), { statusCode: 403 })
-  if (existing.type === 'public_reservation_request') {
+  if (['public_reservation_request', 'client_service_request'].includes(existing.type)) {
     throw Object.assign(new Error('La solicitud permanecerá abierta hasta diseñar la reservación'), { statusCode: 409 })
   }
   if (existing.status === 'resolved') {

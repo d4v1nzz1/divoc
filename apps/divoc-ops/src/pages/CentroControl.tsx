@@ -306,9 +306,9 @@ function AlertsPanel({ summary, onChanged }: { summary: TodaySummary; onChanged:
       </div>
       <div className="p-3 space-y-2">
         {reservationRequestOpenCount > 0 && (
-          <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">
-            {reservationRequestOpenCount} nueva{reservationRequestOpenCount === 1 ? '' : 's'} solicitud{reservationRequestOpenCount === 1 ? '' : 'es'} de reservación por confirmar
-          </div>
+          <a href="/solicitudes" className="block rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100">
+            {reservationRequestOpenCount} solicitud{reservationRequestOpenCount === 1 ? '' : 'es'} SOL pendiente{reservationRequestOpenCount === 1 ? '' : 's'} de revisión · abrir Solicitudes
+          </a>
         )}
         {adding && (
           <div className="mb-2 space-y-2 rounded-lg border border-slate-100 p-2.5">

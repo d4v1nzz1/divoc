@@ -5,6 +5,7 @@ import {
   LogOut, Plus, BarChart2, Wrench, UserRound, ShieldCheck, Gauge, Calculator,
   PanelLeftClose, PanelLeftOpen,
   UserRoundCog,
+  ClipboardList,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { fmt } from '@/lib/format'
@@ -23,6 +24,7 @@ function loadCollapsed(): boolean {
 const NAV = [
   { to: '/',              label: 'Dashboard',      icon: LayoutDashboard },
   { to: '/centro-control', label: 'Centro de Control', icon: Gauge },
+  { to: '/solicitudes',   label: 'Solicitudes',     icon: ClipboardList },
   { to: '/reservaciones', label: 'Reservaciones',  icon: CalendarCheck },
   { to: '/operaciones',   label: 'Operaciones',    icon: Radio, live: true },
   { to: '/flotilla',      label: 'Flotilla',       icon: Car },

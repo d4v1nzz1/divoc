@@ -138,7 +138,11 @@ describe('passengers.service', () => {
 
     expect(prisma.reservation.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { passengerId: passenger.id },
+        where: {
+          passengerId: passenger.id,
+          requestDraft: false,
+          archivedAt: null,
+        },
         orderBy: { scheduledAt: 'desc' },
       }),
     )

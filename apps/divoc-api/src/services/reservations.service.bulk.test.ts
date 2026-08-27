@@ -152,7 +152,7 @@ describe('reservations.service — createReservationsBulk', () => {
     expect(new Set(folios).size).toBe(3)
   })
 
-  it('creates one itinerary-level notification for a client request and emits it after commit', async () => {
+  it('does not create a digital SOL notification from the manual bulk reservation flow', async () => {
     const items = [
       segment({ clientId: 'client-1', pickup: 'A', dropoff: 'B' }),
       segment({ clientId: 'client-1', pickup: 'B', dropoff: 'C' }),
@@ -160,34 +160,11 @@ describe('reservations.service — createReservationsBulk', () => {
 
     await createReservationsBulk(payload(items) as never, 'client-user', null, 'client')
 
-    expect(prisma.notification.create).toHaveBeenCalledTimes(1)
-    expect(prisma.notification.create).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({
-        type: 'client_service_request',
-        reservationId: 'res-1',
-        clientId: 'client-1',
-        dedupeKey: 'client-service-request:itin-mock',
-        data: expect.objectContaining({
-          itineraryId: 'itin-mock',
-          itineraryFolio: 'ITN-MOCK',
-          segmentCount: 2,
-        }),
-      }),
+    expect(prisma.notification.create).not.toHaveBeenCalled()
+    expect(prisma.reservation.create).toHaveBeenCalledTimes(2)
+    expect(emitToOps).toHaveBeenCalledWith('reservation:created', expect.objectContaining({
+      folio: expect.stringMatching(/^RSV-/),
     }))
-    expect(emitToOps).toHaveBeenCalledWith('notification:created', expect.objectContaining({
-      id: 'notification-1',
-    }))
-  })
-
-  it('does not emit a client notification when its transaction rolls back', async () => {
-    vi.mocked(prisma.notification.create).mockRejectedValueOnce(new Error('notification insert failed'))
-
-    await expect(createReservationsBulk(payload([
-      segment({ clientId: 'client-1' }),
-    ]) as never, 'client-user', null, 'client')).rejects.toThrow('notification insert failed')
-
-    expect(emitToOps).not.toHaveBeenCalled()
-    expect(emitDashboardUpdate).not.toHaveBeenCalled()
   })
 
   it('assigns consecutive six-digit sequence numbers to a batch', async () => {
@@ -200,7 +177,7 @@ describe('reservations.service — createReservationsBulk', () => {
       ([arg]) => (arg as { data: { folio: string } }).data.folio,
     )
     expect(folios.map(folio => folio.slice(-6))).toEqual(['000041', '000042', '000043'])
-    expect(folios.every(folio => /^SOL-\d{6}-\d{6}$/.test(folio))).toBe(true)
+    expect(folios.every(folio => /^RSV-\d{6}-\d{6}$/.test(folio))).toBe(true)
   })
 
   it('rejects the whole batch when a passengerId does not exist, without creating anything', async () => {

@@ -35,8 +35,8 @@ export function NotificationCard({ notification }: { notification: OpsNotificati
   const [rejecting, setRejecting] = useState(false)
   const [rejectionReason, setRejectionReason] = useState('')
   const isMine = notification.claimedBy?.id === user?.id
-  const isReservationsOperator = user?.role === 'admin'
-    || user?.email.toLowerCase() === 'reservaciones@cdivoc.com'
+  const isReservationsOperator = user?.capabilities?.canAcceptQuotesManually
+    ?? (user?.role === 'admin' || user?.email.toLowerCase() === 'reservaciones@cdivoc.com')
   const canManage = isReservationsOperator && (isMine || user?.role === 'admin')
   const isChange = notification.type === 'passenger_change_request'
   const isClientRequest = notification.type === 'client_service_request'
@@ -44,7 +44,7 @@ export function NotificationCard({ notification }: { notification: OpsNotificati
   const isReservationEmailFailure = notification.type === 'reservation_email_failed'
   const isPublicRequest = notification.type === 'public_reservation_request'
   const isRequestEmailFailure = notification.type === 'reservation_request_email_failed'
-  const isRequestRelated = isPublicRequest || isRequestEmailFailure
+  const isRequestRelated = isPublicRequest || isClientRequest || isRequestEmailFailure
 
   async function run(action: () => Promise<void>) {
     setBusy(true)
@@ -115,7 +115,7 @@ export function NotificationCard({ notification }: { notification: OpsNotificati
         </div>
       )}
 
-      {isClientRequest && (
+      {isClientRequest && !notification.reservationRequest && (
         <div className="mt-3 grid grid-cols-2 gap-2 rounded-lg bg-white/80 p-3 text-xs">
           <div><span className="text-content-secondary">Servicio</span><p className="font-semibold">{String(notification.data?.itineraryFolio ?? '—')}</p></div>
           <div><span className="text-content-secondary">Tramos</span><p className="font-semibold">{String(notification.data?.segmentCount ?? '—')}</p></div>
@@ -218,18 +218,18 @@ export function NotificationCard({ notification }: { notification: OpsNotificati
           )}
           {notification.status === 'in_progress' && canManage && (
             <>
-              {isPublicRequest && notification.reservationRequest && (
+              {(isPublicRequest || isClientRequest) && notification.reservationRequest && (
                 <button disabled={busy} onClick={() => {
                   setDrawerOpen(false)
                   navigate(`/reservaciones/nueva?request=${notification.reservationRequest!.id}`)
                 }} className="rounded-lg bg-divoc-gold px-3 py-1.5 text-xs font-semibold text-divoc-navy disabled:opacity-50">
-                  Diseñar reservación
+                  Diseñar y cotizar
                 </button>
               )}
               <button disabled={busy} onClick={() => run(() => release(notification.id))} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-500 disabled:opacity-50">
                 Liberar
               </button>
-              {isPublicRequest && (
+              {(isPublicRequest || isClientRequest) && (
                 <button disabled={busy} onClick={() => setRejecting(current => !current)} className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 disabled:opacity-50">
                   Rechazar solicitud
                 </button>

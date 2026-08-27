@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify'
 import { loginSchema } from '@divoc/shared-types'
 import * as authService from '../services/auth.service'
 import { isStatusError } from '../lib/errors'
+import { reservationsTeamEmail } from '../services/microsoft-graph-email.service'
 
 const COOKIE_NAME = 'rt'
 const COOKIE_OPTIONS = {
@@ -17,6 +18,16 @@ async function authenticate(request: FastifyRequest, reply: FastifyReply): Promi
     await request.jwtVerify()
   } catch {
     return reply.status(401).send({ error: 'Unauthorized' })
+  }
+}
+
+function withOpsCapabilities<T extends { email: string; role: string }>(user: T) {
+  return {
+    ...user,
+    capabilities: {
+      canAcceptQuotesManually: user.role === 'admin'
+        || user.email.toLowerCase() === reservationsTeamEmail(),
+    },
   }
 }
 
@@ -42,7 +53,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         const accessToken = app.jwt.sign(result.jwtPayload)
 
         reply.setCookie(COOKIE_NAME, result.rawRefreshToken, COOKIE_OPTIONS)
-        return reply.send({ accessToken, user: result.user })
+        return reply.send({ accessToken, user: withOpsCapabilities(result.user) })
       } catch (err) {
         if (err instanceof authService.LoginError) {
           return reply.status(401).send({ error: 'Invalid credentials' })
@@ -96,7 +107,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     async (request, reply) => {
       try {
         const user = await authService.getMe(request.user.sub)
-        return reply.send({ user })
+        return reply.send({ user: withOpsCapabilities(user) })
       } catch {
         return reply.status(401).send({ error: 'Unauthorized' })
       }

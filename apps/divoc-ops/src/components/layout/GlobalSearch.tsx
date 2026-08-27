@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Search, Loader2, X, Ticket, Building2, User, UserCheck, Car } from 'lucide-react'
+import { Search, Loader2, X, Ticket, Building2, User, UserCheck, Car, ClipboardList } from 'lucide-react'
 import { api } from '@/lib/api'
 import type { GlobalSearchResult, GlobalSearchResultType } from '@/types'
 
 const TYPE_LABELS: Record<GlobalSearchResultType, string> = {
+  request: 'Solicitudes',
   reservation: 'Reservaciones',
   client: 'Clientes',
   passenger: 'Pasajeros',
@@ -14,9 +15,10 @@ const TYPE_LABELS: Record<GlobalSearchResultType, string> = {
 
 // Matches the category order the backend concatenates results in — keep in sync
 // with apps/divoc-api/src/services/search.service.ts so flat keyboard nav lines up.
-const TYPE_ORDER: GlobalSearchResultType[] = ['reservation', 'client', 'passenger', 'driver', 'vehicle']
+const TYPE_ORDER: GlobalSearchResultType[] = ['request', 'reservation', 'client', 'passenger', 'driver', 'vehicle']
 
 const TYPE_ICONS: Record<GlobalSearchResultType, typeof Search> = {
+  request: ClipboardList,
   reservation: Ticket,
   client: Building2,
   passenger: User,

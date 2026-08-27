@@ -87,8 +87,63 @@ async function download(path: string, filename: string) {
   URL.revokeObjectURL(url)
 }
 
+async function publicQuoteRequest<T>(path: string, secret: string, options: RequestInit = {}): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      'x-quote-acceptance-secret': secret,
+      ...options.headers,
+    },
+  })
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({})) as { error?: string }
+    if (res.status === 429) throw new Error('Demasiados intentos. Espere un minuto e intente de nuevo.')
+    throw new Error(body.error ?? 'No fue posible consultar la cotización')
+  }
+  return res.json() as Promise<T>
+}
+
+async function downloadPublicQuote(path: string, secret: string, filename: string) {
+  const res = await fetch(`${BASE}${path}`, { headers: { 'x-quote-acceptance-secret': secret } })
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({})) as { error?: string }
+    throw new Error(body.error ?? 'No se pudo descargar la cotización')
+  }
+  const blob = await res.blob()
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = filename
+  anchor.click()
+  URL.revokeObjectURL(url)
+}
+
 export const api = {
   setToken, clearToken, getToken,
+
+  async getPublicQuoteAcceptance(selector: string, secret: string) {
+    return publicQuoteRequest<{ quote: import('@divoc/shared-types').PublicQuoteAcceptanceView }>(
+      `/public/service-quotes/acceptance/${encodeURIComponent(selector)}`,
+      secret,
+    )
+  },
+
+  async acceptPublicQuote(selector: string, secret: string) {
+    return publicQuoteRequest<{ quote: import('@divoc/shared-types').PublicQuoteAcceptanceView }>(
+      `/public/service-quotes/acceptance/${encodeURIComponent(selector)}/accept`,
+      secret,
+      { method: 'POST', body: JSON.stringify({ consent: true }) },
+    )
+  },
+
+  async downloadPublicQuote(selector: string, secret: string, folio: string) {
+    return downloadPublicQuote(
+      `/public/service-quotes/acceptance/${encodeURIComponent(selector)}/pdf`,
+      secret,
+      `cotizacion-${folio}.pdf`,
+    )
+  },
 
   async login(email: string, password: string) {
     const data = await request<{ accessToken: string; user: { id: string; name: string; email: string; role: string } }>(
@@ -120,6 +175,10 @@ export const api = {
       page: number
       limit: number
     }>(`/client/me/itineraries?page=${page}&limit=${limit}`)
+  },
+
+  async getMyServiceRequests() {
+    return request<{ requests: import('../types').ClientServiceRequest[] }>('/client/me/service-requests')
   },
 
   async getMyItinerary(id: string) {
@@ -178,7 +237,7 @@ export const api = {
     luggage?: number
     notes?: string
   }) {
-    return request<{ reservation: { id: string; folio: string; status: string } }>(
+    return request<{ request: { id: string; folio: string; status: string } }>(
       '/client/me/booking', { method: 'POST', body: JSON.stringify(data) },
     )
   },
@@ -215,8 +274,8 @@ export const api = {
       waitingHours?: number | null
     }[]
   }) {
-    return request<{ reservations: { id: string; folio: string; status: string; scheduledAt: string }[] }>(
-      '/client/me/booking', { method: 'POST', body: JSON.stringify(data) },
+    return request<{ request: { id: string; folio: string; status: string; receivedAt: string } }>(
+      '/client/me/service-requests', { method: 'POST', body: JSON.stringify(data) },
     )
   },
 

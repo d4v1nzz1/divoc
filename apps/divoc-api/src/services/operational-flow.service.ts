@@ -61,6 +61,7 @@ export async function transitionOperationalStatus(options: TransitionOptions) {
     where: { id: options.reservationId },
     select: {
       id: true,
+      requestDraft: true,
       folio: true,
       status: true,
       operationalStatus: true,
@@ -72,6 +73,7 @@ export async function transitionOperationalStatus(options: TransitionOptions) {
     },
   })
   if (!existing) throw statusError('Reservation not found', 404)
+  if (existing.requestDraft) throw statusError('Una SOL no admite flujo operativo', 409)
   if (options.driverOwnedOnly && (!actor.driverId || existing.driverId !== actor.driverId)) {
     throw statusError('Trip not found or not yours', 404)
   }

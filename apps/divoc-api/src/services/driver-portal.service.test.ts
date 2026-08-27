@@ -77,7 +77,14 @@ describe('driver-portal.service', () => {
     await getMyTrip('user-1', 'res-1')
 
     expect(prisma.reservation.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: 'res-1', driverId: 'driver-1' } }),
+      expect.objectContaining({
+        where: {
+          id: 'res-1',
+          driverId: 'driver-1',
+          requestDraft: false,
+          archivedAt: null,
+        },
+      }),
     )
   })
 

@@ -1,6 +1,14 @@
 import crypto from 'crypto'
 import { prisma, Prisma } from '@divoc/db'
-import type { ManualQuoteAcceptancePayload, RateVehicleClass, ReservationStatus, ServiceQuoteView, TripCategory } from '@divoc/shared-types'
+import type {
+  ManualQuoteAcceptancePayload,
+  PublicQuoteAcceptanceState,
+  PublicQuoteAcceptanceView,
+  RateVehicleClass,
+  ReservationStatus,
+  ServiceQuoteView,
+  TripCategory,
+} from '@divoc/shared-types'
 import { businessDateKey, resolveVehicleClass } from '@divoc/shared-types'
 import { emitDashboardUpdate, emitToOps } from '../realtime/socket'
 import { notificationSelect } from './notifications.service'
@@ -11,6 +19,7 @@ import {
   renderQuoteDocument,
   type QuoteDocumentV1,
 } from './quote-document-renderer'
+import { convertApprovedRequestToReservations } from './reservations.service'
 
 const EXCLUDED_STATUSES = ['cancelled', 'no_show', 'merged'] as const
 const DEFAULT_EMAIL_FROM = 'divocte@outlook.com'
@@ -37,6 +46,7 @@ const quoteSelect = {
   acceptanceSource: true,
   acceptanceChannel: true,
   acceptanceNote: true,
+  acceptanceRecipient: true,
   cancelledAt: true,
   cancellationReason: true,
   lines: {
@@ -69,6 +79,9 @@ const quoteSelect = {
       sentAt: true,
       sentBy: { select: { name: true } },
       createdAt: true,
+      acceptanceTokenExpiresAt: true,
+      acceptanceTokenUsedAt: true,
+      acceptanceTokenRevokedAt: true,
     },
   },
 } as const
@@ -95,6 +108,7 @@ export function serializeServiceQuote(quote: QuoteRow): ServiceQuoteView {
     acceptanceSource: quote.acceptanceSource,
     acceptanceChannel: quote.acceptanceChannel,
     acceptanceNote: quote.acceptanceNote,
+    acceptanceRecipient: quote.acceptanceRecipient,
     cancelledAt: quote.cancelledAt?.toISOString() ?? null,
     cancellationReason: quote.cancellationReason,
     lines: quote.lines.map(line => ({
@@ -122,12 +136,16 @@ export function serializeServiceQuote(quote: QuoteRow): ServiceQuoteView {
       sentAt: delivery.sentAt?.toISOString() ?? null,
       sentByName: delivery.sentBy?.name ?? null,
       createdAt: delivery.createdAt.toISOString(),
+      acceptanceLinkExpiresAt: delivery.acceptanceTokenExpiresAt?.toISOString() ?? null,
+      acceptanceLinkUsedAt: delivery.acceptanceTokenUsedAt?.toISOString() ?? null,
+      acceptanceLinkRevokedAt: delivery.acceptanceTokenRevokedAt?.toISOString() ?? null,
     })),
   }
 }
 
 type DraftLine = {
   reservationId: string
+  requestSegmentId: string | null
   sequence: number
   reservationFolio: string
   scheduledAt: Date
@@ -142,10 +160,26 @@ type DraftLine = {
   budgetAmount: Prisma.Decimal
   waitingHours: Prisma.Decimal | null
   pricingSnapshot: Prisma.JsonValue
+  stops: Array<{
+    sequence: number
+    address: string
+    lat: Prisma.Decimal | null
+    lng: Prisma.Decimal | null
+    placeId: string | null
+    countryCode: string | null
+    plannedAt: Date
+  }>
+  passengerAssignments: Array<{
+    itineraryPassenger: { sequence: number; name: string; phone: string | null; email: string | null }
+    pickupStop: { sequence: number } | null
+    dropoffStop: { sequence: number } | null
+  }>
 }
 
-async function buildDraft(itineraryId: string) {
-  const itinerary = await prisma.itinerary.findUnique({
+type QuoteDraftDb = Pick<Prisma.TransactionClient, 'itinerary'>
+
+async function buildDraft(itineraryId: string, db: QuoteDraftDb = prisma) {
+  const itinerary = await db.itinerary.findUnique({
     where: { id: itineraryId },
     select: {
       id: true,
@@ -187,6 +221,23 @@ async function buildDraft(itineraryId: string) {
           waitingHours: true,
           pricingSnapshot: true,
           requestedVehicleClass: true,
+          sourceRequest: { select: { folio: true } },
+          requestSegment: { select: { id: true, sequence: true } },
+          stops: {
+            orderBy: { sequence: 'asc' },
+            select: {
+              sequence: true, address: true, lat: true, lng: true, placeId: true,
+              countryCode: true, plannedAt: true,
+            },
+          },
+          passengerAssignments: {
+            orderBy: { itineraryPassenger: { sequence: 'asc' } },
+            select: {
+              itineraryPassenger: { select: { sequence: true, name: true, phone: true, email: true } },
+              pickupStop: { select: { sequence: true } },
+              dropoffStop: { select: { sequence: true } },
+            },
+          },
           clientId: true,
           client: {
             select: {
@@ -228,8 +279,11 @@ async function buildDraft(itineraryId: string) {
 
   const lines: DraftLine[] = active.map(row => ({
     reservationId: row.id,
+    requestSegmentId: row.requestSegment?.id ?? null,
     sequence: row.itinerarySequence,
-    reservationFolio: row.folio,
+    reservationFolio: row.sourceRequest && row.requestSegment
+      ? `${row.sourceRequest.folio}/T${String(row.requestSegment.sequence).padStart(2, '0')}`
+      : row.folio,
     scheduledAt: row.scheduledAt,
     passengerName: row.passengerName,
     pickup: row.pickup,
@@ -242,6 +296,8 @@ async function buildDraft(itineraryId: string) {
     budgetAmount: row.budgetAmount!,
     waitingHours: row.waitingHours,
     pricingSnapshot: row.pricingSnapshot,
+    stops: row.stops ?? [],
+    passengerAssignments: row.passengerAssignments ?? [],
   }))
   const budgetTotal = lines.reduce((sum, line) => sum.add(line.budgetAmount), new Prisma.Decimal(0))
   const termsTemplate = await getQuoteTermsForSnapshot()
@@ -253,6 +309,67 @@ async function buildDraft(itineraryId: string) {
     budgetTotal,
     lines,
   }
+}
+
+type FingerprintLine = {
+  sequence: number
+  reservationFolio: string
+  scheduledAt: Date | string
+  passengerName: string
+  pickup: string
+  dropoff: string
+  category: TripCategory | null
+  passengers: number
+  vehicleClass: RateVehicleClass | null
+  vehiclePlate: string | null
+  terminalStatus: ReservationStatus
+  budgetAmount: Prisma.Decimal | string
+  stops?: DraftLine['stops']
+  passengerAssignments?: DraftLine['passengerAssignments']
+}
+
+function fingerprintDesign(
+  lines: FingerprintLine[],
+  budgetTotal: Prisma.Decimal | string,
+  includeDetails = true,
+): string {
+  const normalized = {
+    budgetTotal: new Prisma.Decimal(budgetTotal).toFixed(2),
+    lines: lines.map(line => ({
+      sequence: line.sequence,
+      reservationFolio: line.reservationFolio,
+      scheduledAt: line.scheduledAt instanceof Date ? line.scheduledAt.toISOString() : line.scheduledAt,
+      passengerName: line.passengerName,
+      pickup: line.pickup,
+      dropoff: line.dropoff,
+      category: line.category,
+      passengers: line.passengers,
+      vehicleClass: line.vehicleClass,
+      vehiclePlate: line.vehiclePlate,
+      terminalStatus: line.terminalStatus,
+      budgetAmount: new Prisma.Decimal(line.budgetAmount).toFixed(2),
+      ...(includeDetails ? {
+        stops: (line.stops ?? []).map(stop => ({
+          sequence: stop.sequence,
+          address: stop.address,
+          lat: stop.lat?.toString() ?? null,
+          lng: stop.lng?.toString() ?? null,
+          placeId: stop.placeId,
+          countryCode: stop.countryCode,
+          plannedAt: stop.plannedAt.toISOString(),
+        })),
+        passengerAssignments: (line.passengerAssignments ?? []).map(assignment => ({
+          sequence: assignment.itineraryPassenger.sequence,
+          name: assignment.itineraryPassenger.name,
+          phone: assignment.itineraryPassenger.phone,
+          email: assignment.itineraryPassenger.email,
+          pickupStopSequence: assignment.pickupStop?.sequence ?? null,
+          dropoffStopSequence: assignment.dropoffStop?.sequence ?? null,
+        })),
+      } : {}),
+    })),
+  }
+  return crypto.createHash('sha256').update(JSON.stringify(normalized)).digest('hex')
 }
 
 export async function previewServiceQuote(itineraryId: string) {
@@ -429,8 +546,11 @@ export async function publishServiceQuote(
   const previous = await prisma.serviceQuote.findFirst({
     where: { itineraryId },
     orderBy: { version: 'desc' },
-    select: { version: true },
+    select: { version: true, status: true },
   })
+  if (previous?.status === 'accepted') {
+    throw Object.assign(new Error('La cotización ya fue aceptada; no se puede publicar otra versión'), { statusCode: 409 })
+  }
   const version = (previous?.version ?? 0) + 1
   const quoteId = crypto.randomUUID()
   const folio = generateQuoteFolio(version)
@@ -446,7 +566,17 @@ export async function publishServiceQuote(
   })
   const publishedPdf = await renderQuoteDocument(snapshot)
   const publishedPdfSha256 = pdfHash(publishedPdf)
+  const designFingerprint = fingerprintDesign(draft.lines, draft.budgetTotal)
   const quote = await prisma.$transaction(async tx => {
+    await tx.quoteDelivery.updateMany({
+      where: {
+        quote: { itineraryId },
+        acceptanceTokenHash: { not: null },
+        acceptanceTokenUsedAt: null,
+        acceptanceTokenRevokedAt: null,
+      },
+      data: { acceptanceTokenRevokedAt: publishedAt },
+    })
     const created = await tx.serviceQuote.create({
       data: {
         id: quoteId,
@@ -461,11 +591,13 @@ export async function publishServiceQuote(
         validUntil,
         publishedPdfData: publishedPdf,
         publishedPdfSha256,
+        designFingerprint,
         publishedAt,
         publishedById: userId,
         lines: {
           create: draft.lines.map(line => ({
             reservationId: line.reservationId,
+            requestSegmentId: line.requestSegmentId,
             sequence: line.sequence,
             reservationFolio: line.reservationFolio,
             scheduledAt: line.scheduledAt,
@@ -508,6 +640,10 @@ export async function publishServiceQuote(
         } satisfies Prisma.InputJsonObject,
       },
     })
+    await tx.reservationRequest.updateMany({
+      where: { itineraryId, status: { in: ['in_design', 'quote_sent'] } },
+      data: { status: 'quote_sent' },
+    })
     return created
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
   return serializeServiceQuote(quote)
@@ -537,6 +673,8 @@ export async function getServiceQuotePdf(quoteId: string): Promise<{ filename: s
       snapshot: true,
       acceptedAt: true,
       acceptedBy: { select: { name: true } },
+      acceptanceRecipient: true,
+      acceptanceChannel: true,
       publishedPdfData: true,
       publishedPdfSha256: true,
       acceptedPdfData: true,
@@ -545,7 +683,7 @@ export async function getServiceQuotePdf(quoteId: string): Promise<{ filename: s
   })
   if (!quote) throw Object.assign(new Error('Cotización no encontrada'), { statusCode: 404 })
 
-  const acceptedArtifact = Boolean(quote.acceptedAt && quote.acceptedBy)
+  const acceptedArtifact = Boolean(quote.acceptedAt)
   const storedData = acceptedArtifact ? quote.acceptedPdfData : quote.publishedPdfData
   const storedHash = acceptedArtifact ? quote.acceptedPdfSha256 : quote.publishedPdfSha256
   if (storedData && storedHash) {
@@ -557,8 +695,8 @@ export async function getServiceQuotePdf(quoteId: string): Promise<{ filename: s
     document.quote.status = 'accepted'
     document.acceptance = {
       acceptedAt: quote.acceptedAt!.toISOString(),
-      acceptedByName: quote.acceptedBy!.name,
-      channel: 'Portal DIVOC',
+      acceptedByName: quote.acceptedBy?.name ?? quote.acceptanceRecipient ?? 'Cliente autorizado',
+      channel: quote.acceptanceChannel ?? 'DIVOC',
     }
   }
   const pdf = await renderQuoteDocument(document)
@@ -574,6 +712,18 @@ export async function getServiceQuotePdf(quoteId: string): Promise<{ filename: s
 
 export async function currentQuoteHasUnpublishedChanges(itineraryId: string, quote: ServiceQuoteView | null): Promise<boolean> {
   if (!quote || quote.status === 'cancelled') return false
+  const stored = await prisma.serviceQuote.findUnique({
+    where: { id: quote.id },
+    select: { designFingerprint: true },
+  })
+  if (stored?.designFingerprint) {
+    try {
+      const draft = await buildDraft(itineraryId)
+      return fingerprintDesign(draft.lines, draft.budgetTotal) !== stored.designFingerprint
+    } catch {
+      return true
+    }
+  }
   let preview: Awaited<ReturnType<typeof previewServiceQuote>>
   try {
     preview = await previewServiceQuote(itineraryId)
@@ -599,12 +749,236 @@ export async function currentQuoteHasUnpublishedChanges(itineraryId: string, quo
     || Number(preview.budgetTotal).toFixed(2) !== Number(quote.budgetTotal).toFixed(2)
 }
 
+const acceptanceQuoteSelect = {
+  id: true,
+  folio: true,
+  status: true,
+  itineraryId: true,
+  itinerary: { select: { folio: true, customerName: true } },
+  clientId: true,
+  currency: true,
+  budgetTotal: true,
+  version: true,
+  publishedAt: true,
+  validUntil: true,
+  snapshot: true,
+  designFingerprint: true,
+  lines: {
+    orderBy: { sequence: 'asc' as const },
+    select: {
+      reservationId: true,
+      sequence: true,
+      reservationFolio: true,
+      scheduledAt: true,
+      passengerName: true,
+      pickup: true,
+      dropoff: true,
+      category: true,
+      passengers: true,
+      vehicleClass: true,
+      vehiclePlate: true,
+      terminalStatus: true,
+      budgetAmount: true,
+    },
+  },
+} as const
+
+type AcceptanceCommand = {
+  quoteId: string
+  acceptedAt: Date
+  acceptedByName: string
+  actorUserId: string | null
+  expectedClientId?: string
+  source: 'client_portal' | 'email_link' | 'ops_manual'
+  channel: string
+  note?: string | null
+  recipient?: string | null
+  deliveryId?: string
+  tokenHash?: string
+  ip: string | null
+}
+
+function validateAcceptanceTime(publishedAt: Date, acceptedAt: Date): void {
+  if (!Number.isFinite(acceptedAt.getTime()) || acceptedAt < publishedAt || acceptedAt.getTime() > Date.now() + 60_000) {
+    throw Object.assign(new Error('La fecha de aceptación debe estar entre la publicación y el momento actual'), { statusCode: 422 })
+  }
+}
+
+async function acceptPublishedQuote(command: AcceptanceCommand): Promise<ServiceQuoteView> {
+  const preliminary = await prisma.serviceQuote.findFirst({
+    where: {
+      id: command.quoteId,
+      ...(command.expectedClientId ? { clientId: command.expectedClientId } : {}),
+    },
+    select: acceptanceQuoteSelect,
+  })
+  if (!preliminary) throw Object.assign(new Error('Cotización no encontrada'), { statusCode: 404 })
+  validateAcceptanceTime(preliminary.publishedAt, command.acceptedAt)
+
+  const acceptedDocument = structuredClone(quoteDocumentFromJson(preliminary.snapshot))
+  acceptedDocument.quote.status = 'accepted'
+  acceptedDocument.acceptance = {
+    acceptedAt: command.acceptedAt.toISOString(),
+    acceptedByName: command.acceptedByName,
+    channel: command.channel,
+  }
+  const acceptedPdf = await renderQuoteDocument(acceptedDocument)
+  const acceptedPdfSha256 = pdfHash(acceptedPdf)
+
+  const result = await prisma.$transaction(async tx => {
+    const existing = await tx.serviceQuote.findFirst({
+      where: {
+        id: command.quoteId,
+        ...(command.expectedClientId ? { clientId: command.expectedClientId } : {}),
+      },
+      select: acceptanceQuoteSelect,
+    })
+    if (!existing) throw Object.assign(new Error('Cotización no encontrada'), { statusCode: 404 })
+    if (existing.status === 'cancelled') throw Object.assign(new Error('La cotización está cancelada'), { statusCode: 409 })
+    if (existing.status === 'accepted') throw Object.assign(new Error('La cotización ya fue aceptada'), { statusCode: 409 })
+    if (existing.validUntil.getTime() <= Date.now()) throw Object.assign(new Error('La cotización venció; publique una nueva versión'), { statusCode: 409 })
+    const superseding = await tx.serviceQuote.findFirst({
+      where: { itineraryId: existing.itineraryId, version: { gt: existing.version }, status: { not: 'cancelled' } },
+      select: { id: true },
+    })
+    if (superseding) throw Object.assign(new Error('La cotización fue reemplazada por una versión posterior'), { statusCode: 409 })
+
+    const currentDraft = await buildDraft(existing.itineraryId, tx)
+    const currentFingerprint = fingerprintDesign(
+      currentDraft.lines,
+      currentDraft.budgetTotal,
+      existing.designFingerprint != null,
+    )
+    const publishedFingerprint = existing.designFingerprint
+      ?? fingerprintDesign(existing.lines, existing.budgetTotal, false)
+    if (currentFingerprint !== publishedFingerprint) {
+      throw Object.assign(new Error('El diseño cambió después de publicar; publique una nueva versión antes de aceptar'), { statusCode: 409 })
+    }
+
+    if (command.deliveryId && command.tokenHash) {
+      const tokenClaim = await tx.quoteDelivery.updateMany({
+        where: {
+          id: command.deliveryId,
+          quoteId: existing.id,
+          status: 'sent',
+          acceptanceTokenHash: command.tokenHash,
+          acceptanceTokenUsedAt: null,
+          acceptanceTokenRevokedAt: null,
+          acceptanceTokenExpiresAt: { gt: new Date() },
+        },
+        data: { acceptanceTokenUsedAt: command.acceptedAt },
+      })
+      if (tokenClaim.count !== 1) {
+        throw Object.assign(new Error('El enlace de aceptación ya no está disponible'), { statusCode: 409 })
+      }
+    }
+
+    const claimed = await tx.serviceQuote.updateMany({
+      where: { id: existing.id, status: 'published', acceptedAt: null },
+      data: {
+        status: 'accepted',
+        acceptedAt: command.acceptedAt,
+        acceptedById: command.actorUserId,
+        acceptanceSource: command.source,
+        acceptanceChannel: command.channel,
+        acceptanceNote: command.note,
+        acceptanceRecipient: command.recipient,
+        acceptedPdfData: acceptedPdf,
+        acceptedPdfSha256,
+      },
+    })
+    if (claimed.count !== 1) throw Object.assign(new Error('La cotización ya no está disponible para aceptación'), { statusCode: 409 })
+
+    await tx.quoteDelivery.updateMany({
+      where: {
+        quoteId: existing.id,
+        acceptanceTokenHash: { not: null },
+        acceptanceTokenUsedAt: null,
+        acceptanceTokenRevokedAt: null,
+      },
+      data: { acceptanceTokenRevokedAt: command.acceptedAt },
+    })
+    await tx.itinerary.update({ where: { id: existing.itineraryId }, data: { designStatus: 'quote_approved' } })
+    await tx.reservationRequest.updateMany({
+      where: { itineraryId: existing.itineraryId, status: { in: ['in_design', 'quote_sent'] } },
+      data: { status: 'quote_approved' },
+    })
+    const convertedReservations = await convertApprovedRequestToReservations(
+      tx, existing.itineraryId, command.actorUserId, command.ip, command.acceptedAt,
+    )
+    await tx.auditLog.create({
+      data: {
+        action: 'UPDATE',
+        resource: 'service_quote',
+        resourceId: existing.id,
+        userId: command.actorUserId,
+        ip: command.ip ?? undefined,
+        payload: {
+          status: 'accepted',
+          source: command.source,
+          channel: command.channel,
+          note: command.note ?? undefined,
+          recipient: command.recipient ?? undefined,
+          deliveryId: command.deliveryId ?? undefined,
+          acceptedAt: command.acceptedAt.toISOString(),
+          documentSha256: acceptedPdfSha256,
+        } satisfies Prisma.InputJsonObject,
+      },
+    })
+    const notification = await tx.notification.create({
+      data: {
+        type: 'service_quote_accepted', status: 'pending', severity: 'info',
+        title: command.source === 'ops_manual' ? 'Cotización aprobada manualmente' : 'Cotización aceptada',
+        message: `${command.acceptedByName} aceptó ${existing.folio} del servicio ${existing.itinerary.folio}.`,
+        dedupeKey: `service-quote-accepted:${existing.id}`,
+        reservationId: convertedReservations[0]?.id ?? existing.lines[0]?.reservationId ?? null,
+        clientId: existing.clientId,
+        data: {
+          quoteId: existing.id,
+          quoteFolio: existing.folio,
+          quoteVersion: existing.version,
+          itineraryId: existing.itineraryId,
+          itineraryFolio: existing.itinerary.folio,
+          budgetTotal: existing.budgetTotal.toFixed(2),
+          currency: existing.currency,
+          acceptedAt: command.acceptedAt.toISOString(),
+          source: command.source,
+          channel: command.channel,
+        } satisfies Prisma.InputJsonObject,
+      },
+      select: notificationSelect,
+    })
+    const quote = await tx.serviceQuote.findUniqueOrThrow({ where: { id: existing.id }, select: quoteSelect })
+    return { quote, notification, convertedReservations }
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
+
+  for (const reservation of result.convertedReservations) {
+    emitToOps('reservation:created', { ...reservation, status: 'confirmed', source: 'request_conversion' })
+  }
+  emitToOps('notification:created', result.notification)
+  emitDashboardUpdate(`service_quote:accepted:${command.source}`)
+  return serializeServiceQuote(result.quote)
+}
+
 export async function acceptServiceQuoteForClient(
   quoteId: string,
   userId: string,
   clientId: string,
   ip: string | null,
 ): Promise<ServiceQuoteView> {
+  const acceptingActor = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } })
+  return acceptPublishedQuote({
+    quoteId,
+    acceptedAt: new Date(),
+    acceptedByName: acceptingActor?.name ?? 'Cliente autorizado',
+    actorUserId: userId,
+    expectedClientId: clientId,
+    source: 'client_portal',
+    channel: 'portal',
+    ip,
+  })
+
+  /* Legacy implementation retained temporarily below for migration-safe diff review.
   const existing = await prisma.serviceQuote.findFirst({
     where: { id: quoteId, clientId },
     select: {
@@ -664,6 +1038,13 @@ export async function acceptServiceQuoteForClient(
       throw Object.assign(new Error('La cotización ya no está disponible para aceptación'), { statusCode: 409 })
     }
     await tx.itinerary.update({ where: { id: existing.itineraryId }, data: { designStatus: 'quote_approved' } })
+    await tx.reservationRequest.updateMany({
+      where: { itineraryId: existing.itineraryId, status: { in: ['in_design', 'quote_sent'] } },
+      data: { status: 'quote_approved' },
+    })
+    const convertedReservations = await convertApprovedRequestToReservations(
+      tx, existing.itineraryId, userId, ip, acceptedAt,
+    )
     await tx.auditLog.create({
       data: {
         action: 'UPDATE',
@@ -682,7 +1063,7 @@ export async function acceptServiceQuoteForClient(
         title: 'Cotización aceptada',
         message: `El cliente aceptó la cotización ${existing.folio} del servicio ${existing.itinerary.folio}.`,
         dedupeKey: `service-quote-accepted:${quoteId}`,
-        reservationId: existing.lines[0]?.reservationId ?? null,
+        reservationId: convertedReservations[0]?.id ?? existing.lines[0]?.reservationId ?? null,
         clientId: existing.clientId,
         data: {
           quoteId,
@@ -698,11 +1079,15 @@ export async function acceptServiceQuoteForClient(
       select: notificationSelect,
     })
     const quote = await tx.serviceQuote.findUniqueOrThrow({ where: { id: quoteId }, select: quoteSelect })
-    return { quote, notification }
-  })
+    return { quote, notification, convertedReservations }
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
+  for (const reservation of result.convertedReservations) {
+    emitToOps('reservation:created', { ...reservation, status: 'confirmed', source: 'request_conversion' })
+  }
   emitToOps('notification:created', result.notification)
   emitDashboardUpdate('service_quote:accepted')
   return serializeServiceQuote(result.quote)
+  */
 }
 
 export async function acceptServiceQuoteManually(
@@ -711,6 +1096,20 @@ export async function acceptServiceQuoteManually(
   userId: string,
   ip: string | null,
 ): Promise<ServiceQuoteView> {
+  const acceptedAtInput = new Date(data.acceptedAt)
+  const acceptingActor = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } })
+  return acceptPublishedQuote({
+    quoteId,
+    acceptedAt: acceptedAtInput,
+    acceptedByName: acceptingActor?.name ?? 'DIVOC Reservaciones',
+    actorUserId: userId,
+    source: 'ops_manual',
+    channel: data.channel,
+    note: data.note,
+    ip,
+  })
+
+  /* Legacy implementation retained temporarily below for migration-safe diff review.
   const existing = await prisma.serviceQuote.findUnique({
     where: { id: quoteId },
     select: {
@@ -721,7 +1120,6 @@ export async function acceptServiceQuoteManually(
     },
   })
   if (!existing) throw Object.assign(new Error('Cotización no encontrada'), { statusCode: 404 })
-  if (existing.clientId) throw Object.assign(new Error('La aprobación manual solo aplica a público general'), { statusCode: 409 })
   if (existing.status !== 'published') throw Object.assign(new Error('La cotización ya no está disponible para aceptación'), { statusCode: 409 })
   if (existing.validUntil.getTime() <= Date.now()) throw Object.assign(new Error('La cotización venció'), { statusCode: 409 })
   const superseding = await findSupersedingQuote(existing.itineraryId, existing.version)
@@ -749,6 +1147,13 @@ export async function acceptServiceQuoteManually(
     })
     if (claimed.count !== 1) throw Object.assign(new Error('La cotización ya no está disponible para aceptación'), { statusCode: 409 })
     await tx.itinerary.update({ where: { id: existing.itineraryId }, data: { designStatus: 'quote_approved' } })
+    await tx.reservationRequest.updateMany({
+      where: { itineraryId: existing.itineraryId, status: { in: ['in_design', 'quote_sent'] } },
+      data: { status: 'quote_approved' },
+    })
+    const convertedReservations = await convertApprovedRequestToReservations(
+      tx, existing.itineraryId, userId, ip, acceptedAt,
+    )
     await tx.auditLog.create({
       data: {
         action: 'UPDATE', resource: 'service_quote', resourceId: quoteId, userId, ip: ip ?? undefined,
@@ -761,7 +1166,8 @@ export async function acceptServiceQuoteManually(
         title: 'Cotización aprobada manualmente',
         message: `${acceptingUser?.name ?? 'Reservaciones'} registró la aprobación de ${existing.folio} para ${existing.itinerary.customerName ?? 'público general'}.`,
         dedupeKey: `service-quote-accepted:${quoteId}`,
-        reservationId: existing.lines[0]?.reservationId ?? null,
+        reservationId: convertedReservations[0]?.id ?? existing.lines[0]?.reservationId ?? null,
+        clientId: existing.clientId,
         data: {
           quoteId, quoteFolio: existing.folio, quoteVersion: existing.version,
           itineraryId: existing.itineraryId, itineraryFolio: existing.itinerary.folio,
@@ -772,11 +1178,181 @@ export async function acceptServiceQuoteManually(
       select: notificationSelect,
     })
     const quote = await tx.serviceQuote.findUniqueOrThrow({ where: { id: quoteId }, select: quoteSelect })
-    return { quote, notification }
-  })
+    return { quote, notification, convertedReservations }
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
+  for (const reservation of result.convertedReservations) {
+    emitToOps('reservation:created', { ...reservation, status: 'confirmed', source: 'request_conversion' })
+  }
   emitToOps('notification:created', result.notification)
   emitDashboardUpdate('service_quote:accepted_manual')
   return serializeServiceQuote(result.quote)
+  */
+}
+
+function acceptanceTokenHash(selector: string, secret: string): string {
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(selector) || !/^[A-Za-z0-9_-]{32,128}$/.test(secret)) {
+    throw Object.assign(new Error('Enlace de aceptación inválido'), { statusCode: 404 })
+  }
+  return crypto.createHash('sha256').update(`${selector}.${secret}`).digest('hex')
+}
+
+function publicAcceptanceView(
+  delivery: {
+    acceptanceTokenExpiresAt: Date | null
+    acceptanceTokenUsedAt: Date | null
+    acceptanceTokenRevokedAt: Date | null
+    status: 'queued' | 'sent' | 'failed'
+    quote: {
+      folio: string
+      version: number
+      status: 'published' | 'accepted' | 'cancelled'
+      itineraryId: string
+      itinerary: { folio: string; customerName: string | null }
+      client: { name: string } | null
+      currency: string
+      budgetTotal: Prisma.Decimal
+      publishedAt: Date
+      validUntil: Date
+      acceptedAt: Date | null
+      lines: Array<{
+        sequence: number
+        scheduledAt: Date
+        passengerName: string
+        pickup: string
+        dropoff: string
+        passengers: number
+        budgetAmount: Prisma.Decimal
+      }>
+    }
+  },
+  state: PublicQuoteAcceptanceState,
+): PublicQuoteAcceptanceView {
+  return {
+    state,
+    folio: delivery.quote.folio,
+    version: delivery.quote.version,
+    itineraryFolio: delivery.quote.itinerary.folio,
+    customerName: delivery.quote.client?.name ?? delivery.quote.itinerary.customerName ?? 'Cliente',
+    currency: delivery.quote.currency,
+    budgetTotal: delivery.quote.budgetTotal.toFixed(2),
+    publishedAt: delivery.quote.publishedAt.toISOString(),
+    validUntil: delivery.quote.validUntil.toISOString(),
+    acceptedAt: delivery.quote.acceptedAt?.toISOString() ?? null,
+    lines: delivery.quote.lines.map(line => ({
+      sequence: line.sequence,
+      scheduledAt: line.scheduledAt.toISOString(),
+      passengerName: line.passengerName,
+      pickup: line.pickup,
+      dropoff: line.dropoff,
+      passengers: line.passengers,
+      budgetAmount: line.budgetAmount.toFixed(2),
+    })),
+  }
+}
+
+const publicAcceptanceDeliverySelect = {
+  id: true,
+  recipient: true,
+  status: true,
+  acceptanceTokenExpiresAt: true,
+  acceptanceTokenUsedAt: true,
+  acceptanceTokenRevokedAt: true,
+  quote: {
+    select: {
+      id: true,
+      folio: true,
+      version: true,
+      status: true,
+      itineraryId: true,
+      itinerary: { select: { folio: true, customerName: true } },
+      client: { select: { name: true } },
+      currency: true,
+      budgetTotal: true,
+      publishedAt: true,
+      validUntil: true,
+      acceptedAt: true,
+      lines: {
+        orderBy: { sequence: 'asc' as const },
+        select: {
+          sequence: true,
+          scheduledAt: true,
+          passengerName: true,
+          pickup: true,
+          dropoff: true,
+          passengers: true,
+          budgetAmount: true,
+        },
+      },
+    },
+  },
+} as const
+
+async function resolvePublicAcceptance(selector: string, secret: string) {
+  const tokenHash = acceptanceTokenHash(selector, secret)
+  const delivery = await prisma.quoteDelivery.findUnique({
+    where: { acceptanceTokenHash: tokenHash },
+    select: publicAcceptanceDeliverySelect,
+  })
+  if (!delivery) throw Object.assign(new Error('Enlace de aceptación inválido'), { statusCode: 404 })
+
+  let state: PublicQuoteAcceptanceState = 'available'
+  if (delivery.quote.status === 'accepted') state = 'accepted'
+  else if (delivery.acceptanceTokenRevokedAt || delivery.status !== 'sent') state = 'revoked'
+  else if (!delivery.acceptanceTokenExpiresAt
+    || delivery.acceptanceTokenExpiresAt.getTime() <= Date.now()
+    || delivery.quote.validUntil.getTime() <= Date.now()) state = 'expired'
+  else {
+    const superseding = await findSupersedingQuote(delivery.quote.itineraryId, delivery.quote.version)
+    if (superseding) state = 'superseded'
+    else if (delivery.quote.status !== 'published') state = 'revoked'
+  }
+  return { delivery, tokenHash, view: publicAcceptanceView(delivery, state) }
+}
+
+export async function getPublicQuoteAcceptance(selector: string, secret: string): Promise<PublicQuoteAcceptanceView> {
+  return (await resolvePublicAcceptance(selector, secret)).view
+}
+
+export async function getPublicQuoteAcceptancePdf(selector: string, secret: string) {
+  const resolved = await resolvePublicAcceptance(selector, secret)
+  if (resolved.view.state === 'revoked') {
+    throw Object.assign(new Error('El enlace fue revocado'), { statusCode: 409 })
+  }
+  return getServiceQuotePdf(resolved.delivery.quote.id)
+}
+
+export async function acceptServiceQuoteFromEmail(
+  selector: string,
+  secret: string,
+  ip: string | null,
+): Promise<PublicQuoteAcceptanceView> {
+  const resolved = await resolvePublicAcceptance(selector, secret)
+  if (resolved.view.state === 'accepted') return resolved.view
+  if (resolved.view.state === 'expired') throw Object.assign(new Error('La cotización venció; solicita una nueva versión'), { statusCode: 409 })
+  if (resolved.view.state === 'superseded') throw Object.assign(new Error('La cotización fue reemplazada por una versión posterior'), { statusCode: 409 })
+  if (resolved.view.state !== 'available') throw Object.assign(new Error('El enlace ya no está disponible'), { statusCode: 409 })
+
+  try {
+    await acceptPublishedQuote({
+      quoteId: resolved.delivery.quote.id,
+      acceptedAt: new Date(),
+      acceptedByName: 'Cliente mediante enlace seguro',
+      actorUserId: null,
+      source: 'email_link',
+      channel: 'email',
+      recipient: resolved.delivery.recipient,
+      deliveryId: resolved.delivery.id,
+      tokenHash: resolved.tokenHash,
+      ip,
+    })
+  } catch (error) {
+    if ((error as { statusCode?: number }).statusCode === 409) {
+      const current = await resolvePublicAcceptance(selector, secret)
+      if (current.view.state === 'accepted') return current.view
+    }
+    throw error
+  }
+  return (await resolvePublicAcceptance(selector, secret)).view
 }
 
 type ProviderResult = { ok: boolean; error?: string }
@@ -846,6 +1422,7 @@ export async function sendServiceQuoteEmail(
   })
   if (!quote) throw Object.assign(new Error('Cotización no encontrada'), { statusCode: 404 })
   if (quote.status === 'cancelled') throw Object.assign(new Error('La cotización está cancelada'), { statusCode: 409 })
+  if (quote.status === 'accepted') throw Object.assign(new Error('La cotización ya fue aceptada'), { statusCode: 409 })
   if (quote.status === 'published' && quote.validUntil && quote.validUntil.getTime() <= Date.now()) {
     throw Object.assign(new Error('La cotización venció'), { statusCode: 409 })
   }
@@ -856,8 +1433,25 @@ export async function sendServiceQuoteEmail(
   const recipient = recipientOverride ?? quote.client?.apContactEmail ?? quote.client?.email ?? quote.itinerary.customerEmail
   if (!recipient) throw Object.assign(new Error('El cliente no tiene correo configurado'), { statusCode: 422 })
 
+  const selector = crypto.randomBytes(16).toString('base64url')
+  const secret = crypto.randomBytes(32).toString('base64url')
+  const tokenHash = acceptanceTokenHash(selector, secret)
+  const acceptanceBaseUrl = (process.env.QUOTE_ACCEPT_BASE_URL
+    ?? 'https://clientes.cdivoc.com/aceptar-cotizacion').replace(/\/$/, '')
+  // The secret remains in the URL fragment, which browsers never send to
+  // Caddy/API access logs. The API receives it later in a dedicated header.
+  const acceptanceUrl = `${acceptanceBaseUrl}/${selector}#${secret}`
+
   const delivery = await prisma.quoteDelivery.create({
-    data: { quoteId, channel: 'email', status: 'queued', recipient, sentById: userId },
+    data: {
+      quoteId,
+      channel: 'email',
+      status: 'queued',
+      recipient,
+      sentById: userId,
+      acceptanceTokenHash: tokenHash,
+      acceptanceTokenExpiresAt: quote.validUntil,
+    },
     select: { id: true },
   })
 
@@ -867,7 +1461,7 @@ export async function sendServiceQuoteEmail(
   const result = await sendViaProvider({
     to: recipient,
     subject: `Cotización ${quote.folio} - DIVOC`,
-    html: `<p>Hola ${quote.client?.name ?? quote.itinerary.customerName ?? ''},</p><p>Adjuntamos la cotización ${quote.folio} por ${quote.budgetTotal.toFixed(2)} MXN.</p>${quote.client ? '<p>También está disponible en el portal de cliente.</p>' : '<p>Responde a este correo o comunícate con Reservaciones para registrar tu aprobación.</p>'}`,
+    html: `<p>Hola ${quote.client?.name ?? quote.itinerary.customerName ?? ''},</p><p>Adjuntamos la cotización ${quote.folio} por ${quote.budgetTotal.toFixed(2)} MXN.</p><p><a href="${acceptanceUrl}" style="display:inline-block;padding:12px 18px;background:#163B65;color:#fff;text-decoration:none;border-radius:8px;font-weight:600">Revisar y aceptar cotización</a></p><p>El enlace vence el ${quote.validUntil.toISOString()} y requiere una confirmación explícita. Si no puedes abrirlo, copia esta dirección en tu navegador:<br>${acceptanceUrl}</p>`,
     pdf,
     filename: artifact.filename,
   })
@@ -877,7 +1471,12 @@ export async function sendServiceQuoteEmail(
       where: { id: delivery.id },
       data: result.ok
         ? { status: 'sent', sentAt: new Date(), pdfSha256 }
-        : { status: 'failed', error: result.error ?? 'No fue posible enviar la cotización', pdfSha256 },
+        : {
+            status: 'failed',
+            error: result.error ?? 'No fue posible enviar la cotización',
+            pdfSha256,
+            acceptanceTokenRevokedAt: new Date(),
+          },
     })
     await tx.auditLog.create({
       data: {
@@ -890,6 +1489,16 @@ export async function sendServiceQuoteEmail(
       },
     })
     if (result.ok) {
+      await tx.quoteDelivery.updateMany({
+        where: {
+          quoteId,
+          id: { not: delivery.id },
+          acceptanceTokenHash: { not: null },
+          acceptanceTokenUsedAt: null,
+          acceptanceTokenRevokedAt: null,
+        },
+        data: { acceptanceTokenRevokedAt: new Date() },
+      })
       await tx.itinerary.update({ where: { id: quote.itineraryId }, data: { designStatus: 'quote_sent' } })
     }
     return tx.serviceQuote.findUniqueOrThrow({ where: { id: quoteId }, select: quoteSelect })

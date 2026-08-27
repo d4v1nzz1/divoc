@@ -38,6 +38,8 @@ export async function getMyTrips(userId: string) {
 
   const trips = await prisma.reservation.findMany({
     where: {
+      requestDraft: false,
+      archivedAt: null,
       driverId: user.driverId,
       scheduledAt: { gte: startOfDay, lte: sevenDaysOut },
       status: { notIn: ['cancelled', 'no_show', 'merged'] },
@@ -53,7 +55,7 @@ export async function getMyTrip(userId: string, reservationId: string) {
   if (!user?.driverId) return null
 
   const trip = await prisma.reservation.findFirst({
-    where: { id: reservationId, driverId: user.driverId },
+    where: { id: reservationId, driverId: user.driverId, requestDraft: false, archivedAt: null },
     select: DRIVER_TRIP_SELECT,
   })
   return trip ? attachWaitingTimeState(trip) : null

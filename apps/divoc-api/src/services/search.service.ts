@@ -7,9 +7,24 @@ export async function globalSearch(q: string): Promise<GlobalSearchResult[]> {
   const term = q.trim()
   if (!term) return []
 
-  const [reservations, clients, passengers, drivers, vehicles] = await Promise.all([
+  const [requests, reservations, clients, passengers, drivers, vehicles] = await Promise.all([
+    prisma.reservationRequest.findMany({
+      where: {
+        OR: [
+          { folio: { contains: term, mode: 'insensitive' } },
+          { aliases: { some: { folio: { contains: term, mode: 'insensitive' } } } },
+          { passengerName: { contains: term, mode: 'insensitive' } },
+          { passengerEmail: { contains: term, mode: 'insensitive' } },
+        ],
+      },
+      select: { id: true, folio: true, passengerName: true, status: true },
+      orderBy: { receivedAt: 'desc' },
+      take: RESULTS_PER_CATEGORY,
+    }),
     prisma.reservation.findMany({
       where: {
+        requestDraft: false,
+        archivedAt: null,
         OR: [
           { folio: { contains: term, mode: 'insensitive' } },
           { passengerName: { contains: term, mode: 'insensitive' } },
@@ -72,6 +87,13 @@ export async function globalSearch(q: string): Promise<GlobalSearchResult[]> {
   ])
 
   return [
+    ...requests.map((request): GlobalSearchResult => ({
+      type: 'request',
+      id: request.id,
+      title: request.folio,
+      subtitle: `${request.passengerName} · ${request.status}`,
+      route: `/solicitudes?open=${request.id}`,
+    })),
     ...reservations.map((r): GlobalSearchResult => ({
       type: 'reservation',
       id: r.id,

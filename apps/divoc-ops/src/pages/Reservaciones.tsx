@@ -5,6 +5,7 @@ import TopBar from '@/components/layout/TopBar'
 import StatusBadge, { RESERVATION_STATUS_LABELS } from '@/components/ui/StatusBadge'
 import Spinner from '@/components/ui/Spinner'
 import Drawer from '@/components/ui/Drawer'
+import Modal from '@/components/ui/Modal'
 import AuthorizedAmountEditor from '@/components/ui/AuthorizedAmountEditor'
 import ExportButtons from '@/components/ui/ExportButtons'
 import MergeWizard, { type MergeCandidate } from '@/components/reservations/MergeWizard'
@@ -150,7 +151,11 @@ function PassengerLinkSection({ token }: { token: string }) {
 
 // ---------- Tramos tab ----------
 
-function TramosTab({ itinerary, loading, error, currentReservationId, onChanged, vehicles, drivers }: {
+function localDateTimeInput(date = new Date()): string {
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+}
+
+function TramosTab({ itinerary, loading, error, currentReservationId, onChanged, vehicles, drivers, isDigitalRequest = false, onGoToAssignment }: {
   itinerary: ItineraryView | null
   loading: boolean
   error: string
@@ -158,10 +163,13 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
   onChanged: () => Promise<void>
   vehicles: VehicleSummary[]
   drivers: DriverSummary[]
+  isDigitalRequest?: boolean
+  onGoToAssignment: () => void
 }) {
   const fieldId = useId()
   const { user } = useAuth()
-  const canFinalizeDesign = user?.role === 'admin' || user?.email.toLowerCase() === 'reservaciones@cdivoc.com'
+  const canFinalizeDesign = user?.capabilities?.canAcceptQuotesManually
+    ?? (user?.role === 'admin' || user?.email.toLowerCase() === 'reservaciones@cdivoc.com')
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState('')
   const [expandedSegments, setExpandedSegments] = useState<Set<string>>(new Set())
@@ -174,9 +182,20 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
   const [mergeCandidates, setMergeCandidates] = useState<MergeCandidate[]>([])
   const [mergeOpen, setMergeOpen] = useState(false)
   const [mergeTargetSegmentId, setMergeTargetSegmentId] = useState<string | null>(null)
+  const [emailModalOpen, setEmailModalOpen] = useState(false)
+  const [emailWillPublish, setEmailWillPublish] = useState(false)
+  const [emailRecipient, setEmailRecipient] = useState('')
+  const [manualModalOpen, setManualModalOpen] = useState(false)
+  const [manualChannel, setManualChannel] = useState<'email' | 'phone' | 'whatsapp' | 'in_person' | 'other'>('email')
+  const [manualAcceptedAt, setManualAcceptedAt] = useState(localDateTimeInput())
+  const [manualNote, setManualNote] = useState('')
   if (loading) return <Spinner className="py-12" />
   if (error) return <p className="text-red-500 text-sm">{error}</p>
   if (!itinerary) return null
+  const quote = itinerary.quote
+  const latestDelivery = quote?.deliveries[0] ?? null
+  const quoteExpired = quote ? new Date(quote.validUntil).getTime() < Date.now() : false
+  const canManageAssignments = canManageOperationalAssignments(user)
 
   async function issueNote() {
     if (!window.confirm('¿Emitir la Nota con este desglose? Después de emitirla solo podrá cancelarse y reemitirse.')) return
@@ -205,15 +224,26 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
     }
   }
 
-  async function finalizeAndSendQuote() {
-    const message = itinerary!.quote
-      ? '¿Publicar una nueva versión y enviarla al correo revisado del cliente?'
-      : '¿Finalizar, publicar y enviar la cotización al cliente?'
-    if (!window.confirm(message)) return
+  function openEmailModal(willPublish: boolean) {
+    setEmailWillPublish(willPublish)
+    setEmailRecipient(itinerary!.customer.email ?? '')
+    setActionError('')
+    setEmailModalOpen(true)
+  }
+
+  async function publishOrSendQuote() {
+    const recipient = emailRecipient.trim()
+    if (!recipient) {
+      setActionError('Capture el correo al que se enviará la cotización.')
+      return
+    }
     setBusy(true); setActionError('')
     try {
-      const { quote } = await api.reservations.publishQuote(itinerary!.id)
-      await api.reservations.sendQuoteEmail(quote.id, itinerary!.customer.email ?? undefined)
+      const quoteId = emailWillPublish
+        ? (await api.reservations.publishQuote(itinerary!.id)).quote.id
+        : itinerary!.quote!.id
+      await api.reservations.sendQuoteEmail(quoteId, recipient)
+      setEmailModalOpen(false)
       await onChanged()
     } catch (e) {
       setActionError((e as Error).message)
@@ -223,18 +253,21 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
     }
   }
 
-  async function acceptQuoteManually() {
+  async function submitManualAcceptance() {
     if (!itinerary!.quote) return
-    const channel = window.prompt('Canal de aprobación: email, phone, whatsapp, in_person u other:')?.trim()
-    if (!channel || !['email', 'phone', 'whatsapp', 'in_person', 'other'].includes(channel)) {
-      setActionError('Seleccione un canal válido: email, phone, whatsapp, in_person u other.')
+    if (manualNote.trim().length < 3) {
+      setActionError('La nota de evidencia debe tener al menos 3 caracteres.')
       return
     }
-    const note = window.prompt('Nota o referencia de la evidencia de aprobación:')?.trim()
-    if (!note || note.length < 3) return
     setBusy(true); setActionError('')
     try {
-      await api.reservations.acceptQuoteManually(itinerary!.quote.id, channel, note)
+      await api.reservations.acceptQuoteManually(
+        itinerary!.quote.id,
+        manualChannel,
+        manualNote.trim(),
+        new Date(manualAcceptedAt).toISOString(),
+      )
+      setManualModalOpen(false)
       await onChanged()
     } catch (e) { setActionError((e as Error).message) } finally { setBusy(false) }
   }
@@ -246,21 +279,6 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
       await api.reservations.confirmItinerary(itinerary!.id)
       await onChanged()
     } catch (e) { setActionError((e as Error).message) } finally { setBusy(false) }
-  }
-
-  async function sendQuoteEmail() {
-    if (!itinerary!.quote) return
-    const recipient = window.prompt('Correo destino (dejar vacío para usar el contacto del cliente):')?.trim()
-    setBusy(true); setActionError('')
-    try {
-      await api.reservations.sendQuoteEmail(itinerary!.quote.id, recipient || undefined)
-      await onChanged()
-    } catch (e) {
-      setActionError((e as Error).message)
-      await onChanged()
-    } finally {
-      setBusy(false)
-    }
   }
 
   function beginManifestEdit() {
@@ -570,25 +588,42 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
         noteBlockReason={itinerary.note?.status === 'issued' ? null : itinerary.noteBlockReason}
         quoteActions={(
           <div className="flex flex-wrap gap-2">
-            <ActionButton onClick={finalizeAndSendQuote} disabled={busy}>
-              {itinerary.quote ? 'Publicar y enviar nueva versión' : 'Finalizar y enviar cotización'}
-            </ActionButton>
-            {itinerary.quote && (
+            {!quote && (
+              <ActionButton onClick={() => openEmailModal(true)} disabled={busy}>
+                Publicar y enviar cotización
+              </ActionButton>
+            )}
+            {quote && quote.status !== 'accepted' && (itinerary.quoteHasUnpublishedChanges || quoteExpired) && (
+              <ActionButton onClick={() => openEmailModal(true)} disabled={busy}>
+                {quoteExpired ? 'Publicar nueva versión y enviar' : 'Publicar cambios como nueva versión y enviar'}
+              </ActionButton>
+            )}
+            {quote && quote.status !== 'accepted' && !itinerary.quoteHasUnpublishedChanges && !quoteExpired && (
               <>
-                <button onClick={sendQuoteEmail} disabled={busy}
+                <button onClick={() => openEmailModal(false)} disabled={busy}
                   className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-white px-4 py-2 text-sm font-semibold text-blue-700 disabled:opacity-40">
-                  <Mail className="h-4 w-4" /> Enviar email
+                  <Mail className="h-4 w-4" /> {latestDelivery?.status === 'failed' ? 'Reintentar envío' : latestDelivery?.status === 'sent' ? 'Reenviar al cliente' : 'Enviar al cliente'}
                 </button>
                 <PdfButton variant="light" onClick={() => api.reservations.downloadQuotePdf(itinerary.quote!.id, itinerary.quote!.folio)}>
                   Descargar PDF
                 </PdfButton>
-                {canFinalizeDesign && !itinerary.customer.clientId && itinerary.quote.status !== 'accepted' && (
-                  <ActionButton onClick={acceptQuoteManually} disabled={busy}>Registrar aprobación</ActionButton>
+                {canFinalizeDesign && !quoteExpired && (
+                  <ActionButton onClick={() => {
+                    setManualAcceptedAt(localDateTimeInput())
+                    setManualNote('')
+                    setActionError('')
+                    setManualModalOpen(true)
+                  }} disabled={busy}>Registrar aceptación manual</ActionButton>
                 )}
               </>
             )}
-            {canFinalizeDesign && itinerary.designStatus === 'quote_approved' && (
-              <ActionButton onClick={confirmDesignedItinerary} disabled={busy}>Confirmar todos los tramos</ActionButton>
+            {quote?.status === 'accepted' && (
+              <PdfButton variant="light" onClick={() => api.reservations.downloadQuotePdf(quote.id, quote.folio)}>
+                Descargar PDF aceptado
+              </PdfButton>
+            )}
+            {canFinalizeDesign && !isDigitalRequest && itinerary.designStatus !== 'confirmed' && (
+              <ActionButton onClick={confirmDesignedItinerary} disabled={busy}>Confirmar reservación</ActionButton>
             )}
           </div>
         )}
@@ -609,11 +644,106 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
       />
       {itinerary.quote?.deliveries?.[0] && (
         <p className="text-xs text-slate-500">
-          Ultima entrega: {itinerary.quote.deliveries[0].channel} · {itinerary.quote.deliveries[0].status}
+          Última entrega: {itinerary.quote.deliveries[0].channel} · {itinerary.quote.deliveries[0].status}
           {itinerary.quote.deliveries[0].recipient ? ` · ${itinerary.quote.deliveries[0].recipient}` : ''}
         </p>
       )}
+      {quote && quote.status !== 'accepted' && !itinerary.quoteHasUnpublishedChanges && (
+        <div className={`rounded-xl border px-4 py-3 text-sm ${quoteExpired ? 'border-red-200 bg-red-50 text-red-700' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>
+          <p className="font-semibold">{quoteExpired ? 'Cotización vencida' : 'Esperando aceptación del cliente'}</p>
+          <p className="mt-1 text-xs">
+            {quoteExpired
+              ? 'No puede aceptarse. Publique una versión nueva para continuar.'
+              : 'La unidad y el chofer se habilitarán después de aceptar esta versión.'}
+          </p>
+        </div>
+      )}
+      {quote?.status === 'accepted' && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+          <p className="font-semibold">Lista para asignación</p>
+          <p className="mt-1 text-xs">
+            Aceptada {quote.acceptedAt ? fmt.datetime(quote.acceptedAt) : ''}
+            {quote.acceptanceChannel ? ` · ${quote.acceptanceChannel}` : ''}
+            {quote.acceptanceRecipient ? ` · ${quote.acceptanceRecipient}` : ''}.
+          </p>
+          {canManageAssignments ? (
+            <button type="button" onClick={onGoToAssignment}
+              className="mt-3 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white">
+              Ir a asignación
+            </button>
+          ) : (
+            <p className="mt-2 text-xs">El servicio espera gestión del Coordinador.</p>
+          )}
+        </div>
+      )}
       {actionError && <p className="text-xs text-red-600">{actionError}</p>}
+
+      {emailModalOpen && (
+        <Modal title={emailWillPublish ? (quote ? 'Publicar nueva versión' : 'Publicar cotización') : 'Enviar cotización'} onClose={() => !busy && setEmailModalOpen(false)}>
+          <form onSubmit={event => { event.preventDefault(); void publishOrSendQuote() }} className="space-y-4">
+            <p className="text-sm text-slate-600">
+              {emailWillPublish
+                ? 'Se congelará la versión vigente y se enviará un enlace seguro de aceptación de un solo uso.'
+                : 'Se generará un enlace seguro nuevo. El enlace anterior se revocará únicamente cuando este correo se entregue correctamente.'}
+            </p>
+            <div>
+              <label htmlFor={`${fieldId}-quote-recipient`} className="mb-1 block text-xs font-semibold text-slate-600">Correo del cliente</label>
+              <input id={`${fieldId}-quote-recipient`} type="email" required value={emailRecipient} onChange={event => setEmailRecipient(event.target.value)}
+                className="w-full rounded-xl border border-line-control px-3 py-2.5 text-sm" />
+            </div>
+            {actionError && <p role="alert" className="text-xs text-red-600">{actionError}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setEmailModalOpen(false)} disabled={busy} className="rounded-xl border border-slate-200 px-4 py-2 text-sm">Cancelar</button>
+              <button type="submit" disabled={busy} className="rounded-xl bg-divoc-navy px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">
+                {busy ? 'Enviando…' : emailWillPublish ? 'Publicar y enviar' : 'Enviar'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {manualModalOpen && quote && (
+        <Modal title="Registrar aceptación manual" onClose={() => !busy && setManualModalOpen(false)}>
+          <form onSubmit={event => { event.preventDefault(); void submitManualAcceptance() }} className="space-y-4">
+            <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+              Esta acción es irreversible: confirmará la cotización y convertirá todos los tramos SOL en reservaciones RSV.
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor={`${fieldId}-accept-channel`} className="mb-1 block text-xs font-semibold text-slate-600">Canal</label>
+                <select id={`${fieldId}-accept-channel`} value={manualChannel} onChange={event => setManualChannel(event.target.value as typeof manualChannel)}
+                  className="w-full rounded-xl border border-line-control px-3 py-2.5 text-sm">
+                  <option value="email">Correo electrónico</option>
+                  <option value="phone">Teléfono</option>
+                  <option value="whatsapp">WhatsApp</option>
+                  <option value="in_person">Presencial</option>
+                  <option value="other">Otro</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor={`${fieldId}-accepted-at`} className="mb-1 block text-xs font-semibold text-slate-600">Fecha y hora de aceptación</label>
+                <input id={`${fieldId}-accepted-at`} type="datetime-local" required value={manualAcceptedAt}
+                  min={localDateTimeInput(new Date(quote.publishedAt))} max={localDateTimeInput()}
+                  onChange={event => setManualAcceptedAt(event.target.value)}
+                  className="w-full rounded-xl border border-line-control px-3 py-2.5 text-sm" />
+              </div>
+            </div>
+            <div>
+              <label htmlFor={`${fieldId}-accept-note`} className="mb-1 block text-xs font-semibold text-slate-600">Nota de evidencia</label>
+              <textarea id={`${fieldId}-accept-note`} required minLength={3} maxLength={1000} rows={4} value={manualNote}
+                onChange={event => setManualNote(event.target.value)} placeholder="Ej. El cliente confirmó por WhatsApp desde su número registrado."
+                className="w-full rounded-xl border border-line-control px-3 py-2.5 text-sm" />
+            </div>
+            {actionError && <p role="alert" className="text-xs text-red-600">{actionError}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setManualModalOpen(false)} disabled={busy} className="rounded-xl border border-slate-200 px-4 py-2 text-sm">Cancelar</button>
+              <button type="submit" disabled={busy} className="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">
+                {busy ? 'Registrando…' : 'Confirmar aceptación'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
 
       {/*
       <div className={`rounded-xl p-4 border ${itinerary.quote ? 'border-blue-200 bg-blue-50' : 'border-slate-200 bg-white'}`}>
@@ -1168,12 +1298,12 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
   const tabs = [
     { key: 'detalles', label: 'Detalles y acciones' },
     { key: 'bitacora', label: 'Bitácora' },
-    { key: 'servicio', label: showTramosTab ? 'Servicio y tramos' : 'Cierre del servicio' },
+    { key: 'servicio', label: itinerary?.readyForFinalReceipt ? 'Cierre del servicio' : 'Diseño y cotización' },
   ]
 
   return (
     <Drawer
-      title={`Reservación ${res.folio}`}
+      title={res.requestDraft && res.sourceRequest ? `Solicitud ${res.sourceRequest.folio}` : `Reservación ${res.folio}`}
       subtitle={showTramosTab ? `Servicio ${res.itinerary.folio} · tramo ${res.itinerarySequence}/${res.itinerary.segmentCount}` : undefined}
       onClose={onClose}
       width="xl"
@@ -1226,24 +1356,31 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
       <>
       {/* Status + Channel */}
       <div className="flex items-center gap-3 mb-6">
+        <span className="text-xs px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold">
+          {res.requestDraft ? 'Solicitud' : res.status === 'confirmed' ? 'Reservación confirmada' : 'Reservación en diseño'}
+        </span>
         <StatusBadge status={res.status} />
         {res.operationalStatus && (
           <span className={`text-xs px-2.5 py-0.5 rounded-full font-medium ${OPERATIONAL_STATUS_CLASSES[res.operationalStatus]}`}>
             {OPERATIONAL_STATUS_LABELS[res.operationalStatus]}
           </span>
         )}
-        <span className="text-xs px-2.5 py-0.5 rounded-full bg-status-neutral-bg text-status-neutral font-medium uppercase">
-          {res.channel}
-        </span>
-        {res.channel === 'web' && (
-          <span className="text-xs px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700 font-bold">WEB</span>
+        {!res.sourceRequest && (
+          <span className="text-xs px-2.5 py-0.5 rounded-full bg-status-neutral-bg text-status-neutral font-medium uppercase">
+            {res.channel}
+          </span>
+        )}
+        {res.sourceRequest && (
+          <span className="text-xs px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700 font-bold">
+            {res.sourceRequest.origin === 'client_portal' ? 'DIVOC-CLIENT' : 'CDIVOC.COM'}
+          </span>
         )}
         <WaitingTimeBadge
           sessionType={res.waitingTimeSessionType}
           sessionStartedAt={res.waitingTimeSessionStartedAt}
           marksCount={res.waitingTimeMarksCount}
         />
-        {!isEditing && ['pending', 'confirmed'].includes(res.status) && (
+        {!res.requestDraft && !isEditing && ['pending', 'confirmed'].includes(res.status) && (
           <button
             onClick={() => {
               setError('')
@@ -1461,6 +1598,11 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
           onChanged={refreshItinerary}
           vehicles={vehicles}
           drivers={drivers}
+          isDigitalRequest={Boolean(res.sourceRequest)}
+          onGoToAssignment={() => {
+            setActiveTab('detalles')
+            setShowAssign(true)
+          }}
         />
       )}
 
@@ -1688,7 +1830,7 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
             <X className="w-4 h-4" /> No se presentó
           </button>
         )}
-        {!['completed','cancelled','no_show'].includes(s) && (
+        {!res.requestDraft && !['completed','cancelled','no_show'].includes(s) && (
           <button onClick={() => setShowCancel(v => !v)} disabled={busy}
             className="flex items-center gap-1.5 px-4 py-2 rounded-xl border border-red-200 text-red-600 text-sm font-medium hover:bg-red-50 transition ml-auto">
             <Ban className="w-4 h-4" /> Cancelar Reservación
@@ -2094,8 +2236,10 @@ export default function Reservaciones() {
                       <span className="font-medium text-teal-700">{fmt.time(reservation.scheduledAt)}</span>
                       <span aria-hidden="true">·</span>
                       <span className="font-mono">{reservation.folio}</span>
-                      {reservation.channel === 'web' && (
-                        <span className="rounded bg-blue-100 px-1.5 py-0.5 font-bold leading-none text-blue-700">WEB</span>
+                      {reservation.sourceRequest && (
+                        <span className="rounded bg-blue-100 px-1.5 py-0.5 font-bold leading-none text-blue-700">
+                          {reservation.sourceRequest.origin === 'client_portal' ? 'DIVOC-CLIENT' : 'CDIVOC.COM'}
+                        </span>
                       )}
                     </span>
                   </span>

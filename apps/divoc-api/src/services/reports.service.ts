@@ -47,6 +47,8 @@ export interface ReportFilters {
 export async function getTripsReport(filters: ReportFilters): Promise<TripsReport> {
   const reservations = await prisma.reservation.findMany({
     where: {
+      requestDraft: false,
+      archivedAt: null,
       scheduledAt: { gte: filters.from, lte: filters.to },
       ...(filters.clientId ? { clientId: filters.clientId } : {}),
       ...(filters.driverId ? { driverId: filters.driverId } : {}),
@@ -257,6 +259,8 @@ export async function getPassengerReport(passengerId: string, filters: ReportFil
   const trips = await prisma.reservation.findMany({
     where: {
       passengerId,
+      requestDraft: false,
+      archivedAt: null,
       scheduledAt: { gte: filters.from, lte: filters.to },
     },
     select: {

@@ -39,6 +39,8 @@ export async function runWaitingTimeTick(): Promise<void> {
 
     const preTransit = await prisma.reservation.findMany({
       where: {
+        requestDraft: false,
+        archivedAt: null,
         operationalStatus: { in: [...PRE_TRANSIT_WT_STATUSES] as never[] },
         status: { notIn: ['cancelled', 'no_show', 'merged'] },
       },
@@ -49,7 +51,7 @@ export async function runWaitingTimeTick(): Promise<void> {
     }
 
     const waitingNow = await prisma.reservation.findMany({
-      where: { operationalStatus: 'waiting' },
+      where: { requestDraft: false, archivedAt: null, operationalStatus: 'waiting' },
       select: { id: true, folio: true, driverId: true },
     })
     for (const r of waitingNow) {

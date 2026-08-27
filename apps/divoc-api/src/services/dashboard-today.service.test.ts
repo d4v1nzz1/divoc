@@ -87,10 +87,14 @@ describe('dashboard-today.service — upcomingCollections', () => {
     const summary = await getTodaySummary()
 
     expect(prisma.reservation.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { scheduledAt: {
-        gte: new Date('2026-08-25T06:00:00.000Z'),
-        lte: new Date('2026-08-26T05:59:59.999Z'),
-      } },
+      where: {
+        requestDraft: false,
+        archivedAt: null,
+        scheduledAt: {
+          gte: new Date('2026-08-25T06:00:00.000Z'),
+          lte: new Date('2026-08-26T05:59:59.999Z'),
+        },
+      },
     }))
     expect(summary.operationalDate).toBe('2026-08-25')
     expect(summary.timeZone).toBe('America/Ciudad_Juarez')

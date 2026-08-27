@@ -209,6 +209,8 @@ export async function getDriverAvailability(id: string) {
 
   const upcoming = await prisma.reservation.findMany({
     where: {
+      requestDraft: false,
+      archivedAt: null,
       driverId: id,
       status: { in: ['confirmed', 'assigned', 'in_progress'] as never[] },
       scheduledAt: { gte: now },

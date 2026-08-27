@@ -1,8 +1,10 @@
+import crypto from 'crypto'
 import { Prisma, prisma } from '@divoc/db'
 import type {
   DesignReservationRequestPayload,
   PublicReservationRequestPayload,
   RejectReservationRequestPayload,
+  ReservationRequestStatus,
 } from '@divoc/shared-types'
 import { emitDashboardUpdate, emitToReservationsTeam } from '../realtime/socket'
 import { notificationSelect } from './notifications.service'
@@ -25,7 +27,7 @@ const publicRequestSelect = {
 function publicRequestResult(request: {
   id: string
   folio: string
-  status: 'received' | 'in_review' | 'converted' | 'rejected'
+  status: ReservationRequestStatus
   receivedAt: Date
 }) {
   return {
@@ -44,6 +46,7 @@ const requestDetailSelect = {
   id: true,
   folio: true,
   status: true,
+  origin: true,
   passengerName: true,
   passengerPhone: true,
   passengerEmail: true,
@@ -60,8 +63,32 @@ const requestDetailSelect = {
   rejectionReason: true,
   rejectedAt: true,
   itineraryId: true,
+  client: { select: { id: true, name: true, commercialName: true } },
+  aliases: { orderBy: { createdAt: 'asc' as const }, select: { folio: true, reason: true } },
+  requestPassengers: {
+    orderBy: { sequence: 'asc' as const },
+    select: { id: true, key: true, passengerId: true, name: true, phone: true, email: true, sequence: true },
+  },
+  segments: {
+    orderBy: { sequence: 'asc' as const },
+    select: {
+      id: true, sequence: true, passengerName: true, pickup: true, pickupLat: true, pickupLng: true,
+      pickupPlaceId: true, pickupCountryCode: true, dropoff: true, dropoffLat: true, dropoffLng: true,
+      dropoffPlaceId: true, dropoffCountryCode: true, scheduledAt: true, scheduledEndAt: true,
+      category: true, requestedVehicleClass: true, dispositionHours: true, waitingHours: true,
+      passengers: true, luggage: true, notes: true, internalNotes: true, paymentType: true,
+      budgetAmount: true, pricingStatus: true, pricingSnapshot: true, draftAuthorizedAmount: true,
+      draftAuthorizedPaymentMethod: true, draftReservationId: true,
+      assignments: { select: { requestPassengerId: true } },
+    },
+  },
+  resultReservations: {
+    where: { requestDraft: false, archivedAt: null },
+    orderBy: { itinerarySequence: 'asc' as const },
+    select: { id: true, folio: true, status: true, confirmedAt: true },
+  },
   notifications: {
-    where: { type: 'public_reservation_request' as const },
+    where: { type: { in: ['public_reservation_request', 'client_service_request'] as Array<'public_reservation_request' | 'client_service_request'> } },
     orderBy: { createdAt: 'desc' as const },
     take: 1,
     select: { id: true, status: true, claimedById: true },
@@ -69,10 +96,122 @@ const requestDetailSelect = {
 } as const
 
 export async function getReservationRequestForDesign(id: string, role: string, email: string) {
-  if (!canManageRequest(role, email)) throw Object.assign(new Error('Forbidden'), { statusCode: 403 })
-  const request = await prisma.reservationRequest.findUnique({ where: { id }, select: requestDetailSelect })
+  if (role !== 'admin' && role !== 'ops') throw Object.assign(new Error('Forbidden'), { statusCode: 403 })
+  const request = await prisma.reservationRequest.findFirst({
+    where: {
+      OR: [
+        ...(id.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i) ? [{ id }] : []),
+        { folio: id },
+        { aliases: { some: { folio: id } } },
+      ],
+    },
+    select: requestDetailSelect,
+  })
   if (!request) throw Object.assign(new Error('Solicitud no encontrada'), { statusCode: 404 })
-  return request
+  const auditTrail = await prisma.auditLog.findMany({
+    where: { resource: 'reservation_request', resourceId: request.id },
+    orderBy: { timestamp: 'desc' },
+    take: 100,
+    select: {
+      id: true, action: true, timestamp: true, payload: true,
+      user: { select: { id: true, name: true, email: true } },
+      userEmail: true,
+    },
+  })
+  return { ...request, auditTrail }
+}
+
+export async function listReservationRequests(filters: {
+  status?: ReservationRequestStatus
+  origin?: 'cdivoc_web' | 'client_portal' | 'legacy_web'
+  clientId?: string
+  search?: string
+  from?: string
+  to?: string
+  page: number
+  limit: number
+}) {
+  const where: Prisma.ReservationRequestWhereInput = {
+    ...(filters.status && { status: filters.status }),
+    ...(filters.origin && { origin: filters.origin }),
+    ...(filters.clientId && { clientId: filters.clientId }),
+    ...(filters.from || filters.to ? {
+      receivedAt: {
+        ...(filters.from && { gte: new Date(filters.from) }),
+        ...(filters.to && { lte: new Date(filters.to) }),
+      },
+    } : {}),
+    ...(filters.search ? {
+      OR: [
+        { folio: { contains: filters.search, mode: 'insensitive' } },
+        { aliases: { some: { folio: { contains: filters.search, mode: 'insensitive' } } } },
+        { passengerName: { contains: filters.search, mode: 'insensitive' } },
+        { passengerEmail: { contains: filters.search, mode: 'insensitive' } },
+        { company: { contains: filters.search, mode: 'insensitive' } },
+        { client: { name: { contains: filters.search, mode: 'insensitive' } } },
+      ],
+    } : {}),
+  }
+  const select = {
+    id: true,
+    folio: true,
+    status: true,
+    origin: true,
+    passengerName: true,
+    passengerEmail: true,
+    company: true,
+    pickup: true,
+    dropoff: true,
+    scheduledAt: true,
+    receivedAt: true,
+    itineraryId: true,
+    client: { select: { id: true, name: true, commercialName: true } },
+    aliases: { select: { folio: true } },
+    _count: { select: { segments: true, resultReservations: { where: { requestDraft: false, archivedAt: null } } } },
+  } as const
+  const [total, data] = await prisma.$transaction([
+    prisma.reservationRequest.count({ where }),
+    prisma.reservationRequest.findMany({
+      where,
+      select,
+      orderBy: { receivedAt: 'desc' },
+      skip: (filters.page - 1) * filters.limit,
+      take: filters.limit,
+    }),
+  ])
+  return { data, meta: { page: filters.page, limit: filters.limit, total, totalPages: Math.ceil(total / filters.limit) } }
+}
+
+export async function cancelReservationRequest(
+  id: string,
+  reason: string,
+  actor: { id: string; role: string; email: string },
+  ip: string | null,
+) {
+  if (!canManageRequest(actor.role, actor.email)) throw Object.assign(new Error('Forbidden'), { statusCode: 403 })
+  const request = await prisma.reservationRequest.findUnique({ where: { id }, select: { id: true, status: true } })
+  if (!request) throw Object.assign(new Error('Solicitud no encontrada'), { statusCode: 404 })
+  if (request.status === 'cancelled') return getReservationRequestForDesign(id, actor.role, actor.email)
+  if (request.status === 'converted') throw Object.assign(new Error('La solicitud ya fue convertida; cancele las RSV resultantes'), { statusCode: 409 })
+  const now = new Date()
+  await prisma.$transaction(async tx => {
+    await tx.reservationRequest.update({
+      where: { id },
+      data: { status: 'cancelled', cancelledAt: now, cancellationReason: reason },
+    })
+    await tx.notification.updateMany({
+      where: { reservationRequestId: id, status: { not: 'resolved' } },
+      data: { status: 'resolved', resolvedAt: now, resolvedById: actor.id, resolutionCode: 'request_cancelled', resolutionNote: reason },
+    })
+    await tx.auditLog.create({
+      data: {
+        action: 'UPDATE', resource: 'reservation_request', resourceId: id, userId: actor.id, ip: ip ?? undefined,
+        payload: { operation: 'cancel', reason } satisfies Prisma.InputJsonObject,
+      },
+    })
+  })
+  emitDashboardUpdate('reservation-request:cancelled')
+  return getReservationRequestForDesign(id, actor.role, actor.email)
 }
 
 export async function designReservationRequest(
@@ -258,11 +397,11 @@ function localDateKey(date: Date): string {
 
 export function formatReservationRequestFolio(sequence: number, date = new Date()): string {
   if (!Number.isInteger(sequence) || sequence < 1) throw new Error('Reservation request folio sequence is out of range')
-  return `SOL-${localDateKey(date)}-${String(sequence).padStart(4, '0')}`
+  return `SOL-${localDateKey(date).slice(0, 6)}-${String(sequence).padStart(6, '0')}`
 }
 
-async function allocateRequestFolio(tx: Prisma.TransactionClient, now: Date): Promise<string> {
-  const dateKey = localDateKey(now)
+export async function allocateRequestFolio(tx: Prisma.TransactionClient, now: Date): Promise<string> {
+  const dateKey = localDateKey(now).slice(0, 6)
   const sequence = await tx.folioSequence.upsert({
     where: { key: `reservation-request:${dateKey}` },
     create: { key: `reservation-request:${dateKey}`, lastValue: 1 },
@@ -270,6 +409,171 @@ async function allocateRequestFolio(tx: Prisma.TransactionClient, now: Date): Pr
     select: { lastValue: true },
   })
   return formatReservationRequestFolio(sequence.lastValue, now)
+}
+
+export interface ClientPortalRequestInput {
+  clientId: string
+  customerName: string
+  customerEmail: string
+  customerPhone: string
+  customerCompany?: string | null
+  passengers: Array<{
+    key: string
+    passengerId?: string
+    name: string
+    phone?: string
+    email?: string
+  }>
+  segments: Array<{
+    passengerKeys: string[]
+    passengerName: string
+    pickup: string
+    pickupLat?: number | null
+    pickupLng?: number | null
+    pickupPlaceId?: string | null
+    pickupCountryCode?: 'MX' | 'US' | null
+    dropoff: string
+    dropoffLat?: number | null
+    dropoffLng?: number | null
+    dropoffPlaceId?: string | null
+    dropoffCountryCode?: 'MX' | 'US' | null
+    scheduledAt: string
+    category?: string | null
+    requestedVehicleClass?: string | null
+    dispositionHours?: number | null
+    waitingHours?: number | null
+    passengers: number
+    luggage: number
+    notes?: string
+    budgetAmount?: number | null
+    pricingStatus: 'calculated' | 'requires_review' | 'manual_override'
+    pricingSnapshot?: Prisma.InputJsonObject
+  }>
+}
+
+export async function createClientPortalRequest(
+  data: ClientPortalRequestInput,
+  actorUserId: string,
+  ip: string | null,
+) {
+  if (data.segments.length === 0 || data.passengers.length === 0) {
+    throw Object.assign(new Error('La solicitud requiere pasajeros y al menos un tramo'), { statusCode: 400 })
+  }
+  const now = new Date()
+  const result = await prisma.$transaction(async tx => {
+    const folio = await allocateRequestFolio(tx, now)
+    const first = data.segments[0]!
+    const last = data.segments.at(-1)!
+    const request = await tx.reservationRequest.create({
+      data: {
+        folio,
+        submissionId: crypto.randomUUID(),
+        status: 'received',
+        origin: 'client_portal',
+        clientId: data.clientId,
+        passengerName: first.passengerName,
+        passengerPhone: data.customerPhone,
+        passengerEmail: data.customerEmail.toLowerCase(),
+        pickup: first.pickup,
+        dropoff: last.dropoff,
+        scheduledAt: new Date(first.scheduledAt),
+        passengers: Math.max(...data.segments.map(segment => segment.passengers)),
+        luggage: Math.max(...data.segments.map(segment => segment.luggage)),
+        company: data.customerCompany,
+        locale: 'es-MX',
+        receivedAt: now,
+      },
+      select: publicRequestSelect,
+    })
+    const requestPassengerByKey = new Map<string, string>()
+    for (const [index, passenger] of data.passengers.entries()) {
+      const created = await tx.reservationRequestPassenger.create({
+        data: {
+          reservationRequestId: request.id,
+          passengerId: passenger.passengerId,
+          key: passenger.key,
+          name: passenger.name,
+          phone: passenger.phone,
+          email: passenger.email,
+          sequence: index + 1,
+        },
+        select: { id: true },
+      })
+      requestPassengerByKey.set(passenger.key, created.id)
+    }
+    for (const [index, segment] of data.segments.entries()) {
+      const created = await tx.reservationRequestSegment.create({
+        data: {
+          reservationRequestId: request.id,
+          sequence: index + 1,
+          passengerName: segment.passengerName,
+          pickup: segment.pickup,
+          pickupLat: segment.pickupLat ?? undefined,
+          pickupLng: segment.pickupLng ?? undefined,
+          pickupPlaceId: segment.pickupPlaceId ?? undefined,
+          pickupCountryCode: segment.pickupCountryCode ?? undefined,
+          dropoff: segment.dropoff,
+          dropoffLat: segment.dropoffLat ?? undefined,
+          dropoffLng: segment.dropoffLng ?? undefined,
+          dropoffPlaceId: segment.dropoffPlaceId ?? undefined,
+          dropoffCountryCode: segment.dropoffCountryCode ?? undefined,
+          scheduledAt: new Date(segment.scheduledAt),
+          category: segment.category as never,
+          requestedVehicleClass: segment.requestedVehicleClass as never,
+          dispositionHours: segment.dispositionHours ?? undefined,
+          waitingHours: segment.waitingHours ?? undefined,
+          passengers: segment.passengers,
+          luggage: segment.luggage,
+          notes: segment.notes,
+          paymentType: 'cxc',
+          budgetAmount: segment.budgetAmount == null ? undefined : new Prisma.Decimal(segment.budgetAmount),
+          pricingStatus: segment.pricingStatus,
+          pricingSnapshot: segment.pricingSnapshot,
+        },
+        select: { id: true },
+      })
+      await tx.reservationRequestSegmentPassenger.createMany({
+        data: segment.passengerKeys.map(key => ({
+          segmentId: created.id,
+          requestPassengerId: requestPassengerByKey.get(key)!,
+        })),
+      })
+    }
+    const notification = await tx.notification.create({
+      data: {
+        type: 'client_service_request',
+        audience: 'reservations_team',
+        status: 'pending',
+        severity: 'warning',
+        title: 'Nueva solicitud de servicio',
+        message: `${folio} · ${data.customerCompany ?? data.customerName} · ${data.segments.length} tramo${data.segments.length === 1 ? '' : 's'}`,
+        reservationRequestId: request.id,
+        clientId: data.clientId,
+        dedupeKey: `client-service-request:${request.id}`,
+        data: {
+          requestFolio: folio,
+          origin: 'client_portal',
+          segmentCount: data.segments.length,
+          scheduledFrom: first.scheduledAt,
+          scheduledTo: last.scheduledAt,
+          routeFrom: first.pickup,
+          routeTo: last.dropoff,
+        } satisfies Prisma.InputJsonObject,
+      },
+      select: notificationSelect,
+    })
+    await tx.auditLog.create({
+      data: {
+        action: 'CREATE', resource: 'reservation_request', resourceId: request.id,
+        userId: actorUserId, ip: ip ?? undefined,
+        payload: { folio, source: 'client_portal', segmentCount: data.segments.length } satisfies Prisma.InputJsonObject,
+      },
+    })
+    return { request, notification }
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
+  emitToReservationsTeam(reservationsTeamEmail(), 'notification:created', result.notification)
+  emitDashboardUpdate('reservation-request:created')
+  return result.request
 }
 
 export async function createReservationRequest(
@@ -283,6 +587,16 @@ export async function createReservationRequest(
   if (existing) return { request: existing, created: false }
 
   const now = new Date()
+  const segments = data.segments ?? [{
+    pickup: data.pickup!,
+    dropoff: data.dropoff!,
+    scheduledAt: data.scheduledAt!,
+    passengers: data.passengers!,
+    luggage: data.luggage!,
+    notes: data.notes,
+  }]
+  const firstSegment = segments[0]!
+  const lastSegment = segments.at(-1)!
   let result
   try {
     result = await prisma.$transaction(async tx => {
@@ -294,15 +608,16 @@ export async function createReservationRequest(
           passengerName: data.passengerName,
           passengerPhone: data.passengerPhone,
           passengerEmail: data.passengerEmail.toLowerCase(),
-          pickup: data.pickup,
-          dropoff: data.dropoff,
-          scheduledAt: new Date(data.scheduledAt),
-          passengers: data.passengers,
-          luggage: data.luggage,
+          pickup: firstSegment.pickup,
+          dropoff: lastSegment.dropoff,
+          scheduledAt: new Date(firstSegment.scheduledAt),
+          passengers: Math.max(...segments.map(segment => segment.passengers)),
+          luggage: Math.max(...segments.map(segment => segment.luggage)),
           flightNumber: data.flightNumber,
           company: data.company,
           notes: data.notes,
           locale: data.locale,
+          origin: 'cdivoc_web',
           receivedAt: now,
         },
         select: {
@@ -321,6 +636,36 @@ export async function createReservationRequest(
           locale: true,
         },
       })
+      const requestPassenger = await tx.reservationRequestPassenger.create({
+        data: {
+          reservationRequestId: request.id,
+          key: 'primary',
+          name: request.passengerName,
+          phone: request.passengerPhone,
+          email: request.passengerEmail,
+          sequence: 1,
+        },
+        select: { id: true },
+      })
+      for (const [index, segment] of segments.entries()) {
+        const requestSegment = await tx.reservationRequestSegment.create({
+          data: {
+            reservationRequestId: request.id,
+            sequence: index + 1,
+            passengerName: request.passengerName,
+            pickup: segment.pickup,
+            dropoff: segment.dropoff,
+            scheduledAt: new Date(segment.scheduledAt),
+            passengers: segment.passengers,
+            luggage: segment.luggage,
+            notes: segment.notes,
+          },
+          select: { id: true },
+        })
+        await tx.reservationRequestSegmentPassenger.create({
+          data: { segmentId: requestSegment.id, requestPassengerId: requestPassenger.id },
+        })
+      }
       const snapshot = {
         folio: request.folio,
         passengerName: request.passengerName,
@@ -335,6 +680,7 @@ export async function createReservationRequest(
         company: request.company,
         notes: request.notes,
         locale: request.locale,
+        segmentCount: segments.length,
         receivedAt: request.receivedAt.toISOString(),
       } satisfies Prisma.InputJsonObject
 
@@ -362,10 +708,10 @@ export async function createReservationRequest(
           status: 'pending',
           severity: 'warning',
           title: 'Nueva solicitud de reservación',
-          message: `${request.folio} · ${request.passengerName} · ${request.pickup} → ${request.dropoff}`,
+          message: `${request.folio} · ${request.passengerName} · ${segments.length} tramo${segments.length === 1 ? '' : 's'} · ${request.pickup} → ${request.dropoff}`,
           reservationRequestId: request.id,
           dedupeKey: `public-reservation-request:${request.id}`,
-          data: { requestFolio: request.folio } satisfies Prisma.InputJsonObject,
+          data: { requestFolio: request.folio, segmentCount: segments.length } satisfies Prisma.InputJsonObject,
         },
         select: notificationSelect,
       })
@@ -376,7 +722,7 @@ export async function createReservationRequest(
           resource: 'reservation_request',
           resourceId: request.id,
           ip: ip ?? undefined,
-          payload: { folio: request.folio, source: 'cdivoc-web' } satisfies Prisma.InputJsonObject,
+          payload: { folio: request.folio, source: 'cdivoc-web', segmentCount: segments.length } satisfies Prisma.InputJsonObject,
         },
       })
 

@@ -11,6 +11,7 @@ import SolicitarServicio from '@/pages/SolicitarServicio'
 import Pasajeros from '@/pages/Pasajeros'
 import MiEmpresa from '@/pages/MiEmpresa'
 import DetalleServicio from '@/pages/DetalleServicio'
+import AceptarCotizacion from '@/pages/AceptarCotizacion'
 
 export default function App() {
   return (
@@ -18,6 +19,7 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<Login />} />
+          <Route path="/aceptar-cotizacion/:token" element={<AceptarCotizacion />} />
           <Route element={<ProtectedRoute><ClientRealtimeProvider><AppShell /></ClientRealtimeProvider></ProtectedRoute>}>
             <Route index element={<Dashboard />} />
             <Route path="servicios" element={<MisServicios />} />
