@@ -532,10 +532,7 @@ export async function listUninvoicedNotes(clientId: string) {
       clientId,
       status: 'issued',
       invoiceId: null,
-      lines: {
-        some: { serviceId: { not: null }, paymentType: { in: ['cxc', 'courtesy'] } },
-        none: { serviceId: { not: null }, paymentType: 'direct' },
-      },
+      lines: { some: { serviceId: { not: null } } },
     },
     orderBy: { issuedAt: 'asc' },
     select: noteSelect,

@@ -192,6 +192,9 @@ function NewInvoiceModal({
                       <span className="font-mono text-xs text-content-secondary">{note.folio}</span>
                       <span className="ml-2 text-divoc-ink">Servicio {note.itinerary.folio}</span>
                       <span className="ml-2 text-xs text-content-secondary">{fmt.date(note.issuedAt)}</span>
+                      {note.lines.every(line => line.paymentType === 'direct' && Boolean(line.service?.paidAt)) && (
+                        <span className="ml-2 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">Cobro directo · liquidado</span>
+                      )}
                     </span>
                     <span className="font-semibold text-divoc-ink">{fmt.currencyDecimal(note.total)}</span>
                   </label>
@@ -204,6 +207,9 @@ function NewInvoiceModal({
                       <span className="font-mono text-xs text-content-secondary">{s.reservation.folio}</span>
                       <span className="ml-2 text-divoc-ink">{s.reservation.passengerName}</span>
                       <span className="ml-2 text-xs text-content-secondary">{fmt.date(s.reservation.scheduledAt)}</span>
+                      {s.reservation.paymentType === 'direct' && s.paidAt && (
+                        <span className="ml-2 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">Cobro directo · liquidado</span>
+                      )}
                     </span>
                     <span className="font-semibold text-divoc-ink">{fmt.currencyDecimal(s.total)}</span>
                   </label>

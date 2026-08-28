@@ -53,12 +53,13 @@ const invoiceDetailSelect = {
     select: {
       id: true,
       total: true,
+      paidAt: true,
       fare: true,
       tip: true,
       serviceAmount: true,
       nightAmount: true,
       vatAmount: true,
-      reservation: { select: { id: true, folio: true, passengerName: true, scheduledAt: true } },
+      reservation: { select: { id: true, folio: true, passengerName: true, scheduledAt: true, paymentType: true } },
     },
   },
   serviceNotes: {
@@ -157,12 +158,13 @@ export async function listUninvoicedServices(clientId: string) {
     select: {
       id: true,
       total: true,
+      paidAt: true,
       fare: true,
       tip: true,
       serviceAmount: true,
       nightAmount: true,
       vatAmount: true,
-      reservation: { select: { id: true, folio: true, passengerName: true, scheduledAt: true } },
+      reservation: { select: { id: true, folio: true, passengerName: true, scheduledAt: true, paymentType: true } },
     },
     orderBy: { createdAt: 'asc' },
   })
@@ -174,10 +176,9 @@ export async function listUninvoicedNotes(clientId: string) {
       clientId,
       status: 'issued',
       invoiceId: null,
-      lines: {
-        some: { serviceId: { not: null }, paymentType: { in: ['cxc', 'courtesy'] } },
-        none: { serviceId: { not: null }, paymentType: 'direct' },
-      },
+      // Payment collection and fiscal invoicing are independent. A direct-payment
+      // Note is eligible once issued; its paid state is preserved on the invoice.
+      lines: { some: { serviceId: { not: null } } },
     },
     select: {
       id: true,
@@ -187,7 +188,14 @@ export async function listUninvoicedNotes(clientId: string) {
       itinerary: { select: { folio: true } },
       lines: {
         where: { serviceId: { not: null } },
-        select: { serviceId: true, reservationFolio: true, passengerName: true, scheduledAt: true },
+        select: {
+          serviceId: true,
+          reservationFolio: true,
+          passengerName: true,
+          scheduledAt: true,
+          paymentType: true,
+          service: { select: { total: true, paidAt: true } },
+        },
       },
     },
     orderBy: { issuedAt: 'asc' },
@@ -211,15 +219,15 @@ export async function createInvoice(
           clientId: data.clientId,
           status: 'issued',
           invoiceId: null,
-          lines: {
-            some: { serviceId: { not: null }, paymentType: { in: ['cxc', 'courtesy'] } },
-            none: { serviceId: { not: null }, paymentType: 'direct' },
-          },
+          lines: { some: { serviceId: { not: null } } },
         },
         select: {
           id: true,
           total: true,
-          lines: { where: { serviceId: { not: null } }, select: { serviceId: true } },
+          lines: {
+            where: { serviceId: { not: null } },
+            select: { serviceId: true, service: { select: { total: true, paidAt: true } } },
+          },
         },
       })
     : []
@@ -234,7 +242,7 @@ export async function createInvoice(
       reservation: { clientId: data.clientId, status: 'completed' },
       noteLines: { none: { note: { status: 'issued' } } },
     },
-    select: { id: true, total: true },
+    select: { id: true, total: true, paidAt: true },
   })
   if (services.length !== serviceIds.length) {
     throw Object.assign(
@@ -247,6 +255,17 @@ export async function createInvoice(
     .add(services.reduce((sum, s) => sum.add(s.total), new Prisma.Decimal(0)))
   const noteServiceIds = notes.flatMap(note => note.lines.map(line => line.serviceId).filter((id): id is string => id != null))
   const allServiceIds = [...new Set([...serviceIds, ...noteServiceIds])]
+  const amountPaid = services.reduce(
+    (sum, service) => service.paidAt ? sum.add(service.total) : sum,
+    new Prisma.Decimal(0),
+  ).add(notes.reduce(
+    (sum, note) => note.lines.reduce(
+      (noteSum, line) => line.service?.paidAt ? noteSum.add(line.service.total) : noteSum,
+      sum,
+    ),
+    new Prisma.Decimal(0),
+  ))
+  const fullyPaid = !amount.equals(0) && amountPaid.equals(amount)
 
   const invoice = await prisma.$transaction(async tx => {
     const created = await tx.invoice.create({
@@ -255,6 +274,8 @@ export async function createInvoice(
         folio: data.folio,
         uuid: data.uuid,
         amount,
+        amountPaid,
+        status: fullyPaid ? 'paid' : 'emitted',
         issuedAt: new Date(data.issuedAt),
         dueAt: new Date(data.dueAt),
         pdfUrl: data.pdfUrl,
@@ -266,6 +287,10 @@ export async function createInvoice(
 
     await tx.service.updateMany({
       where: { id: { in: allServiceIds } },
+      data: { invoiceId: created.id },
+    })
+    await tx.payment.updateMany({
+      where: { serviceId: { in: allServiceIds }, invoiceId: null },
       data: { invoiceId: created.id },
     })
     if (noteIds.length > 0) {
@@ -287,6 +312,8 @@ export async function createInvoice(
           serviceIds: allServiceIds,
           noteIds,
           amount: amount.toString(),
+          amountPaid: amountPaid.toString(),
+          status: fullyPaid ? 'paid' : 'emitted',
         } satisfies Prisma.InputJsonObject,
       },
     })

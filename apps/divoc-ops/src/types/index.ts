@@ -703,12 +703,13 @@ export interface ClientStatement {
 export interface InvoiceServiceLine {
   id: string
   total: string
+  paidAt: string | null
   fare: string
   tip: string
   serviceAmount: string
   nightAmount: string
   vatAmount: string
-  reservation: { id: string; folio: string; passengerName: string; scheduledAt: string }
+  reservation: { id: string; folio: string; passengerName: string; scheduledAt: string; paymentType: PaymentType }
 }
 
 export interface InvoiceNoteLine {
@@ -717,7 +718,14 @@ export interface InvoiceNoteLine {
   total: string
   issuedAt: string
   itinerary: { folio: string }
-  lines: { serviceId: string | null; reservationFolio: string; passengerName: string; scheduledAt: string }[]
+  lines: {
+    serviceId: string | null
+    reservationFolio: string
+    passengerName: string
+    scheduledAt: string
+    paymentType: PaymentType
+    service: { total: string; paidAt: string | null } | null
+  }[]
 }
 
 export interface InvoiceSummary {

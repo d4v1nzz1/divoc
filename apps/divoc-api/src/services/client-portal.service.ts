@@ -490,10 +490,7 @@ export async function getMyStatement(userId: string) {
         clientId,
         status: 'issued',
         invoiceId: null,
-        lines: {
-          some: { serviceId: { not: null }, paymentType: { in: ['cxc', 'courtesy'] } },
-          none: { serviceId: { not: null }, paymentType: 'direct' },
-        },
+        lines: { some: { serviceId: { not: null } } },
       },
       select: { id: true, folio: true, total: true, issuedAt: true, itinerary: { select: { folio: true } } },
       orderBy: { issuedAt: 'desc' },

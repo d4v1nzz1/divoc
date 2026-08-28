@@ -4,6 +4,8 @@ vi.mock('@divoc/db', () => ({
   prisma: {
     client: { findUnique: vi.fn() },
     service: { findMany: vi.fn(), updateMany: vi.fn() },
+    serviceNote: { findMany: vi.fn(), updateMany: vi.fn() },
+    payment: { updateMany: vi.fn() },
     invoice: { findUnique: vi.fn(), findUniqueOrThrow: vi.fn(), create: vi.fn(), update: vi.fn() },
     invoiceReminder: { create: vi.fn() },
     auditLog: { create: vi.fn() },
@@ -11,25 +13,32 @@ vi.mock('@divoc/db', () => ({
   },
   Prisma: {
     Decimal: class Decimal {
-      constructor(public value: number) {}
+      public value: number
+      constructor(value: number | string | { value: number }) {
+        this.value = typeof value === 'object' ? value.value : Number(value)
+      }
       add(other: { value: number } | number) {
         const otherValue = typeof other === 'number' ? other : other.value
         return new Decimal(this.value + Number(otherValue))
       }
-      equals(other: number) { return this.value === other }
+      equals(other: number | { value: number }) {
+        return this.value === (typeof other === 'number' ? other : other.value)
+      }
       toString() { return String(this.value) }
     },
   },
 }))
 
 import { prisma } from '@divoc/db'
-import { addInvoiceReminder, createInvoice, updateInvoice } from './invoices.service'
+import { addInvoiceReminder, createInvoice, listUninvoicedNotes, updateInvoice } from './invoices.service'
 
 describe('createInvoice', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(prisma.$transaction).mockImplementation(async cb => (cb as never as (tx: unknown) => unknown)(prisma))
     vi.mocked(prisma.auditLog.create).mockResolvedValue({} as never)
+    vi.mocked(prisma.serviceNote.findMany).mockResolvedValue([])
+    vi.mocked(prisma.payment.updateMany).mockResolvedValue({ count: 0 })
   })
 
   it('rejects an unknown client', async () => {
@@ -88,6 +97,65 @@ describe('createInvoice', () => {
       data: { invoiceId: 'invoice-1' },
     })
     expect(result.isOverdue).toBe(false)
+  })
+
+  it('accepts an issued direct-payment Note and preserves its settled state', async () => {
+    const paidAt = new Date('2026-08-28T19:15:50.797Z')
+    vi.mocked(prisma.client.findUnique).mockResolvedValue({ id: 'client-1' } as never)
+    vi.mocked(prisma.serviceNote.findMany).mockResolvedValue([{
+      id: 'note-direct',
+      total: 1069.20,
+      lines: [{ serviceId: 'service-direct', service: { total: 1069.20, paidAt } }],
+    }] as never)
+    vi.mocked(prisma.service.findMany).mockResolvedValue([])
+    vi.mocked(prisma.invoice.create).mockResolvedValue({
+      id: 'invoice-direct', status: 'paid', dueAt: new Date('2026-08-28T19:00:00.000Z'),
+    } as never)
+    vi.mocked(prisma.invoice.findUniqueOrThrow).mockResolvedValue({
+      id: 'invoice-direct', status: 'paid', dueAt: new Date('2026-08-28T19:00:00.000Z'),
+    } as never)
+    vi.mocked(prisma.service.updateMany).mockResolvedValue({ count: 1 } as never)
+    vi.mocked(prisma.serviceNote.updateMany).mockResolvedValue({ count: 1 } as never)
+
+    await createInvoice({
+      clientId: 'client-1',
+      noteIds: ['note-direct'],
+      issuedAt: new Date('2026-08-28T19:20:00.000Z').toISOString(),
+      dueAt: new Date('2026-08-28T19:20:00.000Z').toISOString(),
+    }, 'user-1', null)
+
+    expect(prisma.invoice.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        amount: expect.objectContaining({ value: 1069.20 }),
+        amountPaid: expect.objectContaining({ value: 1069.20 }),
+        status: 'paid',
+      }),
+    }))
+    expect(prisma.payment.updateMany).toHaveBeenCalledWith({
+      where: { serviceId: { in: ['service-direct'] }, invoiceId: null },
+      data: { invoiceId: 'invoice-direct' },
+    })
+    expect(prisma.serviceNote.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: ['note-direct'] } },
+      data: { invoiceId: 'invoice-direct' },
+    })
+  })
+})
+
+describe('listUninvoicedNotes', () => {
+  it('does not exclude an issued Note because its service used direct payment', async () => {
+    vi.mocked(prisma.serviceNote.findMany).mockResolvedValue([])
+
+    await listUninvoicedNotes('client-1')
+
+    expect(prisma.serviceNote.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: {
+        clientId: 'client-1',
+        status: 'issued',
+        invoiceId: null,
+        lines: { some: { serviceId: { not: null } } },
+      },
+    }))
   })
 })
 
