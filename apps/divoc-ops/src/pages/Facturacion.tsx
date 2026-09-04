@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   AlertCircle,
   Bell,
-  CheckCircle2,
   ExternalLink,
   Loader2,
   Plus,
@@ -20,7 +19,7 @@ import { useRealtimeRefresh } from '@divoc/realtime-client'
 import { useOpsConnectionState } from '@/contexts/RealtimeContext'
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
-import { INVOICE_STATUSES, INVOICE_STATUS_LABELS, PAYMENT_METHOD_LABELS, REMINDER_CHANNELS } from '@divoc/shared-types'
+import { DIRECT_PAYMENT_METHODS, INVOICE_STATUSES, INVOICE_STATUS_LABELS, PAYMENT_METHOD_LABELS, REMINDER_CHANNELS } from '@divoc/shared-types'
 import type {
   ClientSummary,
   InvoiceDetail,
@@ -28,6 +27,8 @@ import type {
   InvoiceServiceLine,
   InvoiceSummary,
   Paginated,
+  PassengerBillingAllocationView,
+  SegmentBillingView,
 } from '@/types'
 
 function localDate(value = new Date()): string {
@@ -72,6 +73,9 @@ function NewInvoiceModal({
   const [clientId, setClientId] = useState('')
   const [services, setServices] = useState<InvoiceServiceLine[]>([])
   const [serviceNotes, setServiceNotes] = useState<InvoiceNoteLine[]>([])
+  const [allocations, setAllocations] = useState<PassengerBillingAllocationView[]>([])
+  const [segments, setSegments] = useState<SegmentBillingView[]>([])
+  const [billingScope, setBillingScope] = useState<'segment' | 'passenger'>('segment')
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [loadingServices, setLoadingServices] = useState(false)
   const [folio, setFolio] = useState('')
@@ -81,25 +85,34 @@ function NewInvoiceModal({
   const [pdfUrl, setPdfUrl] = useState('')
   const [xmlUrl, setXmlUrl] = useState('')
   const [notes, setNotes] = useState('')
+  const [recipientType, setRecipientType] = useState<'client' | 'passenger'>('client')
+  const [responsibleType, setResponsibleType] = useState<'client' | 'passenger'>('client')
+  const [documentType, setDocumentType] = useState<'invoice' | 'credit_note'>('invoice')
+  const [relatedInvoiceId, setRelatedInvoiceId] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
-    if (!clientId) { setServices([]); setServiceNotes([]); setSelected(new Set()); return }
     setLoadingServices(true)
     setError('')
     Promise.all([
-      api.invoices.uninvoicedNotes(clientId),
-      api.invoices.uninvoicedServices(clientId),
+      clientId ? api.invoices.uninvoicedNotes(clientId) : Promise.resolve({ notes: [] }),
+      clientId ? api.invoices.uninvoicedServices(clientId) : Promise.resolve({ services: [] }),
+      api.invoices.uninvoicedAllocations(clientId || undefined),
+      clientId ? api.invoices.segmentAvailability(clientId) : Promise.resolve({ segments: [] as SegmentBillingView[] }),
     ])
-      .then(([noteResult, serviceResult]) => {
+      .then(([noteResult, serviceResult, allocationResult, segmentResult]) => {
         setServiceNotes(noteResult.notes)
         setServices(serviceResult.services)
+        setAllocations(allocationResult.allocations)
+        setSegments(segmentResult.segments)
         setSelected(new Set())
       })
       .catch(e => {
         setServices([])
         setServiceNotes([])
+        setAllocations([])
+        setSegments([])
         setError(`No se pudieron cargar los conceptos facturables: ${(e as Error).message}`)
       })
       .finally(() => setLoadingServices(false))
@@ -118,34 +131,90 @@ function NewInvoiceModal({
   }
 
   const total = useMemo(
-    () => serviceNotes.filter(note => selected.has(note.id)).reduce((sum, note) => sum + parseFloat(note.total), 0)
-      + services.filter(s => selected.has(s.id)).reduce((sum, s) => sum + parseFloat(s.total), 0),
-    [serviceNotes, services, selected],
+    () => billingScope === 'segment'
+      ? segments.filter(row => selected.has(row.serviceId)).reduce((sum, row) => sum + parseFloat(row.invoicePending), 0)
+      : allocations.filter(row => selected.has(row.id)).reduce((sum, row) => sum + parseFloat(row.invoicePending), 0)
+        + serviceNotes.filter(note => selected.has(note.id)).reduce((sum, note) => sum + parseFloat(note.total), 0)
+        + services.filter(s => selected.has(s.id)).reduce((sum, s) => sum + parseFloat(s.total), 0),
+    [allocations, billingScope, segments, serviceNotes, services, selected],
   )
+  const selectedSubjectKey = allocations.find(row => selected.has(row.id))?.subjectKey ?? null
+  const selectedAllocation = allocations.find(row => selected.has(row.id)) ?? null
+
+  useEffect(() => {
+    if (selected.size === 0) return
+    setDocumentType(total < -0.005 ? 'credit_note' : 'invoice')
+  }, [selected.size, total])
 
   function toggle(id: string) {
     setSelected(prev => {
       const next = new Set(prev)
-      if (next.has(id)) next.delete(id); else next.add(id)
+      if (next.has(id)) next.delete(id)
+      else {
+        const allocation = allocations.find(row => row.id === id)
+        if (allocation) {
+          allocations.filter(row => row.subjectKey !== allocation.subjectKey).forEach(row => next.delete(row.id))
+          serviceNotes.forEach(row => next.delete(row.id))
+          services.forEach(row => next.delete(row.id))
+        } else {
+          allocations.forEach(row => next.delete(row.id))
+        }
+        next.add(id)
+      }
       return next
     })
   }
 
   async function submit() {
-    if (!clientId || selected.size === 0) {
-      setError('Selecciona un cliente y al menos un servicio.')
+    const selectedSegments = segments.filter(row => selected.has(row.serviceId))
+    const selectedAllocations = allocations.filter(row => selected.has(row.id))
+    if (selected.size === 0) {
+      setError('Selecciona al menos un cargo.')
       return
+    }
+    if (billingScope === 'segment') {
+      if (!clientId) { setError('Seleccione la empresa responsable del tramo completo.'); return }
+      if (selectedSegments.some(row => !row.invoiceEligible)) {
+        setError('Uno de los tramos tiene cobertura parcial y no puede facturarse como tramo completo.'); return
+      }
+    } else if (selectedAllocations.length > 0) {
+      const subjectKeys = new Set(selectedAllocations.map(row => row.subjectKey))
+      if (subjectKeys.size !== 1) { setError('Cada factura debe corresponder a un solo pasajero.'); return }
+      const passengerId = selectedAllocations[0]?.passengerId
+      if ((recipientType === 'passenger' || responsibleType === 'passenger') && !passengerId) {
+        setError('Vincule el pasajero seleccionado al padrón antes de usarlo como receptor o responsable.'); return
+      }
+      if ((recipientType === 'client' || responsibleType === 'client') && !clientId) {
+        setError('Seleccione la empresa receptora o responsable.'); return
+      }
+      if (documentType === 'credit_note' && !(relatedInvoiceId.trim() || selectedAllocations[0]?.relatedInvoiceIds[0])) {
+        setError('La Nota de crédito debe relacionarse con una factura previa del mismo pasajero.'); return
+      }
+    } else if (!clientId) {
+      setError('Los registros históricos requieren una empresa.'); return
     }
     setBusy(true); setError('')
     try {
       await api.invoices.create({
-        clientId,
+        billingScope,
+        clientId: clientId || undefined,
+        allocationIds: selectedAllocations.map(row => row.id),
+        serviceIds: billingScope === 'segment'
+          ? selectedSegments.map(row => row.serviceId)
+          : services.filter(service => selected.has(service.id)).map(service => service.id),
+        recipient: billingScope === 'segment'
+          ? { type: 'client', id: clientId }
+          : selectedAllocations.length > 0 ? { type: recipientType, id: recipientType === 'client' ? clientId : selectedAllocations[0]!.passengerId } : undefined,
+        responsible: billingScope === 'segment'
+          ? { type: 'client', id: clientId }
+          : selectedAllocations.length > 0 ? { type: responsibleType, id: responsibleType === 'client' ? clientId : selectedAllocations[0]!.passengerId } : undefined,
+        documentType,
+        relatedInvoiceId: documentType === 'credit_note' ? relatedInvoiceId.trim() || selectedAllocations[0]?.relatedInvoiceIds[0] : undefined,
         noteIds: serviceNotes.filter(note => selected.has(note.id)).map(note => note.id),
-        serviceIds: services.filter(service => selected.has(service.id)).map(service => service.id),
         folio: folio.trim() || undefined,
         uuid: uuid.trim() || undefined,
         issuedAt: toIso(issuedAt),
-        dueAt: toIso(dueAt),
+        dueAt: documentType === 'invoice' ? toIso(dueAt) : undefined,
         pdfUrl: pdfUrl.trim() || undefined,
         xmlUrl: xmlUrl.trim() || undefined,
         notes: notes.trim() || undefined,
@@ -162,11 +231,30 @@ function NewInvoiceModal({
   const label = 'block text-xs font-medium text-slate-500 mb-1'
 
   return (
-    <Modal title="Nueva factura" onClose={onClose} size="xl">
+    <Modal title="Registrar factura / CFDI" onClose={onClose} size="xl">
       {error && <p className="mb-4 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-500">{error}</p>}
       <div className="space-y-4">
+        <div className="rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm text-blue-800">
+          DIVOC registra el documento generado por el sistema fiscal externo. Si todavía no cuenta con UUID, se guardará como borrador y no se considerará un CFDI emitido.
+        </div>
         <div>
-          <label className={label} htmlFor="invoice-client">Cliente *</label>
+          <p className="mb-2 text-xs font-medium text-slate-500">Alcance de la factura</p>
+          <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+            {(['segment', 'passenger'] as const).map(scope => (
+              <button key={scope} type="button" onClick={() => { setBillingScope(scope); setSelected(new Set()); setDocumentType('invoice') }}
+                className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${billingScope === scope ? 'bg-white text-divoc-ink shadow-sm' : 'text-slate-500'}`}>
+                {scope === 'segment' ? 'Tramo completo' : 'Por pasajero'}
+              </button>
+            ))}
+          </div>
+          <p className="mt-2 text-xs text-slate-500">
+            {billingScope === 'segment'
+              ? 'Genera una sola cuenta empresarial por uno o varios tramos completos.'
+              : 'Genera una cuenta independiente para las participaciones de un pasajero.'}
+          </p>
+        </div>
+        <div>
+          <label className={label} htmlFor="invoice-client">Empresa receptora o responsable</label>
           <select id="invoice-client" className={input} value={clientId} onChange={e => changeClient(e.target.value)} disabled={clientsLoading || Boolean(clientsError)}>
             <option value="">{clientsLoading ? 'Cargando clientes…' : '— Seleccionar —'}</option>
             {clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -174,17 +262,55 @@ function NewInvoiceModal({
           {clientsError && <p className="mt-1 text-xs text-red-500">{clientsError}</p>}
         </div>
 
-        {clientId && (
+        {(
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
             <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-content-secondary">
-              Notas emitidas pendientes de facturar
+              {billingScope === 'segment' ? 'Tramos completos pendientes de facturar' : 'Cargos tramo-pasajero pendientes de facturar'}
             </p>
             {loadingServices ? (
               <p className="py-4 text-center text-sm text-content-secondary">Cargando…</p>
-            ) : serviceNotes.length === 0 && services.length === 0 ? (
-              <p className="py-4 text-center text-sm text-content-secondary">Este cliente no tiene Notas ni servicios históricos pendientes de facturar.</p>
+            ) : billingScope === 'segment' ? (
+              !clientId ? (
+                <p className="py-4 text-center text-sm text-content-secondary">Seleccione primero la empresa responsable.</p>
+              ) : segments.length === 0 ? (
+                <p className="py-4 text-center text-sm text-content-secondary">No hay tramos completos pendientes para esta empresa.</p>
+              ) : (
+                <div className="max-h-56 space-y-1.5 overflow-y-auto">
+                  {segments.map(row => (
+                    <label key={row.serviceId} className={`flex items-center gap-3 rounded-lg bg-white px-3 py-2 text-sm ${row.invoiceEligible ? 'hover:ring-1 hover:ring-divoc-gold/40' : 'opacity-60'}`}>
+                      <input type="checkbox" checked={selected.has(row.serviceId)} disabled={!row.invoiceEligible}
+                        onChange={() => setSelected(current => { const next = new Set(current); next.has(row.serviceId) ? next.delete(row.serviceId) : next.add(row.serviceId); return next })} />
+                      <span className="flex-1 truncate">
+                        <span className="font-mono text-xs text-content-secondary">T{row.sequence} · {row.reservationFolio}</span>
+                        <span className="ml-2 text-divoc-ink">{row.passengerCount} pasajero{row.passengerCount === 1 ? '' : 's'}</span>
+                        <span className="ml-2 text-xs text-content-secondary">{fmt.date(row.scheduledAt)}</span>
+                        {!row.invoiceEligible && <span className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">Cobertura parcial; cancele primero</span>}
+                        {row.paymentType === 'direct' && row.paidAt && <span className="ml-2 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">Cobro directo · liquidado</span>}
+                      </span>
+                      <span className="font-semibold text-divoc-ink">{fmt.currencyDecimal(row.invoicePending)}</span>
+                    </label>
+                  ))}
+                </div>
+              )
+            ) : allocations.length === 0 && serviceNotes.length === 0 && services.length === 0 ? (
+              <p className="py-4 text-center text-sm text-content-secondary">No hay cargos pendientes con este filtro.</p>
             ) : (
               <div className="max-h-48 space-y-1.5 overflow-y-auto">
+                {allocations.map(row => (
+                  <label key={row.id} className={`flex items-center gap-3 rounded-lg bg-white px-3 py-2 text-sm hover:ring-1 hover:ring-divoc-gold/40 ${selectedSubjectKey && selectedSubjectKey !== row.subjectKey ? 'opacity-40' : ''}`}>
+                    <input type="checkbox" checked={selected.has(row.id)} disabled={Boolean(selectedSubjectKey && selectedSubjectKey !== row.subjectKey)} onChange={() => toggle(row.id)} />
+                    <span className="flex-1 truncate">
+                      <span className="font-medium text-divoc-ink">{row.passengerName}</span>
+                      <span className="ml-2 font-mono text-xs text-content-secondary">{row.reservationFolio}</span>
+                      <span className="ml-2 text-xs text-content-secondary">{fmt.date(row.scheduledAt)}</span>
+                      {row.paymentType === 'direct' && row.paidAt && (
+                        <span className="ml-2 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">Cobro directo · liquidado</span>
+                      )}
+                    </span>
+                    <span className="font-semibold text-divoc-ink">{fmt.currencyDecimal(row.invoicePending)}</span>
+                  </label>
+                ))}
+                {(serviceNotes.length > 0 || services.length > 0) && <p className="px-1 pt-2 text-[11px] font-semibold uppercase text-content-secondary">Compatibilidad histórica</p>}
                 {serviceNotes.map(note => (
                   <label key={note.id} className="flex items-center gap-3 rounded-lg bg-white px-3 py-2 text-sm hover:ring-1 hover:ring-divoc-gold/40">
                     <input type="checkbox" checked={selected.has(note.id)} onChange={() => toggle(note.id)} />
@@ -225,6 +351,45 @@ function NewInvoiceModal({
           </div>
         )}
 
+        {selectedAllocation && (
+          <div className="grid grid-cols-2 gap-4 rounded-xl border border-blue-100 bg-blue-50/40 p-3">
+            <div>
+              <label className={label} htmlFor="invoice-recipient-type">Receptor del documento</label>
+              <select id="invoice-recipient-type" className={input} value={recipientType} onChange={event => setRecipientType(event.target.value as 'client' | 'passenger')}>
+                <option value="client" disabled={!clientId}>Empresa</option>
+                <option value="passenger" disabled={!selectedAllocation.passengerId}>Pasajero: {selectedAllocation.passengerName}</option>
+              </select>
+            </div>
+            <div>
+              <label className={label} htmlFor="invoice-responsible-type">Responsable del saldo</label>
+              <select id="invoice-responsible-type" className={input} value={responsibleType} onChange={event => setResponsibleType(event.target.value as 'client' | 'passenger')}>
+                <option value="client" disabled={!clientId}>Empresa</option>
+                <option value="passenger" disabled={!selectedAllocation.passengerId}>Pasajero: {selectedAllocation.passengerName}</option>
+              </select>
+            </div>
+            <div>
+              <label className={label} htmlFor="invoice-document-type">Tipo de documento</label>
+              <select id="invoice-document-type" className={input} value={documentType} onChange={event => setDocumentType(event.target.value as 'invoice' | 'credit_note')}>
+                <option value="invoice" disabled={total < -0.005}>Factura</option>
+                <option value="credit_note" disabled={total >= -0.005}>Nota de crédito</option>
+              </select>
+              <p className="mt-1 text-[11px] text-slate-500">Los saldos positivos se facturan; los ajustes negativos generan una Nota de crédito relacionada.</p>
+            </div>
+            {documentType === 'credit_note' && (
+              <div>
+                <label className={label} htmlFor="invoice-related">ID de factura relacionada *</label>
+                {selectedAllocation.relatedInvoiceIds.length > 0 ? (
+                  <select id="invoice-related" className={input} value={relatedInvoiceId || selectedAllocation.relatedInvoiceIds[0]} onChange={event => setRelatedInvoiceId(event.target.value)}>
+                    {selectedAllocation.relatedInvoiceIds.map(id => <option key={id} value={id}>{id}</option>)}
+                  </select>
+                ) : (
+                  <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700">No hay una factura previa relacionada disponible para este ajuste.</p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label className={label} htmlFor="invoice-folio">Folio (opcional)</label>
@@ -238,10 +403,10 @@ function NewInvoiceModal({
             <label className={label} htmlFor="invoice-issued-at">Fecha de emisión *</label>
             <input id="invoice-issued-at" type="date" className={input} value={issuedAt} onChange={e => changeIssuedAt(e.target.value)} />
           </div>
-          <div>
+          {documentType === 'invoice' && <div>
             <label className={label} htmlFor="invoice-due-at">Fecha límite de pago *</label>
             <input id="invoice-due-at" type="date" className={input} value={dueAt} onChange={e => setDueAt(e.target.value)} />
-          </div>
+          </div>}
           <div>
             <label className={label} htmlFor="invoice-pdf-url">URL del PDF (opcional)</label>
             <input id="invoice-pdf-url" className={input} value={pdfUrl} onChange={e => setPdfUrl(e.target.value)} placeholder="https://…" />
@@ -261,7 +426,7 @@ function NewInvoiceModal({
           <button onClick={submit} disabled={busy || selected.size === 0}
             className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-divoc-gold to-divoc-gold-2 px-5 py-2.5 text-sm font-semibold text-divoc-navy disabled:opacity-50">
             {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-            Crear factura
+            {uuid.trim() ? 'Registrar CFDI emitido' : 'Guardar borrador'}
           </button>
         </div>
       </div>
@@ -275,7 +440,7 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
   const [invoice, setInvoice] = useState<InvoiceDetail | null>(null)
   // UX-051: changing an invoice status moves receivables and cannot be undone from
   // this screen, so it is confirmed first.
-  const [pendingAction, setPendingAction] = useState<'paid' | 'overdue' | null>(null)
+  const [pendingAction, setPendingAction] = useState<'overdue' | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -283,22 +448,54 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
   const [reminderChannel, setReminderChannel] = useState<typeof REMINDER_CHANNELS[number]>('email')
   const [reminderNotes, setReminderNotes] = useState('')
   const [evidenceNotes, setEvidenceNotes] = useState('')
+  const [showPayment, setShowPayment] = useState(false)
+  const [paymentAmount, setPaymentAmount] = useState('')
+  const [paymentMethod, setPaymentMethod] = useState<(typeof DIRECT_PAYMENT_METHODS)[number]>('transfer')
+  const [paymentReference, setPaymentReference] = useState('')
+  const [paymentDate, setPaymentDate] = useState(localDate())
+  const [paymentNotes, setPaymentNotes] = useState('')
+  const [paymentIdempotencyKey, setPaymentIdempotencyKey] = useState(() => crypto.randomUUID())
+  const [fiscalFolio, setFiscalFolio] = useState('')
+  const [fiscalUuid, setFiscalUuid] = useState('')
+  const [fiscalPdfUrl, setFiscalPdfUrl] = useState('')
+  const [fiscalXmlUrl, setFiscalXmlUrl] = useState('')
 
   const load = useCallback(() => {
     setLoading(true)
     api.invoices.get(id).then(r => {
       setInvoice(r.invoice)
       setEvidenceNotes(r.invoice.evidenceNotes ?? '')
+      setPaymentAmount((Number(r.invoice.amount) - Number(r.invoice.amountPaid)).toFixed(2))
+      setFiscalFolio(r.invoice.folio ?? '')
+      setFiscalUuid(r.invoice.uuid ?? '')
+      setFiscalPdfUrl(r.invoice.pdfUrl ?? '')
+      setFiscalXmlUrl(r.invoice.xmlUrl ?? '')
       setLoading(false)
     }).catch(e => { setError(e.message); setLoading(false) })
   }, [id])
 
   useEffect(() => { load() }, [load])
 
-  async function markPaid() {
+  async function recordPayment() {
+    const amount = Number(paymentAmount)
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setError('Capture un importe de pago mayor a cero.')
+      return
+    }
     setBusy(true); setError('')
     try {
-      await api.invoices.update(id, { status: 'paid' })
+      await api.invoices.recordPayment(id, {
+        idempotencyKey: paymentIdempotencyKey,
+        amount,
+        method: paymentMethod,
+        reference: paymentReference.trim() || undefined,
+        receivedAt: toIso(paymentDate),
+        notes: paymentNotes.trim() || undefined,
+      })
+      setShowPayment(false)
+      setPaymentReference('')
+      setPaymentNotes('')
+      setPaymentIdempotencyKey(crypto.randomUUID())
       load(); onUpdated()
     } catch (e) {
       setError((e as Error).message)
@@ -311,6 +508,30 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
     setBusy(true); setError('')
     try {
       await api.invoices.update(id, { status: 'overdue' })
+      load(); onUpdated()
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function emitDraft() {
+    if (!fiscalUuid.trim()) {
+      setError('Capture el UUID fiscal para registrar el CFDI como emitido.')
+      return
+    }
+    setBusy(true); setError('')
+    try {
+      await api.invoices.update(id, {
+        status: invoice?.documentType === 'credit_note'
+          ? 'emitted'
+          : Number(invoice?.amountPaid ?? 0) >= Number(invoice?.amount ?? 0) ? 'paid' : 'emitted',
+        folio: fiscalFolio.trim() || null,
+        uuid: fiscalUuid.trim(),
+        pdfUrl: fiscalPdfUrl.trim() || null,
+        xmlUrl: fiscalXmlUrl.trim() || null,
+      })
       load(); onUpdated()
     } catch (e) {
       setError((e as Error).message)
@@ -352,10 +573,30 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
   if (!invoice) return <Modal title="Error" onClose={onClose}><p className="text-sm text-red-500">{error}</p></Modal>
 
   const input = 'w-full text-sm border border-line-control rounded-xl px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 text-divoc-ink'
+  const label = 'block text-xs font-medium text-slate-500 mb-1'
   const balance = Number(invoice.amount) - Number(invoice.amountPaid)
+  const responsibleName = invoice.client?.name ?? invoice.responsiblePassenger?.name ?? invoice.recipientName ?? 'Cuenta personal'
+  type ConsolidatedInvoiceLine = {
+    id: string; serviceId: string; reservationFolio: string; scheduledAt: string
+    pickup: string; dropoff: string; total: number; passengerNames: Set<string>
+  }
+  const consolidatedLines = [...invoice.lines.reduce((groups, line) => {
+    const current = groups.get(line.serviceId)
+    if (current) {
+      current.total += Number(line.total)
+      current.passengerNames.add(line.passengerName)
+    } else {
+      groups.set(line.serviceId, {
+        id: line.id, serviceId: line.serviceId, reservationFolio: line.reservationFolio,
+        scheduledAt: line.scheduledAt, pickup: line.pickup, dropoff: line.dropoff,
+        total: Number(line.total), passengerNames: new Set([line.passengerName]),
+      })
+    }
+    return groups
+  }, new Map<string, ConsolidatedInvoiceLine>()).values()]
 
   return (
-    <Modal title={`Factura ${invoice.folio ?? invoice.id.slice(0, 8)}`} onClose={onClose} size="xl">
+    <Modal title={`${invoice.documentType === 'credit_note' ? 'Nota de crédito' : 'Factura'} ${invoice.folio ?? invoice.id.slice(0, 8)}`} onClose={onClose} size="xl">
       {error && (
         <div className="mb-4 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
           <AlertCircle className="h-4 w-4 shrink-0" /> {error}
@@ -364,9 +605,29 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
 
       <div className="mb-6 flex flex-wrap items-center gap-3">
         <StatusBadge status={invoice.isOverdue ? 'overdue' : invoice.status} variant="invoice" />
-        <span className="text-sm text-slate-500">{invoice.client.name}</span>
+        <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700">{invoice.billingScope === 'segment' ? 'Tramo completo' : 'Por pasajero'}</span>
+        <span className="text-sm text-slate-500">{responsibleName}</span>
+        {invoice.subjectPassengerName && <span className="text-sm font-medium text-divoc-ink">Pasajero: {invoice.subjectPassengerName}</span>}
         {invoice.uuid && <span className="font-mono text-xs text-content-secondary">UUID: {invoice.uuid}</span>}
       </div>
+
+      {invoice.status === 'draft' && (
+        <div className="mb-6 rounded-xl border border-blue-200 bg-blue-50/50 p-4">
+          <p className="text-sm font-semibold text-blue-900">Completar registro fiscal</p>
+          <p className="mt-1 text-xs text-blue-700">Este registro todavía es un borrador. Capture el UUID entregado por el PAC para marcarlo como CFDI emitido.</p>
+          <div className="mt-3 grid gap-3 md:grid-cols-2">
+            <div><label className={label} htmlFor="draft-folio">Folio fiscal</label><input id="draft-folio" className={input} value={fiscalFolio} onChange={event => setFiscalFolio(event.target.value)} /></div>
+            <div><label className={label} htmlFor="draft-uuid">UUID CFDI *</label><input id="draft-uuid" className={input} value={fiscalUuid} onChange={event => setFiscalUuid(event.target.value)} /></div>
+            <div><label className={label} htmlFor="draft-pdf">URL del PDF</label><input id="draft-pdf" className={input} value={fiscalPdfUrl} onChange={event => setFiscalPdfUrl(event.target.value)} /></div>
+            <div><label className={label} htmlFor="draft-xml">URL del XML</label><input id="draft-xml" className={input} value={fiscalXmlUrl} onChange={event => setFiscalXmlUrl(event.target.value)} /></div>
+          </div>
+          <div className="mt-3 flex justify-end">
+            <button onClick={emitDraft} disabled={busy || !fiscalUuid.trim()} className="rounded-lg bg-blue-700 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">
+              {busy ? 'Registrando…' : 'Registrar CFDI emitido'}
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="mb-6 grid grid-cols-2 gap-x-8 gap-y-4 text-sm md:grid-cols-5">
         <div>
@@ -387,7 +648,7 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
         </div>
         <div>
           <p className="mb-0.5 text-xs font-semibold uppercase tracking-wide text-content-secondary">Vencimiento</p>
-          <p className="font-medium text-divoc-ink">{fmt.date(invoice.dueAt)}</p>
+          <p className="font-medium text-divoc-ink">{invoice.dueAt ? fmt.date(invoice.dueAt) : 'No aplica'}</p>
         </div>
       </div>
 
@@ -404,9 +665,19 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
       <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
         <p className="mb-3 text-sm font-semibold text-divoc-ink">Notas y servicios incluidos</p>
         <div className="space-y-1.5">
-          {invoice.serviceNotes.length === 0 && invoice.services.length === 0 && (
+          {invoice.lines.length === 0 && invoice.serviceNotes.length === 0 && invoice.services.length === 0 && (
             <p className="text-xs text-content-secondary">Esta factura no tiene Notas ni servicios vinculados.</p>
           )}
+          {(invoice.billingScope === 'segment' ? consolidatedLines : invoice.lines).map(line => (
+            <div key={line.id} className="flex items-center justify-between gap-3 text-sm">
+              <span className="min-w-0 text-slate-600">
+                <span className="font-mono text-xs text-content-secondary">{line.reservationFolio}</span>
+                <span className="ml-2">{'passengerNames' in line ? `${line.passengerNames.size} pasajero${line.passengerNames.size === 1 ? '' : 's'}` : line.passengerName}</span>
+                <span className="ml-2 text-xs text-content-secondary">{fmt.date(line.scheduledAt)} · {line.pickup} → {line.dropoff}</span>
+              </span>
+              <span className="font-medium text-divoc-ink">{fmt.currencyDecimal(line.total)}</span>
+            </div>
+          ))}
           {invoice.serviceNotes.map(note => (
             <div key={note.id} className="flex items-center justify-between text-sm">
               <span className="text-slate-600">
@@ -429,9 +700,52 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
       </div>
 
       <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
-        <p className="mb-3 text-sm font-semibold text-divoc-ink">Pagos registrados</p>
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <p className="text-sm font-semibold text-divoc-ink">Pagos registrados</p>
+          {invoice.documentType === 'invoice' && invoice.status !== 'paid' && invoice.status !== 'cancelled' && invoice.status !== 'draft' && (
+            <button onClick={() => setShowPayment(value => !value)} disabled={busy}
+              className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
+              Registrar pago
+            </button>
+          )}
+        </div>
+        {showPayment && (
+          <div className="mb-4 grid gap-3 rounded-xl border border-emerald-200 bg-white p-3 md:grid-cols-2">
+            <div>
+              <label className={label} htmlFor="invoice-payment-amount">Importe *</label>
+              <input id="invoice-payment-amount" type="number" min="0.01" step="0.01" max={Math.max(0, balance)} className={input}
+                value={paymentAmount} onChange={event => setPaymentAmount(event.target.value)} />
+              <p className="mt-1 text-[11px] text-slate-500">Saldo disponible: {fmt.currencyDecimal(balance)}</p>
+            </div>
+            <div>
+              <label className={label} htmlFor="invoice-payment-method">Forma de pago *</label>
+              <select id="invoice-payment-method" className={input} value={paymentMethod}
+                onChange={event => setPaymentMethod(event.target.value as typeof paymentMethod)}>
+                {DIRECT_PAYMENT_METHODS.map(method => <option key={method} value={method}>{PAYMENT_METHOD_LABELS[method]}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className={label} htmlFor="invoice-payment-date">Fecha recibida *</label>
+              <input id="invoice-payment-date" type="date" className={input} value={paymentDate} onChange={event => setPaymentDate(event.target.value)} />
+            </div>
+            <div>
+              <label className={label} htmlFor="invoice-payment-reference">Referencia</label>
+              <input id="invoice-payment-reference" className={input} value={paymentReference} onChange={event => setPaymentReference(event.target.value)} placeholder="Transferencia, recibo, terminal…" />
+            </div>
+            <div className="md:col-span-2">
+              <label className={label} htmlFor="invoice-payment-notes">Notas</label>
+              <textarea id="invoice-payment-notes" rows={2} className={`${input} resize-none`} value={paymentNotes} onChange={event => setPaymentNotes(event.target.value)} />
+            </div>
+            <div className="flex justify-end gap-2 md:col-span-2">
+              <button onClick={() => setShowPayment(false)} disabled={busy} className="rounded-lg border border-slate-200 px-3 py-2 text-xs">Cancelar</button>
+              <button onClick={recordPayment} disabled={busy || !paymentAmount} className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">
+                {busy ? 'Registrando…' : 'Confirmar pago'}
+              </button>
+            </div>
+          </div>
+        )}
         {invoice.payments.length === 0 ? (
-          <p className="text-xs text-content-secondary">{Number(invoice.amountPaid) > 0 ? 'El monto pagado fue liquidado por estado; no hay movimientos desglosados.' : 'Sin movimientos de pago desglosados.'}</p>
+          <p className="text-xs text-content-secondary">{Number(invoice.amountPaid) > 0 ? 'El saldo proviene de un cobro directo o de un registro histórico sin desglose.' : 'Sin pagos registrados.'}</p>
         ) : (
           <div className="space-y-2">
             {invoice.payments.map(payment => (
@@ -498,16 +812,10 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
       </div>
 
       <div className="flex flex-wrap justify-end gap-3 border-t border-slate-100 pt-4">
-        {invoice.status === 'emitted' && (
+        {invoice.documentType === 'invoice' && invoice.status === 'emitted' && (
           <button onClick={() => setPendingAction('overdue')} disabled={busy}
             className="rounded-xl border border-red-200 px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50 disabled:opacity-50">
             Marcar vencida
-          </button>
-        )}
-        {invoice.status !== 'paid' && invoice.status !== 'cancelled' && (
-          <button onClick={() => setPendingAction('paid')} disabled={busy}
-            className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">
-            <CheckCircle2 className="h-4 w-4" /> Marcar pagada
           </button>
         )}
       </div>
@@ -515,22 +823,11 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
       {pendingAction === 'overdue' && (
         <ConfirmDialog
           title="Marcar la factura como vencida"
-          description={`La factura ${invoice.folio ?? invoice.id.slice(0, 8)} de ${invoice.client.name} quedará registrada como vencida y entrará al seguimiento de cobranza. Esta acción no se revierte desde esta pantalla.`}
+          description={`La factura ${invoice.folio ?? invoice.id.slice(0, 8)} de ${responsibleName} quedará registrada como vencida y entrará al seguimiento de cobranza. Esta acción no se revierte desde esta pantalla.`}
           confirmLabel="Marcar vencida"
           busy={busy}
           onCancel={() => setPendingAction(null)}
           onConfirm={() => { setPendingAction(null); markOverdue() }}
-        />
-      )}
-      {pendingAction === 'paid' && (
-        <ConfirmDialog
-          title="Marcar la factura como pagada"
-          description={`Confirme que recibió el pago de ${fmt.currencyDecimal(invoice.amount)} de ${invoice.client.name}. El saldo se dará por liquidado y la acción no se revierte desde esta pantalla.`}
-          confirmLabel="Confirmar pago"
-          tone="default"
-          busy={busy}
-          onCancel={() => setPendingAction(null)}
-          onConfirm={() => { setPendingAction(null); markPaid() }}
         />
       )}
     </Modal>
@@ -626,10 +923,11 @@ export default function Facturacion() {
                       <tr key={inv.id} onClick={() => setSelectedId(inv.id)} className="cursor-pointer transition hover:bg-slate-50">
                         <td className="px-5 py-4 font-mono text-xs text-slate-500">{inv.folio ?? inv.id.slice(0, 8)}</td>
                         <td className="px-5 py-4">
-                          <p className="font-medium text-divoc-ink">{inv.client.name}</p>
+                          <p className="font-medium text-divoc-ink">{inv.client?.name ?? inv.responsiblePassenger?.name ?? inv.recipientName ?? 'Cuenta personal'}</p>
+                          <p className="text-xs text-content-secondary">{inv.billingScope === 'segment' ? 'Tramo completo' : `Pasajero: ${inv.subjectPassengerName ?? 'Sin identificar'}`}</p>
                         </td>
                         <td className="px-5 py-4 text-xs text-slate-500">{fmt.date(inv.issuedAt)}</td>
-                        <td className="px-5 py-4 text-xs text-slate-500">{fmt.date(inv.dueAt)}</td>
+                        <td className="px-5 py-4 text-xs text-slate-500">{inv.dueAt ? fmt.date(inv.dueAt) : 'No aplica'}</td>
                         <td className="px-5 py-4 font-semibold text-divoc-ink">{fmt.currencyDecimal(inv.amount)}</td>
                         <td className="px-5 py-4">
                           <StatusBadge status={inv.isOverdue ? 'overdue' : inv.status} variant="invoice" />

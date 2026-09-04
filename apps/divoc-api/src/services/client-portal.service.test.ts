@@ -103,6 +103,26 @@ describe('client-portal.service', () => {
     }))
   })
 
+  it('reports only the still-uninvoiced portion of a granular Nota', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ clientId: 'client-1', email: 'x@x.com' } as never)
+    vi.mocked(prisma.client.findUnique).mockResolvedValue({ id: 'client-1', name: 'Cliente' } as never)
+    vi.mocked(prisma.invoice.findMany).mockResolvedValue([] as never)
+    vi.mocked(prisma.reservation.count).mockResolvedValue(2)
+    vi.mocked(prisma.serviceNote.findMany).mockResolvedValue([{
+      id: 'note-1', folio: 'NOT-1', total: 300, issuedAt: new Date(), invoiceId: null,
+      itinerary: { folio: 'ITN-1' },
+      passengerCharges: [
+        { total: 100, activeInvoiceId: 'invoice-1' },
+        { total: 200, activeInvoiceId: null },
+      ],
+    }] as never)
+
+    const result = await getMyStatement('user-1')
+
+    expect(result?.summary.unbilledNotesTotal).toBe(200)
+    expect(result?.unbilledNotes[0]?.total).toBe(200)
+  })
+
   it('returns an invoice detail only from the authenticated client account', async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ clientId: 'client-1', email: 'x@x.com' } as never)
     vi.mocked(prisma.invoice.findFirst).mockResolvedValue({

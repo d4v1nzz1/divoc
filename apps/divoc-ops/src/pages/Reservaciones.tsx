@@ -9,7 +9,7 @@ import Modal from '@/components/ui/Modal'
 import AuthorizedAmountEditor from '@/components/ui/AuthorizedAmountEditor'
 import ExportButtons from '@/components/ui/ExportButtons'
 import MergeWizard, { type MergeCandidate } from '@/components/reservations/MergeWizard'
-import { ActionButton, PdfButton, ServiceFinancialBreakdown } from '@divoc/ui'
+import { ActionButton, PdfButton } from '@divoc/ui'
 import {
   DISPOSITION_HOURS_OPTIONS,
   PAYMENT_TYPES,
@@ -45,6 +45,7 @@ import type {
   OperationalStatus,
   WaitingTimeSessionType,
   ItineraryView,
+  PassengerBillingAllocationView,
 } from '@/types'
 import { useNotifications } from '@/contexts/NotificationsContext'
 import { NotificationCard } from '@/components/layout/NotificationCenter'
@@ -151,11 +152,328 @@ function PassengerLinkSection({ token }: { token: string }) {
 
 // ---------- Tramos tab ----------
 
+function BillingStateBadge({ label, tone = 'neutral' }: {
+  label: string
+  tone?: 'neutral' | 'warning' | 'success' | 'info'
+}) {
+  const classes = {
+    neutral: 'bg-slate-100 text-slate-600',
+    warning: 'bg-amber-50 text-amber-700',
+    success: 'bg-emerald-50 text-emerald-700',
+    info: 'bg-blue-50 text-blue-700',
+  }[tone]
+  return <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap ${classes}`}>{label}</span>
+}
+
+function FinancialProgressSummary({ itinerary }: { itinerary: ItineraryView }) {
+  const closed = itinerary.segments.filter(segment => segment.isClosed)
+  const charges = itinerary.billingAllocations
+  const money = (field: 'total' | 'notePending' | 'invoicePending') =>
+    charges.reduce((sum, row) => sum + Number(row[field]), 0)
+  const closedTotal = money('total')
+  const notePending = money('notePending')
+  const invoicePending = money('invoicePending')
+  const documented = closedTotal - notePending
+  const invoiced = closedTotal - invoicePending
+  const paid = closed.reduce((sum, segment) => sum + (segment.service?.paidAt ? Number(segment.service.total) : 0), 0)
+
+  return (
+    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="border-b border-slate-100 px-5 py-4">
+        <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary">Avance financiero</p>
+        <h3 className="mt-1 text-lg font-bold text-divoc-ink">Cierre y documentos por tramo</h3>
+        <p className="mt-1 text-sm text-slate-500">Cada importe avanza de forma independiente: cerrar no significa documentar, facturar ni cobrar.</p>
+      </div>
+      <div className="grid grid-cols-2 gap-px bg-slate-100 md:grid-cols-5">
+        {[
+          ['Cierres', `${closed.length}/${itinerary.segmentCount}`, `${closed.length} tramo${closed.length === 1 ? '' : 's'} con cierre`],
+          ['Importe cerrado', fmt.currencyDecimal(closedTotal), 'Base disponible para documentos'],
+          ['En Notas', fmt.currencyDecimal(documented), notePending > 0.005 ? `${fmt.currencyDecimal(notePending)} pendiente` : 'Sin saldo pendiente'],
+          ['Facturado', fmt.currencyDecimal(invoiced), invoicePending > 0.005 ? `${fmt.currencyDecimal(invoicePending)} pendiente` : 'Sin saldo pendiente'],
+          ['Tramos liquidados', fmt.currencyDecimal(paid), paid + 0.005 >= closedTotal && closedTotal > 0 ? 'Todo liquidado' : 'Abonos parciales visibles en Facturación'],
+        ].map(([label, value, meta]) => (
+          <div key={label} className="bg-white px-4 py-4">
+            <p className="text-xs font-medium text-slate-500">{label}</p>
+            <p className="mt-1 text-xl font-bold tabular-nums text-divoc-ink">{value}</p>
+            <p className="mt-1 text-[11px] text-slate-400">{meta}</p>
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function PassengerBillingPanel({ itinerary, busy, setBusy, setError, onChanged, onGoToBilling }: {
+  itinerary: ItineraryView
+  busy: boolean
+  setBusy: (value: boolean) => void
+  setError: (value: string) => void
+  onChanged: () => Promise<void>
+  onGoToBilling?: () => void
+}) {
+  const allocations = itinerary.billingAllocations ?? []
+  const [billingScope, setBillingScope] = useState<'segment' | 'passenger'>('segment')
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [selectedSegments, setSelectedSegments] = useState<Set<string>>(new Set())
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const [recipients, setRecipients] = useState<Record<string, 'client' | 'passenger'>>({})
+
+  useEffect(() => {
+    setDrafts(Object.fromEntries(allocations.map(row => [row.id, row.total])))
+  }, [allocations])
+
+  const byPassenger = useMemo(() => {
+    const groups = new Map<string, PassengerBillingAllocationView[]>()
+    allocations.forEach(row => groups.set(row.subjectKey, [...(groups.get(row.subjectKey) ?? []), row]))
+    return [...groups.entries()]
+  }, [allocations])
+  const byService = useMemo(() => {
+    const groups = new Map<string, PassengerBillingAllocationView[]>()
+    allocations.forEach(row => groups.set(row.serviceId, [...(groups.get(row.serviceId) ?? []), row]))
+    return groups
+  }, [allocations])
+  const segmentGroups = useMemo(() => [...byService.entries()].map(([serviceId, rows]) => {
+    const total = rows.reduce((sum, row) => sum + Number(row.total), 0)
+    const notePending = rows.reduce((sum, row) => sum + Number(row.notePending), 0)
+    const invoicePending = rows.reduce((sum, row) => sum + Number(row.invoicePending), 0)
+    return {
+      serviceId,
+      rows,
+      first: rows[0]!,
+      total,
+      notePending,
+      invoicePending,
+      noteEligible: Math.abs(total) >= 0.005 && rows.every(row => Math.abs(Number(row.notePending) - Number(row.total)) < 0.005),
+      invoiceEligible: Math.abs(total) >= 0.005 && rows.every(row => Math.abs(Number(row.invoicePending) - Number(row.total)) < 0.005),
+    }
+  }), [byService])
+
+  async function saveService(serviceId: string) {
+    const rows = byService.get(serviceId) ?? []
+    const reason = window.prompt('Motivo del ajuste de distribución:')?.trim()
+    if (!reason || reason.length < 3) return
+    setBusy(true); setError('')
+    try {
+      await api.reservations.updatePassengerAllocations(serviceId, rows.map(row => ({
+        allocationId: row.id,
+        total: Number(drafts[row.id] ?? row.total),
+      })), reason)
+      await onChanged()
+    } catch (error) {
+      setError((error as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function issueForPassenger(subjectKey: string, rows: PassengerBillingAllocationView[]) {
+    const chosen = rows.filter(row => selected.has(row.id) && Math.abs(Number(row.notePending)) >= 0.005)
+    if (chosen.length === 0) return
+    const mode = recipients[subjectKey] ?? (itinerary.customer.clientId ? 'client' : 'passenger')
+    const recipientId = mode === 'client' ? itinerary.customer.clientId : rows[0]?.passengerId
+    if (!recipientId) {
+      setError(mode === 'passenger' ? 'Vincule este pasajero al padrón antes de emitir a su nombre.' : 'El servicio no tiene empresa receptora.')
+      return
+    }
+    const total = chosen.reduce((sum, row) => sum + Number(row.notePending), 0)
+    if (!window.confirm(`¿Emitir Nota para ${rows[0]?.passengerName} por ${fmt.currency(total)}?`)) return
+    setBusy(true); setError('')
+    try {
+      await api.reservations.issueNote(itinerary.id, {
+        billingScope: 'passenger',
+        allocationIds: chosen.map(row => row.id),
+        recipient: { type: mode, id: recipientId },
+      })
+      setSelected(previous => {
+        const next = new Set(previous)
+        chosen.forEach(row => next.delete(row.id))
+        return next
+      })
+      await onChanged()
+    } catch (error) {
+      setError((error as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function issueForSegments() {
+    if (!itinerary.customer.clientId) {
+      setError('El tramo completo requiere una empresa receptora vinculada al Servicio.')
+      return
+    }
+    const chosen = segmentGroups.filter(group => selectedSegments.has(group.serviceId) && group.noteEligible)
+    if (chosen.length === 0) return
+    const total = chosen.reduce((sum, group) => sum + group.notePending, 0)
+    if (!window.confirm(`¿Emitir una Nota de tramo completo por ${fmt.currency(total)} a ${itinerary.customer.company ?? itinerary.customer.name ?? 'la empresa'}?`)) return
+    setBusy(true); setError('')
+    try {
+      await api.reservations.issueNote(itinerary.id, {
+        billingScope: 'segment',
+        serviceIds: chosen.map(group => group.serviceId),
+        recipient: { type: 'client', id: itinerary.customer.clientId },
+      })
+      setSelectedSegments(new Set())
+      await onChanged()
+    } catch (error) {
+      setError((error as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function cancelNote(noteId: string) {
+    const reason = window.prompt('Motivo de cancelación de la Nota:')?.trim()
+    if (!reason || reason.length < 3) return
+    setBusy(true); setError('')
+    try {
+      await api.reservations.cancelNote(noteId, reason)
+      await onChanged()
+    } catch (error) {
+      setError((error as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (allocations.length === 0) return (
+    <div className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">
+      Los cargos por pasajero aparecerán en cuanto se cierre financieramente el primer tramo ejecutado.
+    </div>
+  )
+
+  return (
+    <section id="passenger-billing" className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm scroll-mt-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className="font-semibold text-divoc-ink">Forma de cobro y documentación</h3>
+          <p className="text-xs text-content-secondary">El cierre no cambia: elija si el documento cubrirá el tramo completo o participaciones individuales.</p>
+        </div>
+        <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+          {(['segment', 'passenger'] as const).map(scope => (
+            <button key={scope} type="button" onClick={() => { setBillingScope(scope); setSelected(new Set()); setSelectedSegments(new Set()) }}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${billingScope === scope ? 'bg-white text-divoc-ink shadow-sm' : 'text-slate-500'}`}>
+              {scope === 'segment' ? 'Tramo completo' : 'Por pasajero'}
+            </button>
+          ))}
+        </div>
+      </div>
+      {billingScope === 'segment' ? (
+        <div className="overflow-hidden rounded-xl border border-slate-200">
+          <div className="flex flex-wrap items-center gap-3 bg-slate-50 px-4 py-3">
+            <div className="mr-auto">
+              <p className="text-sm font-semibold text-divoc-ink">Cuenta consolidada de la empresa</p>
+              <p className="text-xs text-slate-500">Puede agrupar varios tramos completos de este Servicio.</p>
+            </div>
+            <button type="button" disabled={busy || selectedSegments.size === 0 || !itinerary.customer.clientId}
+              onClick={() => void issueForSegments()}
+              className="rounded-lg bg-cyan-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40">
+              Emitir Nota ({selectedSegments.size})
+            </button>
+            {onGoToBilling && <button type="button" onClick={onGoToBilling}
+              className="rounded-lg border border-divoc-gold/50 bg-white px-3 py-1.5 text-xs font-semibold text-divoc-navy">
+              Crear factura
+            </button>}
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[820px] text-sm">
+              <thead><tr className="border-t border-slate-200 text-left text-xs uppercase text-content-secondary">
+                <th className="px-3 py-2">Incluir Nota</th><th className="px-3 py-2">Tramo</th><th className="px-3 py-2">Fecha</th>
+                <th className="px-3 py-2 text-right">Total</th><th className="px-3 py-2">Nota</th><th className="px-3 py-2">Factura</th>
+              </tr></thead>
+              <tbody>{segmentGroups.map(group => {
+                const noteState = group.noteEligible ? 'Disponible' : Math.abs(group.notePending) < 0.005 ? 'Cubierta' : 'Cobertura parcial'
+                const invoiceState = group.invoiceEligible ? 'Disponible' : Math.abs(group.invoicePending) < 0.005 ? 'Facturado' : 'Cobertura parcial'
+                return <tr key={group.serviceId} className="border-t border-slate-100">
+                  <td className="px-3 py-3"><input type="checkbox" checked={selectedSegments.has(group.serviceId)} disabled={!group.noteEligible}
+                    onChange={() => setSelectedSegments(current => { const next = new Set(current); next.has(group.serviceId) ? next.delete(group.serviceId) : next.add(group.serviceId); return next })} /></td>
+                  <td className="px-3 py-3 font-mono text-xs">T{group.first.sequence} · {group.first.reservationFolio}<span className="ml-2 font-sans text-slate-400">{group.rows.length} pax</span></td>
+                  <td className="px-3 py-3 text-xs text-slate-500">{fmt.date(group.first.scheduledAt)}</td>
+                  <td className="px-3 py-3 text-right font-semibold">{fmt.currency(group.total)}</td>
+                  <td className="px-3 py-3"><BillingStateBadge label={noteState} tone={group.noteEligible ? 'warning' : noteState === 'Cubierta' ? 'success' : 'neutral'} /></td>
+                  <td className="px-3 py-3"><BillingStateBadge label={invoiceState} tone={group.invoiceEligible ? 'warning' : invoiceState === 'Facturado' ? 'success' : 'neutral'} /></td>
+                </tr>
+              })}</tbody>
+            </table>
+          </div>
+          {segmentGroups.some(group => !group.noteEligible && Math.abs(group.notePending) >= 0.005) && (
+            <p className="border-t border-amber-100 bg-amber-50 px-4 py-3 text-xs text-amber-700">Un tramo con cobertura parcial no puede consolidarse; cancele los documentos parciales antes de emitirlo como tramo completo.</p>
+          )}
+        </div>
+      ) : byPassenger.map(([subjectKey, rows]) => {
+        const passengerId = rows[0]?.passengerId
+        const selectedCount = rows.filter(row => selected.has(row.id) && Math.abs(Number(row.notePending)) >= 0.005).length
+        return (
+          <div key={subjectKey} className="overflow-hidden rounded-xl border border-slate-200">
+            <div className="flex flex-wrap items-center gap-3 bg-slate-50 px-4 py-3">
+              <p className="mr-auto text-sm font-semibold text-divoc-ink">{rows[0]?.passengerName}</p>
+              <select value={recipients[subjectKey] ?? (itinerary.customer.clientId ? 'client' : 'passenger')}
+                onChange={event => setRecipients(current => ({ ...current, [subjectKey]: event.target.value as 'client' | 'passenger' }))}
+                className="rounded-lg border border-line-control bg-white px-2 py-1.5 text-xs">
+                {itinerary.customer.clientId && <option value="client">Receptor: empresa</option>}
+                <option value="passenger" disabled={!passengerId}>Receptor: pasajero</option>
+              </select>
+              <button type="button" disabled={busy || selectedCount === 0} onClick={() => void issueForPassenger(subjectKey, rows)}
+                className="rounded-lg bg-cyan-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40">
+                Emitir Nota ({selectedCount})
+              </button>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[760px] text-sm">
+                <thead><tr className="border-t border-slate-200 text-left text-xs uppercase text-content-secondary">
+                  <th className="px-3 py-2">Incluir</th><th className="px-3 py-2">Tramo</th><th className="px-3 py-2">Fecha</th>
+                  <th className="px-3 py-2 text-right">Asignado</th><th className="px-3 py-2 text-right">Pendiente Nota</th><th className="px-3 py-2 text-right">Pendiente factura</th><th className="px-3 py-2"></th>
+                </tr></thead>
+                <tbody>{rows.map(row => {
+                  const siblings = byService.get(row.serviceId) ?? []
+                  return (
+                    <tr key={row.id} className="border-t border-slate-100">
+                      <td className="px-3 py-2"><input type="checkbox" checked={selected.has(row.id)} disabled={Math.abs(Number(row.notePending)) < 0.005}
+                        onChange={() => setSelected(current => { const next = new Set(current); next.has(row.id) ? next.delete(row.id) : next.add(row.id); return next })} /></td>
+                      <td className="px-3 py-2 font-mono text-xs">T{row.sequence} · {row.reservationFolio}</td>
+                      <td className="px-3 py-2 text-xs text-slate-500">{fmt.date(row.scheduledAt)}</td>
+                      <td className="px-3 py-2 text-right"><input type="number" min="0" step="0.01" value={drafts[row.id] ?? row.total}
+                        onChange={event => setDrafts(current => ({ ...current, [row.id]: event.target.value }))}
+                        className="w-28 rounded-lg border border-line-control px-2 py-1 text-right" /></td>
+                      <td className="px-3 py-2 text-right">{fmt.currencyDecimal(row.notePending)}</td>
+                      <td className="px-3 py-2 text-right">{fmt.currencyDecimal(row.invoicePending)}</td>
+                      <td className="px-3 py-2 text-right"><button type="button" disabled={busy} onClick={() => void saveService(row.serviceId)}
+                        className="text-xs font-semibold text-divoc-navy underline disabled:opacity-40">Guardar tramo ({siblings.length} pax)</button></td>
+                    </tr>
+                  )
+                })}</tbody>
+              </table>
+            </div>
+          </div>
+        )
+      })}
+      {(itinerary.notes ?? []).length > 0 && (
+        <div>
+          <p className="mb-2 text-xs font-semibold uppercase text-content-secondary">Historial de Notas</p>
+          <div className="space-y-2">{itinerary.notes.map(note => (
+            <div key={note.id} className="flex flex-wrap items-center gap-3 rounded-lg bg-slate-50 px-3 py-2 text-sm">
+              <span className="font-mono text-xs">{note.folio}</span>
+              <BillingStateBadge label={note.billingScope === 'segment' ? 'Tramo completo' : 'Por pasajero'} tone="info" />
+              <span>{note.passengerName ?? itinerary.customer.company ?? itinerary.customer.name ?? 'Empresa'}</span>
+              <span className="font-semibold">{fmt.currencyDecimal(note.total)}</span><span className="text-xs text-slate-500">{note.status === 'issued' ? 'Emitida' : 'Cancelada'}</span>
+              <button type="button" onClick={() => api.exports.serviceNote(note.id, 'pdf')} className="ml-auto text-xs font-semibold underline">PDF</button>
+              {note.status === 'issued' && <button type="button" disabled={busy} onClick={() => void cancelNote(note.id)} className="text-xs font-semibold text-red-600">Cancelar</button>}
+            </div>
+          ))}</div>
+        </div>
+      )}
+    </section>
+  )
+}
+
 function localDateTimeInput(date = new Date()): string {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
 }
 
-function TramosTab({ itinerary, loading, error, currentReservationId, onChanged, vehicles, drivers, isDigitalRequest = false, onGoToAssignment }: {
+function TramosTab({
+  itinerary, loading, error, currentReservationId, onChanged, vehicles, drivers,
+  isDigitalRequest = false, onGoToAssignment, onOpenSegment, onReviewFinancialClose, onGoToBilling,
+}: {
   itinerary: ItineraryView | null
   loading: boolean
   error: string
@@ -165,6 +483,9 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
   drivers: DriverSummary[]
   isDigitalRequest?: boolean
   onGoToAssignment: () => void
+  onOpenSegment?: (reservationId: string) => void
+  onReviewFinancialClose?: () => void
+  onGoToBilling?: () => void
 }) {
   const fieldId = useId()
   const { user } = useAuth()
@@ -196,33 +517,6 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
   const latestDelivery = quote?.deliveries[0] ?? null
   const quoteExpired = quote ? new Date(quote.validUntil).getTime() < Date.now() : false
   const canManageAssignments = canManageOperationalAssignments(user)
-
-  async function issueNote() {
-    if (!window.confirm('¿Emitir la Nota con este desglose? Después de emitirla solo podrá cancelarse y reemitirse.')) return
-    setBusy(true); setActionError('')
-    try {
-      await api.reservations.issueNote(itinerary!.id)
-      await onChanged()
-    } catch (e) {
-      setActionError((e as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function cancelNote() {
-    const reason = window.prompt('Motivo de cancelación de la Nota:')
-    if (!reason || reason.trim().length < 3) return
-    setBusy(true); setActionError('')
-    try {
-      await api.reservations.cancelNote(itinerary!.note!.id, reason.trim())
-      await onChanged()
-    } catch (e) {
-      setActionError((e as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
 
   function openEmailModal(willPublish: boolean) {
     setEmailWillPublish(willPublish)
@@ -392,7 +686,7 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
             Editar pasajeros
           </button>
           <span className="text-xs px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium">
-            {itinerary.closedSegmentCount}/{itinerary.segmentCount} tramos cerrados
+            {itinerary.closedSegmentCount}/{itinerary.segmentCount} cierres financieros
           </span>
         </div>
       </div>
@@ -482,7 +776,11 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
               <th className="w-8 px-1 py-1.5"><span className="sr-only">Desglose</span></th>
               <th className="px-2 py-1.5">Folio</th>
               <th className="px-2 py-1.5">Fecha</th>
-              <th className="px-2 py-1.5">Estado</th>
+              <th className="px-2 py-1.5">Operación</th>
+              <th className="px-2 py-1.5">Cierre financiero</th>
+              <th className="px-2 py-1.5">Nota</th>
+              <th className="px-2 py-1.5">Factura</th>
+              <th className="px-2 py-1.5">Pago</th>
               <th className="px-2 py-1.5 text-right">Presupuesto</th>
               <th className="px-2 py-1.5 text-right">WT</th>
               <th className="px-2 py-1.5 text-right">Ajuste</th>
@@ -493,7 +791,17 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
             </tr>
           </thead>
           <tbody>
-            {itinerary.segments.map(seg => (
+            {itinerary.segments.map(seg => {
+              const segmentCharges = itinerary.billingAllocations.filter(row => row.reservationId === seg.id)
+              const chargeTotal = segmentCharges.reduce((sum, row) => sum + Number(row.total), 0)
+              const notePending = segmentCharges.reduce((sum, row) => sum + Number(row.notePending), 0)
+              const invoicePending = segmentCharges.reduce((sum, row) => sum + Number(row.invoicePending), 0)
+              const noteCovered = chargeTotal - notePending
+              const invoiceCovered = chargeTotal - invoicePending
+              const noCharge = seg.isClosed && Math.abs(chargeTotal) < 0.005
+              const noteLabel = !seg.isClosed ? 'No disponible' : noCharge ? 'Sin cargo' : notePending < 0.005 ? 'Completa' : noteCovered > 0.005 ? 'Parcial' : 'Pendiente'
+              const invoiceLabel = !seg.isClosed ? 'No disponible' : noCharge ? 'Sin cargo' : invoicePending < 0.005 ? 'Facturado' : invoiceCovered > 0.005 ? 'Parcial' : 'Pendiente'
+              return (
               <Fragment key={seg.id}>
               <tr className={`border-t border-slate-100 ${seg.id === currentReservationId ? 'bg-divoc-gold/5' : ''}`}>
                 <td className="px-2 py-2 text-slate-500">{seg.sequence}</td>
@@ -510,9 +818,20 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
                 <td className="px-2 py-2 font-mono text-xs text-divoc-ink">{seg.folio}</td>
                 <td className="px-2 py-2 text-slate-600 whitespace-nowrap">{fmt.datetime(seg.scheduledAt)}</td>
                 <td className="px-2 py-2">
-                  <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium whitespace-nowrap ${seg.isClosed ? 'bg-emerald-50 text-emerald-700' : 'bg-status-neutral-bg text-status-neutral'}`}>
-                    {seg.isClosed ? 'Cerrado' : 'Abierto'}
-                  </span>
+                  <BillingStateBadge label={seg.operationalStatus ? OPERATIONAL_STATUS_LABELS[seg.operationalStatus] : RESERVATION_STATUS_LABELS[seg.status] ?? seg.status}
+                    tone={seg.status === 'completed' ? 'success' : ['cancelled', 'no_show'].includes(seg.status) ? 'neutral' : 'info'} />
+                </td>
+                <td className="px-2 py-2">
+                  <BillingStateBadge
+                    label={seg.isClosed ? 'Cerrado' : seg.status === 'completed' ? 'Pendiente de revisión' : ['cancelled', 'no_show', 'merged'].includes(seg.status) ? 'No aplica' : 'No disponible'}
+                    tone={seg.isClosed ? 'success' : seg.status === 'completed' ? 'warning' : 'neutral'} />
+                </td>
+                <td className="px-2 py-2"><BillingStateBadge label={noteLabel} tone={noteLabel === 'Completa' ? 'success' : noteLabel === 'Parcial' ? 'info' : noteLabel === 'Pendiente' ? 'warning' : 'neutral'} /></td>
+                <td className="px-2 py-2"><BillingStateBadge label={invoiceLabel} tone={invoiceLabel === 'Facturado' ? 'success' : invoiceLabel === 'Parcial' ? 'info' : invoiceLabel === 'Pendiente' ? 'warning' : 'neutral'} /></td>
+                <td className="px-2 py-2">
+                  <BillingStateBadge
+                    label={!seg.isClosed || noCharge ? 'No aplica' : seg.service?.paidAt ? 'Pagado' : 'Pendiente'}
+                    tone={seg.service?.paidAt ? 'success' : seg.isClosed && !noCharge ? 'warning' : 'neutral'} />
                 </td>
                 <td className="px-2 py-2 text-right text-divoc-ink whitespace-nowrap">{seg.budgetAmount ? fmt.currencyDecimal(seg.budgetAmount) : '—'}</td>
                 <td className="px-2 py-2 text-right text-divoc-ink whitespace-nowrap">{seg.waitingCost ? fmt.currencyDecimal(seg.waitingCost) : '—'}</td>
@@ -521,9 +840,27 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
                 <td className="px-2 py-2 text-right text-divoc-ink whitespace-nowrap">{seg.service ? fmt.currencyDecimal(seg.service.tip) : '—'}</td>
                 <td className="px-2 py-2 text-right font-semibold text-divoc-ink whitespace-nowrap">{seg.service ? fmt.currencyDecimal(seg.service.total) : '—'}</td>
                 <td className="px-2 py-2">
+                  {seg.status === 'completed' && !seg.isClosed && (
+                    <button type="button" onClick={() => seg.id === currentReservationId ? onReviewFinancialClose?.() : onOpenSegment?.(seg.id)}
+                      className="rounded-lg bg-divoc-gold px-2 py-1 text-[11px] font-semibold text-divoc-navy whitespace-nowrap">
+                      Revisar cierre
+                    </button>
+                  )}
+                  {seg.isClosed && notePending > 0.005 && (
+                    <button type="button" onClick={() => document.getElementById('passenger-billing')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                      className="rounded-lg border border-cyan-200 px-2 py-1 text-[11px] font-semibold text-cyan-700 whitespace-nowrap">
+                      Emitir Nota
+                    </button>
+                  )}
+                  {seg.isClosed && invoicePending > 0.005 && (
+                    <button type="button" onClick={onGoToBilling}
+                      className="ml-1 rounded-lg border border-blue-200 px-2 py-1 text-[11px] font-semibold text-blue-700 whitespace-nowrap">
+                      Facturar
+                    </button>
+                  )}
                   {['pending', 'confirmed', 'assigned'].includes(seg.status) && !itinerary.mergedInto && (
                     <button type="button" onClick={() => openMerge(seg.id)}
-                      className="rounded-lg border border-violet-200 px-2 py-1 text-[11px] font-semibold text-violet-700">
+                      className="rounded-lg border border-violet-200 px-2 py-1 text-[11px] font-semibold text-violet-700 whitespace-nowrap">
                       Fusionar
                     </button>
                   )}
@@ -531,7 +868,7 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
               </tr>
               {expandedSegments.has(seg.id) && (
                 <tr className="bg-slate-50/70">
-                  <td colSpan={12} className="px-10 py-3">
+                  <td colSpan={16} className="px-10 py-3">
                     <table className="w-full text-xs">
                       <thead><tr className="text-left uppercase tracking-wide text-content-secondary">
                         <th className="py-1">Pasajero</th>
@@ -552,7 +889,7 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
                 </tr>
               )}
               </Fragment>
-            ))}
+            )})}
           </tbody>
         </table>
       </div>
@@ -580,13 +917,28 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
         </table>
       </div>
 
-      <ServiceFinancialBreakdown
-        quote={itinerary.quote}
-        note={itinerary.note?.status === 'issued' ? itinerary.note : null}
-        fallbackBudgetTotal={itinerary.totals.budgetTotal}
-        quoteHasUnpublishedChanges={itinerary.quoteHasUnpublishedChanges}
-        noteBlockReason={itinerary.note?.status === 'issued' ? null : itinerary.noteBlockReason}
-        quoteActions={(
+      <FinancialProgressSummary itinerary={itinerary} />
+
+      <PassengerBillingPanel
+        itinerary={itinerary}
+        busy={busy}
+        setBusy={setBusy}
+        setError={setActionError}
+        onChanged={onChanged}
+        onGoToBilling={onGoToBilling}
+      />
+
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 px-5 py-4">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary">Cotización de referencia</p>
+            <h3 className="mt-1 text-lg font-bold text-divoc-ink">
+              {quote ? `${quote.folio} · v${quote.version}` : 'Sin cotización publicada'}
+            </h3>
+            <p className="mt-1 text-sm text-slate-500">
+              Presupuesto aprobado: {fmt.currencyDecimal(quote?.budgetTotal ?? itinerary.totals.budgetTotal ?? 0)}. Los documentos financieros se administran arriba y no modifican esta versión.
+            </p>
+          </div>
           <div className="flex flex-wrap gap-2">
             {!quote && (
               <ActionButton onClick={() => openEmailModal(true)} disabled={busy}>
@@ -605,7 +957,7 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
                   <Mail className="h-4 w-4" /> {latestDelivery?.status === 'failed' ? 'Reintentar envío' : latestDelivery?.status === 'sent' ? 'Reenviar al cliente' : 'Enviar al cliente'}
                 </button>
                 <PdfButton variant="light" onClick={() => api.reservations.downloadQuotePdf(itinerary.quote!.id, itinerary.quote!.folio)}>
-                  Descargar PDF
+                  Descargar cotización
                 </PdfButton>
                 {canFinalizeDesign && !quoteExpired && (
                   <ActionButton onClick={() => {
@@ -619,29 +971,20 @@ function TramosTab({ itinerary, loading, error, currentReservationId, onChanged,
             )}
             {quote?.status === 'accepted' && (
               <PdfButton variant="light" onClick={() => api.reservations.downloadQuotePdf(quote.id, quote.folio)}>
-                Descargar PDF aceptado
+                Descargar cotización aceptada
               </PdfButton>
             )}
             {canFinalizeDesign && !isDigitalRequest && itinerary.designStatus !== 'confirmed' && (
               <ActionButton onClick={confirmDesignedItinerary} disabled={busy}>Confirmar reservación</ActionButton>
             )}
           </div>
-        )}
-        noteActions={itinerary.note?.status === 'issued' ? (
-          <div className="flex flex-wrap gap-2">
-            <PdfButton onClick={() => api.exports.serviceNote(itinerary.note!.id, 'pdf')}>
-              Descargar Nota PDF
-            </PdfButton>
-            <ActionButton onClick={cancelNote} disabled={busy} tone="danger">
-              Cancelar Nota
-            </ActionButton>
+        </div>
+        {itinerary.quoteHasUnpublishedChanges && (
+          <div className="border-b border-amber-100 bg-amber-50 px-5 py-3 text-xs font-medium text-amber-800">
+            Hay cambios posteriores que no están reflejados en la última cotización publicada. Los tramos ya ejecutados conservarán sus importes históricos.
           </div>
-        ) : (
-          <ActionButton onClick={issueNote} disabled={!itinerary.eligibleForNote || busy}>
-            {busy ? 'Emitiendo...' : 'Revisar y emitir Nota'}
-          </ActionButton>
         )}
-      />
+      </section>
       {itinerary.quote?.deliveries?.[0] && (
         <p className="text-xs text-slate-500">
           Última entrega: {itinerary.quote.deliveries[0].channel} · {itinerary.quote.deliveries[0].status}
@@ -1155,8 +1498,14 @@ function ReservationEditForm({ reservation, clients, busy, onCancel, onSave }: R
   )
 }
 
-function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => void; onUpdated: () => void }) {
+function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
+  id: string
+  onClose: () => void
+  onUpdated: () => void
+  onOpenSegment: (reservationId: string) => void
+}) {
   const fieldId = useId()
+  const navigate = useNavigate()
   const { user } = useAuth()
   const { notifications } = useNotifications()
   const connectionState = useOpsConnectionState()
@@ -1287,6 +1636,15 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
     }
   }
 
+  function reviewFinancialClose() {
+    if (!fare) {
+      if (res?.suggestedFare) setFare(res.suggestedFare)
+      else if (res?.paymentType === 'courtesy') setFare('0')
+    }
+    setActiveTab('detalles')
+    setShowComplete(true)
+  }
+
   if (loading) return <Drawer title="Reservación" onClose={onClose}><Spinner className="py-12" /></Drawer>
   if (!res) return <Drawer title="Error" onClose={onClose}><p className="text-red-500 text-sm">{error}</p></Drawer>
 
@@ -1298,7 +1656,7 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
   const tabs = [
     { key: 'detalles', label: 'Detalles y acciones' },
     { key: 'bitacora', label: 'Bitácora' },
-    { key: 'servicio', label: itinerary?.readyForFinalReceipt ? 'Cierre del servicio' : 'Diseño y cotización' },
+    { key: 'servicio', label: 'Cierre y documentos' },
   ]
 
   return (
@@ -1603,6 +1961,9 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
             setActiveTab('detalles')
             setShowAssign(true)
           }}
+          onOpenSegment={onOpenSegment}
+          onReviewFinancialClose={reviewFinancialClose}
+          onGoToBilling={() => navigate('/facturacion')}
         />
       )}
 
@@ -1661,7 +2022,7 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
       {/* Complete panel */}
       {showComplete && s === 'completed' && !res.service && (
         <div className="bg-slate-50 rounded-xl p-4 mb-4 space-y-3">
-          <p className="text-sm font-semibold text-divoc-ink">Registrar cierre financiero</p>
+          <p className="text-sm font-semibold text-divoc-ink">Revisar cierre financiero del tramo</p>
           {res.budgetAmount ? (
             <p className="text-xs rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-emerald-700">
               Sugerido: presupuesto {fmt.currencyDecimal(res.budgetAmount)}
@@ -1683,11 +2044,17 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
                 className="w-full text-sm border border-line-control rounded-lg px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2" />
             </div>
             <div>
-              <label className="block text-xs text-slate-500 mb-1" htmlFor={`${fieldId}-forma-de-pago`}>Forma de pago *</label>
-              <select id={`${fieldId}-forma-de-pago`} value={paymentMethod} onChange={e => setPaymentMethod(e.target.value)}
-                className="w-full text-sm border border-line-control rounded-lg px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2">
-                {PAYMENT_METHODS.map(m => <option key={m} value={m}>{PAYMENT_METHOD_LABELS[m]}</option>)}
-              </select>
+              <p className="block text-xs text-slate-500 mb-1">Condición de pago</p>
+              {res.paymentType === 'direct' ? (
+                <select id={`${fieldId}-forma-de-pago`} value={paymentMethod} onChange={e => setPaymentMethod(e.target.value)}
+                  className="w-full text-sm border border-line-control rounded-lg px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2">
+                  {PAYMENT_METHODS.filter(method => method !== 'credit').map(m => <option key={m} value={m}>{PAYMENT_METHOD_LABELS[m]}</option>)}
+                </select>
+              ) : (
+                <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-divoc-ink">
+                  {res.paymentType === 'courtesy' ? 'Cortesía · sin cobro si el total permanece en $0' : 'Crédito / cuenta por cobrar'}
+                </div>
+              )}
             </div>
           </div>
           {res.contractTypeSnapshot === 'service_included' ? (
@@ -1723,15 +2090,15 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
           </p>
           <div className="flex gap-2">
             <button
-              onClick={() => action(() => api.reservations.complete(res.id, {
+              onClick={() => action(() => api.reservations.financialClose(res.id, {
                 fare: parseFloat(fare),
                 tip: res.contractTypeSnapshot === 'without_service' && res.paymentType === 'direct' && res.tipAllowedSnapshot ? (parseFloat(tip) || 0) : 0,
                 ...(res.contractTypeSnapshot === 'without_service' && (res.paymentType !== 'direct' || !res.tipAllowedSnapshot) ? { tipPercent } : {}),
-                paymentMethod,
+                paymentMethod: res.paymentType === 'direct' ? paymentMethod : 'credit',
               }))}
               disabled={!fare || busy}
               className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:opacity-90 transition disabled:opacity-40">
-              {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Registrar cobro'}
+              {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Confirmar cierre financiero'}
             </button>
             <button onClick={() => setShowComplete(false)} className="px-4 py-2 rounded-xl border border-slate-200 text-sm text-slate-600 hover:border-slate-300 transition">
               Cancelar
@@ -1797,15 +2164,12 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
         {s === 'completed' && !res.service && (
           <button
             onClick={() => {
-              if (!showComplete && !fare) {
-                if (res.suggestedFare) setFare(res.suggestedFare)
-                else if (res.paymentType === 'courtesy') setFare('0')
-              }
-              setShowComplete(v => !v)
+              if (showComplete) setShowComplete(false)
+              else reviewFinancialClose()
             }}
             disabled={busy}
             className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-divoc-gold text-divoc-navy text-sm font-semibold hover:opacity-90 transition">
-            <Flag className="w-4 h-4" /> Registrar cobro
+            <Flag className="w-4 h-4" /> Revisar cierre financiero
           </button>
         )}
         {res.service?.paidAt && (
@@ -1817,10 +2181,10 @@ function DetailModal({ id, onClose, onUpdated }: { id: string; onClose: () => vo
           <span className="inline-flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-700">
             CxC · programado para {fmt.date(res.service.scheduledCollectionAt)}
             <button
-              onClick={() => action(() => api.reservations.markCollected(res.id))}
+              onClick={() => navigate('/facturacion')}
               disabled={busy}
               className="rounded-lg bg-amber-600 px-2 py-1 text-white hover:opacity-90 transition disabled:opacity-40">
-              Marcar como cobrado
+              Gestionar en Facturación
             </button>
           </span>
         )}
@@ -2274,7 +2638,7 @@ export default function Reservaciones() {
                       </span>
                     )}
                     {reservation.status === 'completed' && !reservation.service && (
-                      <span className="block text-[11px] font-medium text-amber-600">Cobro por revisar</span>
+                      <span className="block text-[11px] font-medium text-amber-600">Cierre financiero pendiente</span>
                     )}
                     <WaitingTimeBadge
                       sessionType={reservation.waitingTimeSessionType}
@@ -2297,7 +2661,7 @@ export default function Reservaciones() {
       </div>
 
       {selectedId && (
-        <DetailModal id={selectedId} onClose={() => setSelectedId(null)} onUpdated={load} />
+        <DetailModal id={selectedId} onClose={() => setSelectedId(null)} onUpdated={load} onOpenSegment={setSelectedId} />
       )}
     </>
   )

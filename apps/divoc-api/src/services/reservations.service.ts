@@ -1506,7 +1506,8 @@ export async function completeReservation(
   // credit terms — courtesy only changes the default billed amount (pre-filled
   // $0 in the UI, editable), not the collection mechanics.
   const paidAt = existing.paymentType === 'direct' ? now : null
-  const scheduledCollectionAt = existing.paymentType === 'direct'
+  const zeroCourtesy = existing.paymentType === 'courtesy' && fare.equals(0) && tipSelection.tip.equals(0)
+  const scheduledCollectionAt = existing.paymentType === 'direct' || zeroCourtesy
     ? null
     : new Date(now.getTime() + (existing.client?.creditDays ?? 0) * 86_400_000)
 
@@ -1568,10 +1569,21 @@ export async function markServiceCollected(
 ) {
   const service = await prisma.service.findUnique({
     where: { reservationId },
-    select: { id: true, paidAt: true },
+    select: {
+      id: true,
+      paidAt: true,
+      reservation: { select: { paymentType: true } },
+      _count: { select: { passengerAllocations: true } },
+    },
   })
   if (!service) throw Object.assign(new Error('Financial close not found for this reservation'), { statusCode: 404 })
   if (service.paidAt) throw Object.assign(new Error('Payment already collected'), { statusCode: 409 })
+  if (service.reservation.paymentType !== 'direct' && service._count.passengerAllocations > 0) {
+    throw Object.assign(
+      new Error('Registre el pago desde la factura correspondiente; el tramo puede contener saldos de distintos pasajeros'),
+      { statusCode: 409 },
+    )
+  }
 
   const paidAt = new Date()
 

@@ -195,13 +195,13 @@ export async function buildExport(key: ExportReportKey, filters: Filters): Promi
         ...(filters.clientId ? { clientId: filters.clientId } : {}),
         ...((filters.from || filters.to) ? { issuedAt: { gte: from, lte: to } } : {}),
       },
-      select: { folio: true, amount: true, amountPaid: true, currency: true, status: true, issuedAt: true, dueAt: true, client: { select: { rfc: true, name: true } } },
+      select: { folio: true, amount: true, amountPaid: true, currency: true, status: true, issuedAt: true, dueAt: true, recipientName: true, client: { select: { rfc: true, name: true } } },
       orderBy: { issuedAt: 'desc' },
     })
     const total = invoices.reduce((sum, inv) => sum + number(inv.amount), 0)
     const paid = invoices.reduce((sum, inv) => sum + number(inv.amountPaid), 0)
     return dataset(key, filters, { Clientes: clients.length, Facturado: total, Pagado: paid, Saldo: total - paid }, [{ name: 'Facturas', rows: invoices.map(i => ({
-      Cliente: i.client.name, RFC: i.client.rfc, Folio: i.folio, Emisión: i.issuedAt, Vencimiento: i.dueAt,
+      Cliente: i.client?.name ?? i.recipientName ?? 'Cuenta personal', RFC: i.client?.rfc ?? null, Folio: i.folio, Emisión: i.issuedAt, Vencimiento: i.dueAt,
       Estatus: i.status, Moneda: i.currency, Monto: number(i.amount), Pagado: number(i.amountPaid), Saldo: number(i.amount) - number(i.amountPaid),
     })) }])
   }
@@ -261,14 +261,14 @@ export async function buildExport(key: ExportReportKey, filters: Filters): Promi
   if (key === 'invoices') {
     const rows = await prisma.invoice.findMany({
       where: { issuedAt: { gte: from, lte: to }, ...(filters.clientId ? { clientId: filters.clientId } : {}), ...(filters.status ? { status: filters.status as never } : {}) },
-      select: { folio: true, uuid: true, amount: true, amountPaid: true, currency: true, issuedAt: true, dueAt: true, status: true, pdfUrl: true, xmlUrl: true, evidenceNotes: true, notes: true, client: { select: { rfc: true, name: true } }, _count: { select: { services: true, payments: true, reminders: true } } },
+      select: { folio: true, uuid: true, documentType: true, billingScope: true, recipientName: true, subjectPassengerName: true, amount: true, amountPaid: true, currency: true, issuedAt: true, dueAt: true, status: true, pdfUrl: true, xmlUrl: true, evidenceNotes: true, notes: true, client: { select: { rfc: true, name: true } }, _count: { select: { services: true, lines: true, payments: true, reminders: true } } },
       orderBy: { issuedAt: 'desc' },
     })
     return dataset(key, filters, { Facturas: rows.length, Total: rows.reduce((s, r) => s + number(r.amount), 0), Saldo: rows.reduce((s, r) => s + number(r.amount) - number(r.amountPaid), 0) }, [{ name: 'Facturas', rows: rows.map(r => ({
-      Folio: r.folio, UUID: r.uuid, Cliente: r.client.name, RFC: r.client.rfc, Emisión: r.issuedAt,
+      Documento: r.documentType === 'credit_note' ? 'Nota de crédito' : 'Factura', Alcance: r.billingScope === 'segment' ? 'Tramo completo' : 'Por pasajero', Folio: r.folio, UUID: r.uuid, Cliente: r.client?.name ?? r.recipientName ?? 'Cuenta personal', RFC: r.client?.rfc ?? null, Pasajero: r.subjectPassengerName, Emisión: r.issuedAt,
       Vencimiento: r.dueAt, Estatus: r.status, Moneda: r.currency, Monto: number(r.amount),
       Pagado: number(r.amountPaid), Saldo: number(r.amount) - number(r.amountPaid),
-      Servicios: r._count.services, Pagos: r._count.payments, Recordatorios: r._count.reminders,
+      Servicios: r._count.lines || r._count.services, Pagos: r._count.payments, Recordatorios: r._count.reminders,
       PDF: r.pdfUrl, XML: r.xmlUrl, Evidencia: r.evidenceNotes, Notas: r.notes,
     })) }])
   }
@@ -280,7 +280,7 @@ export async function buildExport(key: ExportReportKey, filters: Filters): Promi
       orderBy: { receivedAt: 'desc' },
     })
     return dataset(key, filters, { Pagos: rows.length, Total: rows.reduce((s, r) => s + number(r.amount), 0) }, [{ name: 'Pagos', rows: rows.map(r => ({
-      Fecha: r.receivedAt, Cliente: r.invoice?.client.name ?? null, Factura: r.invoice?.folio ?? null,
+      Fecha: r.receivedAt, Cliente: r.invoice?.client?.name ?? null, Factura: r.invoice?.folio ?? null,
       Servicio: r.service?.reservation.folio ?? null, Método: r.method, Referencia: r.reference,
       Monto: number(r.amount), Registró: r.recordedBy?.name ?? null, Notas: r.notes,
     })) }])
@@ -391,6 +391,7 @@ export async function buildServiceNote(noteId: string): Promise<ExportDataset> {
       folio: true,
       version: true,
       status: true,
+      billingScope: true,
       issuedAt: true,
       currency: true,
       budgetTotal: true,
@@ -404,6 +405,9 @@ export async function buildServiceNote(noteId: string): Promise<ExportDataset> {
       total: true,
       itinerary: { select: { folio: true } },
       client: { select: { name: true, rfc: true } },
+      recipientName: true,
+      recipientClient: { select: { rfc: true } },
+      passengerName: true,
       issuedBy: { select: { name: true } },
       lines: {
         orderBy: { sequence: 'asc' },
@@ -431,13 +435,40 @@ export async function buildServiceNote(noteId: string): Promise<ExportDataset> {
     },
   })
   if (!note) throw Object.assign(new Error('Nota no encontrada'), { statusCode: 404 })
+  const reportLines = note.billingScope === 'passenger'
+    ? note.lines
+    : [...note.lines.reduce((groups, line) => {
+        groups.set(line.reservationFolio, [...(groups.get(line.reservationFolio) ?? []), line])
+        return groups
+      }, new Map<string, typeof note.lines>()).values()].map(lines => {
+        const first = lines[0]!
+        const sum = (field: keyof typeof first) => lines.reduce(
+          (total, line) => total.add((line[field] as Prisma.Decimal | null) ?? 0),
+          new Prisma.Decimal(0),
+        )
+        return {
+          ...first,
+          passengerName: `${new Set(lines.map(line => line.passengerName)).size} pasajero${new Set(lines.map(line => line.passengerName)).size === 1 ? '' : 's'}`,
+          budgetAmount: lines.every(line => line.budgetAmount != null) ? sum('budgetAmount') : null,
+          waitingCost: sum('waitingCost'),
+          adjustment: sum('adjustment'),
+          fare: sum('fare'),
+          tip: sum('tip'),
+          serviceAmount: sum('serviceAmount'),
+          nightAmount: sum('nightAmount'),
+          vatAmount: sum('vatAmount'),
+          total: sum('total'),
+        }
+      })
   return assertLimit({
     title: `Nota de servicio ${note.folio}`,
     filename: `nota-${note.folio}`,
     filters: {},
     summary: {
-      Cliente: note.client.name,
-      RFC: note.client.rfc,
+      Receptor: note.recipientName,
+      Alcance: note.billingScope === 'segment' ? 'Tramo completo' : 'Por pasajero',
+      RFC: note.recipientClient?.rfc ?? note.client?.rfc ?? null,
+      Pasajero: note.billingScope === 'passenger' ? note.passengerName : null,
       Servicio: note.itinerary.folio,
       Versión: note.version,
       Estado: note.status,
@@ -457,7 +488,7 @@ export async function buildServiceNote(noteId: string): Promise<ExportDataset> {
     sheets: [
       {
         name: 'Desglose financiero',
-        rows: note.lines.map(line => ({
+        rows: reportLines.map(line => ({
           Tramo: line.sequence,
           Folio: line.reservationFolio,
           Estado: line.terminalStatus,
@@ -476,7 +507,7 @@ export async function buildServiceNote(noteId: string): Promise<ExportDataset> {
       },
       {
         name: 'Rutas y pasajeros',
-        rows: note.lines.map(line => ({
+        rows: reportLines.map(line => ({
         Tramo: line.sequence,
         Folio: line.reservationFolio,
         Fecha: line.scheduledAt,

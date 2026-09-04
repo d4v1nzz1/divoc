@@ -622,8 +622,7 @@ async function main() {
     const reservationId = reservationMap[folio]
     if (!reservationId) continue
     const existing = await prisma.service.findUnique({ where: { reservationId } })
-    if (!existing) {
-      await prisma.service.create({
+    const service = existing ?? await prisma.service.create({
         data: {
           reservationId,
           startOdometer: odometer,
@@ -634,6 +633,20 @@ async function main() {
           paymentMethod: method,
           paidAt: new Date(),
           notes: 'Servicio completado sin incidencias.',
+        },
+      })
+    const allocationCount = await prisma.passengerServiceAllocation.count({ where: { serviceId: service.id } })
+    if (allocationCount === 0) {
+      const reservation = await prisma.reservation.findUniqueOrThrow({
+        where: { id: reservationId }, select: { passengerId: true, passengerName: true },
+      })
+      await prisma.passengerServiceAllocation.create({
+        data: {
+          serviceId: service.id,
+          subjectKey: reservation.passengerId ? `passenger:${reservation.passengerId}` : `reservation:${reservationId}`,
+          passengerId: reservation.passengerId,
+          passengerName: reservation.passengerName,
+          charges: { create: { kind: 'base', fare, tip, baseAmount: total, taxBase: total, total } },
         },
       })
     }
@@ -648,6 +661,9 @@ async function main() {
     create: {
       folio: 'FACT-2026-001',
       clientId: clientNorteno.id,
+      recipientType: 'client',
+      recipientClientId: clientNorteno.id,
+      recipientName: clientNorteno.name,
       amount: 14400,
       amountPaid: 0,
       currency: 'MXN',
@@ -663,6 +679,9 @@ async function main() {
     create: {
       folio: 'FACT-2026-002',
       clientId: clientPacifico.id,
+      recipientType: 'client',
+      recipientClientId: clientPacifico.id,
+      recipientName: clientPacifico.name,
       amount: 9500,
       amountPaid: 0,
       currency: 'MXN',
@@ -678,6 +697,9 @@ async function main() {
     create: {
       folio: 'FACT-2026-003',
       clientId: clientConsultores.id,
+      recipientType: 'client',
+      recipientClientId: clientConsultores.id,
+      recipientName: clientConsultores.name,
       amount: 28800,
       amountPaid: 28800,
       currency: 'MXN',

@@ -200,8 +200,7 @@ export async function getMyItineraries(userId: string, page = 1, limit = 20) {
         serviceNotes: {
           where: { status: 'issued', clientId: ctx.clientId },
           orderBy: { version: 'desc' },
-          take: 1,
-          select: { id: true, folio: true, version: true, total: true, issuedAt: true, invoiceId: true },
+          select: { id: true, folio: true, version: true, total: true, issuedAt: true, invoiceId: true, passengerName: true, recipientName: true },
         },
         serviceQuotes: {
           where: { status: { not: 'cancelled' }, clientId: ctx.clientId },
@@ -234,6 +233,7 @@ export async function getMyItineraries(userId: string, page = 1, limit = 20) {
         sourceRequest: undefined,
       })),
       note: row.serviceNotes[0] ?? null,
+      notes: row.serviceNotes,
       quote: row.serviceQuotes[0] ?? null,
       serviceNotes: undefined,
       serviceQuotes: undefined,
@@ -286,7 +286,6 @@ export async function getMyItinerary(userId: string, itineraryId: string) {
       serviceNotes: {
         where: { status: 'issued', clientId: ctx.clientId },
         orderBy: { version: 'desc' },
-        take: 1,
         select: {
           id: true,
           folio: true,
@@ -305,6 +304,8 @@ export async function getMyItinerary(userId: string, itineraryId: string) {
           total: true,
           issuedAt: true,
           invoiceId: true,
+          passengerName: true,
+          recipientName: true,
           lines: {
             orderBy: { sequence: 'asc' },
             select: {
@@ -415,6 +416,7 @@ export async function getMyItinerary(userId: string, itineraryId: string) {
       sourceRequest: undefined,
     })),
     note: itinerary.serviceNotes[0] ?? null,
+    notes: itinerary.serviceNotes,
     quote,
     serviceNotes: undefined,
     serviceQuotes: undefined,
@@ -489,22 +491,36 @@ export async function getMyStatement(userId: string) {
       where: {
         clientId,
         status: 'issued',
-        invoiceId: null,
         lines: { some: { serviceId: { not: null } } },
+        OR: [
+          { passengerCharges: { some: { activeInvoiceId: null } } },
+          { passengerCharges: { none: {} }, invoiceId: null },
+        ],
       },
-      select: { id: true, folio: true, total: true, issuedAt: true, itinerary: { select: { folio: true } } },
+      select: {
+        id: true, folio: true, total: true, issuedAt: true, invoiceId: true,
+        itinerary: { select: { folio: true } },
+        passengerCharges: { select: { total: true, activeInvoiceId: true } },
+      },
       orderBy: { issuedAt: 'desc' },
     }),
   ])
 
   if (!client) return null
 
+  const pendingNotes = unbilledNotes.map(({ passengerCharges, ...note }) => ({
+    ...note,
+    total: passengerCharges.length > 0
+      ? passengerCharges.filter(charge => charge.activeInvoiceId == null).reduce((sum, charge) => sum + Number(charge.total), 0)
+      : note.total,
+  })).filter(note => Math.abs(Number(note.total)) >= 0.005)
+
   const totalInvoiced = invoices.reduce((s, i) => s + Number(i.amount), 0)
   const totalPaid = invoices.reduce((s, i) => s + Number(i.amountPaid), 0)
   const balance = totalInvoiced - totalPaid
 
   const overdueInvoices = invoices.filter(
-    i => i.status === 'overdue' || (i.status === 'emitted' && new Date(i.dueAt) < now),
+    i => i.status === 'overdue' || (i.status === 'emitted' && i.dueAt != null && new Date(i.dueAt) < now),
   )
   const overdueBalance = overdueInvoices.reduce(
     (s, i) => s + (Number(i.amount) - Number(i.amountPaid)),
@@ -513,7 +529,7 @@ export async function getMyStatement(userId: string) {
 
   const invoicesWithAging = invoices.map(i => ({
     ...i,
-    daysOverdue: i.status !== 'paid'
+    daysOverdue: i.status !== 'paid' && i.dueAt != null
       ? Math.max(0, Math.floor((now.getTime() - new Date(i.dueAt).getTime()) / 86_400_000))
       : 0,
   }))
@@ -526,10 +542,10 @@ export async function getMyStatement(userId: string) {
       balance,
       overdueBalance,
       reservationCount,
-      unbilledNotesTotal: unbilledNotes.reduce((sum, note) => sum + Number(note.total), 0),
+      unbilledNotesTotal: pendingNotes.reduce((sum, note) => sum + Number(note.total), 0),
     },
     invoices: invoicesWithAging,
-    unbilledNotes,
+    unbilledNotes: pendingNotes,
   }
 }
 
@@ -545,6 +561,7 @@ export async function getMyInvoice(userId: string, invoiceId: string) {
     },
     select: {
       id: true,
+      documentType: true,
       folio: true,
       uuid: true,
       amount: true,
@@ -556,6 +573,26 @@ export async function getMyInvoice(userId: string, invoiceId: string) {
       pdfUrl: true,
       xmlUrl: true,
       notes: true,
+      recipientName: true,
+      subjectPassengerName: true,
+      lines: {
+        select: {
+          id: true,
+          reservationFolio: true,
+          itineraryFolio: true,
+          scheduledAt: true,
+          passengerName: true,
+          pickup: true,
+          dropoff: true,
+          fare: true,
+          tip: true,
+          serviceAmount: true,
+          nightAmount: true,
+          vatAmount: true,
+          total: true,
+        },
+        orderBy: { scheduledAt: 'asc' },
+      },
       services: {
         select: {
           id: true,
@@ -594,7 +631,7 @@ export async function getMyInvoice(userId: string, invoiceId: string) {
   if (!invoice) return null
 
   const now = new Date()
-  const daysOverdue = invoice.status !== 'paid'
+  const daysOverdue = invoice.status !== 'paid' && invoice.dueAt != null
     ? Math.max(0, Math.floor((now.getTime() - invoice.dueAt.getTime()) / 86_400_000))
     : 0
 
@@ -602,7 +639,7 @@ export async function getMyInvoice(userId: string, invoiceId: string) {
     ...invoice,
     balance: invoice.amount.minus(invoice.amountPaid),
     daysOverdue,
-    isOverdue: invoice.status === 'overdue' || (invoice.status === 'emitted' && invoice.dueAt < now),
+    isOverdue: invoice.status === 'overdue' || (invoice.status === 'emitted' && invoice.dueAt != null && invoice.dueAt < now),
   }
 }
 

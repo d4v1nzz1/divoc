@@ -329,7 +329,11 @@ export async function registerDriverPayment(
     throw statusError('El recorrido debe estar finalizado antes de registrar el cobro', 422)
   }
   if (trip.service) {
-    throw statusError('El cobro de este viaje ya fue registrado', 409)
+    const existing = await prisma.reservation.findFirstOrThrow({
+      where: { id: reservationId, driverId: user.driverId },
+      select: DRIVER_TRIP_SELECT,
+    })
+    return attachWaitingTimeState(existing)
   }
   if (trip.authorizedAmount == null) {
     throw statusError('Operaciones aún no ha autorizado el monto de este viaje', 422)
@@ -356,27 +360,39 @@ export async function registerDriverPayment(
     vehicleCapacity: trip.vehicle?.capacity ?? null,
   })
 
-  const updated = await prisma.$transaction(async tx => {
-    await createFinancialCloseRecords(tx, {
-      reservationId,
-      fare,
-      tip: tipSelection.tip,
-      tipPercent: tipSelection.tipPercent,
-      scheduledAt: trip.scheduledAt ?? new Date(),
-      vatRate: trip.vatRateSnapshot ?? 'standard_16',
-      contractType: trip.contractTypeSnapshot ?? 'without_service',
-      paymentMethod,
-      paymentType: 'direct',
-      paidAt: now,
-      scheduledCollectionAt: null,
-      notes: data.notes,
-      source: 'driver',
-      userId,
-      ip: null,
-      snapshot,
+  let updated
+  try {
+    updated = await prisma.$transaction(async tx => {
+      await createFinancialCloseRecords(tx, {
+        reservationId,
+        fare,
+        tip: tipSelection.tip,
+        tipPercent: tipSelection.tipPercent,
+        scheduledAt: trip.scheduledAt ?? new Date(),
+        vatRate: trip.vatRateSnapshot ?? 'standard_16',
+        contractType: trip.contractTypeSnapshot ?? 'without_service',
+        paymentMethod,
+        paymentType: 'direct',
+        paidAt: now,
+        scheduledCollectionAt: null,
+        notes: data.notes,
+        source: 'driver',
+        userId,
+        ip: null,
+        snapshot,
+      })
+      return tx.reservation.findUniqueOrThrow({ where: { id: reservationId }, select: DRIVER_TRIP_SELECT })
     })
-    return tx.reservation.findUniqueOrThrow({ where: { id: reservationId }, select: DRIVER_TRIP_SELECT })
-  })
+  } catch (error) {
+    // Service.reservationId is unique. If two taps race, the winner owns the
+    // financial close and the loser returns that same result instead of asking
+    // the driver to risk a second collection.
+    if ((error as { code?: string }).code !== 'P2002') throw error
+    updated = await prisma.reservation.findFirstOrThrow({
+      where: { id: reservationId, driverId: user.driverId, service: { isNot: null } },
+      select: DRIVER_TRIP_SELECT,
+    })
+  }
 
   emitToOps('reservation:financial_closed', { id: reservationId, total: Number(updated.service?.total ?? 0), timestamp: now.toISOString() })
   emitDashboardUpdate('reservation:financial_closed')

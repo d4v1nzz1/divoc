@@ -22,6 +22,8 @@ import type {
   InternalUser,
   ReservationRequestSummary,
   ReservationRequestDetail,
+  PassengerBillingAllocationView,
+  SegmentBillingView,
 } from '@/types'
 import type {
   BackupFileDto,
@@ -267,8 +269,17 @@ export const api = {
       }),
     downloadQuotePdf: (quoteId: string, folio: string) =>
       downloadFile(`/service-quotes/${quoteId}/pdf`, `cotizacion-${folio}.pdf`),
-    issueNote: (itineraryId: string) =>
-      req<{ note: ServiceNoteView }>(`/itineraries/${itineraryId}/notes`, { method: 'POST', body: '{}' }),
+    billingAllocations: (itineraryId: string) =>
+      req<{ allocations: PassengerBillingAllocationView[] }>(`/itineraries/${itineraryId}/billing-allocations`),
+    updatePassengerAllocations: (serviceId: string, allocations: Array<{ allocationId: string; total: number }>, reason: string) =>
+      req<{ allocations: PassengerBillingAllocationView[] }>(`/services/${serviceId}/passenger-allocations`, {
+        method: 'PATCH',
+        body: JSON.stringify({ allocations, reason }),
+      }),
+    issueNote: (itineraryId: string, data?:
+      | { billingScope?: 'passenger'; allocationIds: string[]; recipient: { type: 'client' | 'passenger'; id: string } }
+      | { billingScope: 'segment'; serviceIds: string[]; recipient: { type: 'client'; id: string } }) =>
+      req<{ note: ServiceNoteView }>(`/itineraries/${itineraryId}/notes`, { method: 'POST', body: JSON.stringify(data ?? {}) }),
     cancelNote: (noteId: string, reason: string) =>
       req<{ note: ServiceNoteView }>(`/service-notes/${noteId}/cancel`, {
         method: 'POST',
@@ -325,8 +336,8 @@ export const api = {
         method: 'PATCH',
         body: JSON.stringify({ status, reason }),
       }),
-    complete: (id: string, data: unknown) =>
-      req<{ reservation: ReservationDetail }>(`/reservations/${id}/complete`, {
+    financialClose: (id: string, data: unknown) =>
+      req<{ reservation: ReservationDetail }>(`/reservations/${id}/financial-close`, {
         method: 'POST',
         body: JSON.stringify(data),
       }),
@@ -548,6 +559,10 @@ export const api = {
       req<{ services: InvoiceServiceLine[] }>(`/invoices/uninvoiced-services${qs({ clientId })}`),
     uninvoicedNotes: (clientId: string) =>
       req<{ notes: InvoiceNoteLine[] }>(`/invoices/uninvoiced-notes${qs({ clientId })}`),
+    uninvoicedAllocations: (clientId?: string) =>
+      req<{ allocations: PassengerBillingAllocationView[] }>(`/invoices/uninvoiced-allocations${qs(clientId ? { clientId } : {})}`),
+    segmentAvailability: (clientId?: string) =>
+      req<{ segments: SegmentBillingView[] }>(`/invoices/segment-availability${qs(clientId ? { clientId } : {})}`),
     create: (data: unknown) =>
       req<{ invoice: InvoiceDetail }>('/invoices', {
         method: 'POST',
@@ -556,6 +571,11 @@ export const api = {
     update: (id: string, data: unknown) =>
       req<{ invoice: InvoiceDetail }>(`/invoices/${id}`, {
         method: 'PATCH',
+        body: JSON.stringify(data),
+      }),
+    recordPayment: (id: string, data: unknown) =>
+      req<{ invoice: InvoiceDetail }>(`/invoices/${id}/payments`, {
+        method: 'POST',
         body: JSON.stringify(data),
       }),
     addReminder: (id: string, data: unknown) =>

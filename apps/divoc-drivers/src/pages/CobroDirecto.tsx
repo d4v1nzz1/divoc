@@ -141,10 +141,8 @@ export default function CobroDirecto() {
       })
       navigate(-1)
     } catch (e) {
-      // No idempotency key yet (UX-230), so a blind retry could double-register
-      // the payment. Say so instead of inviting one.
       setError(isRetryableError(e)
-        ? 'No pudimos confirmar el cobro. Revisa tu conexión y confirma con Control antes de volver a intentar.'
+        ? 'No pudimos comprobar la respuesta. Puedes confirmar de nuevo: el sistema verificará el cobro existente sin duplicarlo.'
         : 'Operaciones rechazó el cobro. Revisa la propina o habla con Control.')
     } finally {
       setBusy(false)
@@ -248,10 +246,6 @@ export default function CobroDirecto() {
           )}
 
           {error && (
-            // Deliberately no retry button: `collectPayment` has no idempotency
-            // key (UX-230), so a second tap could register the charge twice. The
-            // copy sends the driver to Control instead. Do not "fix" this by
-            // adding a retry until the API is idempotent.
             <div role="alert" className="flex items-start gap-2 rounded-xl border border-red-500/40 bg-red-500/15 px-4 py-3">
               <AlertTriangle className="mt-0.5 h-6 w-6 shrink-0 text-red-300" />
               <p className="text-base text-red-200">{error}</p>

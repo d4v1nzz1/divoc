@@ -22,11 +22,12 @@ export interface ReservationSummary {
 
 export interface Invoice {
   id: string
+  documentType?: 'invoice' | 'credit_note'
   folio: string | null
   amount: string
   amountPaid: string
   issuedAt: string
-  dueAt: string
+  dueAt: string | null
   status: string
   pdfUrl: string | null
   daysOverdue: number
@@ -39,6 +40,23 @@ export interface InvoiceDetail extends Invoice {
   notes: string | null
   balance: string
   isOverdue: boolean
+  recipientName?: string | null
+  subjectPassengerName?: string | null
+  lines: Array<{
+    id: string
+    reservationFolio: string
+    itineraryFolio: string
+    scheduledAt: string
+    passengerName: string
+    pickup: string
+    dropoff: string
+    fare: string
+    tip: string
+    serviceAmount: string
+    nightAmount: string
+    vatAmount: string
+    total: string
+  }>
   services: {
     id: string
     fare: string
@@ -103,6 +121,7 @@ export interface ClientItinerarySummary {
     service: { total: string } | null
   }[]
   note: { id: string; folio: string; version: number; total: string; issuedAt: string; invoiceId: string | null } | null
+  notes: Array<{ id: string; folio: string; version: number; total: string; issuedAt: string; invoiceId: string | null }>
   quote: {
     id: string
     folio: string
@@ -114,6 +133,57 @@ export interface ClientItinerarySummary {
     validUntil: string
     acceptedAt: string | null
   } | null
+}
+
+export interface ClientServiceNoteDetail {
+  id: string
+  folio: string
+  version: number
+  currency: string
+  budgetTotal: string | null
+  waitingTotal: string
+  adjustmentTotal: string | null
+  fareTotal: string
+  tipTotal: string
+  baseTotal: string
+  serviceTotal: string
+  nightTotal: string
+  taxBaseTotal: string
+  vatTotal: string
+  total: string
+  issuedAt: string
+  invoiceId: string | null
+  subjectPassengerName?: string | null
+  passengerName?: string | null
+  recipientName?: string | null
+  lines: {
+    id: string
+    sequence: number
+    reservationFolio: string
+    scheduledAt: string
+    passengerName: string
+    pickup: string
+    dropoff: string
+    driverName: string | null
+    paymentType: string
+    paymentMethod: string | null
+    budgetAmount: string | null
+    waitingCost: string | null
+    fare: string
+    adjustment: string | null
+    tip: string
+    tipPercent: string | null
+    baseAmount: string
+    servicePercent: string
+    serviceAmount: string
+    nightPercent: string
+    nightAmount: string
+    taxBase: string
+    vatRate: 'reduced_8' | 'standard_16'
+    vatAmount: string
+    total: string
+    terminalStatus: string
+  }[]
 }
 
 export interface ClientServiceRequest {
@@ -147,53 +217,8 @@ export interface ClientItineraryDetail extends ClientItinerarySummary {
       total: string; paymentMethod: string | null; paidAt: string | null
     } | null
   }[]
-  note: {
-    id: string
-    folio: string
-    version: number
-    currency: string
-    budgetTotal: string | null
-    waitingTotal: string
-    adjustmentTotal: string | null
-    fareTotal: string
-    tipTotal: string
-    baseTotal: string
-    serviceTotal: string
-    nightTotal: string
-    taxBaseTotal: string
-    vatTotal: string
-    total: string
-    issuedAt: string
-    invoiceId: string | null
-    lines: {
-      id: string
-      sequence: number
-      reservationFolio: string
-      scheduledAt: string
-      passengerName: string
-      pickup: string
-      dropoff: string
-      driverName: string | null
-      paymentType: string
-      paymentMethod: string | null
-      budgetAmount: string | null
-      waitingCost: string | null
-      fare: string
-      adjustment: string | null
-      tip: string
-      tipPercent: string | null
-      baseAmount: string
-      servicePercent: string
-      serviceAmount: string
-      nightPercent: string
-      nightAmount: string
-      taxBase: string
-      vatRate: 'reduced_8' | 'standard_16'
-      vatAmount: string
-      total: string
-      terminalStatus: string
-    }[]
-  } | null
+  note: ClientServiceNoteDetail | null
+  notes: ClientServiceNoteDetail[]
   quote: {
     id: string
     folio: string

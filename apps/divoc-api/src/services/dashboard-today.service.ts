@@ -57,6 +57,9 @@ function paymentLabel(row: TripRow): string {
 
 const SCHEDULED_COLLECTION_SELECT = {
   id: true, total: true, scheduledCollectionAt: true,
+  passengerAllocations: {
+    select: { charges: { where: { activeInvoiceId: null }, select: { total: true } } },
+  },
   reservation: { select: { id: true, folio: true, client: { select: { name: true, commercialName: true } } } },
 } as const
 
@@ -64,8 +67,11 @@ function mapScheduledCollection(svc: {
   id: string
   total: Prisma.Decimal
   scheduledCollectionAt: Date | null
+  passengerAllocations?: Array<{ charges: Array<{ total: Prisma.Decimal }> }>
   reservation: { id: string; folio: string; client: { name: string; commercialName: string | null } | null }
 }) {
+  const granularTotal = svc.passengerAllocations?.flatMap(allocation => allocation.charges)
+    .reduce((sum, charge) => sum.add(charge.total), new Prisma.Decimal(0))
   return {
     id: svc.reservation.id,
     serviceId: svc.id,
@@ -73,7 +79,7 @@ function mapScheduledCollection(svc: {
     client: svc.reservation.client
       ? (svc.reservation.client.commercialName ?? svc.reservation.client.name)
       : '—',
-    total: svc.total.toFixed(2),
+    total: (svc.passengerAllocations?.length ? granularTotal! : svc.total).toFixed(2),
     scheduledCollectionAt: svc.scheduledCollectionAt,
   }
 }
@@ -89,7 +95,7 @@ export async function getScheduledCollections(from: Date, to: Date) {
     select: SCHEDULED_COLLECTION_SELECT,
     orderBy: { scheduledCollectionAt: 'asc' },
   })
-  return services.map(mapScheduledCollection)
+  return services.map(mapScheduledCollection).filter(service => Math.abs(Number(service.total)) >= 0.005)
 }
 
 const TRIP_SELECT = {
@@ -130,18 +136,18 @@ export async function getTodaySummary() {
     prisma.vehicle.count({ where: { status: 'incident' } }),
     prisma.vehicle.count({ where: { status: 'in_service' } }),
     prisma.invoice.findMany({
-      where: { status: { in: ['emitted', 'overdue'] } },
+      where: { documentType: 'invoice', status: { in: ['emitted', 'overdue'] } },
       select: { id: true, amount: true, amountPaid: true, dueAt: true, status: true, client: { select: { id: true, name: true, commercialName: true } } },
       orderBy: { dueAt: 'asc' },
       take: 20,
     }),
     // Uncapped, minimal — feeds the Alertas amounts (the table above is capped at 20).
     prisma.invoice.findMany({
-      where: { status: 'emitted', dueAt: { gte: now } },
+      where: { documentType: 'invoice', status: 'emitted', dueAt: { gte: now } },
       select: { amount: true, amountPaid: true },
     }),
     prisma.invoice.findMany({
-      where: { OR: [{ status: 'overdue' }, { status: 'emitted', dueAt: { lt: now } }] },
+      where: { documentType: 'invoice', OR: [{ status: 'overdue' }, { status: 'emitted', dueAt: { lt: now } }] },
       select: { amount: true, amountPaid: true },
     }),
     prisma.operationalNote.findMany({
@@ -258,13 +264,14 @@ export async function getTodaySummary() {
 
   const pendingInvoices = overdueInvoices.map(inv => ({
     id: inv.id,
-    client: inv.client.commercialName ?? inv.client.name,
+    client: inv.client ? (inv.client.commercialName ?? inv.client.name) : 'Cuenta personal',
     balance: inv.amount.sub(inv.amountPaid).toFixed(2),
     dueAt: inv.dueAt,
     status: inv.status,
   }))
 
   const upcomingCollections = upcomingCollectionServices.map(mapScheduledCollection)
+    .filter(service => Math.abs(Number(service.total)) >= 0.005)
 
   const autoAlerts: { id: string; message: string; severity: 'info' | 'warning' | 'urgent' }[] = []
   if (unassignedCount > 0) {

@@ -1,5 +1,5 @@
 import { prisma, Prisma } from '@divoc/db'
-import type { ServiceNoteView } from '@divoc/shared-types'
+import type { IssueServiceNotePayload, ServiceNoteView } from '@divoc/shared-types'
 import { businessDateKey } from '@divoc/shared-types'
 import { getEstimatedWaitingCost, getTotalWaitingMarksCount } from './waiting-time.service'
 
@@ -10,10 +10,21 @@ const noteSelect = {
   folio: true,
   version: true,
   status: true,
+  billingScope: true,
   itineraryId: true,
   itinerary: { select: { folio: true } },
   clientId: true,
   client: { select: { name: true } },
+  subjectKey: true,
+  passengerId: true,
+  itineraryPassengerId: true,
+  passengerName: true,
+  recipientType: true,
+  recipientName: true,
+  recipientClientId: true,
+  recipientClient: { select: { name: true } },
+  recipientPassengerId: true,
+  recipientPassenger: { select: { name: true } },
   invoiceId: true,
   currency: true,
   budgetTotal: true,
@@ -37,6 +48,9 @@ const noteSelect = {
       id: true,
       reservationId: true,
       serviceId: true,
+      passengerChargeId: true,
+      itineraryPassengerId: true,
+      passengerId: true,
       sequence: true,
       reservationFolio: true,
       scheduledAt: true,
@@ -74,10 +88,11 @@ export function serializeServiceNote(note: NoteRow): ServiceNoteView {
     folio: note.folio,
     version: note.version,
     status: note.status,
+    billingScope: note.billingScope,
     itineraryId: note.itineraryId,
     itineraryFolio: note.itinerary.folio,
     clientId: note.clientId,
-    clientName: note.client.name,
+    clientName: note.client?.name ?? null,
     invoiceId: note.invoiceId,
     currency: note.currency,
     budgetTotal: note.budgetTotal?.toFixed(2) ?? null,
@@ -95,6 +110,15 @@ export function serializeServiceNote(note: NoteRow): ServiceNoteView {
     issuedByName: note.issuedBy.name,
     cancelledAt: note.cancelledAt?.toISOString() ?? null,
     cancellationReason: note.cancellationReason,
+    subjectKey: note.subjectKey,
+    passengerId: note.passengerId,
+    itineraryPassengerId: note.itineraryPassengerId,
+    passengerName: note.passengerName,
+    recipient: note.recipientType ? {
+      type: note.recipientType,
+      id: note.recipientType === 'client' ? note.recipientClientId! : note.recipientPassengerId!,
+      name: note.recipientName,
+    } : null,
     lines: note.lines.map(line => ({
       id: line.id,
       reservationId: line.reservationId,
@@ -135,6 +159,15 @@ export async function getLatestNoteForItinerary(itineraryId: string): Promise<Se
     select: noteSelect,
   })
   return note ? serializeServiceNote(note) : null
+}
+
+export async function listNotesForItinerary(itineraryId: string): Promise<ServiceNoteView[]> {
+  const notes = await prisma.serviceNote.findMany({
+    where: { itineraryId },
+    orderBy: [{ issuedAt: 'desc' }, { version: 'desc' }],
+    select: noteSelect,
+  })
+  return notes.map(serializeServiceNote)
 }
 
 export async function getServiceNote(noteId: string): Promise<ServiceNoteView> {
@@ -195,7 +228,7 @@ async function buildDraft(itineraryId: string) {
           category: true,
           clientId: true,
           vatRateSnapshot: true,
-          client: { select: { rateGroupId: true } },
+          client: { select: { rateGroupId: true, name: true } },
           driver: { select: { name: true } },
           vehicle: { select: { capacity: true } },
           service: { select: {
@@ -327,6 +360,7 @@ async function buildDraft(itineraryId: string) {
   return {
     itinerary,
     clientId: [...clientIds][0]!,
+    clientName: completed[0]!.client!.name,
     lines,
     totals: {
       budgetTotal,
@@ -390,7 +424,240 @@ function generateNoteFolio(version: number): string {
   return `NOT-${date}-${suffix}-V${version}`
 }
 
-export async function issueServiceNote(itineraryId: string, userId: string, ip: string | null): Promise<ServiceNoteView> {
+const granularAllocationSelect = {
+  id: true,
+  subjectKey: true,
+  passengerId: true,
+  itineraryPassengerId: true,
+  passengerName: true,
+  service: {
+    select: {
+      id: true,
+      paymentMethod: true,
+      tipPercent: true,
+      servicePercent: true,
+      nightPercent: true,
+      vatRate: true,
+      reservation: {
+        select: {
+          id: true,
+          folio: true,
+          itineraryId: true,
+          itinerarySequence: true,
+          scheduledAt: true,
+          pickup: true,
+          dropoff: true,
+          status: true,
+          paymentType: true,
+          clientId: true,
+          driver: { select: { name: true } },
+        },
+      },
+    },
+  },
+  charges: {
+    where: { activeNoteId: null },
+    orderBy: { createdAt: 'asc' as const },
+    select: {
+      id: true,
+      quoteSubtotal: true,
+      waitingAmount: true,
+      adjustmentAmount: true,
+      fare: true,
+      tip: true,
+      baseAmount: true,
+      serviceAmount: true,
+      nightAmount: true,
+      taxBase: true,
+      vatAmount: true,
+      total: true,
+    },
+  },
+} as const
+
+async function issueGranularServiceNote(
+  itineraryId: string,
+  userId: string,
+  ip: string | null,
+  payload: IssueServiceNotePayload,
+) {
+  const billingScope = payload.billingScope ?? 'passenger'
+  const requestedServiceIds = [...new Set(payload.serviceIds ?? [])]
+  const allocationIds = [...new Set(payload.allocationIds ?? [])]
+  const allocations = await prisma.passengerServiceAllocation.findMany({
+    where: billingScope === 'segment'
+      ? { serviceId: { in: requestedServiceIds } }
+      : { id: { in: allocationIds } },
+    select: granularAllocationSelect,
+  })
+  if (billingScope === 'passenger' && allocations.length !== allocationIds.length) {
+    throw Object.assign(new Error('Uno o más cargos no existen'), { statusCode: 404 })
+  }
+  if (billingScope === 'segment') {
+    const foundServiceIds = new Set(allocations.map(row => row.service.id))
+    if (foundServiceIds.size !== requestedServiceIds.length || requestedServiceIds.some(id => !foundServiceIds.has(id))) {
+      throw Object.assign(new Error('Uno o más tramos no tienen un cierre financiero disponible'), { statusCode: 404 })
+    }
+    const coveredCharges = await prisma.passengerCharge.count({
+      where: { allocation: { serviceId: { in: requestedServiceIds } }, activeNoteId: { not: null } },
+    })
+    if (coveredCharges > 0) {
+      throw Object.assign(new Error('Un tramo completo no puede incluir cargos ya cubiertos por otra Nota'), { statusCode: 409 })
+    }
+  }
+  if (allocations.some(row => row.service.reservation.itineraryId !== itineraryId)) {
+    throw Object.assign(new Error('Todos los cargos deben pertenecer al mismo Servicio'), { statusCode: 422 })
+  }
+  const subjectKeys = new Set(allocations.map(row => row.subjectKey))
+  if (billingScope === 'passenger' && subjectKeys.size !== 1) {
+    throw Object.assign(new Error('Cada Nota debe corresponder a un solo pasajero'), { statusCode: 422 })
+  }
+  if (allocations.some(row => row.service.reservation.status !== 'completed')) {
+    throw Object.assign(new Error('Solo pueden documentarse tramos ejecutados y cerrados'), { statusCode: 422 })
+  }
+  if (allocations.some(row => row.charges.length === 0)) {
+    throw Object.assign(new Error('Uno o más cargos ya están incluidos en una Nota activa'), { statusCode: 409 })
+  }
+  const first = allocations[0]!
+  let clientId: string | null = null
+  let recipientName: string
+  if (payload.recipient.type === 'client') {
+    const client = await prisma.client.findUnique({ where: { id: payload.recipient.id }, select: { id: true, name: true } })
+    if (!client || allocations.some(row => row.service.reservation.clientId !== client.id)) {
+      throw Object.assign(new Error('La empresa receptora debe ser la empresa de todos los tramos'), { statusCode: 422 })
+    }
+    clientId = client.id
+    recipientName = client.name
+  } else {
+    if (billingScope === 'segment') {
+      throw Object.assign(new Error('El tramo completo debe emitirse a la empresa'), { statusCode: 422 })
+    }
+    const passenger = await prisma.passenger.findUnique({ where: { id: payload.recipient.id }, select: { id: true, name: true } })
+    if (!passenger || first.passengerId !== passenger.id) {
+      throw Object.assign(new Error('El receptor debe ser el pasajero registrado de los cargos'), { statusCode: 422 })
+    }
+    recipientName = passenger.name
+  }
+  const lines = allocations.flatMap(allocation => allocation.charges.map(charge => ({ allocation, charge })))
+  const sum = (field: keyof typeof lines[number]['charge']) => lines.reduce(
+    (total, row) => total.add((row.charge[field] as Prisma.Decimal | null) ?? 0),
+    new Prisma.Decimal(0),
+  )
+  const total = sum('total')
+  if (total.equals(0)) throw Object.assign(new Error('La selección no tiene saldo pendiente para Nota'), { statusCode: 422 })
+  const hasBudget = lines.every(row => row.charge.quoteSubtotal != null)
+  const previous = await prisma.serviceNote.findFirst({
+    where: { itineraryId }, orderBy: { version: 'desc' }, select: { version: true },
+  })
+  const version = (previous?.version ?? 0) + 1
+  try {
+    const note = await prisma.$transaction(async tx => {
+      const created = await tx.serviceNote.create({
+        data: {
+          folio: generateNoteFolio(version),
+          version,
+          billingScope,
+          itineraryId,
+          clientId,
+          subjectKey: billingScope === 'passenger' ? first.subjectKey : null,
+          passengerId: billingScope === 'passenger' ? first.passengerId : null,
+          itineraryPassengerId: billingScope === 'passenger' ? first.itineraryPassengerId : null,
+          passengerName: billingScope === 'passenger' ? first.passengerName : null,
+          recipientType: payload.recipient.type,
+          recipientName,
+          recipientClientId: payload.recipient.type === 'client' ? payload.recipient.id : null,
+          recipientPassengerId: payload.recipient.type === 'passenger' ? payload.recipient.id : null,
+          budgetTotal: hasBudget ? sum('quoteSubtotal') : null,
+          waitingTotal: sum('waitingAmount'),
+          adjustmentTotal: sum('adjustmentAmount'),
+          fareTotal: sum('fare'),
+          tipTotal: sum('tip'),
+          baseTotal: sum('baseAmount'),
+          serviceTotal: sum('serviceAmount'),
+          nightTotal: sum('nightAmount'),
+          taxBaseTotal: sum('taxBase'),
+          vatTotal: sum('vatAmount'),
+          total,
+          issuedById: userId,
+          lines: {
+            create: lines.map(({ allocation, charge }) => {
+              const service = allocation.service
+              const reservation = service.reservation
+              return {
+                reservationId: reservation.id,
+                serviceId: service.id,
+                passengerChargeId: charge.id,
+                itineraryPassengerId: allocation.itineraryPassengerId,
+                passengerId: allocation.passengerId,
+                sequence: reservation.itinerarySequence,
+                reservationFolio: reservation.folio,
+                scheduledAt: reservation.scheduledAt,
+                passengerName: allocation.passengerName,
+                pickup: reservation.pickup,
+                dropoff: reservation.dropoff,
+                driverName: reservation.driver?.name ?? null,
+                paymentType: reservation.paymentType,
+                paymentMethod: service.paymentMethod,
+                terminalStatus: reservation.status,
+                budgetAmount: charge.quoteSubtotal,
+                waitingCost: charge.waitingAmount,
+                fare: charge.fare,
+                adjustment: charge.adjustmentAmount,
+                tip: charge.tip,
+                tipPercent: service.tipPercent,
+                baseAmount: charge.baseAmount,
+                servicePercent: service.servicePercent,
+                serviceAmount: charge.serviceAmount,
+                nightPercent: service.nightPercent,
+                nightAmount: charge.nightAmount,
+                taxBase: charge.taxBase,
+                vatRate: service.vatRate,
+                vatAmount: charge.vatAmount,
+                total: charge.total,
+              }
+            }),
+          },
+        },
+        select: noteSelect,
+      })
+      const claimed = await tx.passengerCharge.updateMany({
+        where: { id: { in: lines.map(row => row.charge.id) }, activeNoteId: null },
+        data: { activeNoteId: created.id },
+      })
+      if (claimed.count !== lines.length) {
+        throw Object.assign(new Error('Otro usuario documentó uno de los cargos; actualiza la vista'), { statusCode: 409 })
+      }
+      await tx.auditLog.create({
+        data: {
+          action: 'CREATE', resource: 'service_note', resourceId: created.id, userId, ip: ip ?? undefined,
+          payload: {
+            itineraryId,
+            billingScope,
+            allocationIds: billingScope === 'passenger' ? allocationIds : [],
+            serviceIds: billingScope === 'segment' ? requestedServiceIds : [],
+            passengerName: billingScope === 'passenger' ? first.passengerName : null,
+            total: total.toString(),
+          },
+        },
+      })
+      return created
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
+    return serializeServiceNote(note)
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      throw Object.assign(new Error('La Nota ya fue emitida por otro usuario; actualiza la vista'), { statusCode: 409 })
+    }
+    throw error
+  }
+}
+
+export async function issueServiceNote(
+  itineraryId: string,
+  userId: string,
+  ip: string | null,
+  payload?: IssueServiceNotePayload,
+): Promise<ServiceNoteView> {
+  if (payload) return issueGranularServiceNote(itineraryId, userId, ip, payload)
   const draft = await buildDraft(itineraryId)
   const previous = await prisma.serviceNote.findFirst({
     where: { itineraryId },
@@ -400,6 +667,15 @@ export async function issueServiceNote(itineraryId: string, userId: string, ip: 
   if (previous?.status === 'issued') {
     throw Object.assign(new Error('Este Servicio ya tiene una Nota emitida'), { statusCode: 409 })
   }
+  const granularAllocationCount = await prisma.passengerServiceAllocation.count({
+    where: { serviceId: { in: draft.lines.flatMap(line => line.serviceId ? [line.serviceId] : []) } },
+  })
+  if (granularAllocationCount > 0) {
+    throw Object.assign(
+      new Error('Este Servicio usa el cierre granular; selecciona tramo completo o cargos por pasajero'),
+      { statusCode: 409 },
+    )
+  }
   const version = (previous?.version ?? 0) + 1
 
   try {
@@ -408,8 +684,12 @@ export async function issueServiceNote(itineraryId: string, userId: string, ip: 
         data: {
           folio: generateNoteFolio(version),
           version,
+          billingScope: 'segment',
           itineraryId,
           clientId: draft.clientId,
+          recipientType: 'client',
+          recipientName: draft.clientName,
+          recipientClientId: draft.clientId,
           replacesNoteId: previous?.id,
           budgetTotal: draft.totals.budgetTotal,
           waitingTotal: draft.totals.waitingTotal,
@@ -511,6 +791,7 @@ export async function cancelServiceNote(
       },
       select: noteSelect,
     })
+    await tx.passengerCharge.updateMany({ where: { activeNoteId: noteId }, data: { activeNoteId: null } })
     await tx.auditLog.create({
       data: {
         action: 'UPDATE',

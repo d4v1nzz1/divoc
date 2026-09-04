@@ -4,10 +4,12 @@ import {
   updateInvoiceSchema,
   invoiceFiltersSchema,
   createInvoiceReminderSchema,
+  recordInvoicePaymentSchema,
 } from '@divoc/shared-types'
 import { requireRole } from '../middleware/rbac'
 import * as svc from '../services/invoices.service'
 import { isStatusError } from '../lib/errors'
+import { listInvoiceableAllocations, listSegmentBillingAvailability } from '../services/passenger-billing.service'
 
 const opsAdmin = requireRole('admin', 'ops')
 
@@ -23,6 +25,24 @@ export async function invoiceRoutes(app: FastifyInstance): Promise<void> {
 
       const result = await svc.listInvoices(parsed.data)
       return reply.send(result)
+    },
+  )
+
+  app.get(
+    '/api/invoices/uninvoiced-allocations',
+    { preHandler: opsAdmin },
+    async (request, reply) => {
+      const { clientId } = request.query as { clientId?: string }
+      return reply.send({ allocations: await listInvoiceableAllocations(clientId) })
+    },
+  )
+
+  app.get(
+    '/api/invoices/segment-availability',
+    { preHandler: opsAdmin },
+    async (request, reply) => {
+      const { clientId } = request.query as { clientId?: string }
+      return reply.send({ segments: await listSegmentBillingAvailability(clientId) })
     },
   )
 
@@ -97,6 +117,25 @@ export async function invoiceRoutes(app: FastifyInstance): Promise<void> {
       try {
         const invoice = await svc.updateInvoice(id, parsed.data, request.user.sub, request.ip ?? null)
         return reply.send({ invoice })
+      } catch (err) {
+        if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+        throw err
+      }
+    },
+  )
+
+  app.post(
+    '/api/invoices/:id/payments',
+    { preHandler: opsAdmin },
+    async (request, reply) => {
+      const { id } = request.params as { id: string }
+      const parsed = recordInvoicePaymentSchema.safeParse(request.body)
+      if (!parsed.success) {
+        return reply.status(400).send({ error: 'Invalid request', details: parsed.error.flatten() })
+      }
+      try {
+        const invoice = await svc.recordInvoicePayment(id, parsed.data, request.user.sub, request.ip ?? null)
+        return reply.status(201).send({ invoice })
       } catch (err) {
         if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
         throw err

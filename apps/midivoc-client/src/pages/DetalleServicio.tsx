@@ -37,7 +37,14 @@ export default function DetalleServicio() {
   if (!itinerary) return <p className="text-sm text-red-500">{error || 'Servicio no encontrado'}</p>
 
   const quoteLineByFolio = new Map(itinerary.quote?.lines.map(line => [line.reservationFolio, line]))
-  const noteLineByFolio = new Map(itinerary.note?.lines.map(line => [line.reservationFolio, line]))
+  const noteLinesByFolio = new Map<string, typeof itinerary.notes[number]['lines']>()
+  for (const note of itinerary.notes) {
+    for (const line of note.lines) {
+      const existing = noteLinesByFolio.get(line.reservationFolio) ?? []
+      existing.push(line)
+      noteLinesByFolio.set(line.reservationFolio, existing)
+    }
+  }
 
   async function acceptQuote() {
     if (!itinerary?.quote || quoteBusy) return
@@ -66,7 +73,9 @@ export default function DetalleServicio() {
       <div className="space-y-3">
         {itinerary.reservations.map(segment => {
           const quoteLine = quoteLineByFolio.get(segment.folio)
-          const noteLine = noteLineByFolio.get(segment.folio)
+          const noteLines = noteLinesByFolio.get(segment.folio) ?? []
+          const documentedTotal = noteLines.reduce((sum, line) => sum + Number(line.total), 0)
+          const waitingTotal = noteLines.reduce((sum, line) => sum + Number(line.waitingCost ?? 0), 0)
           return (
             <div key={segment.id} className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -86,11 +95,11 @@ export default function DetalleServicio() {
                   {segment.driver?.name ?? 'Chofer pendiente'} · {segment.vehicle ? `${segment.vehicle.brand} ${segment.vehicle.model} · ${segment.vehicle.plate}` : 'Unidad pendiente'}
                 </p>
               )}
-              {(quoteLine || noteLine) && (
+              {(quoteLine || noteLines.length > 0) && (
                 <div className="mt-4 grid gap-3 border-t border-gray-100 pt-3 text-sm sm:grid-cols-3">
                   {quoteLine && <div><p className="text-xs text-content-secondary">Presupuesto</p><p className="font-semibold text-divoc-navy">{mxn(quoteLine.budgetAmount)}</p></div>}
-                  {noteLine?.waitingCost && <div><p className="text-xs text-gray-500">Tiempo de espera</p><p className="font-semibold text-divoc-navy">{mxn(noteLine.waitingCost)}</p></div>}
-                  {noteLine && <div><p className="text-xs text-content-secondary">Total final</p><p className="font-bold text-divoc-navy">{mxn(noteLine.total)}</p></div>}
+                  {waitingTotal > 0 && <div><p className="text-xs text-gray-500">Tiempo de espera</p><p className="font-semibold text-divoc-navy">{mxn(waitingTotal)}</p></div>}
+                  {noteLines.length > 0 && <div><p className="text-xs text-content-secondary">Total documentado</p><p className="font-bold text-divoc-navy">{mxn(documentedTotal)}</p></div>}
                 </div>
               )}
             </div>
@@ -100,7 +109,7 @@ export default function DetalleServicio() {
 
       <ServiceFinancialBreakdown
         quote={itinerary.quote}
-        note={itinerary.note}
+        note={null}
         quoteActions={itinerary.quote && (
           <div className="flex flex-wrap gap-2">
             <PdfButton variant="light" onClick={() => api.downloadMyServiceQuote(itinerary.quote!.id, itinerary.quote!.folio)}>
@@ -113,12 +122,21 @@ export default function DetalleServicio() {
             )}
           </div>
         )}
-        noteActions={itinerary.note && (
-          <PdfButton onClick={() => api.downloadMyServiceNote(itinerary.note!.id, itinerary.note!.folio)}>
-            Descargar PDF
-          </PdfButton>
-        )}
       />
+      {itinerary.notes.length > 0 && (
+        <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+          <h2 className="font-semibold text-divoc-navy">Notas emitidas</h2>
+          <p className="mt-1 text-xs text-content-secondary">Cada Nota incluye únicamente los tramos y el pasajero documentados.</p>
+          <div className="mt-3 divide-y divide-gray-100">
+            {itinerary.notes.map(note => (
+              <div key={note.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+                <div><p className="font-mono text-xs text-content-secondary">{note.folio}</p><p className="font-medium text-divoc-navy">{note.passengerName ?? note.subjectPassengerName ?? note.lines[0]?.passengerName ?? 'Pasajero'} · {mxn(note.total)}</p></div>
+                <PdfButton onClick={() => api.downloadMyServiceNote(note.id, note.folio)}>Descargar PDF</PdfButton>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
       {quoteError && <p className="text-sm text-red-600">{quoteError}</p>}
     </div>
   )

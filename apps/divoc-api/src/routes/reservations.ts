@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import {
   createReservationSchema,
   createReservationsBulkSchema,
@@ -17,6 +17,8 @@ import {
   reservationEmailDeliveryParamsSchema,
   manualQuoteAcceptanceSchema,
   publicQuoteAcceptanceSchema,
+  updatePassengerAllocationSchema,
+  issueServiceNoteSchema,
 } from '@divoc/shared-types'
 import { requireOperationalAssignmentManager, requireRole } from '../middleware/rbac'
 import * as svc from '../services/reservations.service'
@@ -52,6 +54,7 @@ import {
   retryReservationEmailDelivery,
 } from '../services/reservation-email-deliveries.service'
 import { reservationsTeamEmail } from '../services/microsoft-graph-email.service'
+import { listItineraryBillingAllocations, updateServicePassengerAllocations } from '../services/passenger-billing.service'
 
 const opsAdmin = requireRole('admin', 'ops')
 
@@ -201,6 +204,23 @@ export async function reservationRoutes(app: FastifyInstance): Promise<void> {
     }
   })
 
+  app.get('/api/itineraries/:id/billing-allocations', { preHandler: opsAdmin }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    return reply.send({ allocations: await listItineraryBillingAllocations(id) })
+  })
+
+  app.patch('/api/services/:id/passenger-allocations', { preHandler: opsAdmin }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const parsed = updatePassengerAllocationSchema.safeParse(request.body)
+    if (!parsed.success) return reply.status(400).send({ error: 'Invalid request', details: parsed.error.flatten() })
+    try {
+      return reply.send({ allocations: await updateServicePassengerAllocations(id, parsed.data, request.user.sub, request.ip ?? null) })
+    } catch (error) {
+      if (isStatusError(error)) return reply.status(error.statusCode).send({ error: error.message })
+      throw error
+    }
+  })
+
   app.post('/api/itineraries/:id/quotes/preview', { preHandler: opsAdmin }, async (request, reply) => {
     const { id } = request.params as { id: string }
     try {
@@ -282,8 +302,16 @@ export async function reservationRoutes(app: FastifyInstance): Promise<void> {
 
   app.post('/api/itineraries/:id/notes', { preHandler: opsAdmin }, async (request, reply) => {
     const { id } = request.params as { id: string }
+    const body = request.body ?? {}
+    const hasGranularPayload = typeof body === 'object' && body !== null && Object.keys(body).length > 0
+    const parsed = hasGranularPayload ? issueServiceNoteSchema.safeParse(body) : null
+    if (parsed && !parsed.success) {
+      return reply.status(400).send({ error: 'Invalid request', details: parsed.error.flatten() })
+    }
     try {
-      const note = await issueServiceNote(id, request.user.sub, request.ip ?? null)
+      const note = parsed?.success
+        ? await issueServiceNote(id, request.user.sub, request.ip ?? null, parsed.data)
+        : await issueServiceNote(id, request.user.sub, request.ip ?? null)
       return reply.status(201).send({ note })
     } catch (err) {
       if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
@@ -516,7 +544,7 @@ export async function reservationRoutes(app: FastifyInstance): Promise<void> {
     },
   )
 
-  app.post('/api/reservations/:id/complete', { preHandler: opsAdmin }, async (request, reply) => {
+  const financialCloseHandler = async (request: FastifyRequest, reply: FastifyReply) => {
     const { id } = request.params as { id: string }
     const parsed = completeReservationSchema.safeParse(request.body)
     if (!parsed.success) {
@@ -530,7 +558,11 @@ export async function reservationRoutes(app: FastifyInstance): Promise<void> {
       if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
       throw err
     }
-  })
+  }
+
+  app.post('/api/reservations/:id/financial-close', { preHandler: opsAdmin }, financialCloseHandler)
+  // Backward-compatible alias for deployed clients. New clients use /financial-close.
+  app.post('/api/reservations/:id/complete', { preHandler: opsAdmin }, financialCloseHandler)
 
   app.patch('/api/reservations/:id/authorized-amount', { preHandler: opsAdmin }, async (request, reply) => {
     const { id } = request.params as { id: string }

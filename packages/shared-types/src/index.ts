@@ -850,6 +850,8 @@ export interface ItineraryView {
   eligibleForNote: boolean
   noteBlockReason: string | null
   note: ServiceNoteView | null
+  notes: ServiceNoteView[]
+  billingAllocations: PassengerBillingAllocationView[]
   quote: ServiceQuoteView | null
   quoteHasUnpublishedChanges: boolean
   manifestLocked: boolean
@@ -1018,10 +1020,11 @@ export interface ServiceNoteView {
   folio: string
   version: number
   status: ServiceNoteStatus
+  billingScope: BillingScope
   itineraryId: string
   itineraryFolio: string
-  clientId: string
-  clientName: string
+  clientId: string | null
+  clientName: string | null
   invoiceId: string | null
   currency: string
   budgetTotal: string | null
@@ -1040,7 +1043,106 @@ export interface ServiceNoteView {
   cancelledAt: string | null
   cancellationReason: string | null
   lines: ServiceNoteLineView[]
+  subjectKey?: string | null
+  passengerId?: string | null
+  itineraryPassengerId?: string | null
+  passengerName?: string | null
+  recipient?: BillingParty | null
 }
+
+export const BILLING_PARTY_TYPES = ['client', 'passenger'] as const
+export type BillingPartyType = (typeof BILLING_PARTY_TYPES)[number]
+export const BILLING_SCOPES = ['segment', 'passenger'] as const
+export type BillingScope = (typeof BILLING_SCOPES)[number]
+export interface BillingParty {
+  type: BillingPartyType
+  id: string
+  name?: string
+}
+
+export interface PassengerBillingAllocationView {
+  id: string
+  serviceId: string
+  reservationId: string
+  reservationFolio: string
+  itineraryId: string
+  itineraryFolio: string
+  sequence: number
+  scheduledAt: string
+  pickup: string
+  dropoff: string
+  subjectKey: string
+  itineraryPassengerId: string | null
+  passengerId: string | null
+  passengerName: string
+  paymentType: PaymentType
+  paidAt: string | null
+  total: string
+  notePending: string
+  invoicePending: string
+  hasIssuedNote: boolean
+  hasActiveInvoice: boolean
+  relatedInvoiceIds: string[]
+}
+
+export interface SegmentBillingView {
+  serviceId: string
+  reservationId: string
+  reservationFolio: string
+  itineraryId: string
+  itineraryFolio: string
+  sequence: number
+  scheduledAt: string
+  pickup: string
+  dropoff: string
+  clientId: string | null
+  paymentType: PaymentType
+  paidAt: string | null
+  passengerCount: number
+  total: string
+  notePending: string
+  invoicePending: string
+  noteEligible: boolean
+  invoiceEligible: boolean
+}
+
+const billingPartySchema = z.object({
+  type: z.enum(BILLING_PARTY_TYPES),
+  id: z.string().uuid(),
+}).strict()
+
+export const updatePassengerAllocationSchema = z.object({
+  allocations: z.array(z.object({
+    allocationId: z.string().uuid(),
+    total: z.number().min(0).max(999999.99),
+  }).strict()).min(1).max(20),
+  reason: z.string().min(3).max(500),
+}).strict()
+export type UpdatePassengerAllocationPayload = z.infer<typeof updatePassengerAllocationSchema>
+
+export const issueServiceNoteSchema = z.object({
+  billingScope: z.enum(BILLING_SCOPES).default('passenger'),
+  allocationIds: z.array(z.string().uuid()).min(1).max(100).optional(),
+  serviceIds: z.array(z.string().uuid()).min(1).max(100).optional(),
+  recipient: billingPartySchema,
+}).strict().superRefine((data, ctx) => {
+  if (data.billingScope === 'passenger' && !data.allocationIds?.length) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Selecciona al menos un cargo de pasajero', path: ['allocationIds'] })
+  }
+  if (data.billingScope === 'segment' && !data.serviceIds?.length) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Selecciona al menos un tramo completo', path: ['serviceIds'] })
+  }
+  if (data.billingScope === 'segment' && data.recipient.type !== 'client') {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'El tramo completo debe emitirse a la empresa', path: ['recipient'] })
+  }
+  if (data.billingScope === 'segment' && data.allocationIds?.length) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'No mezcles tramos completos con cargos de pasajero', path: ['allocationIds'] })
+  }
+  if (data.billingScope === 'passenger' && data.serviceIds?.length) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'No mezcles cargos de pasajero con tramos completos', path: ['serviceIds'] })
+  }
+})
+export type IssueServiceNotePayload = z.input<typeof issueServiceNoteSchema>
 
 export const cancelServiceNoteSchema = z.object({
   reason: z.string().min(3).max(500),
@@ -1746,21 +1848,49 @@ export type ReminderChannel = (typeof REMINDER_CHANNELS)[number]
 // Creates an invoice from a set of already-completed, un-invoiced Service records
 // for one client — the amount is derived server-side from the sum of those services.
 export const createInvoiceSchema = z.object({
-  clientId: z.string().uuid(),
+  billingScope: z.enum(BILLING_SCOPES).optional(),
+  clientId: z.string().uuid().optional(),
   serviceIds: z.array(z.string().uuid()).optional(),
   noteIds: z.array(z.string().uuid()).optional(),
+  allocationIds: z.array(z.string().uuid()).max(200).optional(),
+  recipient: billingPartySchema.optional(),
+  responsible: billingPartySchema.optional(),
+  documentType: z.enum(['invoice', 'credit_note']).default('invoice'),
+  relatedInvoiceId: z.string().uuid().optional(),
   folio: z.string().max(50).optional(),
   uuid: z.string().max(100).optional(),
   issuedAt: z.string().datetime(),
-  dueAt: z.string().datetime(),
+  dueAt: z.string().datetime().optional(),
   pdfUrl: z.string().url().optional(),
   xmlUrl: z.string().url().optional(),
   notes: z.string().max(2000).optional(),
-}).strict().refine(
-  data => (data.serviceIds?.length ?? 0) > 0 || (data.noteIds?.length ?? 0) > 0,
-  { message: 'Selecciona al menos una Nota o servicio histórico', path: ['noteIds'] },
-)
-export type CreateInvoicePayload = z.infer<typeof createInvoiceSchema>
+}).strict().superRefine((data, ctx) => {
+  const granular = (data.allocationIds?.length ?? 0) > 0
+  const segment = data.billingScope === 'segment' && (data.serviceIds?.length ?? 0) > 0
+  const legacy = data.billingScope !== 'segment' && ((data.serviceIds?.length ?? 0) > 0 || (data.noteIds?.length ?? 0) > 0)
+  if (!granular && !segment && !legacy) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Selecciona al menos un cargo', path: ['allocationIds'] })
+  if (granular && (!data.recipient || !data.responsible)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Receptor y responsable son obligatorios', path: ['recipient'] })
+  }
+  if (segment && (!data.recipient || !data.responsible)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Receptor y responsable son obligatorios', path: ['recipient'] })
+  }
+  if (segment && (data.recipient?.type !== 'client' || data.responsible?.type !== 'client' || data.recipient.id !== data.responsible.id)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'El tramo completo debe facturarse a una sola empresa responsable', path: ['recipient'] })
+  }
+  if (segment && ((data.allocationIds?.length ?? 0) > 0 || (data.noteIds?.length ?? 0) > 0)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'No mezcles tramos completos con otros tipos de cargo', path: ['serviceIds'] })
+  }
+  if (granular && ((data.serviceIds?.length ?? 0) > 0 || (data.noteIds?.length ?? 0) > 0)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'No mezcles cargos por pasajero con registros históricos', path: ['allocationIds'] })
+  }
+  if (legacy && !data.clientId) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'clientId es obligatorio para registros históricos', path: ['clientId'] })
+  if (data.documentType === 'invoice' && !data.dueAt) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'La fecha de vencimiento es obligatoria', path: ['dueAt'] })
+  if (data.documentType === 'credit_note' && !data.relatedInvoiceId) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'La factura relacionada es obligatoria', path: ['relatedInvoiceId'] })
+})
+// Input keeps fields with defaults optional for callers that invoke the service
+// directly (the HTTP route still returns the normalized parsed output).
+export type CreateInvoicePayload = z.input<typeof createInvoiceSchema>
 
 export const updateInvoiceSchema = z.object({
   status: z.enum(INVOICE_STATUSES).optional(),
@@ -1773,6 +1903,16 @@ export const updateInvoiceSchema = z.object({
   notes: z.string().max(2000).nullable().optional(),
 }).strict()
 export type UpdateInvoicePayload = z.infer<typeof updateInvoiceSchema>
+
+export const recordInvoicePaymentSchema = z.object({
+  idempotencyKey: z.string().uuid(),
+  amount: z.number().positive().max(999999999.99),
+  method: z.enum(DIRECT_PAYMENT_METHODS),
+  reference: z.string().trim().max(200).optional(),
+  receivedAt: z.string().datetime(),
+  notes: z.string().trim().max(1000).optional(),
+}).strict()
+export type RecordInvoicePaymentPayload = z.infer<typeof recordInvoicePaymentSchema>
 
 export const invoiceFiltersSchema = z.object({
   status: z.enum(INVOICE_STATUSES).optional(),

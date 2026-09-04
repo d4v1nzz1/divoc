@@ -28,6 +28,9 @@ import type {
   VatRate,
   ClientContractType,
   InternalUserRole,
+  PassengerBillingAllocationView,
+  SegmentBillingView,
+  BillingScope,
 } from '@divoc/shared-types'
 
 export type {
@@ -54,6 +57,9 @@ export type {
   GlobalSearchResultType,
   MergePreviewView,
   InternalUserRole,
+  PassengerBillingAllocationView,
+  SegmentBillingView,
+  BillingScope,
 }
 
 // Auth
@@ -730,15 +736,27 @@ export interface InvoiceNoteLine {
 
 export interface InvoiceSummary {
   id: string
+  documentType: 'invoice' | 'credit_note'
+  billingScope: BillingScope
   folio: string | null
   uuid: string | null
   clientId: string
-  client: { id: string; name: string; commercialName: string | null }
+  client: { id: string; name: string; commercialName: string | null } | null
+  responsiblePassenger: { id: string; name: string } | null
+  recipientType: 'client' | 'passenger'
+  recipientClientId: string | null
+  recipientClient: { id: string; name: string } | null
+  recipientPassengerId: string | null
+  recipientPassenger: { id: string; name: string } | null
+  recipientName: string | null
+  subjectKey: string | null
+  subjectPassengerName: string | null
+  relatedInvoiceId: string | null
   amount: string
   amountPaid: string
   currency: string
   issuedAt: string
-  dueAt: string
+  dueAt: string | null
   status: InvoiceStatus
   isOverdue: boolean
   createdAt: string
@@ -770,6 +788,27 @@ export interface InvoiceDetail extends InvoiceSummary {
   notes: string | null
   updatedAt: string
   services: InvoiceServiceLine[]
+  lines: Array<{
+    id: string
+    allocationId: string
+    serviceId: string
+    reservationId: string
+    reservationFolio: string
+    itineraryFolio: string
+    scheduledAt: string
+    passengerName: string
+    pickup: string
+    dropoff: string
+    quoteSubtotal: string | null
+    waitingAmount: string
+    adjustmentAmount: string
+    fare: string
+    tip: string
+    serviceAmount: string
+    nightAmount: string
+    vatAmount: string
+    total: string
+  }>
   serviceNotes: { id: string; folio: string; total: string; status: string; itinerary: { folio: string } }[]
   reminders: InvoiceReminder[]
   payments: InvoicePayment[]

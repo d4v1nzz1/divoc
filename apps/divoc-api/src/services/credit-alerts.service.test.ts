@@ -7,6 +7,7 @@ vi.mock('@divoc/db', async importOriginal => {
     ...actual,
     prisma: {
       invoice: { findMany: vi.fn() },
+      passengerCharge: { findMany: vi.fn() },
       service: { findMany: vi.fn() },
       reservation: { findMany: vi.fn() },
       notification: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
@@ -21,15 +22,19 @@ import { emitToOps } from '../realtime/socket'
 import { calculateCreditExposure, evaluateCreditForReservations } from './credit-alerts.service'
 
 describe('credit-alerts.service', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.passengerCharge.findMany).mockResolvedValue([] as never)
+  })
 
   it('sums unpaid invoice balances, unbilled CxC services and open budgets', async () => {
     vi.mocked(prisma.invoice.findMany).mockResolvedValue([
       { amount: new Prisma.Decimal(1000), amountPaid: new Prisma.Decimal(250) },
     ] as never)
-    vi.mocked(prisma.service.findMany).mockResolvedValue([
+    vi.mocked(prisma.passengerCharge.findMany).mockResolvedValue([
       { total: new Prisma.Decimal(300) },
     ] as never)
+    vi.mocked(prisma.service.findMany).mockResolvedValue([] as never)
     vi.mocked(prisma.reservation.findMany).mockResolvedValue([
       { budgetAmount: new Prisma.Decimal(200) },
     ] as never)
@@ -48,6 +53,7 @@ describe('credit-alerts.service', () => {
         paidAt: null,
         invoiceId: null,
         reservation: { clientId: 'client-1', paymentType: 'cxc' },
+        passengerAllocations: { none: {} },
       }),
     }))
   })
@@ -73,6 +79,7 @@ describe('credit-alerts.service', () => {
       ] as never)
       .mockResolvedValueOnce([{ budgetAmount: new Prisma.Decimal(100) }] as never)
     vi.mocked(prisma.invoice.findMany).mockResolvedValue([] as never)
+    vi.mocked(prisma.passengerCharge.findMany).mockResolvedValue([] as never)
     vi.mocked(prisma.service.findMany).mockResolvedValue([] as never)
 
     await evaluateCreditForReservations(['res-1'])

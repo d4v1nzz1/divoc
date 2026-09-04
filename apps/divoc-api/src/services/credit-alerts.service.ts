@@ -11,16 +11,25 @@ export interface CreditExposure {
 
 export async function calculateCreditExposure(clientId: string): Promise<CreditExposure> {
   const zero = new Prisma.Decimal(0)
-  const [invoices, unbilledServices, openReservations] = await Promise.all([
+  const [invoices, unbilledCharges, legacyUnbilledServices, openReservations] = await Promise.all([
     prisma.invoice.findMany({
       where: { clientId, status: { in: ['draft', 'emitted', 'overdue'] } },
       select: { amount: true, amountPaid: true },
     }),
+    prisma.passengerCharge.findMany({
+      where: {
+        activeInvoiceId: null,
+        allocation: { service: { reservation: { clientId, paymentType: 'cxc' } } },
+      },
+      select: { total: true },
+    }),
+    // Compatibility for financial closes created before the granular ledger.
     prisma.service.findMany({
       where: {
         paidAt: null,
         invoiceId: null,
         reservation: { clientId, paymentType: 'cxc' },
+        passengerAllocations: { none: {} },
       },
       select: { total: true },
     }),
@@ -41,7 +50,8 @@ export async function calculateCreditExposure(clientId: string): Promise<CreditE
     (sum, invoice) => sum.add(invoice.amount.sub(invoice.amountPaid)),
     zero,
   )
-  const unbilledBalance = unbilledServices.reduce((sum, service) => sum.add(service.total), zero)
+  const unbilledBalance = unbilledCharges.reduce((sum, charge) => sum.add(charge.total), zero)
+    .add(legacyUnbilledServices.reduce((sum, service) => sum.add(service.total), zero))
   const openBudgetBalance = openReservations.reduce(
     (sum, reservation) => sum.add(reservation.budgetAmount ?? zero),
     zero,

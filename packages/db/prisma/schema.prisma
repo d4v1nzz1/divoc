@@ -273,6 +273,26 @@ enum InvoiceStatus {
   cancelled
 }
 
+enum BillingPartyType {
+  client
+  passenger
+}
+
+enum BillingScope {
+  segment
+  passenger
+}
+
+enum PassengerChargeKind {
+  base
+  adjustment
+}
+
+enum InvoiceDocumentType {
+  invoice
+  credit_note
+}
+
 enum AuditAction {
   LOGIN
   LOGIN_FAILED
@@ -413,6 +433,7 @@ model User {
   claimedNotifications       Notification[]       @relation("NotificationClaimedBy")
   resolvedNotifications      Notification[]       @relation("NotificationResolvedBy")
   createdQuoteTermsTemplates QuoteTermsTemplate[] @relation("QuoteTermsTemplateCreatedBy")
+  createdPassengerCharges    PassengerCharge[]    @relation("PassengerChargeCreatedBy")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -483,15 +504,17 @@ model Client {
   rateGroupId String?    @map("rate_group_id") @db.Uuid
   rateGroup   RateGroup? @relation(fields: [rateGroupId], references: [id], onDelete: SetNull)
 
-  users         User[]
-  reservations  Reservation[]
-  invoices      Invoice[]
-  passengers    Passenger[]
-  serviceNotes  ServiceNote[]
-  serviceQuotes ServiceQuote[]
-  itineraries   Itinerary[]
-  notifications Notification[]
-  reservationRequests ReservationRequest[]
+  users                 User[]
+  reservations          Reservation[]
+  invoices              Invoice[]            @relation("InvoiceResponsibleClient")
+  recipientInvoices     Invoice[]            @relation("InvoiceRecipientClient")
+  passengers            Passenger[]
+  serviceNotes          ServiceNote[]        @relation("ServiceNoteClient")
+  recipientServiceNotes ServiceNote[]        @relation("ServiceNoteRecipientClient")
+  serviceQuotes         ServiceQuote[]
+  itineraries           Itinerary[]
+  notifications         Notification[]
+  reservationRequests   ReservationRequest[]
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -571,8 +594,14 @@ model Passenger {
   emergencyContactPhone String?                @map("emergency_contact_phone")
   notes                 String?
 
-  reservations        Reservation[]
-  itineraryPassengers ItineraryPassenger[]
+  reservations          Reservation[]
+  itineraryPassengers   ItineraryPassenger[]
+  serviceAllocations    PassengerServiceAllocation[]
+  subjectServiceNotes   ServiceNote[]                @relation("ServiceNoteSubjectPassenger")
+  recipientServiceNotes ServiceNote[]                @relation("ServiceNoteRecipientPassenger")
+  responsibleInvoices   Invoice[]                    @relation("InvoiceResponsiblePassenger")
+  recipientInvoices     Invoice[]                    @relation("InvoiceRecipientPassenger")
+  serviceNoteLines      ServiceNoteLine[]
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -823,7 +852,10 @@ model ItineraryPassenger {
   email       String?
   sequence    Int
 
-  reservations ReservationPassenger[]
+  reservations        ReservationPassenger[]
+  serviceAllocations  PassengerServiceAllocation[]
+  subjectServiceNotes ServiceNote[]                @relation("ServiceNoteSubjectItineraryPassenger")
+  serviceNoteLines    ServiceNoteLine[]
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -840,13 +872,13 @@ model Reservation {
 
   // Digital-request design rows are deliberately hidden from every operational
   // surface until quote approval promotes them to ordinary RSV rows.
-  requestDraft Boolean @default(false) @map("request_draft")
-  archivedAt DateTime? @map("archived_at")
-  archiveReason String? @map("archive_reason")
-  sourceRequestId String? @map("source_request_id") @db.Uuid
-  sourceRequest ReservationRequest? @relation("ReservationRequestResults", fields: [sourceRequestId], references: [id], onDelete: SetNull)
-  supersededByRequestId String? @map("superseded_by_request_id") @db.Uuid
-  supersededByRequest ReservationRequest? @relation("ReservationRequestSupersededRows", fields: [supersededByRequestId], references: [id], onDelete: SetNull)
+  requestDraft          Boolean             @default(false) @map("request_draft")
+  archivedAt            DateTime?           @map("archived_at")
+  archiveReason         String?             @map("archive_reason")
+  sourceRequestId       String?             @map("source_request_id") @db.Uuid
+  sourceRequest         ReservationRequest? @relation("ReservationRequestResults", fields: [sourceRequestId], references: [id], onDelete: SetNull)
+  supersededByRequestId String?             @map("superseded_by_request_id") @db.Uuid
+  supersededByRequest   ReservationRequest? @relation("ReservationRequestSupersededRows", fields: [supersededByRequestId], references: [id], onDelete: SetNull)
 
   itineraryId           String                   @map("itinerary_id") @db.Uuid
   itinerary             Itinerary                @relation(fields: [itineraryId], references: [id], onDelete: Restrict)
@@ -936,15 +968,15 @@ model Reservation {
   changeRequests       PassengerChangeRequest[]
   serviceNoteLines     ServiceNoteLine[]
   serviceQuoteLines    ServiceQuoteLine[]
-  requestSegment      ReservationRequestSegment?
+  requestSegment       ReservationRequestSegment?
   passengerAssignments ReservationPassenger[]
   stops                ReservationStop[]
-  mergedIntoId         String?                   @map("merged_into_id") @db.Uuid
-  mergedInto           Reservation?              @relation("ReservationMergeRedirect", fields: [mergedIntoId], references: [id], onDelete: SetNull)
-  mergedSources        Reservation[]             @relation("ReservationMergeRedirect")
-  mergedAt             DateTime?                 @map("merged_at")
-  mergeTargets         ReservationMerge[]        @relation("ReservationMergeTarget")
-  mergeSources         ReservationMerge[]        @relation("ReservationMergeSource")
+  mergedIntoId         String?                    @map("merged_into_id") @db.Uuid
+  mergedInto           Reservation?               @relation("ReservationMergeRedirect", fields: [mergedIntoId], references: [id], onDelete: SetNull)
+  mergedSources        Reservation[]              @relation("ReservationMergeRedirect")
+  mergedAt             DateTime?                  @map("merged_at")
+  mergeTargets         ReservationMerge[]         @relation("ReservationMergeTarget")
+  mergeSources         ReservationMerge[]         @relation("ReservationMergeSource")
   tripLocationPoints   TripLocationPoint[]
   emailDelivery        ReservationEmailDelivery?
 
@@ -1091,32 +1123,32 @@ model ReservationRequest {
   itineraryId  String?                  @unique @map("itinerary_id") @db.Uuid
   itinerary    Itinerary?               @relation(fields: [itineraryId], references: [id], onDelete: SetNull)
 
-  passengerName   String    @map("passenger_name")
-  passengerPhone  String    @map("passenger_phone")
-  passengerEmail  String    @map("passenger_email")
-  pickup          String
-  dropoff         String
-  scheduledAt     DateTime  @map("scheduled_at")
-  passengers      Int       @default(1)
-  luggage         Int       @default(0)
-  flightNumber    String?   @map("flight_number")
-  company         String?
-  notes           String?
-  locale          String    @default("es-MX") @db.VarChar(5)
-  rejectedAt      DateTime? @map("rejected_at")
-  rejectionReason String?   @map("rejection_reason")
-  cancelledAt DateTime? @map("cancelled_at")
-  cancellationReason String? @map("cancellation_reason")
-  clientId String? @map("client_id") @db.Uuid
-  client Client? @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  passengerName      String    @map("passenger_name")
+  passengerPhone     String    @map("passenger_phone")
+  passengerEmail     String    @map("passenger_email")
+  pickup             String
+  dropoff            String
+  scheduledAt        DateTime  @map("scheduled_at")
+  passengers         Int       @default(1)
+  luggage            Int       @default(0)
+  flightNumber       String?   @map("flight_number")
+  company            String?
+  notes              String?
+  locale             String    @default("es-MX") @db.VarChar(5)
+  rejectedAt         DateTime? @map("rejected_at")
+  rejectionReason    String?   @map("rejection_reason")
+  cancelledAt        DateTime? @map("cancelled_at")
+  cancellationReason String?   @map("cancellation_reason")
+  clientId           String?   @map("client_id") @db.Uuid
+  client             Client?   @relation(fields: [clientId], references: [id], onDelete: SetNull)
 
-  emailDeliveries ReservationRequestEmailDelivery[]
-  notifications   Notification[]
-  segments        ReservationRequestSegment[]
-  requestPassengers ReservationRequestPassenger[]
-  aliases         ReservationRequestFolioAlias[]
-  resultReservations Reservation[] @relation("ReservationRequestResults")
-  supersededReservations Reservation[] @relation("ReservationRequestSupersededRows")
+  emailDeliveries        ReservationRequestEmailDelivery[]
+  notifications          Notification[]
+  segments               ReservationRequestSegment[]
+  requestPassengers      ReservationRequestPassenger[]
+  aliases                ReservationRequestFolioAlias[]
+  resultReservations     Reservation[]                     @relation("ReservationRequestResults")
+  supersededReservations Reservation[]                     @relation("ReservationRequestSupersededRows")
 
   receivedAt DateTime @default(now()) @map("received_at")
   createdAt  DateTime @default(now()) @map("created_at")
@@ -1131,55 +1163,55 @@ model ReservationRequest {
 }
 
 model ReservationRequestFolioAlias {
-  id String @id @default(uuid()) @db.Uuid
-  reservationRequestId String @map("reservation_request_id") @db.Uuid
-  reservationRequest ReservationRequest @relation(fields: [reservationRequestId], references: [id], onDelete: Cascade)
-  folio String @unique
-  reason String?
-  createdAt DateTime @default(now()) @map("created_at")
+  id                   String             @id @default(uuid()) @db.Uuid
+  reservationRequestId String             @map("reservation_request_id") @db.Uuid
+  reservationRequest   ReservationRequest @relation(fields: [reservationRequestId], references: [id], onDelete: Cascade)
+  folio                String             @unique
+  reason               String?
+  createdAt            DateTime           @default(now()) @map("created_at")
 
   @@index([reservationRequestId])
   @@map("reservation_request_folio_aliases")
 }
 
 model ReservationRequestSegment {
-  id String @id @default(uuid()) @db.Uuid
-  reservationRequestId String @map("reservation_request_id") @db.Uuid
-  reservationRequest ReservationRequest @relation(fields: [reservationRequestId], references: [id], onDelete: Cascade)
-  draftReservationId String? @unique @map("draft_reservation_id") @db.Uuid
-  draftReservation Reservation? @relation(fields: [draftReservationId], references: [id], onDelete: SetNull)
-  sequence Int
-  passengerName String @map("passenger_name")
-  pickup String
-  pickupLat Decimal? @map("pickup_lat") @db.Decimal(10, 7)
-  pickupLng Decimal? @map("pickup_lng") @db.Decimal(10, 7)
-  pickupPlaceId String? @map("pickup_place_id") @db.VarChar(255)
-  pickupCountryCode LocationCountryCode? @map("pickup_country_code")
-  dropoff String
-  dropoffLat Decimal? @map("dropoff_lat") @db.Decimal(10, 7)
-  dropoffLng Decimal? @map("dropoff_lng") @db.Decimal(10, 7)
-  dropoffPlaceId String? @map("dropoff_place_id") @db.VarChar(255)
-  dropoffCountryCode LocationCountryCode? @map("dropoff_country_code")
-  scheduledAt DateTime @map("scheduled_at")
-  scheduledEndAt DateTime? @map("scheduled_end_at")
-  category TripCategory?
-  requestedVehicleClass RateVehicleClass? @map("requested_vehicle_class")
-  dispositionHours Int? @map("disposition_hours")
-  waitingHours Decimal? @map("waiting_hours") @db.Decimal(4, 2)
-  passengers Int @default(1)
-  luggage Int @default(0)
-  notes String?
-  internalNotes String? @map("internal_notes")
-  paymentType PaymentType @default(cxc) @map("payment_type")
-  budgetAmount Decimal? @map("budget_amount") @db.Decimal(10, 2)
-  pricingStatus ReservationPricingStatus @default(requires_review) @map("pricing_status")
-  pricingSnapshot Json? @map("pricing_snapshot")
-  draftAuthorizedAmount Decimal? @map("draft_authorized_amount") @db.Decimal(10, 2)
-  draftAuthorizedPaymentMethod PaymentMethod? @map("draft_authorized_payment_method")
-  assignments ReservationRequestSegmentPassenger[]
-  quoteLines ServiceQuoteLine[]
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  id                           String                               @id @default(uuid()) @db.Uuid
+  reservationRequestId         String                               @map("reservation_request_id") @db.Uuid
+  reservationRequest           ReservationRequest                   @relation(fields: [reservationRequestId], references: [id], onDelete: Cascade)
+  draftReservationId           String?                              @unique @map("draft_reservation_id") @db.Uuid
+  draftReservation             Reservation?                         @relation(fields: [draftReservationId], references: [id], onDelete: SetNull)
+  sequence                     Int
+  passengerName                String                               @map("passenger_name")
+  pickup                       String
+  pickupLat                    Decimal?                             @map("pickup_lat") @db.Decimal(10, 7)
+  pickupLng                    Decimal?                             @map("pickup_lng") @db.Decimal(10, 7)
+  pickupPlaceId                String?                              @map("pickup_place_id") @db.VarChar(255)
+  pickupCountryCode            LocationCountryCode?                 @map("pickup_country_code")
+  dropoff                      String
+  dropoffLat                   Decimal?                             @map("dropoff_lat") @db.Decimal(10, 7)
+  dropoffLng                   Decimal?                             @map("dropoff_lng") @db.Decimal(10, 7)
+  dropoffPlaceId               String?                              @map("dropoff_place_id") @db.VarChar(255)
+  dropoffCountryCode           LocationCountryCode?                 @map("dropoff_country_code")
+  scheduledAt                  DateTime                             @map("scheduled_at")
+  scheduledEndAt               DateTime?                            @map("scheduled_end_at")
+  category                     TripCategory?
+  requestedVehicleClass        RateVehicleClass?                    @map("requested_vehicle_class")
+  dispositionHours             Int?                                 @map("disposition_hours")
+  waitingHours                 Decimal?                             @map("waiting_hours") @db.Decimal(4, 2)
+  passengers                   Int                                  @default(1)
+  luggage                      Int                                  @default(0)
+  notes                        String?
+  internalNotes                String?                              @map("internal_notes")
+  paymentType                  PaymentType                          @default(cxc) @map("payment_type")
+  budgetAmount                 Decimal?                             @map("budget_amount") @db.Decimal(10, 2)
+  pricingStatus                ReservationPricingStatus             @default(requires_review) @map("pricing_status")
+  pricingSnapshot              Json?                                @map("pricing_snapshot")
+  draftAuthorizedAmount        Decimal?                             @map("draft_authorized_amount") @db.Decimal(10, 2)
+  draftAuthorizedPaymentMethod PaymentMethod?                       @map("draft_authorized_payment_method")
+  assignments                  ReservationRequestSegmentPassenger[]
+  quoteLines                   ServiceQuoteLine[]
+  createdAt                    DateTime                             @default(now()) @map("created_at")
+  updatedAt                    DateTime                             @updatedAt @map("updated_at")
 
   @@unique([reservationRequestId, sequence])
   @@index([scheduledAt])
@@ -1187,18 +1219,18 @@ model ReservationRequestSegment {
 }
 
 model ReservationRequestPassenger {
-  id String @id @default(uuid()) @db.Uuid
-  reservationRequestId String @map("reservation_request_id") @db.Uuid
-  reservationRequest ReservationRequest @relation(fields: [reservationRequestId], references: [id], onDelete: Cascade)
-  passengerId String? @map("passenger_id") @db.Uuid
-  key String
-  name String
-  phone String?
-  email String?
-  sequence Int
-  segmentAssignments ReservationRequestSegmentPassenger[]
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  id                   String                               @id @default(uuid()) @db.Uuid
+  reservationRequestId String                               @map("reservation_request_id") @db.Uuid
+  reservationRequest   ReservationRequest                   @relation(fields: [reservationRequestId], references: [id], onDelete: Cascade)
+  passengerId          String?                              @map("passenger_id") @db.Uuid
+  key                  String
+  name                 String
+  phone                String?
+  email                String?
+  sequence             Int
+  segmentAssignments   ReservationRequestSegmentPassenger[]
+  createdAt            DateTime                             @default(now()) @map("created_at")
+  updatedAt            DateTime                             @updatedAt @map("updated_at")
 
   @@unique([reservationRequestId, key])
   @@unique([reservationRequestId, sequence])
@@ -1207,11 +1239,11 @@ model ReservationRequestPassenger {
 }
 
 model ReservationRequestSegmentPassenger {
-  segmentId String @map("segment_id") @db.Uuid
-  segment ReservationRequestSegment @relation(fields: [segmentId], references: [id], onDelete: Cascade)
-  requestPassengerId String @map("request_passenger_id") @db.Uuid
-  requestPassenger ReservationRequestPassenger @relation(fields: [requestPassengerId], references: [id], onDelete: Cascade)
-  createdAt DateTime @default(now()) @map("created_at")
+  segmentId          String                      @map("segment_id") @db.Uuid
+  segment            ReservationRequestSegment   @relation(fields: [segmentId], references: [id], onDelete: Cascade)
+  requestPassengerId String                      @map("request_passenger_id") @db.Uuid
+  requestPassenger   ReservationRequestPassenger @relation(fields: [requestPassengerId], references: [id], onDelete: Cascade)
+  createdAt          DateTime                    @default(now()) @map("created_at")
 
   @@id([segmentId, requestPassengerId])
   @@index([requestPassengerId])
@@ -1436,9 +1468,10 @@ model Service {
   // for direct-payment services (paidAt is set instead).
   scheduledCollectionAt DateTime?      @map("scheduled_collection_at")
 
-  payment       Payment?
-  noteLines     ServiceNoteLine[]
-  tipSettlement TipSettlement?
+  payment              Payment?
+  noteLines            ServiceNoteLine[]
+  tipSettlement        TipSettlement?
+  passengerAllocations PassengerServiceAllocation[]
 
   invoiceId String?  @map("invoice_id") @db.Uuid
   invoice   Invoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
@@ -1463,13 +1496,27 @@ model ServiceNote {
   folio   String            @unique
   version Int
   status  ServiceNoteStatus @default(issued)
+  billingScope BillingScope @default(passenger) @map("billing_scope")
 
-  itineraryId String    @map("itinerary_id") @db.Uuid
-  itinerary   Itinerary @relation(fields: [itineraryId], references: [id], onDelete: Restrict)
-  clientId    String    @map("client_id") @db.Uuid
-  client      Client    @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  invoiceId   String?   @map("invoice_id") @db.Uuid
-  invoice     Invoice?  @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  itineraryId          String              @map("itinerary_id") @db.Uuid
+  itinerary            Itinerary           @relation(fields: [itineraryId], references: [id], onDelete: Restrict)
+  // Legacy associated client. New documents use the explicit recipient fields.
+  clientId             String?             @map("client_id") @db.Uuid
+  client               Client?             @relation("ServiceNoteClient", fields: [clientId], references: [id], onDelete: Restrict)
+  subjectKey           String?             @map("subject_key")
+  passengerId          String?             @map("passenger_id") @db.Uuid
+  passenger            Passenger?          @relation("ServiceNoteSubjectPassenger", fields: [passengerId], references: [id], onDelete: SetNull)
+  itineraryPassengerId String?             @map("itinerary_passenger_id") @db.Uuid
+  itineraryPassenger   ItineraryPassenger? @relation("ServiceNoteSubjectItineraryPassenger", fields: [itineraryPassengerId], references: [id], onDelete: SetNull)
+  passengerName        String?             @map("passenger_name")
+  recipientType        BillingPartyType    @map("recipient_type")
+  recipientName        String              @map("recipient_name")
+  recipientClientId    String?             @map("recipient_client_id") @db.Uuid
+  recipientClient      Client?             @relation("ServiceNoteRecipientClient", fields: [recipientClientId], references: [id], onDelete: Restrict)
+  recipientPassengerId String?             @map("recipient_passenger_id") @db.Uuid
+  recipientPassenger   Passenger?          @relation("ServiceNoteRecipientPassenger", fields: [recipientPassengerId], references: [id], onDelete: Restrict)
+  invoiceId            String?             @map("invoice_id") @db.Uuid
+  invoice              Invoice?            @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
 
   replacesNoteId String?      @unique @map("replaces_note_id") @db.Uuid
   replacesNote   ServiceNote? @relation("ServiceNoteReplacement", fields: [replacesNoteId], references: [id], onDelete: SetNull)
@@ -1497,7 +1544,8 @@ model ServiceNote {
   cancelledBy        User?     @relation("ServiceNoteCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
   cancellationReason String?   @map("cancellation_reason")
 
-  lines ServiceNoteLine[]
+  lines            ServiceNoteLine[]
+  passengerCharges PassengerCharge[]
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -1506,17 +1554,26 @@ model ServiceNote {
   @@index([clientId, issuedAt])
   @@index([invoiceId])
   @@index([status])
+  @@index([subjectKey, issuedAt])
+  @@index([recipientClientId])
+  @@index([recipientPassengerId])
   @@map("service_notes")
 }
 
 model ServiceNoteLine {
-  id            String      @id @default(uuid()) @db.Uuid
-  noteId        String      @map("note_id") @db.Uuid
-  note          ServiceNote @relation(fields: [noteId], references: [id], onDelete: Cascade)
-  reservationId String      @map("reservation_id") @db.Uuid
-  reservation   Reservation @relation(fields: [reservationId], references: [id], onDelete: Restrict)
-  serviceId     String?     @map("service_id") @db.Uuid
-  service       Service?    @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  id                   String              @id @default(uuid()) @db.Uuid
+  noteId               String              @map("note_id") @db.Uuid
+  note                 ServiceNote         @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  reservationId        String              @map("reservation_id") @db.Uuid
+  reservation          Reservation         @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  serviceId            String?             @map("service_id") @db.Uuid
+  service              Service?            @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  passengerChargeId    String?             @map("passenger_charge_id") @db.Uuid
+  passengerCharge      PassengerCharge?    @relation(fields: [passengerChargeId], references: [id], onDelete: Restrict)
+  itineraryPassengerId String?             @map("itinerary_passenger_id") @db.Uuid
+  itineraryPassenger   ItineraryPassenger? @relation(fields: [itineraryPassengerId], references: [id], onDelete: SetNull)
+  passengerId          String?             @map("passenger_id") @db.Uuid
+  passenger            Passenger?          @relation(fields: [passengerId], references: [id], onDelete: SetNull)
 
   sequence         Int
   reservationFolio String            @map("reservation_folio")
@@ -1547,10 +1604,76 @@ model ServiceNoteLine {
 
   createdAt DateTime @default(now()) @map("created_at")
 
-  @@unique([noteId, reservationId])
+  @@unique([noteId, passengerChargeId])
   @@index([serviceId])
   @@index([reservationId])
+  @@index([passengerId])
+  @@index([itineraryPassengerId])
   @@map("service_note_lines")
+}
+
+// Stable billable unit: one financially-closed tramo assigned to one passenger.
+model PassengerServiceAllocation {
+  id                   String              @id @default(uuid()) @db.Uuid
+  serviceId            String              @map("service_id") @db.Uuid
+  service              Service             @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  subjectKey           String              @map("subject_key")
+  itineraryPassengerId String?             @map("itinerary_passenger_id") @db.Uuid
+  itineraryPassenger   ItineraryPassenger? @relation(fields: [itineraryPassengerId], references: [id], onDelete: SetNull)
+  passengerId          String?             @map("passenger_id") @db.Uuid
+  passenger            Passenger?          @relation(fields: [passengerId], references: [id], onDelete: SetNull)
+  passengerName        String              @map("passenger_name")
+  charges              PassengerCharge[]
+  createdAt            DateTime            @default(now()) @map("created_at")
+  updatedAt            DateTime            @updatedAt @map("updated_at")
+
+  @@unique([serviceId, subjectKey])
+  @@index([subjectKey])
+  @@index([passengerId])
+  @@index([itineraryPassengerId])
+  @@map("passenger_service_allocations")
+}
+
+// Append-only monetary ledger. Corrections create signed adjustment entries;
+// issued documents keep immutable snapshots through their own lines.
+model PassengerCharge {
+  id                String                     @id @default(uuid()) @db.Uuid
+  allocationId      String                     @map("allocation_id") @db.Uuid
+  allocation        PassengerServiceAllocation @relation(fields: [allocationId], references: [id], onDelete: Restrict)
+  kind              PassengerChargeKind        @default(base)
+  adjustmentBatchId String?                    @map("adjustment_batch_id") @db.Uuid
+  adjustsChargeId   String?                    @map("adjusts_charge_id") @db.Uuid
+  adjustsCharge     PassengerCharge?           @relation("PassengerChargeAdjustment", fields: [adjustsChargeId], references: [id], onDelete: SetNull)
+  adjustments       PassengerCharge[]          @relation("PassengerChargeAdjustment")
+  reason            String?
+
+  quoteSubtotal    Decimal? @map("quote_subtotal") @db.Decimal(12, 2)
+  waitingAmount    Decimal  @default(0) @map("waiting_amount") @db.Decimal(12, 2)
+  adjustmentAmount Decimal  @default(0) @map("adjustment_amount") @db.Decimal(12, 2)
+  fare             Decimal  @default(0) @db.Decimal(12, 2)
+  tip              Decimal  @default(0) @db.Decimal(12, 2)
+  baseAmount       Decimal  @default(0) @map("base_amount") @db.Decimal(12, 2)
+  serviceAmount    Decimal  @default(0) @map("service_amount") @db.Decimal(12, 2)
+  nightAmount      Decimal  @default(0) @map("night_amount") @db.Decimal(12, 2)
+  taxBase          Decimal  @default(0) @map("tax_base") @db.Decimal(12, 2)
+  vatAmount        Decimal  @default(0) @map("vat_amount") @db.Decimal(12, 2)
+  total            Decimal  @db.Decimal(12, 2)
+
+  activeNoteId    String?           @map("active_note_id") @db.Uuid
+  activeNote      ServiceNote?      @relation(fields: [activeNoteId], references: [id], onDelete: SetNull)
+  activeInvoiceId String?           @map("active_invoice_id") @db.Uuid
+  activeInvoice   Invoice?          @relation(fields: [activeInvoiceId], references: [id], onDelete: SetNull)
+  noteLines       ServiceNoteLine[]
+  invoiceLines    InvoiceLine[]
+  createdById     String?           @map("created_by_id") @db.Uuid
+  createdBy       User?             @relation("PassengerChargeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt       DateTime          @default(now()) @map("created_at")
+
+  @@index([allocationId, createdAt])
+  @@index([activeNoteId])
+  @@index([activeInvoiceId])
+  @@index([adjustmentBatchId])
+  @@map("passenger_charges")
 }
 
 // ============================================================
@@ -1585,13 +1708,13 @@ model ServiceQuote {
   publishedById String   @map("published_by_id") @db.Uuid
   publishedBy   User     @relation("ServiceQuotePublishedBy", fields: [publishedById], references: [id], onDelete: Restrict)
 
-  acceptedAt        DateTime? @map("accepted_at")
-  acceptedById      String?   @map("accepted_by_id") @db.Uuid
-  acceptedBy        User?     @relation("ServiceQuoteAcceptedBy", fields: [acceptedById], references: [id], onDelete: SetNull)
-  acceptanceSource  String?   @map("acceptance_source") @db.VarChar(30)
-  acceptanceChannel String?   @map("acceptance_channel") @db.VarChar(30)
-  acceptanceNote    String?   @map("acceptance_note")
-  acceptanceRecipient String? @map("acceptance_recipient") @db.VarChar(254)
+  acceptedAt          DateTime? @map("accepted_at")
+  acceptedById        String?   @map("accepted_by_id") @db.Uuid
+  acceptedBy          User?     @relation("ServiceQuoteAcceptedBy", fields: [acceptedById], references: [id], onDelete: SetNull)
+  acceptanceSource    String?   @map("acceptance_source") @db.VarChar(30)
+  acceptanceChannel   String?   @map("acceptance_channel") @db.VarChar(30)
+  acceptanceNote      String?   @map("acceptance_note")
+  acceptanceRecipient String?   @map("acceptance_recipient") @db.VarChar(254)
 
   cancelledAt        DateTime? @map("cancelled_at")
   cancelledById      String?   @map("cancelled_by_id") @db.Uuid
@@ -1632,22 +1755,22 @@ model ServiceQuoteLine {
   quoteId String       @map("quote_id") @db.Uuid
   quote   ServiceQuote @relation(fields: [quoteId], references: [id], onDelete: Cascade)
 
-  reservationId    String?           @map("reservation_id") @db.Uuid
-  reservation      Reservation?      @relation(fields: [reservationId], references: [id], onDelete: SetNull)
-  requestSegmentId String? @map("request_segment_id") @db.Uuid
-  requestSegment ReservationRequestSegment? @relation(fields: [requestSegmentId], references: [id], onDelete: SetNull)
+  reservationId    String?                    @map("reservation_id") @db.Uuid
+  reservation      Reservation?               @relation(fields: [reservationId], references: [id], onDelete: SetNull)
+  requestSegmentId String?                    @map("request_segment_id") @db.Uuid
+  requestSegment   ReservationRequestSegment? @relation(fields: [requestSegmentId], references: [id], onDelete: SetNull)
   sequence         Int
-  reservationFolio String            @map("reservation_folio")
-  scheduledAt      DateTime          @map("scheduled_at")
-  passengerName    String            @map("passenger_name")
+  reservationFolio String                     @map("reservation_folio")
+  scheduledAt      DateTime                   @map("scheduled_at")
+  passengerName    String                     @map("passenger_name")
   pickup           String
   dropoff          String
   category         TripCategory?
   passengers       Int
-  vehicleClass     RateVehicleClass? @map("vehicle_class")
-  vehiclePlate     String?           @map("vehicle_plate")
-  terminalStatus   ReservationStatus @map("terminal_status")
-  budgetAmount     Decimal           @map("budget_amount") @db.Decimal(12, 2)
+  vehicleClass     RateVehicleClass?          @map("vehicle_class")
+  vehiclePlate     String?                    @map("vehicle_plate")
+  terminalStatus   ReservationStatus          @map("terminal_status")
+  budgetAmount     Decimal                    @map("budget_amount") @db.Decimal(12, 2)
 
   createdAt DateTime @default(now()) @map("created_at")
 
@@ -1658,18 +1781,18 @@ model ServiceQuoteLine {
 }
 
 model QuoteDelivery {
-  id        String               @id @default(uuid()) @db.Uuid
-  quoteId   String               @map("quote_id") @db.Uuid
-  quote     ServiceQuote         @relation(fields: [quoteId], references: [id], onDelete: Cascade)
-  channel   QuoteDeliveryChannel
-  status    QuoteDeliveryStatus  @default(queued)
-  recipient String?
-  error     String?
-  pdfSha256 String?              @map("pdf_sha256") @db.VarChar(64)
-  acceptanceTokenHash      String?   @unique @map("acceptance_token_hash") @db.VarChar(64)
-  acceptanceTokenExpiresAt DateTime? @map("acceptance_token_expires_at")
-  acceptanceTokenUsedAt    DateTime? @map("acceptance_token_used_at")
-  acceptanceTokenRevokedAt DateTime? @map("acceptance_token_revoked_at")
+  id                       String               @id @default(uuid()) @db.Uuid
+  quoteId                  String               @map("quote_id") @db.Uuid
+  quote                    ServiceQuote         @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  channel                  QuoteDeliveryChannel
+  status                   QuoteDeliveryStatus  @default(queued)
+  recipient                String?
+  error                    String?
+  pdfSha256                String?              @map("pdf_sha256") @db.VarChar(64)
+  acceptanceTokenHash      String?              @unique @map("acceptance_token_hash") @db.VarChar(64)
+  acceptanceTokenExpiresAt DateTime?            @map("acceptance_token_expires_at")
+  acceptanceTokenUsedAt    DateTime?            @map("acceptance_token_used_at")
+  acceptanceTokenRevokedAt DateTime?            @map("acceptance_token_revoked_at")
 
   sentAt   DateTime? @map("sent_at")
   sentById String?   @map("sent_by_id") @db.Uuid
@@ -1713,15 +1836,31 @@ model Invoice {
   folio String? @unique
   uuid  String? @unique
 
-  clientId String @map("client_id") @db.Uuid
-  client   Client @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  documentType           InvoiceDocumentType @default(invoice) @map("document_type")
+  billingScope            BillingScope        @default(passenger) @map("billing_scope")
+  // Responsible account. Existing client_id is retained for a zero-loss migration.
+  clientId               String?             @map("client_id") @db.Uuid
+  client                 Client?             @relation("InvoiceResponsibleClient", fields: [clientId], references: [id], onDelete: Restrict)
+  responsiblePassengerId String?             @map("responsible_passenger_id") @db.Uuid
+  responsiblePassenger   Passenger?          @relation("InvoiceResponsiblePassenger", fields: [responsiblePassengerId], references: [id], onDelete: Restrict)
+  recipientType          BillingPartyType    @default(client) @map("recipient_type")
+  recipientClientId      String?             @map("recipient_client_id") @db.Uuid
+  recipientClient        Client?             @relation("InvoiceRecipientClient", fields: [recipientClientId], references: [id], onDelete: Restrict)
+  recipientPassengerId   String?             @map("recipient_passenger_id") @db.Uuid
+  recipientPassenger     Passenger?          @relation("InvoiceRecipientPassenger", fields: [recipientPassengerId], references: [id], onDelete: Restrict)
+  recipientName          String              @map("recipient_name")
+  subjectKey             String?             @map("subject_key")
+  subjectPassengerName   String?             @map("subject_passenger_name")
+  relatedInvoiceId       String?             @map("related_invoice_id") @db.Uuid
+  relatedInvoice         Invoice?            @relation("InvoiceCreditReference", fields: [relatedInvoiceId], references: [id], onDelete: Restrict)
+  creditNotes            Invoice[]           @relation("InvoiceCreditReference")
 
   amount     Decimal @db.Decimal(12, 2)
   amountPaid Decimal @default(0) @map("amount_paid") @db.Decimal(12, 2)
   currency   String  @default("MXN")
 
   issuedAt DateTime      @map("issued_at")
-  dueAt    DateTime      @map("due_at")
+  dueAt    DateTime?     @map("due_at")
   status   InvoiceStatus @default(emitted)
 
   pdfUrl String? @map("pdf_url")
@@ -1731,10 +1870,12 @@ model Invoice {
   reminderSentAt      DateTime? @map("reminder_sent_at")
   lastReminderChannel String?   @map("last_reminder_channel")
 
-  services     Service[]
-  serviceNotes ServiceNote[]
-  payments     Payment[]
-  reminders    InvoiceReminder[]
+  services         Service[]
+  serviceNotes     ServiceNote[]
+  payments         Payment[]
+  reminders        InvoiceReminder[]
+  lines            InvoiceLine[]
+  passengerCharges PassengerCharge[]
 
   notes String?
 
@@ -1745,7 +1886,44 @@ model Invoice {
   @@index([status])
   @@index([dueAt])
   @@index([folio])
+  @@index([responsiblePassengerId])
+  @@index([recipientClientId])
+  @@index([recipientPassengerId])
+  @@index([subjectKey])
   @@map("invoices")
+}
+
+model InvoiceLine {
+  id                String          @id @default(uuid()) @db.Uuid
+  invoiceId         String          @map("invoice_id") @db.Uuid
+  invoice           Invoice         @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  passengerChargeId String          @map("passenger_charge_id") @db.Uuid
+  passengerCharge   PassengerCharge @relation(fields: [passengerChargeId], references: [id], onDelete: Restrict)
+  allocationId      String          @map("allocation_id") @db.Uuid
+  serviceId         String          @map("service_id") @db.Uuid
+  reservationId     String          @map("reservation_id") @db.Uuid
+  reservationFolio  String          @map("reservation_folio")
+  itineraryFolio    String          @map("itinerary_folio")
+  scheduledAt       DateTime        @map("scheduled_at")
+  passengerName     String          @map("passenger_name")
+  pickup            String
+  dropoff           String
+  quoteSubtotal     Decimal?        @map("quote_subtotal") @db.Decimal(12, 2)
+  waitingAmount     Decimal         @default(0) @map("waiting_amount") @db.Decimal(12, 2)
+  adjustmentAmount  Decimal         @default(0) @map("adjustment_amount") @db.Decimal(12, 2)
+  fare              Decimal         @default(0) @db.Decimal(12, 2)
+  tip               Decimal         @default(0) @db.Decimal(12, 2)
+  serviceAmount     Decimal         @default(0) @map("service_amount") @db.Decimal(12, 2)
+  nightAmount       Decimal         @default(0) @map("night_amount") @db.Decimal(12, 2)
+  vatAmount         Decimal         @default(0) @map("vat_amount") @db.Decimal(12, 2)
+  total             Decimal         @db.Decimal(12, 2)
+  createdAt         DateTime        @default(now()) @map("created_at")
+
+  @@unique([invoiceId, passengerChargeId])
+  @@index([allocationId])
+  @@index([serviceId])
+  @@index([reservationId])
+  @@map("invoice_lines")
 }
 
 model InvoiceReminder {
@@ -1781,6 +1959,7 @@ model Payment {
   amount    Decimal       @db.Decimal(12, 2)
   method    PaymentMethod
   reference String?
+  idempotencyKey String? @map("idempotency_key") @db.Uuid
 
   receivedAt   DateTime @map("received_at")
   recordedById String?  @map("recorded_by_id") @db.Uuid
@@ -1792,6 +1971,7 @@ model Payment {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@index([invoiceId])
+  @@unique([invoiceId, idempotencyKey])
   @@index([receivedAt])
   @@index([method])
   @@map("payments")

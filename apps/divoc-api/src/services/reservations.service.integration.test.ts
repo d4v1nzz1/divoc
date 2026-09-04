@@ -20,6 +20,7 @@ vi.mock('@divoc/db', () => ({
     passenger: { findUnique: vi.fn() },
     client: { findUnique: vi.fn() },
     service: { create: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
+    passengerServiceAllocation: { create: vi.fn() },
     vehicle: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     driver: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     patrimonialRecord: { findFirst: vi.fn() },
@@ -44,6 +45,7 @@ vi.mock('@divoc/db', () => ({
       mul(o: number | string | Decimal) { return new Decimal(this.val * (o instanceof Decimal ? o.val : Number(o))) }
       div(o: number | string | Decimal) { return new Decimal(this.val / (o instanceof Decimal ? o.val : Number(o))) }
       sub(o: number | string | Decimal) { return new Decimal(this.val - (o instanceof Decimal ? o.val : Number(o))) }
+      equals(o: number | string | Decimal) { return this.val === (o instanceof Decimal ? o.val : Number(o)) }
       floor() { return new Decimal(Math.floor(this.val)) }
       toString() { return String(this.val) }
     },
@@ -273,6 +275,8 @@ describe('reservations.service — status transitions integration', () => {
       id: `stop-${++stopCounter}`,
     })) as never)
     vi.mocked(prisma.tariffRate.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.service.create).mockImplementation((async ({ data }: { data: Record<string, unknown> }) => ({ id: 'service-closed', ...data })) as never)
+    vi.mocked(prisma.passengerServiceAllocation.create).mockResolvedValue({} as never)
   })
 
   describe('reservation folio format', () => {
@@ -780,6 +784,20 @@ describe('reservations.service — status transitions integration', () => {
       expect(call.data.scheduledCollectionAt.getTime()).toBeLessThanOrEqual(expectedMs + 5000)
     })
 
+    it('does not create a collection date for a zero-value courtesy close', async () => {
+      vi.mocked(prisma.reservation.findUnique).mockResolvedValue({
+        ...closable, paymentType: 'courtesy', client: { creditDays: 15 },
+      } as never)
+
+      await completeReservation('res-uuid-1', {
+        fare: 0, tip: 0, paymentMethod: 'credit',
+      }, 'user-admin', null)
+
+      expect(prisma.service.create).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ paidAt: null, scheduledCollectionAt: null }),
+      }))
+    })
+
     it('rejects closing a reservation that is not operationally completed', async () => {
       vi.mocked(prisma.reservation.findUnique).mockResolvedValue({
         ...closable, operationalStatus: 'in_progress',
@@ -832,7 +850,10 @@ describe('reservations.service — status transitions integration', () => {
 
   describe('markServiceCollected', () => {
     it('marks the service as paid and emits realtime updates', async () => {
-      vi.mocked(prisma.service.findUnique).mockResolvedValue({ id: 'service-1', paidAt: null } as never)
+      vi.mocked(prisma.service.findUnique).mockResolvedValue({
+        id: 'service-1', paidAt: null, reservation: { paymentType: 'direct' },
+        _count: { passengerAllocations: 2 },
+      } as never)
       vi.mocked(prisma.service.update).mockResolvedValue({} as never)
 
       await markServiceCollected('res-uuid-1', 'user-admin', null)
@@ -841,6 +862,17 @@ describe('reservations.service — status transitions integration', () => {
         expect.objectContaining({ data: expect.objectContaining({ paidAt: expect.any(Date) }) }),
       )
       expect(emitToOps).toHaveBeenCalledWith('reservation:payment_collected', expect.objectContaining({ id: 'res-uuid-1' }))
+    })
+
+    it('requires CxC passenger charges to be paid from their invoice', async () => {
+      vi.mocked(prisma.service.findUnique).mockResolvedValue({
+        id: 'service-1', paidAt: null, reservation: { paymentType: 'cxc' },
+        _count: { passengerAllocations: 2 },
+      } as never)
+
+      await expect(markServiceCollected('res-uuid-1', 'user-admin', null))
+        .rejects.toMatchObject({ statusCode: 409 })
+      expect(prisma.service.update).not.toHaveBeenCalled()
     })
 
     it('rejects marking collected when no financial close exists', async () => {

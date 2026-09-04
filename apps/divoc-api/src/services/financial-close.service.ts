@@ -4,6 +4,7 @@ import { createReservationEvent } from './reservation-events.service'
 import { getEstimatedWaitingCost, getTotalWaitingMarksCount } from './waiting-time.service'
 import { calculateServiceFinancials } from './financial-calculation'
 import type { ClientContractType, VatRate } from '@divoc/shared-types'
+import { createInitialPassengerAllocations } from './passenger-billing.service'
 
 export async function getFinancialCloseSnapshot(input: {
   reservationId: string
@@ -96,6 +97,7 @@ export async function createFinancialCloseRecords(
       scheduledCollectionAt: input.scheduledCollectionAt,
     },
   })
+  await createInitialPassengerAllocations(tx, service, input.reservationId, input.userId)
   await createReservationEvent(tx, {
     reservationId: input.reservationId,
     type: 'financial_closed',

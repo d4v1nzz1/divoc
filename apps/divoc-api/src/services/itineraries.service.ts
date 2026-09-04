@@ -8,7 +8,8 @@ import type {
 } from '@divoc/shared-types'
 import { businessDateKey } from '@divoc/shared-types'
 import { getEstimatedWaitingCost, getTotalWaitingMarksCount } from './waiting-time.service'
-import { getLatestNoteForItinerary } from './service-notes.service'
+import { getLatestNoteForItinerary, listNotesForItinerary } from './service-notes.service'
+import { listItineraryBillingAllocations } from './passenger-billing.service'
 import { currentQuoteHasUnpublishedChanges, getLatestQuoteForItinerary } from './service-quotes.service'
 import { emitDashboardUpdate, emitToOps } from '../realtime/socket'
 
@@ -274,6 +275,8 @@ async function buildItineraryView(
   const paymentTypes = new Set(completedRows.map(r => r.paymentType))
   const paymentEligible = paymentTypes.size === 1
   const note = await getLatestNoteForItinerary(itinerary.id)
+  const notes = await listNotesForItinerary(itinerary.id)
+  const billingAllocations = await listItineraryBillingAllocations(itinerary.id)
   const quote = await getLatestQuoteForItinerary(itinerary.id)
   const quoteHasUnpublishedChanges = await currentQuoteHasUnpublishedChanges(itinerary.id, quote)
   const activeMergeRow = await prisma.mergeOperation.findFirst({
@@ -297,7 +300,7 @@ async function buildItineraryView(
       && (!row.targetReservation.operationalStatus || row.targetReservation.operationalStatus === 'assigned')
       && !row.targetReservation.service),
   } : null
-  const manifestLocked = note?.status === 'issued'
+  const manifestLocked = notes.some(item => item.status === 'issued')
   const passengerTotals = roster.map(passenger => {
     const applicable = segments.filter(segment =>
       !['cancelled', 'no_show'].includes(segment.status)
@@ -324,22 +327,12 @@ async function buildItineraryView(
       finalTotal: finalTotal.toFixed(2),
     }
   })
-  const eligibleForNote = allTerminal
-    && completedHaveClose
-    && clientEligible
-    && paymentEligible
-    && note?.status !== 'issued'
-  const noteBlockReason = note?.status === 'issued'
-    ? 'El Servicio ya tiene una Nota emitida'
-    : !allTerminal
-      ? 'Todos los tramos deben estar terminados'
-      : !completedHaveClose
-        ? 'Falta el cierre financiero de uno o más tramos'
-        : !clientEligible
-          ? 'Los tramos ejecutados requieren un cliente corporativo'
-          : !paymentEligible
-            ? 'Los tramos ejecutados deben tener el mismo tipo de pago'
-            : null
+  const eligibleForNote = billingAllocations.some(allocation => Math.abs(Number(allocation.notePending)) >= 0.005)
+  const noteBlockReason = billingAllocations.length === 0
+    ? (completedHaveClose ? 'Aún no hay tramos ejecutados con cierre financiero' : 'Falta el cierre financiero de los tramos ejecutados')
+    : !eligibleForNote
+      ? 'Todos los cargos ejecutados ya están documentados'
+      : null
 
   return {
     id: itinerary.id,
@@ -363,6 +356,8 @@ async function buildItineraryView(
     eligibleForNote,
     noteBlockReason,
     note,
+    notes,
+    billingAllocations,
     quote,
     quoteHasUnpublishedChanges,
     manifestLocked,
@@ -422,7 +417,7 @@ export async function updateItineraryManifest(
           stops: { orderBy: { sequence: 'asc' }, select: { id: true } },
         },
       },
-      serviceNotes: { orderBy: { version: 'desc' }, take: 1, select: { status: true } },
+      serviceNotes: { where: { status: 'issued' }, take: 1, select: { status: true } },
     },
   })
   if (!itinerary) throw Object.assign(new Error('Servicio no encontrado'), { statusCode: 404 })

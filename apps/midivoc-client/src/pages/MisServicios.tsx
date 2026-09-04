@@ -88,8 +88,9 @@ export default function MisServicios() {
             {itineraries.map(itinerary => {
               const first = itinerary.reservations[0]
               const last = itinerary.reservations.at(-1)
-              const financial = itinerary.note
-                ? { label: `Nota ${itinerary.note.folio}`, tone: 'green', caption: 'Total final', amount: itinerary.note.total }
+              const noteTotal = itinerary.notes.reduce((sum, note) => sum + Number(note.total), 0)
+              const financial = itinerary.notes.length > 0
+                ? { label: `${itinerary.notes.length} Nota${itinerary.notes.length === 1 ? '' : 's'} emitida${itinerary.notes.length === 1 ? '' : 's'}`, tone: 'green', caption: 'Total documentado', amount: noteTotal }
                 : itinerary.quote
                   ? {
                     label: itinerary.quote.status === 'accepted' ? 'Cotización aceptada' : `Cotización ${itinerary.quote.folio}`,

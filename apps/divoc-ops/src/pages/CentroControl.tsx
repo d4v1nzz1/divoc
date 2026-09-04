@@ -384,11 +384,11 @@ export default function CentroControl() {
       api.dashboardToday.collections(fromIso, toIso),
     ]).then(([invoices, { collections }]) => {
       const invoiceEvents: DueDateEvent[] = invoices.data
-        .filter(inv => inv.status === 'emitted' || inv.status === 'overdue')
+        .filter(inv => (inv.status === 'emitted' || inv.status === 'overdue') && inv.dueAt != null)
         .map(inv => ({
           id: inv.id,
-          date: inv.dueAt.slice(0, 10),
-          label: inv.client.commercialName ?? inv.client.name,
+          date: inv.dueAt!.slice(0, 10),
+          label: inv.client?.commercialName ?? inv.client?.name ?? inv.responsiblePassenger?.name ?? inv.recipientName ?? 'Cuenta personal',
           amount: (parseFloat(inv.amount) - parseFloat(inv.amountPaid)).toFixed(2),
           overdue: inv.isOverdue || inv.status === 'overdue',
           kind: 'invoice_due',

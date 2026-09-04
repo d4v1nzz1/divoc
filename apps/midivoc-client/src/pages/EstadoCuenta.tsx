@@ -66,7 +66,7 @@ function InvoiceDetailModal({ id, onClose }: { id: string; onClose: () => void }
                 ['Pagado', mxn(Number(invoice.amountPaid))],
                 ['Saldo', mxn(Number(invoice.balance))],
                 ['Emisión', date(invoice.issuedAt)],
-                ['Vencimiento', civilDate(invoice.dueAt)],
+                ['Vencimiento', invoice.dueAt ? civilDate(invoice.dueAt) : 'No aplica'],
               ].map(([label, value]) => (
                 <div key={label}>
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-content-secondary">{label}</p>
@@ -89,10 +89,11 @@ function InvoiceDetailModal({ id, onClose }: { id: string; onClose: () => void }
 
             <section className="rounded-xl border border-gray-100 p-4">
               <h3 className="mb-3 text-sm font-semibold text-divoc-navy">Conceptos facturados</h3>
-              {invoice.serviceNotes.length === 0 && invoice.services.length === 0 ? (
+              {invoice.lines.length === 0 && invoice.serviceNotes.length === 0 && invoice.services.length === 0 ? (
                 <p className="text-xs text-content-secondary">Esta factura no tiene Notas ni servicios vinculados.</p>
               ) : (
                 <div className="divide-y divide-gray-50">
+                  {invoice.lines.map(line => <div key={line.id} className="flex justify-between gap-3 py-2 text-sm"><span><span className="font-mono text-xs text-content-secondary">{line.reservationFolio}</span> · {line.passengerName}</span><strong>{mxn(Number(line.total))}</strong></div>)}
                   {invoice.serviceNotes.map(note => <div key={note.id} className="flex justify-between gap-3 py-2 text-sm"><span><span className="font-mono text-xs text-content-secondary">{note.folio}</span> · Servicio {note.itinerary.folio}</span><strong>{mxn(Number(note.total))}</strong></div>)}
                   {invoice.services.map(service => <div key={service.id} className="flex justify-between gap-3 py-2 text-sm"><span><span className="font-mono text-xs text-content-secondary">{service.reservation.folio}</span> · {service.reservation.passengerName}</span><strong>{mxn(Number(service.total))}</strong></div>)}
                 </div>
@@ -242,7 +243,7 @@ export default function EstadoCuenta() {
                         <div className="flex items-center gap-1.5">
                           {isOverdue && <AlertTriangle className="w-3.5 h-3.5 text-red-600 shrink-0" aria-hidden="true" />}
                           <span className={isOverdue ? 'text-red-700 font-medium' : 'text-gray-600'}>
-                            {civilDate(inv.dueAt)}
+                            {inv.dueAt ? civilDate(inv.dueAt) : 'No aplica'}
                           </span>
                           {isOverdue && (
                             <span className="text-xs font-medium text-red-700">

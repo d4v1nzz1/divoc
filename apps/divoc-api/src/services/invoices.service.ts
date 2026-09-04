@@ -2,6 +2,7 @@ import { prisma, Prisma } from '@divoc/db'
 import type {
   CreateInvoicePayload,
   CreateInvoiceReminderPayload,
+  RecordInvoicePaymentPayload,
   UpdateInvoicePayload,
   InvoiceFilters,
 } from '@divoc/shared-types'
@@ -27,10 +28,22 @@ async function writeAuditLog(
 
 const invoiceSummarySelect = {
   id: true,
+  documentType: true,
+  billingScope: true,
   folio: true,
   uuid: true,
   clientId: true,
   client: { select: { id: true, name: true, commercialName: true } },
+  responsiblePassenger: { select: { id: true, name: true } },
+  recipientType: true,
+  recipientClientId: true,
+  recipientClient: { select: { id: true, name: true } },
+  recipientPassengerId: true,
+  recipientPassenger: { select: { id: true, name: true } },
+  recipientName: true,
+  subjectKey: true,
+  subjectPassengerName: true,
+  relatedInvoiceId: true,
   amount: true,
   amountPaid: true,
   currency: true,
@@ -62,6 +75,30 @@ const invoiceDetailSelect = {
       reservation: { select: { id: true, folio: true, passengerName: true, scheduledAt: true, paymentType: true } },
     },
   },
+  lines: {
+    orderBy: { scheduledAt: 'asc' as const },
+    select: {
+      id: true,
+      allocationId: true,
+      serviceId: true,
+      reservationId: true,
+      reservationFolio: true,
+      itineraryFolio: true,
+      scheduledAt: true,
+      passengerName: true,
+      pickup: true,
+      dropoff: true,
+      quoteSubtotal: true,
+      waitingAmount: true,
+      adjustmentAmount: true,
+      fare: true,
+      tip: true,
+      serviceAmount: true,
+      nightAmount: true,
+      vatAmount: true,
+      total: true,
+    },
+  },
   serviceNotes: {
     select: { id: true, folio: true, total: true, status: true, itinerary: { select: { folio: true } } },
     orderBy: { issuedAt: 'asc' },
@@ -89,8 +126,8 @@ const invoiceDetailSelect = {
   },
 } as const
 
-function withComputedStatus<T extends { status: string; dueAt: Date }>(invoice: T) {
-  const isOverdue = invoice.status === 'emitted' && invoice.dueAt < new Date()
+function withComputedStatus<T extends { status: string; dueAt: Date | null }>(invoice: T) {
+  const isOverdue = invoice.status === 'emitted' && invoice.dueAt != null && invoice.dueAt < new Date()
   return { ...invoice, isOverdue }
 }
 
@@ -154,6 +191,7 @@ export async function listUninvoicedServices(clientId: string) {
       invoiceId: null,
       reservation: { clientId, status: 'completed' },
       noteLines: { none: { note: { status: 'issued' } } },
+      passengerAllocations: { none: {} },
     },
     select: {
       id: true,
@@ -179,6 +217,7 @@ export async function listUninvoicedNotes(clientId: string) {
       // Payment collection and fiscal invoicing are independent. A direct-payment
       // Note is eligible once issued; its paid state is preserved on the invoice.
       lines: { some: { serviceId: { not: null } } },
+      passengerCharges: { none: {} },
     },
     select: {
       id: true,
@@ -202,24 +241,234 @@ export async function listUninvoicedNotes(clientId: string) {
   })
 }
 
+const invoiceAllocationSelect = {
+  id: true,
+  subjectKey: true,
+  passengerId: true,
+  passengerName: true,
+  service: {
+    select: {
+      id: true,
+      paidAt: true,
+      reservation: {
+        select: {
+          id: true,
+          folio: true,
+          status: true,
+          clientId: true,
+          scheduledAt: true,
+          pickup: true,
+          dropoff: true,
+          itinerary: { select: { folio: true } },
+        },
+      },
+    },
+  },
+  charges: {
+    where: { activeInvoiceId: null },
+    orderBy: { createdAt: 'asc' as const },
+    select: {
+      id: true,
+      quoteSubtotal: true,
+      waitingAmount: true,
+      adjustmentAmount: true,
+      fare: true,
+      tip: true,
+      serviceAmount: true,
+      nightAmount: true,
+      vatAmount: true,
+      total: true,
+    },
+  },
+} as const
+
+async function createGranularInvoice(data: CreateInvoicePayload, userId: string, ip: string | null) {
+  const documentType = data.documentType ?? 'invoice'
+  const billingScope = data.billingScope ?? 'passenger'
+  const requestedServiceIds = [...new Set(data.serviceIds ?? [])]
+  const allocationIds = [...new Set(data.allocationIds ?? [])]
+  const allocations = await prisma.passengerServiceAllocation.findMany({
+    where: billingScope === 'segment'
+      ? { serviceId: { in: requestedServiceIds } }
+      : { id: { in: allocationIds } },
+    select: invoiceAllocationSelect,
+  })
+  if (billingScope === 'passenger' && allocations.length !== allocationIds.length) {
+    throw Object.assign(new Error('Uno o más cargos no existen'), { statusCode: 404 })
+  }
+  if (billingScope === 'segment') {
+    const foundServiceIds = new Set(allocations.map(row => row.service.id))
+    if (foundServiceIds.size !== requestedServiceIds.length || requestedServiceIds.some(id => !foundServiceIds.has(id))) {
+      throw Object.assign(new Error('Uno o más tramos no tienen un cierre financiero disponible'), { statusCode: 404 })
+    }
+    const coveredCharges = await prisma.passengerCharge.count({
+      where: { allocation: { serviceId: { in: requestedServiceIds } }, activeInvoiceId: { not: null } },
+    })
+    if (coveredCharges > 0) {
+      throw Object.assign(new Error('Un tramo completo no puede incluir cargos ya cubiertos por otra factura'), { statusCode: 409 })
+    }
+  }
+  if (billingScope === 'passenger' && new Set(allocations.map(row => row.subjectKey)).size !== 1) {
+    throw Object.assign(new Error('Cada factura debe corresponder a un solo pasajero'), { statusCode: 422 })
+  }
+  if (allocations.some(row => row.service.reservation.status !== 'completed' || row.charges.length === 0)) {
+    throw Object.assign(new Error('Uno o más cargos ya no están disponibles para facturar'), { statusCode: 409 })
+  }
+  const first = allocations[0]!
+  const recipient = data.recipient!
+  const responsible = data.responsible!
+  let recipientName: string
+  let responsibleClientId: string | null = null
+  let responsiblePassengerId: string | null = null
+  if (recipient.type === 'client') {
+    const client = await prisma.client.findUnique({ where: { id: recipient.id }, select: { id: true, name: true } })
+    if (!client || responsible.type !== 'client' || responsible.id !== client.id
+      || allocations.some(row => row.service.reservation.clientId !== client.id)) {
+      throw Object.assign(new Error('La empresa receptora debe ser también responsable y corresponder a todos los tramos'), { statusCode: 422 })
+    }
+    recipientName = client.name
+    responsibleClientId = client.id
+  } else {
+    if (billingScope === 'segment') {
+      throw Object.assign(new Error('El tramo completo debe facturarse a la empresa'), { statusCode: 422 })
+    }
+    const passenger = await prisma.passenger.findUnique({
+      where: { id: recipient.id }, select: { id: true, name: true, clientId: true },
+    })
+    if (!passenger || first.passengerId !== passenger.id) {
+      throw Object.assign(new Error('El receptor debe ser el pasajero registrado de los cargos'), { statusCode: 422 })
+    }
+    recipientName = passenger.name
+    if (responsible.type === 'passenger') {
+      if (responsible.id !== passenger.id) throw Object.assign(new Error('El pasajero responsable debe coincidir con el receptor'), { statusCode: 422 })
+      responsiblePassengerId = passenger.id
+    } else {
+      if (passenger.clientId !== responsible.id || allocations.some(row => row.service.reservation.clientId !== responsible.id)) {
+        throw Object.assign(new Error('La empresa responsable debe estar vinculada al pasajero y a todos los tramos'), { statusCode: 422 })
+      }
+      responsibleClientId = responsible.id
+    }
+  }
+  const entries = allocations.flatMap(allocation => allocation.charges.map(charge => ({ allocation, charge })))
+  const amount = entries.reduce((sum, row) => sum.add(row.charge.total), new Prisma.Decimal(0))
+  if (amount.equals(0)) throw Object.assign(new Error('La selección no tiene saldo pendiente para facturar'), { statusCode: 422 })
+  if (documentType === 'invoice' && amount.lessThanOrEqualTo(0)) {
+    throw Object.assign(new Error('Un saldo negativo debe registrarse como nota de crédito'), { statusCode: 422 })
+  }
+  if (documentType === 'credit_note' && amount.greaterThanOrEqualTo(0)) {
+    throw Object.assign(new Error('Una nota de crédito requiere un saldo negativo'), { statusCode: 422 })
+  }
+  if (documentType === 'credit_note') {
+    const related = await prisma.invoice.findUnique({ where: { id: data.relatedInvoiceId! }, select: { id: true, status: true, subjectKey: true } })
+    if (!related || related.status === 'cancelled' || (related.subjectKey && related.subjectKey !== first.subjectKey)) {
+      throw Object.assign(new Error('La factura relacionada no es válida para este pasajero'), { statusCode: 422 })
+    }
+  }
+  const amountPaid = documentType === 'invoice'
+    ? entries.reduce((sum, row) => row.allocation.service.paidAt ? sum.add(row.charge.total) : sum, new Prisma.Decimal(0))
+    : new Prisma.Decimal(0)
+  const fullyPaid = amountPaid.equals(amount)
+  const invoice = await prisma.$transaction(async tx => {
+    const created = await tx.invoice.create({
+      data: {
+        documentType,
+        billingScope,
+        clientId: responsibleClientId,
+        responsiblePassengerId,
+        recipientType: recipient.type,
+        recipientClientId: recipient.type === 'client' ? recipient.id : null,
+        recipientPassengerId: recipient.type === 'passenger' ? recipient.id : null,
+        recipientName,
+        subjectKey: billingScope === 'passenger' ? first.subjectKey : null,
+        subjectPassengerName: billingScope === 'passenger' ? first.passengerName : null,
+        relatedInvoiceId: documentType === 'credit_note' ? data.relatedInvoiceId : null,
+        folio: data.folio,
+        uuid: data.uuid,
+        amount,
+        amountPaid,
+        status: data.uuid
+          ? documentType === 'invoice' && fullyPaid ? 'paid' : 'emitted'
+          : 'draft',
+        issuedAt: new Date(data.issuedAt),
+        dueAt: documentType === 'invoice' ? new Date(data.dueAt!) : null,
+        pdfUrl: data.pdfUrl,
+        xmlUrl: data.xmlUrl,
+        notes: data.notes,
+        lines: {
+          create: entries.map(({ allocation, charge }) => {
+            const service = allocation.service
+            const reservation = service.reservation
+            return {
+              passengerChargeId: charge.id,
+              allocationId: allocation.id,
+              serviceId: service.id,
+              reservationId: reservation.id,
+              reservationFolio: reservation.folio,
+              itineraryFolio: reservation.itinerary.folio,
+              scheduledAt: reservation.scheduledAt,
+              passengerName: allocation.passengerName,
+              pickup: reservation.pickup,
+              dropoff: reservation.dropoff,
+              quoteSubtotal: charge.quoteSubtotal,
+              waitingAmount: charge.waitingAmount,
+              adjustmentAmount: charge.adjustmentAmount,
+              fare: charge.fare,
+              tip: charge.tip,
+              serviceAmount: charge.serviceAmount,
+              nightAmount: charge.nightAmount,
+              vatAmount: charge.vatAmount,
+              total: charge.total,
+            }
+          }),
+        },
+      },
+      select: invoiceDetailSelect,
+    })
+    const claimed = await tx.passengerCharge.updateMany({
+      where: { id: { in: entries.map(row => row.charge.id) }, activeInvoiceId: null },
+      data: { activeInvoiceId: created.id },
+    })
+    if (claimed.count !== entries.length) throw Object.assign(new Error('Otro usuario facturó uno de los cargos; actualiza la vista'), { statusCode: 409 })
+    await tx.auditLog.create({
+      data: {
+        action: 'CREATE', resource: 'invoice', resourceId: created.id, userId, ip: ip ?? undefined,
+        payload: {
+          billingScope,
+          allocationIds: billingScope === 'passenger' ? allocationIds : [],
+          serviceIds: billingScope === 'segment' ? requestedServiceIds : [],
+          subjectKey: billingScope === 'passenger' ? first.subjectKey : null,
+          documentType,
+          amount: amount.toString(),
+        },
+      },
+    })
+    return tx.invoice.findUniqueOrThrow({ where: { id: created.id }, select: invoiceDetailSelect })
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
+  return withComputedStatus(invoice)
+}
+
 export async function createInvoice(
   data: CreateInvoicePayload,
   userId: string,
   ip: string | null,
 ) {
+  if ((data.allocationIds?.length ?? 0) > 0 || data.billingScope === 'segment') {
+    return createGranularInvoice(data, userId, ip)
+  }
   const serviceIds = data.serviceIds ?? []
   const noteIds = data.noteIds ?? []
-  const client = await prisma.client.findUnique({ where: { id: data.clientId }, select: { id: true } })
+  const client = await prisma.client.findUnique({ where: { id: data.clientId! }, select: { id: true, name: true } })
   if (!client) throw Object.assign(new Error('Client not found'), { statusCode: 404 })
 
   const notes = noteIds.length > 0
     ? await prisma.serviceNote.findMany({
         where: {
           id: { in: noteIds },
-          clientId: data.clientId,
+          clientId: data.clientId!,
           status: 'issued',
           invoiceId: null,
           lines: { some: { serviceId: { not: null } } },
+          passengerCharges: { none: {} },
         },
         select: {
           id: true,
@@ -239,8 +488,9 @@ export async function createInvoice(
     where: {
       id: { in: serviceIds },
       invoiceId: null,
-      reservation: { clientId: data.clientId, status: 'completed' },
+      reservation: { clientId: data.clientId!, status: 'completed' },
       noteLines: { none: { note: { status: 'issued' } } },
+      passengerAllocations: { none: {} },
     },
     select: { id: true, total: true, paidAt: true },
   })
@@ -270,14 +520,19 @@ export async function createInvoice(
   const invoice = await prisma.$transaction(async tx => {
     const created = await tx.invoice.create({
       data: {
-        clientId: data.clientId,
+        documentType: 'invoice',
+        billingScope: 'segment',
+        clientId: data.clientId!,
+        recipientType: 'client',
+        recipientClientId: data.clientId!,
+        recipientName: client.name,
         folio: data.folio,
         uuid: data.uuid,
         amount,
         amountPaid,
-        status: fullyPaid ? 'paid' : 'emitted',
+        status: data.uuid ? fullyPaid ? 'paid' : 'emitted' : 'draft',
         issuedAt: new Date(data.issuedAt),
-        dueAt: new Date(data.dueAt),
+        dueAt: new Date(data.dueAt!),
         pdfUrl: data.pdfUrl,
         xmlUrl: data.xmlUrl,
         notes: data.notes,
@@ -313,7 +568,7 @@ export async function createInvoice(
           noteIds,
           amount: amount.toString(),
           amountPaid: amountPaid.toString(),
-          status: fullyPaid ? 'paid' : 'emitted',
+          status: data.uuid ? fullyPaid ? 'paid' : 'emitted' : 'draft',
         } satisfies Prisma.InputJsonObject,
       },
     })
@@ -332,14 +587,29 @@ export async function updateInvoice(
 ) {
   const existing = await prisma.invoice.findUnique({
     where: { id },
-    select: { id: true, status: true, amount: true, amountPaid: true },
+    select: { id: true, status: true, documentType: true, amount: true, amountPaid: true, uuid: true },
   })
   if (!existing) throw Object.assign(new Error('Invoice not found'), { statusCode: 404 })
   if (existing.status === 'cancelled') {
     throw Object.assign(new Error('Cancelled invoices cannot be modified'), { statusCode: 422 })
   }
+  if (existing.documentType === 'credit_note' && data.status && !['emitted', 'cancelled'].includes(data.status)) {
+    throw Object.assign(new Error('Las notas de crédito solo pueden permanecer emitidas o cancelarse'), { statusCode: 422 })
+  }
+  if (existing.documentType === 'credit_note' && data.dueAt !== undefined) {
+    throw Object.assign(new Error('Las notas de crédito no tienen fecha de vencimiento'), { statusCode: 422 })
+  }
+  if (data.status && ['emitted', 'paid', 'overdue'].includes(data.status) && !(data.uuid || existing.uuid)) {
+    throw Object.assign(new Error('Capture el UUID fiscal antes de emitir el CFDI'), { statusCode: 422 })
+  }
 
   const markingPaid = data.status === 'paid' && existing.status !== 'paid'
+  if (markingPaid && !existing.amountPaid.equals(existing.amount)) {
+    throw Object.assign(
+      new Error('Registre los pagos de la factura; el estado pagado se asigna automáticamente al liquidar el saldo'),
+      { statusCode: 422 },
+    )
+  }
 
   const invoice = await prisma.$transaction(async tx => {
     const updated = await tx.invoice.update({
@@ -353,20 +623,37 @@ export async function updateInvoice(
       ...(data.xmlUrl !== undefined && { xmlUrl: data.xmlUrl }),
       ...(data.evidenceNotes !== undefined && { evidenceNotes: data.evidenceNotes }),
       ...(data.notes !== undefined && { notes: data.notes }),
-      // Marking an invoice paid without a recorded partial-payment ledger simply
-      // settles the full amount — matches the MVP scope (no PAC/payment gateway yet).
-      ...(markingPaid && existing.amountPaid.equals(0) && { amountPaid: existing.amount }),
       },
       select: invoiceDetailSelect,
     })
     if (markingPaid) {
+      const paidAt = new Date()
       await tx.service.updateMany({
         where: { invoiceId: id, paidAt: null },
-        data: { paidAt: new Date() },
+        data: { paidAt },
       })
+      const granularLines = await tx.invoiceLine.findMany({
+        where: { invoiceId: id }, select: { serviceId: true }, distinct: ['serviceId'],
+      })
+      for (const { serviceId } of granularLines) {
+        const unsettledCharges = await tx.passengerCharge.count({
+          where: {
+            allocation: { serviceId },
+            OR: [
+              { activeInvoiceId: null },
+              { activeInvoice: { documentType: 'invoice', status: { not: 'paid' } } },
+            ],
+          },
+        })
+        if (unsettledCharges === 0) {
+          await tx.service.updateMany({ where: { id: serviceId, paidAt: null }, data: { paidAt } })
+        }
+      }
     }
     if (data.status === 'cancelled') {
       await tx.service.updateMany({ where: { invoiceId: id }, data: { invoiceId: null } })
+      await tx.serviceNote.updateMany({ where: { invoiceId: id }, data: { invoiceId: null } })
+      await tx.passengerCharge.updateMany({ where: { activeInvoiceId: id }, data: { activeInvoiceId: null } })
     }
     return updated
   })
@@ -374,6 +661,133 @@ export async function updateInvoice(
   await writeAuditLog('UPDATE', id, userId, ip, {
     fields: Object.keys(data),
   } satisfies Prisma.InputJsonObject)
+
+  return withComputedStatus(invoice)
+}
+
+export async function recordInvoicePayment(
+  invoiceId: string,
+  data: RecordInvoicePaymentPayload,
+  userId: string,
+  ip: string | null,
+) {
+  const amount = new Prisma.Decimal(data.amount)
+  const receivedAt = new Date(data.receivedAt)
+
+  const invoice = await prisma.$transaction(async tx => {
+    const existing = await tx.invoice.findUnique({
+      where: { id: invoiceId },
+      select: {
+        id: true,
+        status: true,
+        documentType: true,
+        amount: true,
+        amountPaid: true,
+        dueAt: true,
+      },
+    })
+    if (!existing) throw Object.assign(new Error('Factura no encontrada'), { statusCode: 404 })
+    const replay = await tx.payment.findFirst({
+      where: { invoiceId, idempotencyKey: data.idempotencyKey },
+      select: { amount: true, method: true, reference: true, receivedAt: true, notes: true },
+    })
+    if (replay) {
+      const sameRequest = replay.amount.equals(amount)
+        && replay.method === data.method
+        && (replay.reference ?? null) === (data.reference ?? null)
+        && replay.receivedAt.getTime() === receivedAt.getTime()
+        && (replay.notes ?? null) === (data.notes ?? null)
+      if (!sameRequest) {
+        throw Object.assign(new Error('La clave de reintento ya fue utilizada para otro pago'), { statusCode: 409 })
+      }
+      return tx.invoice.findUniqueOrThrow({ where: { id: invoiceId }, select: invoiceDetailSelect })
+    }
+    if (existing.documentType !== 'invoice') {
+      throw Object.assign(new Error('Los pagos solo pueden aplicarse a facturas'), { statusCode: 422 })
+    }
+    if (existing.status === 'cancelled') {
+      throw Object.assign(new Error('No se puede pagar una factura cancelada'), { statusCode: 422 })
+    }
+    if (existing.status === 'draft') {
+      throw Object.assign(new Error('Emita el CFDI antes de registrar su pago'), { statusCode: 422 })
+    }
+    const balance = existing.amount.sub(existing.amountPaid)
+    if (balance.lessThanOrEqualTo(0)) {
+      throw Object.assign(new Error('La factura ya está liquidada'), { statusCode: 409 })
+    }
+    if (amount.greaterThan(balance)) {
+      throw Object.assign(new Error(`El pago excede el saldo pendiente de ${balance.toFixed(2)}`), { statusCode: 422 })
+    }
+
+    await tx.payment.create({
+      data: {
+        invoiceId,
+        idempotencyKey: data.idempotencyKey,
+        amount,
+        method: data.method,
+        reference: data.reference,
+        receivedAt,
+        recordedById: userId,
+        notes: data.notes,
+      },
+    })
+    const nextPaid = existing.amountPaid.add(amount)
+    const paidInFull = nextPaid.equals(existing.amount)
+    const updated = await tx.invoice.update({
+      where: { id: invoiceId },
+      data: {
+        amountPaid: nextPaid,
+        status: paidInFull
+          ? 'paid'
+          : existing.status === 'overdue' || (existing.dueAt != null && existing.dueAt < receivedAt)
+            ? 'overdue'
+            : 'emitted',
+      },
+      select: invoiceDetailSelect,
+    })
+
+    if (paidInFull) {
+      await tx.service.updateMany({
+        where: { invoiceId, paidAt: null },
+        data: { paidAt: receivedAt },
+      })
+      const granularLines = await tx.invoiceLine.findMany({
+        where: { invoiceId }, select: { serviceId: true }, distinct: ['serviceId'],
+      })
+      for (const { serviceId } of granularLines) {
+        const unsettledCharges = await tx.passengerCharge.count({
+          where: {
+            allocation: { serviceId },
+            OR: [
+              { activeInvoiceId: null },
+              { activeInvoice: { documentType: 'invoice', status: { not: 'paid' } } },
+            ],
+          },
+        })
+        if (unsettledCharges === 0) {
+          await tx.service.updateMany({ where: { id: serviceId, paidAt: null }, data: { paidAt: receivedAt } })
+        }
+      }
+    }
+
+    await tx.auditLog.create({
+      data: {
+        action: 'CREATE',
+        resource: 'payment',
+        resourceId: invoiceId,
+        userId,
+        ip: ip ?? undefined,
+        payload: {
+          invoiceId,
+          amount: amount.toFixed(2),
+          method: data.method,
+          reference: data.reference ?? null,
+          receivedAt: receivedAt.toISOString(),
+        },
+      },
+    })
+    return updated
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
 
   return withComputedStatus(invoice)
 }
