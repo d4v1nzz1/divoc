@@ -1292,7 +1292,7 @@ export const createClientSchema = z.object({
   tipAllowed: z.boolean().default(true),
   vatRate: z.enum(VAT_RATES).default('standard_16'),
   contractType: z.enum(CLIENT_CONTRACT_TYPES).default('without_service'),
-  rateGroupId: z.string().uuid().nullable().optional(),
+  rateGroupId: z.string().uuid(),
 }).strict()
 export type CreateClientPayload = z.infer<typeof createClientSchema>
 
@@ -2032,6 +2032,19 @@ export const collectionsRangeSchema = z.object({
   to: z.string().datetime(),
 }).strict()
 export type CollectionsRangeFilters = z.infer<typeof collectionsRangeSchema>
+
+const businessDateQueryValueSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
+  const [year, month, day] = value.split('-').map(Number)
+  const parsed = new Date(Date.UTC(year!, month! - 1, day!))
+  return parsed.getUTCFullYear() === year
+    && parsed.getUTCMonth() + 1 === month
+    && parsed.getUTCDate() === day
+}, { message: 'La fecha debe ser una fecha válida en formato YYYY-MM-DD' })
+
+export const dashboardDayQuerySchema = z.object({
+  date: businessDateQueryValueSchema.optional(),
+}).strict()
+export type DashboardDayQuery = z.infer<typeof dashboardDayQuerySchema>
 
 export const createInvoiceReminderSchema = z.object({
   channel: z.enum(REMINDER_CHANNELS),

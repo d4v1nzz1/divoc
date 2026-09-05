@@ -558,7 +558,7 @@ export const api = {
   },
 
   dashboardToday: {
-    get: () => req<TodaySummary>('/dashboard/today'),
+    get: (date?: string) => req<TodaySummary>(`/dashboard/today${qs(date ? { date } : {})}`),
     collections: (from: string, to: string) =>
       req<{ collections: UpcomingCollection[] }>(`/dashboard/collections${qs({ from, to })}`),
   },

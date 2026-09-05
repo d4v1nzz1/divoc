@@ -2,8 +2,8 @@ import { prisma, Prisma } from '@divoc/db'
 import {
   BUSINESS_TIME_ZONE,
   businessDateKey,
+  businessDayRange,
   classifyServicePeriod,
-  currentBusinessDayRange,
   resolveVehicleClass,
   resolveServiceType,
   resolveWaitingServiceType,
@@ -120,9 +120,9 @@ const TRIP_SELECT = {
   },
 } as const
 
-export async function getTodaySummary() {
+export async function getTodaySummary(dateKey: string = businessDateKey()) {
   const now = new Date()
-  const { from: todayStart, to: todayEnd } = currentBusinessDayRange(now)
+  const { from: todayStart, to: todayEnd } = businessDayRange(dateKey)
 
   const [trips, tariffRates, unassignedCount, incidentVehicles, inServiceCount, overdueInvoices, currentInvoices, pastDueInvoices, openNotes, upcomingCollectionServices] = await Promise.all([
     prisma.reservation.findMany({
@@ -289,7 +289,8 @@ export async function getTodaySummary() {
 
   const autoAlerts: { id: string; message: string; severity: 'info' | 'warning' | 'urgent' }[] = []
   if (unassignedCount > 0) {
-    autoAlerts.push({ id: 'auto-unassigned', message: `${unassignedCount} reservación(es) de hoy sin unidad asignada`, severity: 'warning' })
+    const periodLabel = dateKey === businessDateKey(now) ? 'de hoy' : 'del día seleccionado'
+    autoAlerts.push({ id: 'auto-unassigned', message: `${unassignedCount} reservación(es) ${periodLabel} sin unidad asignada`, severity: 'warning' })
   }
   if (incidentVehicles > 0) {
     autoAlerts.push({ id: 'auto-incident', message: `${incidentVehicles} unidad(es) con incidencia mecánica reportada`, severity: 'urgent' })
@@ -318,7 +319,7 @@ export async function getTodaySummary() {
 
   return {
     generatedAt: now.toISOString(),
-    operationalDate: businessDateKey(now),
+    operationalDate: dateKey,
     timeZone: BUSINESS_TIME_ZONE,
     kpis: {
       totalServices: trips.length,

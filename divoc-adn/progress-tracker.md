@@ -1030,3 +1030,23 @@ Not blocking development, blocking demo/delivery.
 - [x] Migraciones aplicadas en desarrollo; Prisma Client regenerado. Validación:
   `pnpm typecheck`, `pnpm test` y `pnpm build` limpios; API
   `473 passed / 3 skipped`. El repo no define scripts de lint por paquete.
+
+## Centro de Control Operativo · reorganización UI/UX — 2026-09-05
+
+- [x] Jerarquía principal orientada a decisiones: activos, servicios sin asignar,
+  unidades operando, pasajeros, finalizados e incidencias aparecen al inicio.
+- [x] Servicios del día consolidados en una tabla con filtros por asignación,
+  horario y tipo; los grupos vacíos ya no generan bloques verticales separados.
+- [x] Vencimientos promovidos a una tarjeta de monitoreo inmediato y a un
+  calendario completo ubicado antes del análisis financiero.
+- [x] Alertas reemplazadas en el dashboard por una bandeja compacta, priorizada y
+  con scroll propio; el detalle completo conserva el drawer compartido existente.
+- [x] Indicadores de cobro y gráficas agrupados bajo una sección financiera única;
+  se eliminó la tira de KPIs duplicada al final de la página.
+- [x] La reorganización inicial no cambió reglas de negocio. Verificación
+  completada con `pnpm --filter @divoc/ops typecheck`, build de producción y
+  revisión visual a 1920 px y 1024 px.
+- [x] Navegador de fecha incorporado en `Operación del día`: permite avanzar,
+  retroceder o elegir una fecha desde el calendario y consulta el resumen real
+  de esa jornada con el rango horario de Ciudad Juárez. El resto del Centro de
+  Control conserva el contexto operativo de hoy.

@@ -105,4 +105,22 @@ describe('dashboard-today.service — upcomingCollections', () => {
       driverConfirmedAt: new Date('2026-08-25T19:00:00.000Z'),
     })
   })
+
+  it('loads the requested operational date instead of forcing the current day', async () => {
+    vi.mocked(prisma.service.findMany).mockResolvedValue([])
+
+    const summary = await getTodaySummary('2026-09-08')
+
+    expect(prisma.reservation.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: {
+        requestDraft: false,
+        archivedAt: null,
+        scheduledAt: {
+          gte: new Date('2026-09-08T06:00:00.000Z'),
+          lte: new Date('2026-09-09T05:59:59.999Z'),
+        },
+      },
+    }))
+    expect(summary.operationalDate).toBe('2026-09-08')
+  })
 })
