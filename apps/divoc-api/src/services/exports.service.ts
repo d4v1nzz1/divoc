@@ -195,14 +195,15 @@ export async function buildExport(key: ExportReportKey, filters: Filters): Promi
         ...(filters.clientId ? { clientId: filters.clientId } : {}),
         ...((filters.from || filters.to) ? { issuedAt: { gte: from, lte: to } } : {}),
       },
-      select: { folio: true, amount: true, amountPaid: true, currency: true, status: true, issuedAt: true, dueAt: true, recipientName: true, client: { select: { rfc: true, name: true } } },
+      select: { folio: true, purpose: true, amount: true, amountPaid: true, currency: true, status: true, issuedAt: true, dueAt: true, recipientName: true, client: { select: { rfc: true, name: true } } },
       orderBy: { issuedAt: 'desc' },
     })
-    const total = invoices.reduce((sum, inv) => sum + number(inv.amount), 0)
-    const paid = invoices.reduce((sum, inv) => sum + number(inv.amountPaid), 0)
+    const accountInvoices = invoices.filter(invoice => invoice.purpose === 'standard' || invoice.purpose === 'final')
+    const total = accountInvoices.reduce((sum, inv) => sum + number(inv.amount), 0)
+    const paid = accountInvoices.reduce((sum, inv) => sum + number(inv.amountPaid), 0)
     return dataset(key, filters, { Clientes: clients.length, Facturado: total, Pagado: paid, Saldo: total - paid }, [{ name: 'Facturas', rows: invoices.map(i => ({
       Cliente: i.client?.name ?? i.recipientName ?? 'Cuenta personal', RFC: i.client?.rfc ?? null, Folio: i.folio, Emisión: i.issuedAt, Vencimiento: i.dueAt,
-      Estatus: i.status, Moneda: i.currency, Monto: number(i.amount), Pagado: number(i.amountPaid), Saldo: number(i.amount) - number(i.amountPaid),
+      Tipo: i.purpose, Estatus: i.status, Moneda: i.currency, Monto: number(i.amount), Pagado: number(i.amountPaid), Saldo: number(i.amount) - number(i.amountPaid),
     })) }])
   }
 
@@ -261,14 +262,14 @@ export async function buildExport(key: ExportReportKey, filters: Filters): Promi
   if (key === 'invoices') {
     const rows = await prisma.invoice.findMany({
       where: { issuedAt: { gte: from, lte: to }, ...(filters.clientId ? { clientId: filters.clientId } : {}), ...(filters.status ? { status: filters.status as never } : {}) },
-      select: { folio: true, uuid: true, documentType: true, billingScope: true, recipientName: true, subjectPassengerName: true, amount: true, amountPaid: true, currency: true, issuedAt: true, dueAt: true, status: true, pdfUrl: true, xmlUrl: true, evidenceNotes: true, notes: true, client: { select: { rfc: true, name: true } }, _count: { select: { services: true, lines: true, payments: true, reminders: true } } },
+      select: { folio: true, uuid: true, documentType: true, purpose: true, billingScope: true, recipientName: true, subjectPassengerName: true, amount: true, amountPaid: true, currency: true, issuedAt: true, dueAt: true, status: true, pdfUrl: true, xmlUrl: true, evidenceNotes: true, notes: true, client: { select: { rfc: true, name: true } }, _count: { select: { services: true, lines: true, payments: true, paymentApplications: true, reminders: true } } },
       orderBy: { issuedAt: 'desc' },
     })
     return dataset(key, filters, { Facturas: rows.length, Total: rows.reduce((s, r) => s + number(r.amount), 0), Saldo: rows.reduce((s, r) => s + number(r.amount) - number(r.amountPaid), 0) }, [{ name: 'Facturas', rows: rows.map(r => ({
-      Documento: r.documentType === 'credit_note' ? 'Nota de crédito' : 'Factura', Alcance: r.billingScope === 'segment' ? 'Tramo completo' : 'Por pasajero', Folio: r.folio, UUID: r.uuid, Cliente: r.client?.name ?? r.recipientName ?? 'Cuenta personal', RFC: r.client?.rfc ?? null, Pasajero: r.subjectPassengerName, Emisión: r.issuedAt,
+      Documento: r.documentType === 'credit_note' ? 'Nota de crédito' : 'Factura', Propósito: r.purpose, Alcance: r.billingScope === 'segment' ? 'Tramo completo' : 'Por pasajero', Folio: r.folio, UUID: r.uuid, Cliente: r.client?.name ?? r.recipientName ?? 'Cuenta personal', RFC: r.client?.rfc ?? null, Pasajero: r.subjectPassengerName, Emisión: r.issuedAt,
       Vencimiento: r.dueAt, Estatus: r.status, Moneda: r.currency, Monto: number(r.amount),
       Pagado: number(r.amountPaid), Saldo: number(r.amount) - number(r.amountPaid),
-      Servicios: r._count.lines || r._count.services, Pagos: r._count.payments, Recordatorios: r._count.reminders,
+      Servicios: r._count.lines || r._count.services, Pagos: r._count.payments + r._count.paymentApplications, Recordatorios: r._count.reminders,
       PDF: r.pdfUrl, XML: r.xmlUrl, Evidencia: r.evidenceNotes, Notas: r.notes,
     })) }])
   }
@@ -276,11 +277,11 @@ export async function buildExport(key: ExportReportKey, filters: Filters): Promi
   if (key === 'payments') {
     const rows = await prisma.payment.findMany({
       where: { receivedAt: { gte: from, lte: to } },
-      select: { amount: true, method: true, reference: true, receivedAt: true, notes: true, invoice: { select: { folio: true, client: { select: { name: true } } } }, service: { select: { reservation: { select: { folio: true } } } }, recordedBy: { select: { name: true } } },
+      select: { kind: true, amount: true, method: true, reference: true, receivedAt: true, notes: true, paymentRequest: { select: { folio: true, client: { select: { name: true } } } }, invoice: { select: { folio: true, client: { select: { name: true } } } }, service: { select: { reservation: { select: { folio: true } } } }, recordedBy: { select: { name: true } } },
       orderBy: { receivedAt: 'desc' },
     })
     return dataset(key, filters, { Pagos: rows.length, Total: rows.reduce((s, r) => s + number(r.amount), 0) }, [{ name: 'Pagos', rows: rows.map(r => ({
-      Fecha: r.receivedAt, Cliente: r.invoice?.client?.name ?? null, Factura: r.invoice?.folio ?? null,
+      Fecha: r.receivedAt, Tipo: r.kind, Cliente: r.invoice?.client?.name ?? r.paymentRequest?.client?.name ?? null, Factura: r.invoice?.folio ?? null, Solicitud: r.paymentRequest?.folio ?? null,
       Servicio: r.service?.reservation.folio ?? null, Método: r.method, Referencia: r.reference,
       Monto: number(r.amount), Registró: r.recordedBy?.name ?? null, Notas: r.notes,
     })) }])

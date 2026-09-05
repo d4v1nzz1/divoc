@@ -1,5 +1,5 @@
 import { prisma, Prisma } from '@divoc/db'
-import type { IssueServiceNotePayload, ServiceNoteView } from '@divoc/shared-types'
+import type { IssueServiceNotePayload, PaymentType, ServiceNoteView } from '@divoc/shared-types'
 import { businessDateKey } from '@divoc/shared-types'
 import { getEstimatedWaitingCost, getTotalWaitingMarksCount } from './waiting-time.service'
 
@@ -186,7 +186,7 @@ type DraftLine = {
   pickup: string
   dropoff: string
   driverName: string | null
-  paymentType: 'cxc' | 'direct' | 'courtesy'
+  paymentType: PaymentType
   paymentMethod: 'cash' | 'card_zettle' | 'transfer' | 'check' | 'credit' | null
   terminalStatus: 'completed' | 'cancelled' | 'no_show'
   budgetAmount: Prisma.Decimal | null

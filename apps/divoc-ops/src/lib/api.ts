@@ -39,6 +39,9 @@ import type {
   ReservationRequestEmailPurpose,
   StandardTariffPreviewCell,
   QuoteTermsTemplateView,
+  PaymentRequestView,
+  FiscalTreatment,
+  PaymentMethod,
 } from '@divoc/shared-types'
 import { completeServerMutation, fetchServerQuery } from '@divoc/realtime-client'
 
@@ -235,6 +238,46 @@ export const api = {
       req<Paginated<ReservationSummary>>(`/reservations${qs(params)}`),
     get: (id: string) =>
       req<{ reservation: ReservationDetail }>(`/reservations/${id}`),
+    getPaymentRequest: (id: string) =>
+      req<{ paymentRequest: PaymentRequestView | null }>(`/reservations/${id}/payment-request`),
+    ensurePaymentRequest: (id: string) =>
+      req<{ paymentRequest: PaymentRequestView | null }>(`/reservations/${id}/payment-request`, {
+        method: 'POST',
+        body: '{}',
+      }),
+    updatePaymentRequest: (requestId: string, data: { fiscalTreatment: FiscalTreatment }) =>
+      req<{ paymentRequest: PaymentRequestView }>(`/payment-requests/${requestId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(data),
+      }),
+    recordAdvancePayment: (requestId: string, data: {
+      amount: number
+      method: PaymentMethod
+      reference?: string
+      receivedAt: string
+      notes?: string
+      idempotencyKey: string
+    }) => req<{ paymentRequest: PaymentRequestView }>(`/payment-requests/${requestId}/payments`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+    registerAdvanceFiscalDocument: (requestId: string, data: {
+      purpose: 'advance' | 'payment_receipt'
+      folio?: string
+      uuid: string
+      issuedAt: string
+      pdfUrl?: string
+      xmlUrl?: string
+      notes?: string
+    }) => req<{ paymentRequest: PaymentRequestView }>(`/payment-requests/${requestId}/fiscal-documents`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+    overrideAdvanceRequirement: (id: string, reason: string) =>
+      req<{ override: { id: string; advanceOverrideAt: string; advanceOverrideReason: string; advanceOverrideBy: { id: string; name: string } } }>(`/reservations/${id}/payment-request/override`, {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      }),
     getEmailDelivery: (id: string) =>
       req<{ delivery: ReservationEmailDeliveryView }>(`/reservations/${id}/email-delivery`),
     retryEmailDelivery: (id: string) =>

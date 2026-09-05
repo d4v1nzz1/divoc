@@ -604,6 +604,8 @@ export default function CentroControl() {
                 <div className="flex justify-between"><span className="text-content-secondary">Total ingresos</span><span className="font-semibold text-divoc-ink">{fmt.currency(financial.totalRevenue)}</span></div>
                 <div className="flex justify-between"><span className="text-content-secondary">Cobros directos</span><span className="font-semibold text-divoc-ink">{fmt.currency(financial.directPaymentRevenue)}</span></div>
                 <div className="flex justify-between"><span className="text-content-secondary">CxC</span><span className="font-semibold text-divoc-ink">{fmt.currency(financial.cxcRevenue)}</span></div>
+                <div className="flex justify-between"><span className="text-content-secondary">Anticipado 50%</span><span className="font-semibold text-divoc-ink">{fmt.currency(financial.prepaid50Revenue)}</span></div>
+                <div className="flex justify-between"><span className="text-content-secondary">Anticipado 100%</span><span className="font-semibold text-divoc-ink">{fmt.currency(financial.prepaid100Revenue)}</span></div>
                 <div className="flex justify-between"><span className="text-content-secondary">Cortesía</span><span className="font-semibold text-divoc-ink">{fmt.currency(financial.courtesyRevenue)}</span></div>
                 <div className="flex justify-between"><span className="text-content-secondary">Cobro pendiente</span><span className="font-semibold text-amber-600">{financial.pendingCollectionCount}</span></div>
                 <div className="flex justify-between border-t border-slate-100 pt-2"><span className="text-content-secondary">Prom. por viaje</span><span className="font-semibold text-divoc-ink">{fmt.currency(financial.avgPerTrip)}</span></div>
@@ -743,12 +745,14 @@ export default function CentroControl() {
         </div>
 
         {/* Footer summary */}
-        <div className="grid grid-cols-2 md:grid-cols-7 gap-2">
+        <div className="grid grid-cols-2 md:grid-cols-9 gap-2">
           <KpiTile label="Finalizados" value={kpis.completed} />
           <KpiTile label="Activos" value={kpis.active} />
           <KpiTile label="Unidades operando" value={kpis.unitsInService} />
           <KpiTile label="Cobro directo" value={kpis.directPaymentCount} />
           <KpiTile label="CxC" value={kpis.cxcCount} />
+          <KpiTile label="Anticipado 50%" value={kpis.prepaid50Count} />
+          <KpiTile label="Anticipado 100%" value={kpis.prepaid100Count} />
           <KpiTile label="Cortesía" value={kpis.courtesyCount} />
           <KpiTile label="Incidencias" value={kpis.incidents} />
         </div>

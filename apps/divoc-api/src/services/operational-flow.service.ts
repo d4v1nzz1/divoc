@@ -1,6 +1,7 @@
 import { prisma, Prisma } from '@divoc/db'
 import {
   ACTIVE_PATRIMONIAL_STATUSES,
+  isPrepaidPaymentType,
   type OperationalStatus,
   type OperationalStatusChangedEvent,
   type ReservationEventSource,
@@ -69,6 +70,20 @@ export async function transitionOperationalStatus(options: TransitionOptions) {
       vehicleId: true,
       startedAt: true,
       paymentType: true,
+      advanceOverrideAt: true,
+      paymentRequests: {
+        where: { status: { in: ['pending', 'partially_paid', 'paid'] } },
+        orderBy: { version: 'desc' },
+        take: 1,
+        select: {
+          status: true,
+          requiredAmount: true,
+          payments: {
+            where: { kind: 'advance' },
+            select: { amount: true },
+          },
+        },
+      },
       service: { select: { id: true } },
     },
   })
@@ -85,6 +100,22 @@ export async function transitionOperationalStatus(options: TransitionOptions) {
   }
   if (options.nextStatus === 'completed' && existing.paymentType === 'direct' && !existing.service) {
     throw statusError('Debe registrar el cobro antes de completar el servicio (cobro directo)', 422)
+  }
+  if (
+    options.nextStatus === 'en_route_pickup'
+    && isPrepaidPaymentType(existing.paymentType)
+    && !existing.advanceOverrideAt
+    && existing.paymentRequests[0]?.status !== 'paid'
+  ) {
+    const request = existing.paymentRequests[0]
+    const paidAmount = request?.payments.reduce((sum, payment) => sum + Number(payment.amount), 0) ?? 0
+    const requiredAmount = request ? Number(request.requiredAmount) : 0
+    throw statusError(
+      request
+        ? `El anticipo debe estar cubierto antes de iniciar el servicio (${paidAmount.toFixed(2)} de ${requiredAmount.toFixed(2)})`
+        : 'Debe generar y cubrir la solicitud de anticipo antes de iniciar el servicio',
+      422,
+    )
   }
 
   const current = existing.operationalStatus as OperationalStatus

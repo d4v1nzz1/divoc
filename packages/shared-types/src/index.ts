@@ -212,6 +212,8 @@ export const RESERVATION_EVENT_TYPES = [
   'waiting_time_registered',
   'driver_trip_confirmed',
   'authorized_amount_set',
+  'advance_payment_recorded',
+  'advance_requirement_overridden',
   'segment_merged',
   'service_merged',
   'merge_reversed',
@@ -295,14 +297,109 @@ export type DirectPaymentMethod = (typeof DIRECT_PAYMENT_METHODS)[number]
 
 // How a reservation gets paid — selected at booking time (mutually exclusive).
 // 'courtesy' follows the same cxc collection mechanics as 'cxc'; it only changes
-// the default billed amount (pre-filled $0, editable) and how it's labeled/reported.
-export const PAYMENT_TYPES = ['cxc', 'direct', 'courtesy'] as const
+// the default billed amount. Prepaid schemes create a separate commercial request
+// and cash ledger before the final service charge is known.
+export const PAYMENT_TYPES = ['cxc', 'direct', 'courtesy', 'prepaid_50', 'prepaid_100'] as const
 export type PaymentType = (typeof PAYMENT_TYPES)[number]
 
 export const PAYMENT_TYPE_LABELS: Record<PaymentType, string> = {
   cxc: 'CxC (cuenta por cobrar)',
   direct: 'Cobro directo',
   courtesy: 'Cortesía',
+  prepaid_50: 'Pago anticipado (50%)',
+  prepaid_100: 'Pago anticipado (100%)',
+}
+
+export const PREPAID_PAYMENT_TYPES = ['prepaid_50', 'prepaid_100'] as const satisfies readonly PaymentType[]
+export type PrepaidPaymentType = (typeof PREPAID_PAYMENT_TYPES)[number]
+
+export function isPrepaidPaymentType(value: PaymentType): value is PrepaidPaymentType {
+  return PREPAID_PAYMENT_TYPES.includes(value as PrepaidPaymentType)
+}
+
+export const PAYMENT_REQUEST_STATUSES = ['pending', 'partially_paid', 'paid', 'cancelled'] as const
+export type PaymentRequestStatus = (typeof PAYMENT_REQUEST_STATUSES)[number]
+export const PAYMENT_REQUEST_STATUS_LABELS: Record<PaymentRequestStatus, string> = {
+  pending: 'Pendiente',
+  partially_paid: 'Pago parcial',
+  paid: 'Cubierto',
+  cancelled: 'Cancelado',
+}
+
+export const FISCAL_TREATMENTS = ['partial_payment', 'tax_advance'] as const
+export type FiscalTreatment = (typeof FISCAL_TREATMENTS)[number]
+export const FISCAL_TREATMENT_LABELS: Record<FiscalTreatment, string> = {
+  partial_payment: 'Parcialidad de una operación determinada',
+  tax_advance: 'Anticipo fiscal',
+}
+
+export const updatePaymentRequestSchema = z.object({
+  fiscalTreatment: z.enum(FISCAL_TREATMENTS),
+}).strict()
+export type UpdatePaymentRequestPayload = z.infer<typeof updatePaymentRequestSchema>
+
+export const recordAdvancePaymentSchema = z.object({
+  idempotencyKey: z.string().uuid(),
+  amount: z.number().positive().max(999999999.99),
+  method: z.enum(DIRECT_PAYMENT_METHODS),
+  reference: z.string().trim().max(200).optional(),
+  receivedAt: z.string().datetime(),
+  notes: z.string().trim().max(1000).optional(),
+}).strict()
+export type RecordAdvancePaymentPayload = z.infer<typeof recordAdvancePaymentSchema>
+
+export const overrideAdvanceRequirementSchema = z.object({
+  reason: z.string().trim().min(5).max(500),
+}).strict()
+export type OverrideAdvanceRequirementPayload = z.infer<typeof overrideAdvanceRequirementSchema>
+
+export const registerPaymentRequestFiscalDocumentSchema = z.object({
+  purpose: z.enum(['advance', 'payment_receipt']),
+  folio: z.string().trim().min(1).max(50).optional(),
+  uuid: z.string().trim().min(1).max(100),
+  issuedAt: z.string().datetime(),
+  pdfUrl: z.string().url().optional(),
+  xmlUrl: z.string().url().optional(),
+  notes: z.string().trim().max(2000).optional(),
+}).strict()
+export type RegisterPaymentRequestFiscalDocumentPayload = z.infer<typeof registerPaymentRequestFiscalDocumentSchema>
+
+export interface PaymentRequestPaymentView {
+  id: string
+  amount: string
+  method: PaymentMethod
+  reference: string | null
+  receivedAt: string
+  notes: string | null
+}
+
+export interface PaymentRequestView {
+  id: string
+  folio: string
+  reservationId: string
+  version: number
+  percentage: number
+  baseAmount: string
+  requiredAmount: string
+  paidAmount: string
+  appliedAmount: string
+  unappliedAmount: string
+  balance: string
+  currency: string
+  dueAt: string
+  fiscalTreatment: FiscalTreatment
+  status: PaymentRequestStatus
+  payments: PaymentRequestPaymentView[]
+  fiscalDocuments: Array<{
+    id: string
+    purpose: 'advance' | 'payment_receipt'
+    folio: string | null
+    uuid: string | null
+    issuedAt: string
+    pdfUrl: string | null
+    xmlUrl: string | null
+  }>
+  createdAt: string
 }
 
 export const VAT_RATES = ['reduced_8', 'standard_16'] as const

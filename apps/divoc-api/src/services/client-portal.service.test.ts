@@ -5,6 +5,7 @@ vi.mock('@divoc/db', () => ({
     user: { findUnique: vi.fn() },
     client: { findUnique: vi.fn() },
     invoice: { findMany: vi.fn(), findFirst: vi.fn() },
+    paymentRequest: { findMany: vi.fn() },
     reservation: { findMany: vi.fn(), findFirst: vi.fn(), count: vi.fn() },
     itinerary: { create: vi.fn() },
     serviceNote: { findMany: vi.fn(), count: vi.fn() },
@@ -66,6 +67,7 @@ describe('client-portal.service', () => {
     vi.clearAllMocks()
     vi.mocked(prisma.tariffRate.findUnique).mockReset()
     vi.mocked(prisma.serviceNote.findMany).mockResolvedValue([] as never)
+    vi.mocked(prisma.paymentRequest.findMany).mockResolvedValue([] as never)
   })
 
   it('returns an empty page when the user has no linked client account', async () => {
@@ -87,8 +89,8 @@ describe('client-portal.service', () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ clientId: 'client-1', email: 'x@x.com' } as never)
     vi.mocked(prisma.client.findUnique).mockResolvedValue({ id: 'client-1', name: 'Cliente' } as never)
     vi.mocked(prisma.invoice.findMany).mockResolvedValue([
-      { id: 'i1', folio: 'F1', amount: 1000, amountPaid: 0, issuedAt: new Date(), dueAt: new Date('2020-01-01'), status: 'overdue', pdfUrl: null },
-      { id: 'i2', folio: 'F2', amount: 500, amountPaid: 500, issuedAt: new Date(), dueAt: new Date(), status: 'paid', pdfUrl: null },
+      { id: 'i1', purpose: 'standard', folio: 'F1', amount: 1000, amountPaid: 0, issuedAt: new Date(), dueAt: new Date('2020-01-01'), status: 'overdue', pdfUrl: null },
+      { id: 'i2', purpose: 'standard', folio: 'F2', amount: 500, amountPaid: 500, issuedAt: new Date(), dueAt: new Date(), status: 'paid', pdfUrl: null },
     ] as never)
     vi.mocked(prisma.reservation.count).mockResolvedValue(4)
 

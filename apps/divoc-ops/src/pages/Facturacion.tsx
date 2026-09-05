@@ -54,6 +54,12 @@ const REMINDER_CHANNEL_LABELS: Record<string, string> = {
 }
 
 const PAYMENT_LABELS = PAYMENT_METHOD_LABELS as Record<string, string>
+const FISCAL_PURPOSE_LABELS: Record<InvoiceSummary['purpose'], string> = {
+  standard: 'CFDI estándar',
+  advance: 'CFDI de anticipo',
+  final: 'Factura final con anticipo aplicado',
+  payment_receipt: 'Complemento de pago',
+}
 
 // ---------- New Invoice Modal ----------
 
@@ -575,6 +581,7 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
   const input = 'w-full text-sm border border-line-control rounded-xl px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 text-divoc-ink'
   const label = 'block text-xs font-medium text-slate-500 mb-1'
   const balance = Number(invoice.amount) - Number(invoice.amountPaid)
+  const advanceApplications = invoice.paymentApplications.filter(application => application.payment.kind === 'advance')
   const responsibleName = invoice.client?.name ?? invoice.responsiblePassenger?.name ?? invoice.recipientName ?? 'Cuenta personal'
   type ConsolidatedInvoiceLine = {
     id: string; serviceId: string; reservationFolio: string; scheduledAt: string
@@ -596,7 +603,7 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
   }, new Map<string, ConsolidatedInvoiceLine>()).values()]
 
   return (
-    <Modal title={`${invoice.documentType === 'credit_note' ? 'Nota de crédito' : 'Factura'} ${invoice.folio ?? invoice.id.slice(0, 8)}`} onClose={onClose} size="xl">
+    <Modal title={`${invoice.documentType === 'credit_note' ? 'Nota de crédito' : FISCAL_PURPOSE_LABELS[invoice.purpose]} ${invoice.folio ?? invoice.id.slice(0, 8)}`} onClose={onClose} size="xl">
       {error && (
         <div className="mb-4 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
           <AlertCircle className="h-4 w-4 shrink-0" /> {error}
@@ -605,6 +612,7 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
 
       <div className="mb-6 flex flex-wrap items-center gap-3">
         <StatusBadge status={invoice.isOverdue ? 'overdue' : invoice.status} variant="invoice" />
+        <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">{FISCAL_PURPOSE_LABELS[invoice.purpose]}</span>
         <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700">{invoice.billingScope === 'segment' ? 'Tramo completo' : 'Por pasajero'}</span>
         <span className="text-sm text-slate-500">{responsibleName}</span>
         {invoice.subjectPassengerName && <span className="text-sm font-medium text-divoc-ink">Pasajero: {invoice.subjectPassengerName}</span>}
@@ -702,7 +710,7 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
       <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
         <div className="mb-3 flex items-center justify-between gap-3">
           <p className="text-sm font-semibold text-divoc-ink">Pagos registrados</p>
-          {invoice.documentType === 'invoice' && invoice.status !== 'paid' && invoice.status !== 'cancelled' && invoice.status !== 'draft' && (
+          {invoice.documentType === 'invoice' && ['standard', 'final'].includes(invoice.purpose) && invoice.status !== 'paid' && invoice.status !== 'cancelled' && invoice.status !== 'draft' && (
             <button onClick={() => setShowPayment(value => !value)} disabled={busy}
               className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
               Registrar pago
@@ -744,10 +752,20 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
             </div>
           </div>
         )}
-        {invoice.payments.length === 0 ? (
+        {invoice.payments.length === 0 && advanceApplications.length === 0 ? (
           <p className="text-xs text-content-secondary">{Number(invoice.amountPaid) > 0 ? 'El saldo proviene de un cobro directo o de un registro histórico sin desglose.' : 'Sin pagos registrados.'}</p>
         ) : (
           <div className="space-y-2">
+            {advanceApplications.map(application => (
+              <div key={application.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-100 bg-amber-50/60 px-3 py-2 text-sm">
+                <div>
+                  <span className="text-amber-900">Anticipo aplicado · {fmt.datetime(application.payment.receivedAt)} · {PAYMENT_LABELS[application.payment.method] ?? application.payment.method}</span>
+                  {application.payment.paymentRequest && <span className="ml-2 font-mono text-xs text-amber-700">{application.payment.paymentRequest.folio}</span>}
+                  {application.payment.reference && <span className="ml-2 font-mono text-xs text-content-secondary">{application.payment.reference}</span>}
+                </div>
+                <span className="font-medium text-amber-900">{fmt.currencyDecimal(application.amount)}</span>
+              </div>
+            ))}
             {invoice.payments.map(payment => (
               <div key={payment.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
                 <div>
@@ -924,7 +942,7 @@ export default function Facturacion() {
                         <td className="px-5 py-4 font-mono text-xs text-slate-500">{inv.folio ?? inv.id.slice(0, 8)}</td>
                         <td className="px-5 py-4">
                           <p className="font-medium text-divoc-ink">{inv.client?.name ?? inv.responsiblePassenger?.name ?? inv.recipientName ?? 'Cuenta personal'}</p>
-                          <p className="text-xs text-content-secondary">{inv.billingScope === 'segment' ? 'Tramo completo' : `Pasajero: ${inv.subjectPassengerName ?? 'Sin identificar'}`}</p>
+                          <p className="text-xs text-content-secondary">{FISCAL_PURPOSE_LABELS[inv.purpose]} · {inv.billingScope === 'segment' ? 'Tramo completo' : `Pasajero: ${inv.subjectPassengerName ?? 'Sin identificar'}`}</p>
                         </td>
                         <td className="px-5 py-4 text-xs text-slate-500">{fmt.date(inv.issuedAt)}</td>
                         <td className="px-5 py-4 text-xs text-slate-500">{inv.dueAt ? fmt.date(inv.dueAt) : 'No aplica'}</td>

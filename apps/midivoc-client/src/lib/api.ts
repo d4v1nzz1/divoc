@@ -210,6 +210,7 @@ export const api = {
       summary: import('../types').StatementSummary
       invoices: import('../types').Invoice[]
       unbilledNotes: import('../types').UnbilledNote[]
+      paymentRequests: import('../types').ClientPaymentRequest[]
     }>('/client/me/statement')
   },
 

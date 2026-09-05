@@ -20,6 +20,7 @@ vi.mock('@divoc/db', () => ({
     passenger: { findUnique: vi.fn() },
     client: { findUnique: vi.fn() },
     service: { create: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
+    payment: { create: vi.fn() },
     passengerServiceAllocation: { create: vi.fn() },
     vehicle: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     driver: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
@@ -276,6 +277,7 @@ describe('reservations.service — status transitions integration', () => {
     })) as never)
     vi.mocked(prisma.tariffRate.findFirst).mockResolvedValue(null)
     vi.mocked(prisma.service.create).mockImplementation((async ({ data }: { data: Record<string, unknown> }) => ({ id: 'service-closed', ...data })) as never)
+    vi.mocked(prisma.payment.create).mockResolvedValue({ id: 'payment-direct-1' } as never)
     vi.mocked(prisma.passengerServiceAllocation.create).mockResolvedValue({} as never)
   })
 

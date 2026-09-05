@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/lib/api'
-import type { Invoice, InvoiceDetail, StatementSummary, ClientProfile, UnbilledNote } from '@/types'
+import type { Invoice, InvoiceDetail, StatementSummary, ClientProfile, UnbilledNote, ClientPaymentRequest } from '@/types'
 import { AlertTriangle, ExternalLink, FileText, Loader2, RefreshCw, X } from 'lucide-react'
 import { formatBusinessDate, PAYMENT_METHOD_LABELS } from '@divoc/shared-types'
 import { useRealtimeRefresh } from '@divoc/realtime-client'
@@ -11,6 +11,12 @@ function mxn(v: number) {
 }
 
 const PAYMENT_LABELS = PAYMENT_METHOD_LABELS as Record<string, string>
+const PURPOSE_LABELS: Record<Invoice['purpose'], string> = {
+  standard: 'Factura',
+  advance: 'CFDI de anticipo',
+  final: 'Factura final',
+  payment_receipt: 'Complemento de pago',
+}
 
 function date(value: string) {
   return formatBusinessDate(value, 'es-MX', { day: 'numeric', month: 'short', year: 'numeric' })
@@ -44,7 +50,7 @@ function InvoiceDetailModal({ id, onClose }: { id: string; onClose: () => void }
       <div role="dialog" aria-modal="true" aria-label="Detalle de factura" className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white shadow-2xl" onMouseDown={event => event.stopPropagation()}>
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-gray-100 bg-white px-6 py-4">
           <div>
-            <p className="text-xs font-medium uppercase tracking-wide text-content-secondary">Factura</p>
+            <p className="text-xs font-medium uppercase tracking-wide text-content-secondary">{invoice ? PURPOSE_LABELS[invoice.purpose] : 'Documento fiscal'}</p>
             <h2 className="font-semibold text-divoc-navy">{invoice?.folio ?? 'Cargando…'}</h2>
           </div>
           <button type="button" onClick={onClose} className="rounded-lg p-2 text-content-secondary hover:bg-gray-100 hover:text-gray-600" aria-label="Cerrar detalle">
@@ -81,6 +87,7 @@ function InvoiceDetailModal({ id, onClose }: { id: string; onClose: () => void }
               </span>
               {invoice.uuid && <span className="font-mono text-xs text-gray-500">UUID: {invoice.uuid}</span>}
               <span className="text-xs text-content-secondary">{invoice.currency}</span>
+              <span className="text-xs font-medium text-amber-700">{PURPOSE_LABELS[invoice.purpose]}</span>
               <div className="ml-auto flex gap-3">
                 {invoice.pdfUrl && <a href={invoice.pdfUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-divoc-navy underline underline-offset-2 hover:text-divoc-navy-2">PDF <ExternalLink className="h-3 w-3" /></a>}
                 {invoice.xmlUrl && <a href={invoice.xmlUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-divoc-navy underline underline-offset-2 hover:text-divoc-navy-2">XML <ExternalLink className="h-3 w-3" /></a>}
@@ -102,10 +109,16 @@ function InvoiceDetailModal({ id, onClose }: { id: string; onClose: () => void }
 
             <section className="rounded-xl border border-gray-100 p-4">
               <h3 className="mb-3 text-sm font-semibold text-divoc-navy">Pagos aplicados</h3>
-              {invoice.payments.length === 0 ? (
+              {invoice.payments.length === 0 && invoice.paymentApplications.length === 0 ? (
                 <p className="text-xs text-content-secondary">{Number(invoice.amountPaid) > 0 ? 'El pago fue aplicado al saldo; no existe un desglose de movimientos.' : 'No hay movimientos de pago desglosados.'}</p>
               ) : (
                 <div className="divide-y divide-gray-50">
+                  {invoice.paymentApplications.map(application => (
+                    <div key={application.id} className="flex justify-between gap-3 py-2 text-sm">
+                      <div><p>Anticipo aplicado · {date(application.payment.receivedAt)} · {PAYMENT_LABELS[application.payment.method] ?? application.payment.method}</p><p className="font-mono text-xs text-content-secondary">{application.payment.paymentRequest?.folio}</p></div>
+                      <strong>{mxn(Number(application.amount))}</strong>
+                    </div>
+                  ))}
                   {invoice.payments.map(payment => (
                     <div key={payment.id} className="flex justify-between gap-3 py-2 text-sm">
                       <div><p>{date(payment.receivedAt)} · {PAYMENT_LABELS[payment.method] ?? payment.method}</p>{payment.reference && <p className="font-mono text-xs text-content-secondary">{payment.reference}</p>}</div>
@@ -126,7 +139,7 @@ function InvoiceDetailModal({ id, onClose }: { id: string; onClose: () => void }
 
 export default function EstadoCuenta() {
   const connectionState = useClientConnectionState()
-  const [data, setData] = useState<{ client: ClientProfile; summary: StatementSummary; invoices: Invoice[]; unbilledNotes: UnbilledNote[] } | null>(null)
+  const [data, setData] = useState<{ client: ClientProfile; summary: StatementSummary; invoices: Invoice[]; unbilledNotes: UnbilledNote[]; paymentRequests: ClientPaymentRequest[] } | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -156,7 +169,7 @@ export default function EstadoCuenta() {
   )
   if (!data) return <p className="text-gray-500">No se encontró información de cuenta.</p>
 
-  const { summary, invoices, unbilledNotes } = data
+  const { summary, invoices, unbilledNotes, paymentRequests } = data
 
   return (
     <div className="space-y-6">
@@ -182,6 +195,31 @@ export default function EstadoCuenta() {
             <p className={`text-xl font-bold ${color}`}>{value}</p>
           </div>
         ))}
+      </div>
+
+      <div className="overflow-hidden rounded-2xl border border-amber-100 bg-white shadow-sm">
+        <div className="border-b border-amber-50 px-5 py-4">
+          <h2 className="text-sm font-semibold text-divoc-navy">Pagos anticipados</h2>
+          <p className="mt-1 text-xs text-content-secondary">Solicitudes comerciales y pagos recibidos; no sustituyen al CFDI.</p>
+        </div>
+        {paymentRequests.length === 0 ? (
+          <p className="py-8 text-center text-sm text-content-secondary">No hay solicitudes de anticipo activas.</p>
+        ) : (
+          <div className="divide-y divide-amber-50">
+            {paymentRequests.map(request => (
+              <div key={request.id} className="grid gap-3 px-5 py-4 text-sm md:grid-cols-[1fr_auto_auto_auto] md:items-center">
+                <div>
+                  <p className="font-mono text-xs text-amber-800">{request.folio}</p>
+                  <p className="font-medium text-divoc-navy">{request.reservation.folio} · {request.reservation.passengerName}</p>
+                  <p className="text-xs text-content-secondary">{request.percentage}% · vence {civilDate(request.dueAt)}</p>
+                </div>
+                <div><p className="text-[11px] text-content-secondary">Requerido</p><p className="font-semibold">{mxn(Number(request.requiredAmount))}</p></div>
+                <div><p className="text-[11px] text-content-secondary">Recibido</p><p className="font-semibold text-green-700">{mxn(request.paidAmount)}</p></div>
+                <div><p className="text-[11px] text-content-secondary">Saldo</p><p className="font-semibold text-amber-700">{mxn(request.balance)}</p></div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
@@ -235,7 +273,7 @@ export default function EstadoCuenta() {
                   const isOverdue = inv.daysOverdue > 0 && inv.status !== 'paid'
                   return (
                     <tr key={inv.id} tabIndex={0} onClick={() => setSelectedId(inv.id)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') setSelectedId(inv.id) }} className={`cursor-pointer hover:bg-gray-50 transition ${isOverdue ? 'bg-red-50/30' : ''}`}>
-                      <td className="px-5 py-3.5 font-mono text-xs text-gray-600">{inv.folio ?? '—'}</td>
+                      <td className="px-5 py-3.5"><p className="font-mono text-xs text-gray-600">{inv.folio ?? '—'}</p><p className="text-[11px] text-content-secondary">{PURPOSE_LABELS[inv.purpose]}</p></td>
                       <td className="px-5 py-3.5 text-gray-600 whitespace-nowrap">
                         {date(inv.issuedAt)}
                       </td>

@@ -21,6 +21,11 @@ import {
 import { confirmItineraryDesign, createItinerary, generateItineraryFolio } from './itineraries.service'
 import { createFinancialCloseRecords, getFinancialCloseSnapshot } from './financial-close.service'
 import { resolveTipSelection } from './financial-calculation'
+import {
+  assertAdvanceTermsCanChange,
+  syncPaymentRequestForReservation,
+} from './advance-payments.service'
+import { isPrepaidPaymentType } from '@divoc/shared-types'
 
 async function resolveFinancialTerms(clientId: string | null | undefined) {
   if (!clientId) {
@@ -301,6 +306,9 @@ const reservationDetailSelect = {
   authorizedPaymentMethod: true,
   authorizedAt: true,
   authorizedBy: { select: { id: true, name: true } },
+  advanceOverrideAt: true,
+  advanceOverrideReason: true,
+  advanceOverrideBy: { select: { id: true, name: true } },
   vatRateSnapshot: true,
   contractTypeSnapshot: true,
   tipAllowedSnapshot: true,
@@ -463,6 +471,9 @@ export async function createReservation(
   if (!reservation) throw new Error('Failed to create reservation')
 
   await writeAuditLog('CREATE', reservation.id, createdById, ip)
+  if (reservation.paymentType === 'prepaid_50' || reservation.paymentType === 'prepaid_100') {
+    await syncPaymentRequestForReservation(reservation.id, createdById, ip, false)
+  }
 
   emitToOps('reservation:created', {
     id: reservation.id,
@@ -833,6 +844,9 @@ export async function createReservationsBulk(
         status: reservation.status,
       })
     }
+    if (!payload.designContext && isPrepaidPaymentType(reservation.paymentType)) {
+      await syncPaymentRequestForReservation(reservation.id, createdById, ip, false)
+    }
   }
   emitDashboardUpdate(payload.designContext ? 'reservation-request:designed' : 'reservation:created')
   try { await evaluateCreditForReservations(created.map(reservation => reservation.id)) } catch {
@@ -919,6 +933,7 @@ export async function updateReservation(
   userId: string,
   ip: string | null,
 ) {
+  await assertAdvanceTermsCanChange(id, data.paymentType, data.budgetAmount, data.clientId)
   const refreshedFinancialTerms = data.clientId !== undefined
     ? await resolveFinancialTerms(data.clientId)
     : null
@@ -937,6 +952,7 @@ export async function updateReservation(
       pickup: true,
       dropoff: true,
       budgetAmount: true,
+      paymentType: true,
       clientId: true,
       itineraryId: true,
       itinerary: { select: { _count: { select: { reservations: true } } } },
@@ -1017,6 +1033,11 @@ export async function updateReservation(
           scheduledEndAt: data.scheduledEndAt ? new Date(data.scheduledEndAt) : null,
         }),
         ...(data.isMultiDay !== undefined && { isMultiDay: data.isMultiDay }),
+        ...((data.paymentType !== undefined || data.budgetAmount !== undefined || data.scheduledAt !== undefined) && {
+          advanceOverrideAt: null,
+          advanceOverrideById: null,
+          advanceOverrideReason: null,
+        }),
       },
       select: reservationDetailSelect,
     })
@@ -1063,6 +1084,9 @@ export async function updateReservation(
   })
 
   await writeAuditLog('UPDATE', id, userId, ip, { fields: Object.keys(data) } satisfies Prisma.InputJsonObject)
+  if (isPrepaidPaymentType(existing.paymentType) || isPrepaidPaymentType(updated.paymentType)) {
+    await syncPaymentRequestForReservation(id, userId, ip, false)
+  }
 
   emitToOps('reservation:updated', {
     id: updated.id,
@@ -1507,7 +1531,7 @@ export async function completeReservation(
   // $0 in the UI, editable), not the collection mechanics.
   const paidAt = existing.paymentType === 'direct' ? now : null
   const zeroCourtesy = existing.paymentType === 'courtesy' && fare.equals(0) && tipSelection.tip.equals(0)
-  const scheduledCollectionAt = existing.paymentType === 'direct' || zeroCourtesy
+  const scheduledCollectionAt = existing.paymentType === 'direct' || zeroCourtesy || isPrepaidPaymentType(existing.paymentType)
     ? null
     : new Date(now.getTime() + (existing.client?.creditDays ?? 0) * 86_400_000)
 

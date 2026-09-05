@@ -43,7 +43,8 @@ client communication channels.
 2. Sees dashboard: today's trips, revenue, active drivers.
 3. Processes pending reservations (confirm → assign driver + vehicle → track).
 4. Tracks the granular operational journey and its immutable event timeline.
-5. Registers payment after operational completion (cash / Zettle / transfer); Jonathan reconciles at end of day.
+5. Registers direct payment after completion or records a 50%/100% prepayment before the trip;
+   Jonathan reconciles every receipt against the final service and invoice.
 6. Manages corporate client accounts: invoices, credit, aging.
 
 ### Driver Journey (drivoc.com)
@@ -95,7 +96,11 @@ client communication channels.
 - CRUD with RFC validation (Mexican format).
 - Configurable credit terms per client (credit_days, credit_limit).
 - Account statement with aging.
-- Payment recording: separate fare from tip (Jonathan's workflow).
+- Payment schemes: CxC, direct collection, courtesy, 50% prepayment and 100% prepayment.
+- Prepayment requests are commercial, not fiscal; each receipt remains immutable and is applied
+  to final passenger charges without being counted twice as revenue or CxC.
+- Fiscal treatment is explicit: partial payment for a determined operation, or tax advance when
+  the operation is not yet determined. DIVOC references the external Advans/PAC document.
 
 ### Dashboard (live, Janeth's primary view)
 - Today's revenue, trips count, fleet occupancy.

@@ -91,6 +91,8 @@ enum ReservationEventType {
   waiting_time_registered
   driver_trip_confirmed
   authorized_amount_set
+  advance_payment_recorded
+  advance_requirement_overridden
   segment_merged
   service_merged
   merge_reversed
@@ -202,6 +204,34 @@ enum PaymentType {
   cxc // Cuenta por cobrar — se calendariza el cobro según días de crédito del cliente
   direct // Cobro directo — se liquida al finalizar el viaje
   courtesy // Cortesía — misma mecánica que cxc, tarifa de cierre pre-llenada en $0
+  prepaid_50 // Pago anticipado — requiere 50% del presupuesto antes de iniciar
+  prepaid_100 // Pago anticipado — requiere 100% del presupuesto antes de iniciar
+}
+
+enum PaymentRequestStatus {
+  pending
+  partially_paid
+  paid
+  cancelled
+}
+
+enum FiscalTreatment {
+  partial_payment
+  tax_advance
+}
+
+enum PaymentKind {
+  invoice
+  direct
+  advance
+  refund
+}
+
+enum FiscalDocumentPurpose {
+  standard
+  advance
+  final
+  payment_receipt
 }
 
 enum VatRate {
@@ -415,6 +445,10 @@ model User {
   authorizedReservations     Reservation[]        @relation("AuthorizedBy")
   createdItineraries         Itinerary[]          @relation("ItineraryCreatedBy")
   recordedPayments           Payment[]            @relation("RecordedBy")
+  createdPaymentRequests     PaymentRequest[]     @relation("PaymentRequestCreatedBy")
+  cancelledPaymentRequests   PaymentRequest[]     @relation("PaymentRequestCancelledBy")
+  advanceOverrideReservations Reservation[]       @relation("AdvanceOverrideBy")
+  createdPaymentApplications PaymentApplication[] @relation("PaymentApplicationCreatedBy")
   recordedExpenses           VehicleExpense[]     @relation("VehicleExpenseRecordedBy")
   recordedAccountingEntries  AccountingEntry[]    @relation("AccountingEntryRecordedBy")
   sentInvoiceReminders       InvoiceReminder[]    @relation("InvoiceReminderSentBy")
@@ -515,6 +549,7 @@ model Client {
   itineraries           Itinerary[]
   notifications         Notification[]
   reservationRequests   ReservationRequest[]
+  paymentRequests       PaymentRequest[]
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -957,6 +992,11 @@ model Reservation {
   authorizedById          String?        @map("authorized_by_id") @db.Uuid
   authorizedBy            User?          @relation("AuthorizedBy", fields: [authorizedById], references: [id], onDelete: SetNull)
 
+  advanceOverrideAt     DateTime? @map("advance_override_at")
+  advanceOverrideReason String?   @map("advance_override_reason")
+  advanceOverrideById   String?   @map("advance_override_by_id") @db.Uuid
+  advanceOverrideBy     User?     @relation("AdvanceOverrideBy", fields: [advanceOverrideById], references: [id], onDelete: SetNull)
+
   passengerToken          String?   @unique @map("passenger_token")
   passengerTokenExpiresAt DateTime? @map("passenger_token_expires_at")
 
@@ -979,6 +1019,7 @@ model Reservation {
   mergeSources         ReservationMerge[]         @relation("ReservationMergeSource")
   tripLocationPoints   TripLocationPoint[]
   emailDelivery        ReservationEmailDelivery?
+  paymentRequests      PaymentRequest[]
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -1000,6 +1041,7 @@ model Reservation {
   @@index([requestDraft, archivedAt])
   @@index([sourceRequestId])
   @@index([supersededByRequestId])
+  @@index([advanceOverrideById])
   @@map("reservations")
 }
 
@@ -1665,6 +1707,7 @@ model PassengerCharge {
   activeInvoice   Invoice?          @relation(fields: [activeInvoiceId], references: [id], onDelete: SetNull)
   noteLines       ServiceNoteLine[]
   invoiceLines    InvoiceLine[]
+  paymentApplications PaymentApplication[]
   createdById     String?           @map("created_by_id") @db.Uuid
   createdBy       User?             @relation("PassengerChargeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   createdAt       DateTime          @default(now()) @map("created_at")
@@ -1723,6 +1766,7 @@ model ServiceQuote {
 
   lines      ServiceQuoteLine[]
   deliveries QuoteDelivery[]
+  paymentRequests PaymentRequest[]
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -1837,6 +1881,7 @@ model Invoice {
   uuid  String? @unique
 
   documentType           InvoiceDocumentType @default(invoice) @map("document_type")
+  purpose                FiscalDocumentPurpose @default(standard)
   billingScope            BillingScope        @default(passenger) @map("billing_scope")
   // Responsible account. Existing client_id is retained for a zero-loss migration.
   clientId               String?             @map("client_id") @db.Uuid
@@ -1854,6 +1899,8 @@ model Invoice {
   relatedInvoiceId       String?             @map("related_invoice_id") @db.Uuid
   relatedInvoice         Invoice?            @relation("InvoiceCreditReference", fields: [relatedInvoiceId], references: [id], onDelete: Restrict)
   creditNotes            Invoice[]           @relation("InvoiceCreditReference")
+  paymentRequestId       String?             @map("payment_request_id") @db.Uuid
+  paymentRequest         PaymentRequest?     @relation(fields: [paymentRequestId], references: [id], onDelete: SetNull)
 
   amount     Decimal @db.Decimal(12, 2)
   amountPaid Decimal @default(0) @map("amount_paid") @db.Decimal(12, 2)
@@ -1876,6 +1923,7 @@ model Invoice {
   reminders        InvoiceReminder[]
   lines            InvoiceLine[]
   passengerCharges PassengerCharge[]
+  paymentApplications PaymentApplication[]
 
   notes String?
 
@@ -1890,7 +1938,47 @@ model Invoice {
   @@index([recipientClientId])
   @@index([recipientPassengerId])
   @@index([subjectKey])
+  @@index([paymentRequestId])
   @@map("invoices")
+}
+
+// Commercial, non-fiscal request for a payment required before a trip starts.
+// The monetary basis is snapshotted so later quote edits never rewrite history.
+model PaymentRequest {
+  id            String               @id @default(uuid()) @db.Uuid
+  folio         String               @unique
+  reservationId String               @map("reservation_id") @db.Uuid
+  reservation   Reservation          @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  clientId      String?              @map("client_id") @db.Uuid
+  client        Client?              @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  quoteId       String?              @map("quote_id") @db.Uuid
+  quote         ServiceQuote?        @relation(fields: [quoteId], references: [id], onDelete: SetNull)
+  version       Int
+  percentage    Int
+  baseAmount    Decimal              @map("base_amount") @db.Decimal(12, 2)
+  requiredAmount Decimal             @map("required_amount") @db.Decimal(12, 2)
+  currency      String               @default("MXN")
+  dueAt         DateTime             @map("due_at")
+  fiscalTreatment FiscalTreatment    @default(partial_payment) @map("fiscal_treatment")
+  status        PaymentRequestStatus @default(pending)
+  createdById   String?              @map("created_by_id") @db.Uuid
+  createdBy     User?                @relation("PaymentRequestCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  cancelledAt   DateTime?            @map("cancelled_at")
+  cancelledById String?              @map("cancelled_by_id") @db.Uuid
+  cancelledBy   User?                @relation("PaymentRequestCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
+  cancellationReason String?         @map("cancellation_reason")
+
+  payments       Payment[]
+  fiscalDocuments Invoice[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([reservationId, version])
+  @@index([reservationId, status])
+  @@index([clientId, status])
+  @@index([dueAt])
+  @@map("payment_requests")
 }
 
 model InvoiceLine {
@@ -1956,6 +2044,10 @@ model Payment {
   serviceId String?  @unique @map("service_id") @db.Uuid
   service   Service? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
 
+  paymentRequestId String?         @map("payment_request_id") @db.Uuid
+  paymentRequest   PaymentRequest? @relation(fields: [paymentRequestId], references: [id], onDelete: SetNull)
+  kind             PaymentKind     @default(invoice)
+
   amount    Decimal       @db.Decimal(12, 2)
   method    PaymentMethod
   reference String?
@@ -1965,6 +2057,8 @@ model Payment {
   recordedById String?  @map("recorded_by_id") @db.Uuid
   recordedBy   User?    @relation("RecordedBy", fields: [recordedById], references: [id], onDelete: SetNull)
 
+  applications PaymentApplication[]
+
   notes String?
 
   createdAt DateTime @default(now()) @map("created_at")
@@ -1972,9 +2066,33 @@ model Payment {
 
   @@index([invoiceId])
   @@unique([invoiceId, idempotencyKey])
+  @@unique([paymentRequestId, idempotencyKey])
+  @@index([paymentRequestId])
+  @@index([kind])
   @@index([receivedAt])
   @@index([method])
   @@map("payments")
+}
+
+// Immutable application ledger. Advance receipts attach to passenger charges at
+// financial close and later inherit the fiscal invoice that claims those charges.
+model PaymentApplication {
+  id                String           @id @default(uuid()) @db.Uuid
+  paymentId         String           @map("payment_id") @db.Uuid
+  payment           Payment          @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  passengerChargeId String?          @map("passenger_charge_id") @db.Uuid
+  passengerCharge   PassengerCharge? @relation(fields: [passengerChargeId], references: [id], onDelete: Restrict)
+  invoiceId         String?          @map("invoice_id") @db.Uuid
+  invoice           Invoice?         @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  amount            Decimal          @db.Decimal(12, 2)
+  createdById       String?          @map("created_by_id") @db.Uuid
+  createdBy         User?            @relation("PaymentApplicationCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt         DateTime         @default(now()) @map("created_at")
+
+  @@index([paymentId])
+  @@index([passengerChargeId])
+  @@index([invoiceId])
+  @@map("payment_applications")
 }
 
 // ============================================================

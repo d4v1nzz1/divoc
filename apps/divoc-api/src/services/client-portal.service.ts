@@ -452,7 +452,7 @@ export async function getMyStatement(userId: string) {
 
   const now = new Date()
 
-  const [client, invoices, reservationCount, unbilledNotes] = await Promise.all([
+  const [client, invoices, reservationCount, unbilledNotes, paymentRequests] = await Promise.all([
     prisma.client.findUnique({
       where: { id: clientId },
       select: {
@@ -469,6 +469,7 @@ export async function getMyStatement(userId: string) {
       where: { clientId, status: { in: ['emitted', 'paid', 'overdue'] } },
       select: {
         id: true,
+        purpose: true,
         folio: true,
         amount: true,
         amountPaid: true,
@@ -504,6 +505,30 @@ export async function getMyStatement(userId: string) {
       },
       orderBy: { issuedAt: 'desc' },
     }),
+    prisma.paymentRequest.findMany({
+      where: { clientId, status: { in: ['pending', 'partially_paid', 'paid'] } },
+      select: {
+        id: true,
+        folio: true,
+        percentage: true,
+        requiredAmount: true,
+        dueAt: true,
+        fiscalTreatment: true,
+        status: true,
+        reservation: { select: { id: true, folio: true, passengerName: true, scheduledAt: true } },
+        payments: {
+          where: { kind: 'advance' },
+          select: { id: true, amount: true, method: true, reference: true, receivedAt: true },
+          orderBy: { receivedAt: 'desc' },
+        },
+        fiscalDocuments: {
+          where: { purpose: { in: ['advance', 'payment_receipt'] } },
+          select: { id: true, purpose: true, folio: true, uuid: true, pdfUrl: true, xmlUrl: true },
+          orderBy: { issuedAt: 'desc' },
+        },
+      },
+      orderBy: { dueAt: 'desc' },
+    }),
   ])
 
   if (!client) return null
@@ -515,11 +540,12 @@ export async function getMyStatement(userId: string) {
       : note.total,
   })).filter(note => Math.abs(Number(note.total)) >= 0.005)
 
-  const totalInvoiced = invoices.reduce((s, i) => s + Number(i.amount), 0)
-  const totalPaid = invoices.reduce((s, i) => s + Number(i.amountPaid), 0)
+  const accountInvoices = invoices.filter(invoice => invoice.purpose === 'standard' || invoice.purpose === 'final')
+  const totalInvoiced = accountInvoices.reduce((s, i) => s + Number(i.amount), 0)
+  const totalPaid = accountInvoices.reduce((s, i) => s + Number(i.amountPaid), 0)
   const balance = totalInvoiced - totalPaid
 
-  const overdueInvoices = invoices.filter(
+  const overdueInvoices = accountInvoices.filter(
     i => i.status === 'overdue' || (i.status === 'emitted' && i.dueAt != null && new Date(i.dueAt) < now),
   )
   const overdueBalance = overdueInvoices.reduce(
@@ -546,6 +572,14 @@ export async function getMyStatement(userId: string) {
     },
     invoices: invoicesWithAging,
     unbilledNotes: pendingNotes,
+    paymentRequests: paymentRequests.map(request => {
+      const paidAmount = request.payments.reduce((sum, payment) => sum + Number(payment.amount), 0)
+      return {
+        ...request,
+        paidAmount,
+        balance: Math.max(0, Number(request.requiredAmount) - paidAmount),
+      }
+    }),
   }
 }
 
@@ -562,6 +596,7 @@ export async function getMyInvoice(userId: string, invoiceId: string) {
     select: {
       id: true,
       documentType: true,
+      purpose: true,
       folio: true,
       uuid: true,
       amount: true,
@@ -624,6 +659,15 @@ export async function getMyInvoice(userId: string, invoiceId: string) {
           notes: true,
         },
         orderBy: { receivedAt: 'desc' },
+      },
+      paymentApplications: {
+        where: { payment: { kind: 'advance' } },
+        select: {
+          id: true,
+          amount: true,
+          payment: { select: { method: true, reference: true, receivedAt: true, paymentRequest: { select: { folio: true } } } },
+        },
+        orderBy: { createdAt: 'desc' },
       },
     },
   })

@@ -20,6 +20,7 @@ import {
   type QuoteDocumentV1,
 } from './quote-document-renderer'
 import { convertApprovedRequestToReservations } from './reservations.service'
+import { syncPaymentRequestForReservation } from './advance-payments.service'
 import {
   microsoftGraphEmailConfigured,
   reservationsTeamEmail,
@@ -958,6 +959,7 @@ async function acceptPublishedQuote(command: AcceptanceCommand): Promise<Service
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
 
   for (const reservation of result.convertedReservations) {
+    await syncPaymentRequestForReservation(reservation.id, command.actorUserId, command.ip, false)
     emitToOps('reservation:created', { ...reservation, status: 'confirmed', source: 'request_conversion' })
   }
   emitToOps('notification:created', result.notification)

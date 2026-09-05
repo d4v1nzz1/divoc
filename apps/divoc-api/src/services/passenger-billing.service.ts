@@ -88,8 +88,9 @@ export async function createInitialPassengerAllocations(
         passengerName: reservation.passengerName,
       }]
   const split = splitFinancials(service, subjects.map(() => 1))
+  const charges: Array<{ id: string; total: Prisma.Decimal }> = []
   for (const [index, subject] of subjects.entries()) {
-    await tx.passengerServiceAllocation.create({
+    const allocation = await tx.passengerServiceAllocation.create({
       data: {
         serviceId: service.id,
         ...subject,
@@ -101,8 +102,13 @@ export async function createInitialPassengerAllocations(
           },
         },
       },
+      select: { charges: { select: { id: true, total: true } } },
     })
+    // Keep financial close resilient if a transaction adapter omits an empty
+    // nested selection.
+    charges.push(...(allocation.charges ?? []))
   }
+  return charges
 }
 
 const allocationSelect = {

@@ -13,7 +13,7 @@ export async function calculateCreditExposure(clientId: string): Promise<CreditE
   const zero = new Prisma.Decimal(0)
   const [invoices, unbilledCharges, legacyUnbilledServices, openReservations] = await Promise.all([
     prisma.invoice.findMany({
-      where: { clientId, status: { in: ['draft', 'emitted', 'overdue'] } },
+      where: { clientId, purpose: { in: ['standard', 'final'] }, status: { in: ['draft', 'emitted', 'overdue'] } },
       select: { amount: true, amountPaid: true },
     }),
     prisma.passengerCharge.findMany({

@@ -401,8 +401,8 @@ que sí es responsabilidad del sistema hoy: CRUD de facturas y bitácora de cobr
   mutar la base — no hay cron en el stack, así que "vencida" se calcula al vuelo en
   vez de transicionar el estado automáticamente; ops puede fijar el estado real con
   "Marcar vencida"
-- [x] Marcar como pagada liquida el monto completo si no había pagos parciales
-  registrados (`amountPaid = amount`) — no hay libro de pagos parciales en este MVP
+- [x] El libro de pagos parciales e idempotentes quedó incorporado posteriormente;
+  `amountPaid` se deriva de recibos y aplicaciones, y el estado `paid` se asigna al liquidar.
 - [x] Frontend: reemplazado el placeholder `Facturacion.tsx` — lista con filtro por
   estado y aviso de vencidas, flujo "nueva factura" (selección de cliente → servicios
   pendientes con checkboxes → folio/UUID/fechas/PDF/XML manuales), detalle con
@@ -1004,3 +1004,29 @@ Next session starts here: Dashboard KPI endpoint, then Socket.io setup.
 
 Pending from client (Janeth): brand palette, seed data, domain confirmation.
 Not blocking development, blocking demo/delivery.
+## Pago anticipado 50% / 100% — 2026-09-05
+
+- [x] Contrato de dominio aprobado: `prepaid_50` y `prepaid_100` son esquemas
+  comerciales que exigen pago previo al servicio; no determinan por sí solos si
+  fiscalmente corresponde parcialidad o anticipo.
+- [x] Modelo aditivo definido: `PaymentRequest` separa la solicitud comercial del
+  CFDI, `Payment` conserva el ingreso recibido y `PaymentApplication` aplica el
+  dinero sin reescribir movimientos históricos.
+- [x] Migraciones `20260905120000_add_prepaid_payment_schemes` y
+  `20260905123000_harden_prepaid_payment_schemes`, más contratos compartidos;
+  registros `cxc`, `direct` y `courtesy` permanecen sin cambios.
+- [x] API Ops: consulta/generación de solicitud, actualización de tratamiento fiscal,
+  recibos idempotentes, referencias CFDI externas y excepción operativa auditada.
+- [x] Regla operativa: el chofer no puede iniciar un tramo anticipado sin cubrir el
+  monto requerido; Ops puede autorizar una excepción con motivo antes del inicio.
+- [x] Cierre financiero: el anticipo se reparte por centavos sobre cargos de pasajero,
+  se aplica a la factura final y deja saldo inmediato o crédito no aplicado sin
+  reescribir el recibo original.
+- [x] Contabilidad y CxC: caja usa el ledger `Payment`; CFDI auxiliares de anticipo y
+  complementos no duplican saldos, exposición de crédito ni aging operativo.
+- [x] Interfaces: selectores de 50%/100%, tarjeta de anticipo en Reservaciones,
+  KPIs del Centro de Control, propósito fiscal y pagos aplicados en Facturación,
+  y visibilidad de solicitudes/documentos en MiDIVOC.
+- [x] Migraciones aplicadas en desarrollo; Prisma Client regenerado. Validación:
+  `pnpm typecheck`, `pnpm test` y `pnpm build` limpios; API
+  `473 passed / 3 skipped`. El repo no define scripts de lint por paquete.

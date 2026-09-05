@@ -182,6 +182,9 @@ export interface ReservationDetail extends ReservationSummary {
   authorizedPaymentMethod: DirectPaymentMethod | null
   authorizedAt: string | null
   authorizedBy: { id: string; name: string } | null
+  advanceOverrideAt: string | null
+  advanceOverrideReason: string | null
+  advanceOverrideBy: { id: string; name: string } | null
   vatRateSnapshot: VatRate
   contractTypeSnapshot: ClientContractType
   tipAllowedSnapshot: boolean
@@ -587,7 +590,7 @@ export interface TodayTripRow {
   driver: { id: string; name: string } | null
   vehicle: { id: string; plate: string; brand: string; model: string } | null
   fare: string | null
-  payment: 'CXC' | 'PAGO DIRECTO' | 'COBRAR' | 'CORTESÍA'
+  payment: 'CXC' | 'PAGO DIRECTO' | 'COBRAR' | 'CORTESÍA' | 'ANTICIPO CUBIERTO' | 'ANTICIPO PENDIENTE'
   comments: string | null
 }
 
@@ -616,6 +619,8 @@ export interface TodaySummary {
     directPaymentCount: number
     cxcCount: number
     courtesyCount: number
+    prepaid50Count: number
+    prepaid100Count: number
     completed: number
     active: number
     unitsInService: number
@@ -627,6 +632,8 @@ export interface TodaySummary {
     directPaymentRevenue: string
     cxcRevenue: string
     courtesyRevenue: string
+    prepaid50Revenue: string
+    prepaid100Revenue: string
     pendingCollectionCount: number
     avgPerTrip: string
     avgPerPassenger: string
@@ -737,6 +744,7 @@ export interface InvoiceNoteLine {
 export interface InvoiceSummary {
   id: string
   documentType: 'invoice' | 'credit_note'
+  purpose: 'standard' | 'advance' | 'final' | 'payment_receipt'
   billingScope: BillingScope
   folio: string | null
   uuid: string | null
@@ -812,6 +820,21 @@ export interface InvoiceDetail extends InvoiceSummary {
   serviceNotes: { id: string; folio: string; total: string; status: string; itinerary: { folio: string } }[]
   reminders: InvoiceReminder[]
   payments: InvoicePayment[]
+  paymentApplications: Array<{
+    id: string
+    amount: string
+    createdAt: string
+    payment: {
+      id: string
+      kind: 'invoice' | 'direct' | 'advance' | 'refund'
+      amount: string
+      method: string
+      reference: string | null
+      receivedAt: string
+      notes: string | null
+      paymentRequest: { id: string; folio: string; fiscalTreatment: 'partial_payment' | 'tax_advance' } | null
+    }
+  }>
 }
 
 // Audit logs

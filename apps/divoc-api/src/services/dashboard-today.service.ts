@@ -30,6 +30,7 @@ interface TripRow {
   driver: { id: string; name: string } | null
   vehicle: { id: string; plate: string; brand: string; model: string; capacity: number } | null
   service: { total: Prisma.Decimal; paidAt: Date | null } | null
+  paymentRequests: Array<{ status: string }>
 }
 
 function computeFare(row: TripRow, tariffIndex: Map<string, Prisma.Decimal>): Prisma.Decimal | null {
@@ -51,6 +52,9 @@ function computeFare(row: TripRow, tariffIndex: Map<string, Prisma.Decimal>): Pr
 
 function paymentLabel(row: TripRow): string {
   if (row.paymentType === 'direct') return row.service?.paidAt ? 'PAGO DIRECTO' : 'COBRAR'
+  if (row.paymentType === 'prepaid_50' || row.paymentType === 'prepaid_100') {
+    return row.paymentRequests[0]?.status === 'paid' ? 'ANTICIPO CUBIERTO' : 'ANTICIPO PENDIENTE'
+  }
   if (row.paymentType === 'courtesy') return 'CORTESÍA'
   return 'CXC'
 }
@@ -108,6 +112,12 @@ const TRIP_SELECT = {
   driver: { select: { id: true, name: true } },
   vehicle: { select: { id: true, plate: true, brand: true, model: true, capacity: true } },
   service: { select: { total: true, paidAt: true } },
+  paymentRequests: {
+    where: { status: { in: ['pending', 'partially_paid', 'paid'] as Array<'pending' | 'partially_paid' | 'paid'> } },
+    orderBy: { version: 'desc' },
+    take: 1,
+    select: { status: true },
+  },
 } as const
 
 export async function getTodaySummary() {
@@ -136,18 +146,18 @@ export async function getTodaySummary() {
     prisma.vehicle.count({ where: { status: 'incident' } }),
     prisma.vehicle.count({ where: { status: 'in_service' } }),
     prisma.invoice.findMany({
-      where: { documentType: 'invoice', status: { in: ['emitted', 'overdue'] } },
+      where: { documentType: 'invoice', purpose: { in: ['standard', 'final'] }, status: { in: ['emitted', 'overdue'] } },
       select: { id: true, amount: true, amountPaid: true, dueAt: true, status: true, client: { select: { id: true, name: true, commercialName: true } } },
       orderBy: { dueAt: 'asc' },
       take: 20,
     }),
     // Uncapped, minimal — feeds the Alertas amounts (the table above is capped at 20).
     prisma.invoice.findMany({
-      where: { documentType: 'invoice', status: 'emitted', dueAt: { gte: now } },
+      where: { documentType: 'invoice', purpose: { in: ['standard', 'final'] }, status: 'emitted', dueAt: { gte: now } },
       select: { amount: true, amountPaid: true },
     }),
     prisma.invoice.findMany({
-      where: { documentType: 'invoice', OR: [{ status: 'overdue' }, { status: 'emitted', dueAt: { lt: now } }] },
+      where: { documentType: 'invoice', purpose: { in: ['standard', 'final'] }, OR: [{ status: 'overdue' }, { status: 'emitted', dueAt: { lt: now } }] },
       select: { amount: true, amountPaid: true },
     }),
     prisma.operationalNote.findMany({
@@ -203,12 +213,16 @@ export async function getTodaySummary() {
   const directPaymentTrips = trips.filter(t => t.paymentType === 'direct')
   const cxcTrips = trips.filter(t => t.paymentType === 'cxc')
   const courtesyTrips = trips.filter(t => t.paymentType === 'courtesy')
+  const prepaid50Trips = trips.filter(t => t.paymentType === 'prepaid_50')
+  const prepaid100Trips = trips.filter(t => t.paymentType === 'prepaid_100')
   const revenueByPaymentType = (type: string) => rowsWithFare
     .filter(r => r.trip.paymentType === type)
     .reduce((sum, r) => sum.add(r.fare ?? zero), zero)
   const directPaymentRevenue = revenueByPaymentType('direct')
   const cxcRevenue = revenueByPaymentType('cxc')
   const courtesyRevenue = revenueByPaymentType('courtesy')
+  const prepaid50Revenue = revenueByPaymentType('prepaid_50')
+  const prepaid100Revenue = revenueByPaymentType('prepaid_100')
   const pendingCollection = directPaymentTrips.filter(t => !t.service?.paidAt).length
   const completed = trips.filter(t => t.status === 'completed')
   const active = trips.filter(t =>
@@ -319,6 +333,8 @@ export async function getTodaySummary() {
       directPaymentCount: directPaymentTrips.length,
       cxcCount: cxcTrips.length,
       courtesyCount: courtesyTrips.length,
+      prepaid50Count: prepaid50Trips.length,
+      prepaid100Count: prepaid100Trips.length,
       completed: completed.length,
       active: active.length,
       unitsInService: inServiceCount,
@@ -330,6 +346,8 @@ export async function getTodaySummary() {
       directPaymentRevenue: directPaymentRevenue.toFixed(2),
       cxcRevenue: cxcRevenue.toFixed(2),
       courtesyRevenue: courtesyRevenue.toFixed(2),
+      prepaid50Revenue: prepaid50Revenue.toFixed(2),
+      prepaid100Revenue: prepaid100Revenue.toFixed(2),
       pendingCollectionCount: pendingCollection,
       avgPerTrip: trips.length > 0 ? totalRevenue.div(trips.length).toFixed(2) : '0.00',
       avgPerPassenger: totalPassengers > 0 ? totalRevenue.div(totalPassengers).toFixed(2) : '0.00',

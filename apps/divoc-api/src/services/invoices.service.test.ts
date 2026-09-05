@@ -9,6 +9,7 @@ vi.mock('@divoc/db', () => ({
     service: { findMany: vi.fn(), updateMany: vi.fn() },
     serviceNote: { findMany: vi.fn(), updateMany: vi.fn() },
     payment: { create: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn() },
+    paymentApplication: { create: vi.fn(), groupBy: vi.fn(), updateMany: vi.fn() },
     invoice: { findUnique: vi.fn(), findUniqueOrThrow: vi.fn(), create: vi.fn(), update: vi.fn() },
     invoiceLine: { findMany: vi.fn() },
     invoiceReminder: { create: vi.fn() },
@@ -58,6 +59,8 @@ describe('createInvoice', () => {
     vi.mocked(prisma.auditLog.create).mockResolvedValue({} as never)
     vi.mocked(prisma.serviceNote.findMany).mockResolvedValue([])
     vi.mocked(prisma.payment.updateMany).mockResolvedValue({ count: 0 })
+    vi.mocked(prisma.paymentApplication.groupBy).mockResolvedValue([])
+    vi.mocked(prisma.paymentApplication.updateMany).mockResolvedValue({ count: 0 })
     vi.mocked(prisma.passengerCharge.updateMany).mockResolvedValue({ count: 1 } as never)
   })
 
@@ -338,6 +341,7 @@ describe('recordInvoicePayment', () => {
     vi.mocked(prisma.$transaction).mockImplementation(async cb => (cb as never as (tx: unknown) => unknown)(prisma))
     vi.mocked(prisma.payment.create).mockResolvedValue({ id: 'payment-1' } as never)
     vi.mocked(prisma.payment.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.paymentApplication.create).mockResolvedValue({ id: 'application-1' } as never)
     vi.mocked(prisma.auditLog.create).mockResolvedValue({} as never)
     vi.mocked(prisma.invoiceLine.findMany).mockResolvedValue([] as never)
     vi.mocked(prisma.service.updateMany).mockResolvedValue({ count: 0 } as never)

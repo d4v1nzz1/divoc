@@ -29,6 +29,7 @@ async function writeAuditLog(
 const invoiceSummarySelect = {
   id: true,
   documentType: true,
+  purpose: true,
   billingScope: true,
   folio: true,
   uuid: true,
@@ -123,6 +124,26 @@ const invoiceDetailSelect = {
       notes: true,
     },
     orderBy: { receivedAt: 'desc' },
+  },
+  paymentApplications: {
+    select: {
+      id: true,
+      amount: true,
+      createdAt: true,
+      payment: {
+        select: {
+          id: true,
+          kind: true,
+          amount: true,
+          method: true,
+          reference: true,
+          receivedAt: true,
+          notes: true,
+          paymentRequest: { select: { id: true, folio: true, fiscalTreatment: true } },
+        },
+      },
+    },
+    orderBy: { createdAt: 'desc' },
   },
 } as const
 
@@ -364,14 +385,30 @@ async function createGranularInvoice(data: CreateInvoicePayload, userId: string,
       throw Object.assign(new Error('La factura relacionada no es válida para este pasajero'), { statusCode: 422 })
     }
   }
+  const chargeIds = entries.map(row => row.charge.id)
+  const advanceApplications = documentType === 'invoice'
+    ? await prisma.paymentApplication.groupBy({
+        by: ['passengerChargeId'],
+        where: { passengerChargeId: { in: chargeIds }, payment: { kind: 'advance' } },
+        _sum: { amount: true },
+      })
+    : []
+  const advanceByCharge = new Map(
+    advanceApplications.map(row => [row.passengerChargeId, row._sum.amount ?? new Prisma.Decimal(0)]),
+  )
   const amountPaid = documentType === 'invoice'
-    ? entries.reduce((sum, row) => row.allocation.service.paidAt ? sum.add(row.charge.total) : sum, new Prisma.Decimal(0))
+    ? entries.reduce((sum, row) => {
+        const applied = advanceByCharge.get(row.charge.id)
+        if (applied?.greaterThan(0)) return sum.add(applied.greaterThan(row.charge.total) ? row.charge.total : applied)
+        return row.allocation.service.paidAt ? sum.add(row.charge.total) : sum
+      }, new Prisma.Decimal(0))
     : new Prisma.Decimal(0)
   const fullyPaid = amountPaid.equals(amount)
   const invoice = await prisma.$transaction(async tx => {
     const created = await tx.invoice.create({
       data: {
         documentType,
+        purpose: documentType === 'invoice' && advanceApplications.length > 0 ? 'final' : 'standard',
         billingScope,
         clientId: responsibleClientId,
         responsiblePassengerId,
@@ -429,6 +466,12 @@ async function createGranularInvoice(data: CreateInvoicePayload, userId: string,
       data: { activeInvoiceId: created.id },
     })
     if (claimed.count !== entries.length) throw Object.assign(new Error('Otro usuario facturó uno de los cargos; actualiza la vista'), { statusCode: 409 })
+    if (advanceApplications.length > 0) {
+      await tx.paymentApplication.updateMany({
+        where: { passengerChargeId: { in: chargeIds }, invoiceId: null, payment: { kind: 'advance' } },
+        data: { invoiceId: created.id },
+      })
+    }
     await tx.auditLog.create({
       data: {
         action: 'CREATE', resource: 'invoice', resourceId: created.id, userId, ip: ip ?? undefined,
@@ -654,6 +697,10 @@ export async function updateInvoice(
       await tx.service.updateMany({ where: { invoiceId: id }, data: { invoiceId: null } })
       await tx.serviceNote.updateMany({ where: { invoiceId: id }, data: { invoiceId: null } })
       await tx.passengerCharge.updateMany({ where: { activeInvoiceId: id }, data: { activeInvoiceId: null } })
+      await tx.paymentApplication.updateMany({
+        where: { invoiceId: id, payment: { kind: 'advance' } },
+        data: { invoiceId: null },
+      })
     }
     return updated
   })
@@ -719,9 +766,10 @@ export async function recordInvoicePayment(
       throw Object.assign(new Error(`El pago excede el saldo pendiente de ${balance.toFixed(2)}`), { statusCode: 422 })
     }
 
-    await tx.payment.create({
+    const payment = await tx.payment.create({
       data: {
         invoiceId,
+        kind: 'invoice',
         idempotencyKey: data.idempotencyKey,
         amount,
         method: data.method,
@@ -729,6 +777,14 @@ export async function recordInvoicePayment(
         receivedAt,
         recordedById: userId,
         notes: data.notes,
+      },
+    })
+    await tx.paymentApplication.create({
+      data: {
+        paymentId: payment.id,
+        invoiceId,
+        amount,
+        createdById: userId,
       },
     })
     const nextPaid = existing.amountPaid.add(amount)

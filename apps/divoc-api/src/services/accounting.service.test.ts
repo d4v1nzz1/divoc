@@ -11,6 +11,7 @@ vi.mock('@divoc/db', () => ({
       delete: vi.fn(),
     },
     service: { findMany: vi.fn(), findUnique: vi.fn() },
+    payment: { findMany: vi.fn() },
     vehicleExpense: { findMany: vi.fn() },
     fuelLog: { findMany: vi.fn() },
     patrimonialRecord: { findMany: vi.fn() },
@@ -190,8 +191,9 @@ describe('getBalanceSheet', () => {
   })
 
   it('derives an approximate cash position and marks fixed assets/liabilities as uncaptured', async () => {
+    vi.mocked(prisma.payment.findMany).mockResolvedValue([{ amount: 2000, kind: 'invoice' }] as never)
     vi.mocked(prisma.service.findMany)
-      .mockResolvedValueOnce([{ total: 2000 }] as never)
+      .mockResolvedValueOnce([] as never)
       .mockResolvedValueOnce([{ tip: 0 }] as never)
     vi.mocked(prisma.tipSettlement.findMany).mockResolvedValue([] as never)
     vi.mocked(prisma.accountingEntry.findMany)
@@ -222,7 +224,8 @@ describe('getCashFlowStatement', () => {
   })
 
   it('nets cash inflows against outflows for the period', async () => {
-    vi.mocked(prisma.service.findMany).mockResolvedValue([{ fare: 800, tip: 0 }] as never)
+    vi.mocked(prisma.payment.findMany).mockResolvedValue([{ amount: 800, kind: 'advance' }] as never)
+    vi.mocked(prisma.service.findMany).mockResolvedValue([] as never)
     vi.mocked(prisma.tipSettlement.findMany).mockResolvedValue([] as never)
     vi.mocked(prisma.accountingEntry.findMany)
       .mockResolvedValueOnce([{ amount: 50 }] as never) // income entries

@@ -124,6 +124,13 @@ accents. Every pixel serves operational clarity for the DIVOC team.
 - The inspector exposes only the next safe operational transition; reassignment, cancellation and
   other high-risk changes remain in the reservation record.
 
+### Advance-payment presentation
+- Show `Pago anticipado (50%)` and `Pago anticipado (100%)` beside CxC, Cobro directo and Cortesía.
+- The reservation drawer owns the commercial request, received-payment ledger, fiscal-treatment
+  selector, external CFDI references and audited override. Never label the commercial request as a factura.
+- Use amber for a pending prepayment, emerald for covered cash and a distinct warning treatment for overrides.
+- Final invoices show the applied advance as a separate payment row and retain their full service total.
+
 ### Component Library
 Tailwind CSS 3 with custom design tokens. Components live in `packages/ui/src/`.
 No shadcn/ui or third-party component library — custom components only to avoid

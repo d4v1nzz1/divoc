@@ -5,6 +5,7 @@ import { getEstimatedWaitingCost, getTotalWaitingMarksCount } from './waiting-ti
 import { calculateServiceFinancials } from './financial-calculation'
 import type { ClientContractType, VatRate } from '@divoc/shared-types'
 import { createInitialPassengerAllocations } from './passenger-billing.service'
+import { applyAdvancePaymentsAtClose } from './advance-payments.service'
 
 export async function getFinancialCloseSnapshot(input: {
   reservationId: string
@@ -97,7 +98,56 @@ export async function createFinancialCloseRecords(
       scheduledCollectionAt: input.scheduledCollectionAt,
     },
   })
-  await createInitialPassengerAllocations(tx, service, input.reservationId, input.userId)
+  if (input.paymentType === 'direct' && input.paidAt) {
+    const payment = await tx.payment.create({
+      data: {
+        serviceId: service.id,
+        kind: 'direct',
+        amount: calculated.total,
+        method: input.paymentMethod as never,
+        receivedAt: input.paidAt,
+        recordedById: input.userId,
+        notes: input.notes,
+      },
+    })
+    await tx.auditLog.create({
+      data: {
+        action: 'CREATE',
+        resource: 'payment',
+        resourceId: payment.id,
+        userId: input.userId,
+        ip: input.ip ?? undefined,
+        payload: {
+          kind: 'direct',
+          serviceId: service.id,
+          reservationId: input.reservationId,
+          amount: calculated.total.toString(),
+          method: input.paymentMethod,
+          receivedAt: input.paidAt.toISOString(),
+        },
+      },
+    })
+  }
+  const charges = await createInitialPassengerAllocations(tx, service, input.reservationId, input.userId)
+  let effectivePaidAt = input.paidAt
+  let effectiveScheduledCollectionAt = input.scheduledCollectionAt
+  const advanceApplication = await applyAdvancePaymentsAtClose(tx, {
+    reservationId: input.reservationId,
+    serviceId: service.id,
+    paymentType: input.paymentType,
+    serviceTotal: calculated.total,
+    charges,
+    userId: input.userId,
+    closedAt: new Date(),
+  })
+  if (input.paymentType === 'prepaid_50' || input.paymentType === 'prepaid_100') {
+    effectivePaidAt = advanceApplication.paidAt
+    effectiveScheduledCollectionAt = advanceApplication.scheduledCollectionAt
+    await tx.service.update({
+      where: { id: service.id },
+      data: { paidAt: effectivePaidAt, scheduledCollectionAt: effectiveScheduledCollectionAt },
+    })
+  }
   await createReservationEvent(tx, {
     reservationId: input.reservationId,
     type: 'financial_closed',
@@ -115,8 +165,9 @@ export async function createFinancialCloseRecords(
       total: Number(calculated.total.toString()),
       paymentMethod: input.paymentMethod,
       paymentType: input.paymentType,
-      paidAt: input.paidAt?.toISOString() ?? null,
-      scheduledCollectionAt: input.scheduledCollectionAt?.toISOString() ?? null,
+      paidAt: effectivePaidAt?.toISOString() ?? null,
+      scheduledCollectionAt: effectiveScheduledCollectionAt?.toISOString() ?? null,
+      advanceApplied: advanceApplication.appliedAmount.toString(),
       ...input.snapshot,
       registeredBy: input.source,
     },
@@ -141,8 +192,9 @@ export async function createFinancialCloseRecords(
         total: Number(calculated.total.toString()),
         paymentMethod: input.paymentMethod,
         paymentType: input.paymentType,
-        paidAt: input.paidAt?.toISOString() ?? null,
-        scheduledCollectionAt: input.scheduledCollectionAt?.toISOString() ?? null,
+        paidAt: effectivePaidAt?.toISOString() ?? null,
+        scheduledCollectionAt: effectiveScheduledCollectionAt?.toISOString() ?? null,
+        advanceApplied: advanceApplication.appliedAmount.toString(),
         ...input.snapshot,
       },
     },

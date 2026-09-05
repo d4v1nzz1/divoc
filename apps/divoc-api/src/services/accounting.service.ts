@@ -340,7 +340,8 @@ export async function getBalanceSheet(asOf: Date): Promise<BalanceSheet> {
   const upTo = { lte: asOf }
 
   const [
-    paidServices,
+    receivedPayments,
+    legacyPaidServices,
     incomeEntries,
     vehicleExpenses,
     fuelLogs,
@@ -350,21 +351,31 @@ export async function getBalanceSheet(asOf: Date): Promise<BalanceSheet> {
     collectedTips,
     settledTips,
   ] = await prisma.$transaction([
-    prisma.service.findMany({ where: { paidAt: { not: null, lte: asOf } }, select: { total: true } }),
+    prisma.payment.findMany({ where: { receivedAt: upTo }, select: { amount: true, kind: true } }),
+    prisma.service.findMany({
+      where: { paidAt: { not: null, lte: asOf }, payment: null },
+      select: { total: true },
+    }),
     prisma.accountingEntry.findMany({ where: { type: 'income', occurredAt: upTo }, select: { amount: true } }),
     prisma.vehicleExpense.findMany({ where: { incurredAt: upTo }, select: { amount: true } }),
     prisma.fuelLog.findMany({ where: { filledAt: upTo }, select: { cost: true } }),
     prisma.patrimonialRecord.findMany({ where: { completedAt: upTo, finalCost: { not: null } }, select: { finalCost: true } }),
     prisma.accountingEntry.findMany({ where: { type: 'expense', occurredAt: upTo }, select: { amount: true } }),
     prisma.invoice.findMany({
-      where: { status: { in: ['emitted', 'overdue'] }, issuedAt: upTo },
+      where: { purpose: { in: ['standard', 'final'] }, status: { in: ['emitted', 'overdue'] }, issuedAt: upTo },
       select: { amount: true, amountPaid: true },
     }),
     prisma.service.findMany({ where: { paidAt: { not: null, lte: asOf }, tip: { gt: 0 } }, select: { tip: true } }),
     prisma.tipSettlement.findMany({ where: { settledAt: upTo }, select: { amount: true } }),
   ])
 
-  const cashIn = sumDecimal(paidServices.map(s => s.total)) + sumDecimal(incomeEntries.map(e => e.amount))
+  const paymentCash = receivedPayments.reduce(
+    (sum, payment) => sum + (payment.kind === 'refund' ? -Number(payment.amount) : Number(payment.amount)),
+    0,
+  )
+  const cashIn = paymentCash
+    + sumDecimal(legacyPaidServices.map(service => service.total))
+    + sumDecimal(incomeEntries.map(entry => entry.amount))
   const cashOut =
     sumDecimal(vehicleExpenses.map(e => e.amount)) +
     sumDecimal(fuelLogs.map(f => f.cost)) +
@@ -415,9 +426,13 @@ export interface CashFlowStatement {
 export async function getCashFlowStatement(from: Date, to: Date): Promise<CashFlowStatement> {
   const dateRangePaid = { gte: from, lte: to }
 
-  const [paidServices, incomeEntries, vehicleExpenses, fuelLogs, patrimonialRecords, expenseEntries, tipSettlements] =
+  const [receivedPayments, legacyPaidServices, incomeEntries, vehicleExpenses, fuelLogs, patrimonialRecords, expenseEntries, tipSettlements] =
     await prisma.$transaction([
-      prisma.service.findMany({ where: { paidAt: dateRangePaid }, select: { fare: true, tip: true } }),
+      prisma.payment.findMany({ where: { receivedAt: dateRangePaid }, select: { amount: true, kind: true } }),
+      prisma.service.findMany({
+        where: { paidAt: dateRangePaid, payment: null },
+        select: { total: true },
+      }),
       prisma.accountingEntry.findMany({ where: { type: 'income', occurredAt: dateRangePaid }, select: { amount: true } }),
       prisma.vehicleExpense.findMany({ where: { incurredAt: dateRangePaid }, select: { amount: true } }),
       prisma.fuelLog.findMany({ where: { filledAt: dateRangePaid }, select: { cost: true } }),
@@ -426,8 +441,11 @@ export async function getCashFlowStatement(from: Date, to: Date): Promise<CashFl
       prisma.tipSettlement.findMany({ where: { settledAt: dateRangePaid }, select: { amount: true } }),
     ])
 
-  const tripCollections = sumDecimal(paidServices.map(s => s.fare))
-  const tipCollections = sumDecimal(paidServices.map(s => s.tip))
+  const tripCollections = receivedPayments.reduce(
+    (sum, payment) => sum + (payment.kind === 'refund' ? -Number(payment.amount) : Number(payment.amount)),
+    0,
+  ) + sumDecimal(legacyPaidServices.map(service => service.total))
+  const tipCollections = 0
   const otherIncome = sumDecimal(incomeEntries.map(e => e.amount))
   const totalIn = tripCollections + tipCollections + otherIncome
 

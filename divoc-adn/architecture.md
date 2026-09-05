@@ -155,6 +155,15 @@ Full schema in `packages/db/prisma/schema.prisma`.
 11. **Operational completion and financial close are separate.** A reservation may be
     `completed` without a `Service`; creating the first `Service` closes payment and a second
     financial close is rejected.
+12. **Commercial payment schemes and fiscal documents are independent.** `PaymentRequest`
+    represents the non-fiscal request for a 50% or 100% prepayment, `Payment` is the immutable
+    cash receipt, `PaymentApplication` applies that cash to final passenger charges, and
+    `Invoice` only references fiscal documents emitted by Advans/PAC.
+13. **A prepaid trip cannot start unpaid.** The transition to `en_route_pickup` requires the
+    active payment request to be paid, unless Ops recorded a reasoned, audited override.
+14. **Auxiliary fiscal documents do not inflate operating CxC.** Documents with purpose
+    `advance` or `payment_receipt` remain visible for traceability; credit exposure, aging and
+    account balances use only `standard` and `final` documents.
 
 ## API Endpoints (Hito 3 minimum viable)
 
@@ -177,6 +186,13 @@ Full schema in `packages/db/prisma/schema.prisma`.
 - `PATCH  /api/reservations/:id` — update (assign driver/vehicle, change status)
 - `PATCH  /api/reservations/:id/operational-status` — Ops advance or one-step correction
 - `DELETE /api/reservations/:id` — soft-delete (cancel)
+
+### Advance payments (`ops`, `admin`)
+- `GET|POST /api/reservations/:id/payment-request` — read or generate the active commercial request
+- `PATCH /api/payment-requests/:id` — update due date or fiscal treatment
+- `POST /api/payment-requests/:id/payments` — record an idempotent advance receipt
+- `POST /api/payment-requests/:id/fiscal-documents` — reference an externally issued advance CFDI or payment receipt
+- `POST /api/reservations/:id/payment-request/override` — audited authorization to start without full prepayment
 
 ### Fleet (`ops`, `admin`)
 - `GET   /api/vehicles` — list

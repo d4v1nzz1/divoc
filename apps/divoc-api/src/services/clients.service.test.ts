@@ -121,8 +121,8 @@ describe('clients.service', () => {
     vi.mocked(prisma.client.findUnique).mockResolvedValue(client as never)
     vi.mocked(prisma.$transaction).mockResolvedValue([
       [
-        { id: 'inv-1', folio: 'F-1', amount: { value: 1000 }, amountPaid: { value: 400 }, currency: 'MXN', status: 'emitted', issuedAt: new Date(), dueAt: new Date(), notes: null },
-        { id: 'inv-2', folio: 'F-2', amount: { value: 500 }, amountPaid: { value: 500 }, currency: 'MXN', status: 'paid', issuedAt: new Date(), dueAt: new Date(), notes: null },
+        { id: 'inv-1', purpose: 'standard', folio: 'F-1', amount: { value: 1000 }, amountPaid: { value: 400 }, currency: 'MXN', status: 'emitted', issuedAt: new Date(), dueAt: new Date(), notes: null },
+        { id: 'inv-2', purpose: 'standard', folio: 'F-2', amount: { value: 500 }, amountPaid: { value: 500 }, currency: 'MXN', status: 'paid', issuedAt: new Date(), dueAt: new Date(), notes: null },
       ],
       3,
     ] as never)

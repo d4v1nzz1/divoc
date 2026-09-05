@@ -12,14 +12,21 @@ import MergeWizard, { type MergeCandidate } from '@/components/reservations/Merg
 import { ActionButton, PdfButton } from '@divoc/ui'
 import {
   DISPOSITION_HOURS_OPTIONS,
+  DIRECT_PAYMENT_METHODS,
+  FISCAL_TREATMENT_LABELS,
+  PAYMENT_REQUEST_STATUS_LABELS,
   PAYMENT_TYPES,
   BOOKABLE_TRIP_CATEGORIES,
   TRIP_CATEGORY_LABELS,
   PAYMENT_METHODS, PAYMENT_METHOD_LABELS, PAYMENT_TYPE_LABELS,
   businessDateKey, businessDayRange, businessDateTimeToInstant, businessTimeValue, classifyServicePeriod,
   canManageOperationalAssignments,
+  isPrepaidPaymentType,
   updateReservationSchema,
   type PaymentType,
+  type PaymentMethod,
+  type PaymentRequestView,
+  type FiscalTreatment,
   type UpdateReservationPayload,
 } from '@divoc/shared-types'
 import { useRealtimeRefresh } from '@divoc/realtime-client'
@@ -97,6 +104,8 @@ const PAYMENT_TYPE_CLASSES: Record<PaymentType, string> = {
   cxc: 'bg-slate-100 text-slate-600',
   direct: 'bg-emerald-50 text-emerald-700',
   courtesy: 'bg-purple-50 text-purple-700',
+  prepaid_50: 'bg-amber-50 text-amber-800',
+  prepaid_100: 'bg-amber-100 text-amber-900',
 }
 
 const OPERATIONAL_EVENT_LABELS: Record<string, string> = {
@@ -111,6 +120,8 @@ const OPERATIONAL_EVENT_LABELS: Record<string, string> = {
   service_cancelled: 'Servicio cancelado',
   service_no_show: 'Pasajero no se presentó',
   financial_closed: 'Cierre financiero registrado',
+  advance_payment_recorded: 'Pago anticipado registrado',
+  advance_requirement_overridden: 'Excepción de anticipo autorizada',
   waiting_time_registered: 'Tiempo de espera registrado',
   driver_trip_confirmed: 'Viaje confirmado por el chofer',
   authorized_amount_set: 'Monto autorizado',
@@ -1528,6 +1539,15 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
   const [tip, setTip] = useState('0')
   const [tipPercent, setTipPercent] = useState<0 | 10 | 15 | 20>(0)
   const [paymentMethod, setPaymentMethod] = useState('cash')
+  const [paymentRequest, setPaymentRequest] = useState<PaymentRequestView | null>(null)
+  const [advanceAmount, setAdvanceAmount] = useState('')
+  const [advanceMethod, setAdvanceMethod] = useState<PaymentMethod>('transfer')
+  const [advanceReference, setAdvanceReference] = useState('')
+  const [overrideReason, setOverrideReason] = useState('')
+  const [fiscalUuid, setFiscalUuid] = useState('')
+  const [fiscalFolio, setFiscalFolio] = useState('')
+  const [fiscalPdfUrl, setFiscalPdfUrl] = useState('')
+  const [fiscalXmlUrl, setFiscalXmlUrl] = useState('')
   const [events, setEvents] = useState<ReservationEvent[]>([])
   const [correctionReason, setCorrectionReason] = useState('')
   const [assignWarnings, setAssignWarnings] = useState<string[]>([])
@@ -1537,9 +1557,10 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
   const [itineraryError, setItineraryError] = useState('')
 
   const refreshReservation = useCallback(async () => {
-    const [detailResult, eventsResult] = await Promise.allSettled([
+    const [detailResult, eventsResult, paymentRequestResult] = await Promise.allSettled([
       api.reservations.get(id),
       api.reservations.events(id),
+      api.reservations.getPaymentRequest(id),
     ])
 
     if (detailResult.status === 'fulfilled') {
@@ -1549,6 +1570,7 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
       setError(detailResult.reason instanceof Error ? detailResult.reason.message : 'No se pudo actualizar la reservación')
     }
     if (eventsResult.status === 'fulfilled') setEvents(eventsResult.value.events)
+    if (paymentRequestResult.status === 'fulfilled') setPaymentRequest(paymentRequestResult.value.paymentRequest)
   }, [id])
 
   const externalUpdate = useRealtimeRefresh(
@@ -1631,6 +1653,110 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
       onUpdated()
     } catch (saveError) {
       setError((saveError as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function ensurePaymentRequest() {
+    setBusy(true)
+    setError('')
+    try {
+      const result = await api.reservations.ensurePaymentRequest(id)
+      setPaymentRequest(result.paymentRequest)
+    } catch (requestError) {
+      setError((requestError as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function changeFiscalTreatment(fiscalTreatment: FiscalTreatment) {
+    if (!paymentRequest) return
+    setBusy(true)
+    setError('')
+    try {
+      const result = await api.reservations.updatePaymentRequest(paymentRequest.id, { fiscalTreatment })
+      setPaymentRequest(result.paymentRequest)
+    } catch (requestError) {
+      setError((requestError as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function recordAdvancePayment() {
+    if (!paymentRequest) return
+    const amount = Number(advanceAmount)
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setError('Captura un monto de anticipo mayor a cero')
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      const result = await api.reservations.recordAdvancePayment(paymentRequest.id, {
+        amount,
+        method: advanceMethod,
+        reference: advanceReference.trim() || undefined,
+        receivedAt: new Date().toISOString(),
+        idempotencyKey: crypto.randomUUID(),
+      })
+      setPaymentRequest(result.paymentRequest)
+      setAdvanceAmount('')
+      setAdvanceReference('')
+      api.reservations.events(id).then(response => setEvents(response.events)).catch(() => {})
+      onUpdated()
+    } catch (requestError) {
+      setError((requestError as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function authorizeAdvanceOverride() {
+    if (overrideReason.trim().length < 5) {
+      setError('Captura un motivo de al menos 5 caracteres')
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      await api.reservations.overrideAdvanceRequirement(id, overrideReason.trim())
+      setOverrideReason('')
+      await refreshReservation()
+      onUpdated()
+    } catch (requestError) {
+      setError((requestError as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function registerAdvanceFiscalDocument() {
+    if (!paymentRequest || !fiscalUuid.trim()) {
+      setError('Captura el UUID del documento fiscal')
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      const result = await api.reservations.registerAdvanceFiscalDocument(paymentRequest.id, {
+        purpose: paymentRequest.fiscalTreatment === 'tax_advance' ? 'advance' : 'payment_receipt',
+        folio: fiscalFolio.trim() || undefined,
+        uuid: fiscalUuid.trim(),
+        issuedAt: new Date().toISOString(),
+        pdfUrl: fiscalPdfUrl.trim() || undefined,
+        xmlUrl: fiscalXmlUrl.trim() || undefined,
+      })
+      setPaymentRequest(result.paymentRequest)
+      setFiscalUuid('')
+      setFiscalFolio('')
+      setFiscalPdfUrl('')
+      setFiscalXmlUrl('')
+      onUpdated()
+    } catch (requestError) {
+      setError((requestError as Error).message)
     } finally {
       setBusy(false)
     }
@@ -1837,6 +1963,112 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
                 authorizedBy: by,
               } : r)}
             />
+          </div>
+        )}
+        {isPrepaidPaymentType(res.paymentType) && (
+          <div className="md:col-span-2 rounded-xl border border-amber-200 bg-amber-50/60 p-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-amber-800">Solicitud comercial de anticipo</p>
+                <p className="mt-1 text-xs text-amber-900/75">
+                  No es un CFDI. El tratamiento fiscal se registra por separado y el pago se aplicará a la factura final.
+                </p>
+              </div>
+              {!paymentRequest && (
+                <button type="button" onClick={() => void ensurePaymentRequest()} disabled={busy || !res.budgetAmount}
+                  className="rounded-lg bg-amber-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">
+                  Generar solicitud
+                </button>
+              )}
+            </div>
+            {!res.budgetAmount && !paymentRequest && (
+              <p className="mt-3 text-xs font-medium text-red-600">Captura el presupuesto del tramo para calcular el anticipo.</p>
+            )}
+            {paymentRequest && (
+              <div className="mt-4 space-y-4">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <div><p className="text-[11px] text-content-secondary">Folio</p><p className="font-semibold text-divoc-ink">{paymentRequest.folio}</p></div>
+                  <div><p className="text-[11px] text-content-secondary">Requerido</p><p className="font-semibold text-divoc-ink">{fmt.currency(paymentRequest.requiredAmount)}</p></div>
+                  <div><p className="text-[11px] text-content-secondary">Recibido</p><p className="font-semibold text-emerald-700">{fmt.currency(paymentRequest.paidAmount)}</p></div>
+                  <div><p className="text-[11px] text-content-secondary">Estado</p><p className="font-semibold text-divoc-ink">{PAYMENT_REQUEST_STATUS_LABELS[paymentRequest.status]}</p></div>
+                </div>
+                <label className="block text-xs font-medium text-divoc-ink">
+                  Tratamiento fiscal
+                  <select value={paymentRequest.fiscalTreatment} disabled={busy}
+                    onChange={event => void changeFiscalTreatment(event.target.value as FiscalTreatment)}
+                    className="mt-1 w-full rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm">
+                    {Object.entries(FISCAL_TREATMENT_LABELS).map(([value, label]) => (
+                      <option key={value} value={value}>{label}</option>
+                    ))}
+                  </select>
+                </label>
+                {paymentRequest.status !== 'paid' && !res.service && (
+                  <div className="grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
+                    <input type="number" min="0.01" step="0.01" max={paymentRequest.balance} value={advanceAmount}
+                      onChange={event => setAdvanceAmount(event.target.value)} placeholder={`Saldo ${fmt.currency(paymentRequest.balance)}`}
+                      className="rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm" />
+                    <select value={advanceMethod} onChange={event => setAdvanceMethod(event.target.value as PaymentMethod)}
+                      className="rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm">
+                      {DIRECT_PAYMENT_METHODS.map(method => <option key={method} value={method}>{PAYMENT_METHOD_LABELS[method]}</option>)}
+                    </select>
+                    <input value={advanceReference} onChange={event => setAdvanceReference(event.target.value)} placeholder="Referencia (opcional)"
+                      className="rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm" />
+                    <button type="button" onClick={() => void recordAdvancePayment()} disabled={busy}
+                      className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">
+                      Registrar pago
+                    </button>
+                  </div>
+                )}
+                {paymentRequest.payments.length > 0 && (
+                  <div className="space-y-1 text-xs text-content-secondary">
+                    {paymentRequest.payments.map(payment => (
+                      <p key={payment.id}>{fmt.date(payment.receivedAt)} · {fmt.currency(payment.amount)} · {PAYMENT_METHOD_LABELS[payment.method]}{payment.reference ? ` · ${payment.reference}` : ''}</p>
+                    ))}
+                  </div>
+                )}
+                <div className="rounded-lg border border-amber-200 bg-white p-3">
+                  <p className="text-xs font-semibold text-divoc-ink">
+                    {paymentRequest.fiscalTreatment === 'tax_advance' ? 'CFDI de anticipo externo' : 'Complemento de pago externo'}
+                  </p>
+                  <p className="mt-1 text-[11px] text-content-secondary">DIVOC registra la referencia; la emisión ocurre en Advans/PAC.</p>
+                  {paymentRequest.fiscalDocuments.length > 0 && (
+                    <div className="mt-2 space-y-1 text-xs text-content-secondary">
+                      {paymentRequest.fiscalDocuments.map(document => (
+                        <p key={document.id}>{document.purpose === 'advance' ? 'CFDI anticipo' : 'Complemento'} · {document.folio ?? 'sin folio'} · <span className="font-mono">{document.uuid}</span></p>
+                      ))}
+                    </div>
+                  )}
+                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                    <input value={fiscalFolio} onChange={event => setFiscalFolio(event.target.value)} placeholder="Folio fiscal (opcional)"
+                      className="rounded-lg border border-slate-200 px-3 py-2 text-sm" />
+                    <input value={fiscalUuid} onChange={event => setFiscalUuid(event.target.value)} placeholder="UUID CFDI *"
+                      className="rounded-lg border border-slate-200 px-3 py-2 text-sm" />
+                    <input value={fiscalPdfUrl} onChange={event => setFiscalPdfUrl(event.target.value)} placeholder="URL PDF (opcional)"
+                      className="rounded-lg border border-slate-200 px-3 py-2 text-sm" />
+                    <input value={fiscalXmlUrl} onChange={event => setFiscalXmlUrl(event.target.value)} placeholder="URL XML (opcional)"
+                      className="rounded-lg border border-slate-200 px-3 py-2 text-sm" />
+                  </div>
+                  <button type="button" onClick={() => void registerAdvanceFiscalDocument()} disabled={busy || !fiscalUuid.trim()}
+                    className="mt-2 rounded-lg border border-amber-300 px-3 py-2 text-xs font-semibold text-amber-800 disabled:opacity-40">
+                    Registrar documento fiscal
+                  </button>
+                </div>
+                {res.advanceOverrideAt ? (
+                  <p className="rounded-lg bg-white px-3 py-2 text-xs text-amber-800">
+                    Excepción autorizada por {res.advanceOverrideBy?.name ?? 'operaciones'}: {res.advanceOverrideReason}
+                  </p>
+                ) : paymentRequest.status !== 'paid' && !res.service ? (
+                  <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+                    <input value={overrideReason} onChange={event => setOverrideReason(event.target.value)} placeholder="Motivo para permitir inicio sin anticipo cubierto"
+                      className="rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm" />
+                    <button type="button" onClick={() => void authorizeAdvanceOverride()} disabled={busy}
+                      className="rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs font-semibold text-amber-800 disabled:opacity-40">
+                      Autorizar excepción
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            )}
           </div>
         )}
         {res.client && (
@@ -2052,7 +2284,11 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
                 </select>
               ) : (
                 <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-divoc-ink">
-                  {res.paymentType === 'courtesy' ? 'Cortesía · sin cobro si el total permanece en $0' : 'Crédito / cuenta por cobrar'}
+                  {res.paymentType === 'courtesy'
+                    ? 'Cortesía · sin cobro si el total permanece en $0'
+                    : isPrepaidPaymentType(res.paymentType)
+                      ? `Anticipo recibido: ${fmt.currency(paymentRequest?.paidAmount ?? '0')}; se aplicará al total final`
+                      : 'Crédito / cuenta por cobrar'}
                 </div>
               )}
             </div>
@@ -2086,6 +2322,8 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
               ? 'Cobro directo: se registrará como cobrado hoy mismo.'
               : res.paymentType === 'courtesy'
               ? `Cortesía: la tarifa se pre-llenó en $0 (editable). Si queda un monto mayor a $0, se calendarizará para cobro el ${fmt.date(new Date(Date.now() + (res.client?.creditDays ?? 0) * 86_400_000).toISOString())} igual que CxC.`
+              : isPrepaidPaymentType(res.paymentType)
+              ? 'Pago anticipado: el efectivo ya recibido se conciliará contra los cargos finales. Cualquier diferencia quedará como saldo inmediato o crédito no aplicado.'
               : `CxC: se calendarizará para cobro el ${fmt.date(new Date(Date.now() + (res.client?.creditDays ?? 0) * 86_400_000).toISOString())} (${res.client?.creditDays ?? 0} días de crédito de ${res.client?.name ?? 'este cliente'}).`}
           </p>
           <div className="flex gap-2">

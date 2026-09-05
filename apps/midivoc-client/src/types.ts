@@ -23,6 +23,7 @@ export interface ReservationSummary {
 export interface Invoice {
   id: string
   documentType?: 'invoice' | 'credit_note'
+  purpose: 'standard' | 'advance' | 'final' | 'payment_receipt'
   folio: string | null
   amount: string
   amountPaid: string
@@ -81,6 +82,31 @@ export interface InvoiceDetail extends Invoice {
     receivedAt: string
     notes: string | null
   }[]
+  paymentApplications: {
+    id: string
+    amount: string
+    payment: {
+      method: string
+      reference: string | null
+      receivedAt: string
+      paymentRequest: { folio: string } | null
+    }
+  }[]
+}
+
+export interface ClientPaymentRequest {
+  id: string
+  folio: string
+  percentage: number
+  requiredAmount: string
+  paidAmount: number
+  balance: number
+  dueAt: string
+  fiscalTreatment: 'partial_payment' | 'tax_advance'
+  status: 'pending' | 'partially_paid' | 'paid'
+  reservation: { id: string; folio: string; passengerName: string; scheduledAt: string }
+  payments: Array<{ id: string; amount: string; method: string; reference: string | null; receivedAt: string }>
+  fiscalDocuments: Array<{ id: string; purpose: 'advance' | 'payment_receipt'; folio: string | null; uuid: string | null; pdfUrl: string | null; xmlUrl: string | null }>
 }
 
 export interface StatementSummary {

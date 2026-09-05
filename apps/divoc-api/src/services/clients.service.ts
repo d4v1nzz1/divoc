@@ -283,6 +283,7 @@ export async function getClientStatement(id: string) {
       where: { clientId: id },
       select: {
         id: true,
+        purpose: true,
         folio: true,
         amount: true,
         amountPaid: true,
@@ -300,7 +301,8 @@ export async function getClientStatement(id: string) {
 
   const zero = new Prisma.Decimal(0)
 
-  const activeInvoices = invoices.filter(
+  const accountInvoices = invoices.filter(inv => inv.purpose === 'standard' || inv.purpose === 'final')
+  const activeInvoices = accountInvoices.filter(
     inv => inv.status === 'emitted' || inv.status === 'overdue',
   )
 
@@ -309,7 +311,7 @@ export async function getClientStatement(id: string) {
     zero,
   )
 
-  const nonCancelledInvoices = invoices.filter(inv => inv.status !== 'cancelled')
+  const nonCancelledInvoices = accountInvoices.filter(inv => inv.status !== 'cancelled')
   const totalInvoiced = nonCancelledInvoices.reduce(
     (sum, inv) => sum.add(inv.amount),
     zero,
@@ -326,7 +328,7 @@ export async function getClientStatement(id: string) {
       totalInvoiced,
       totalPaid,
       invoiceCount: nonCancelledInvoices.length,
-      overdueCount: invoices.filter(inv => inv.status === 'overdue').length,
+      overdueCount: accountInvoices.filter(inv => inv.status === 'overdue').length,
       reservationCount,
     },
     invoices,

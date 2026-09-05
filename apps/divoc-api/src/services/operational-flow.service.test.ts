@@ -4,6 +4,7 @@ vi.mock('@divoc/db', () => ({
   prisma: {
     user: { findUnique: vi.fn(), findFirst: vi.fn() },
     reservation: { findUnique: vi.fn(), update: vi.fn() },
+    reservationEvent: { count: vi.fn() },
     driver: { update: vi.fn() },
     vehicle: { update: vi.fn() },
     patrimonialRecord: { findFirst: vi.fn() },
@@ -108,6 +109,7 @@ describe('operational-flow.service', () => {
     vi.mocked(prisma.driver.update).mockResolvedValue({} as never)
     vi.mocked(prisma.vehicle.update).mockResolvedValue({} as never)
     vi.mocked(prisma.auditLog.create).mockResolvedValue({} as never)
+    vi.mocked(prisma.reservationEvent.count).mockResolvedValue(0)
     vi.mocked(createReservationEvent).mockResolvedValue({} as never)
     vi.mocked(prisma.user.findFirst).mockResolvedValue({ id: 'user-1' } as never)
   })
@@ -273,6 +275,61 @@ describe('operational-flow.service', () => {
       expect.anything(),
       expect.objectContaining({ reason: undefined }),
     )
+  })
+
+  it('blocks trip start while a required advance remains unpaid', async () => {
+    vi.mocked(prisma.reservation.findUnique).mockResolvedValue({
+      ...reservation,
+      status: 'assigned',
+      operationalStatus: 'assigned',
+      startedAt: null,
+      paymentType: 'prepaid_50',
+      advanceOverrideAt: null,
+      paymentRequests: [{
+        status: 'partially_paid',
+        requiredAmount: 500,
+        payments: [{ amount: 200 }],
+      }],
+    } as never)
+
+    await expect(transitionOperationalStatus({
+      reservationId: reservation.id,
+      nextStatus: 'en_route_pickup',
+      userId: 'user-1',
+      source: 'driver',
+      allowBackward: false,
+      driverOwnedOnly: true,
+    })).rejects.toMatchObject({ statusCode: 422 })
+
+    expect(prisma.reservation.update).not.toHaveBeenCalled()
+  })
+
+  it('allows trip start with an audited advance exception', async () => {
+    vi.mocked(prisma.reservation.findUnique).mockResolvedValue({
+      ...reservation,
+      status: 'assigned',
+      operationalStatus: 'assigned',
+      startedAt: null,
+      paymentType: 'prepaid_100',
+      advanceOverrideAt: new Date(),
+      paymentRequests: [{ status: 'pending', requiredAmount: 1000, payments: [] }],
+    } as never)
+    vi.mocked(prisma.reservation.update).mockResolvedValue({
+      ...reservation,
+      status: 'in_progress',
+      operationalStatus: 'en_route_pickup',
+    } as never)
+
+    await transitionOperationalStatus({
+      reservationId: reservation.id,
+      nextStatus: 'en_route_pickup',
+      userId: 'user-1',
+      source: 'driver',
+      allowBackward: false,
+      driverOwnedOnly: true,
+    })
+
+    expect(prisma.reservation.update).toHaveBeenCalled()
   })
 
   it('keeps the driver Trip projection complete and stops ordered', () => {

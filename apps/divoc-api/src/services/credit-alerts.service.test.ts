@@ -46,7 +46,7 @@ describe('credit-alerts.service', () => {
     expect(exposure.openBudgetBalance.toFixed(2)).toBe('200.00')
     expect(exposure.total.toFixed(2)).toBe('1250.00')
     expect(prisma.invoice.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { clientId: 'client-1', status: { in: ['draft', 'emitted', 'overdue'] } },
+      where: { clientId: 'client-1', purpose: { in: ['standard', 'final'] }, status: { in: ['draft', 'emitted', 'overdue'] } },
     }))
     expect(prisma.service.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({
