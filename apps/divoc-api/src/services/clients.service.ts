@@ -6,7 +6,10 @@ import type {
 } from '@divoc/shared-types'
 
 async function assertCorporateRateGroup(rateGroupId: string | null | undefined): Promise<void> {
-  if (!rateGroupId) return
+  if (rateGroupId === undefined) return
+  if (!rateGroupId) {
+    throw Object.assign(new Error('El cliente debe tener un tarifario corporativo asignado'), { statusCode: 422 })
+  }
   const group = await prisma.rateGroup.findUnique({ where: { id: rateGroupId }, select: { systemKey: true } })
   if (!group) throw Object.assign(new Error('Rate group not found'), { statusCode: 404 })
   if (group.systemKey === 'STANDARD_PUBLIC') {
@@ -122,6 +125,9 @@ export async function createClient(
   userId: string,
   ip: string | null,
 ) {
+  if (!data.rateGroupId) {
+    throw Object.assign(new Error('El cliente debe tener un tarifario corporativo asignado'), { statusCode: 422 })
+  }
   await assertCorporateRateGroup(data.rateGroupId)
   try {
     const client = await prisma.client.create({

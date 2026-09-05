@@ -9,6 +9,7 @@ vi.mock('@divoc/db', () => ({
       count: vi.fn(),
       findMany: vi.fn(),
     },
+    rateGroup: { findUnique: vi.fn() },
     invoice: { findMany: vi.fn() },
     reservation: { count: vi.fn() },
     auditLog: { create: vi.fn() },
@@ -73,13 +74,14 @@ describe('clients.service', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(prisma.auditLog.create).mockResolvedValue({} as never)
+    vi.mocked(prisma.rateGroup.findUnique).mockResolvedValue({ systemKey: null } as never)
   })
 
   it('creates a client and writes an audit log', async () => {
     vi.mocked(prisma.client.create).mockResolvedValue(client as never)
 
     const result = await createClient(
-      { rfc: 'abc010101aaa', name: 'Cliente Corporativo SA' } as never,
+      { rfc: 'abc010101aaa', name: 'Cliente Corporativo SA', rateGroupId: 'rate-group-1' } as never,
       'user-1',
       null,
     )
@@ -99,8 +101,42 @@ describe('clients.service', () => {
     )
 
     await expect(
-      createClient({ rfc: 'ABC010101AAA', name: 'Dup' } as never, 'user-1', null),
+      createClient({ rfc: 'ABC010101AAA', name: 'Dup', rateGroupId: 'rate-group-1' } as never, 'user-1', null),
     ).rejects.toMatchObject({ statusCode: 409 })
+  })
+
+  it('requires a corporate rate group when creating a client', async () => {
+    await expect(
+      createClient({ rfc: 'ABC010101AAA', name: 'Sin tarifario' } as never, 'user-1', null),
+    ).rejects.toMatchObject({ statusCode: 422 })
+
+    expect(prisma.client.create).not.toHaveBeenCalled()
+  })
+
+  it('rejects the standard public rate group', async () => {
+    vi.mocked(prisma.rateGroup.findUnique).mockResolvedValue({ systemKey: 'STANDARD_PUBLIC' } as never)
+
+    await expect(
+      createClient({ rfc: 'ABC010101AAA', name: 'Cliente', rateGroupId: 'standard-1' } as never, 'user-1', null),
+    ).rejects.toMatchObject({ statusCode: 422 })
+
+    expect(prisma.client.create).not.toHaveBeenCalled()
+  })
+
+  it('links an existing client to the selected corporate rate group', async () => {
+    vi.mocked(prisma.client.findUnique).mockResolvedValue({ id: client.id } as never)
+    vi.mocked(prisma.client.update).mockResolvedValue({
+      ...client,
+      rateGroupId: 'rate-group-2',
+      rateGroup: { id: 'rate-group-2', name: 'CORP 2' },
+    } as never)
+
+    await updateClient(client.id, { rateGroupId: 'rate-group-2' }, 'user-1', null)
+
+    expect(prisma.client.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: client.id },
+      data: expect.objectContaining({ rateGroupId: 'rate-group-2' }),
+    }))
   })
 
   it('throws 404 when the client does not exist', async () => {

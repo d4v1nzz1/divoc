@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useId } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Plus, Loader2, AlertCircle, TrendingDown, FileText, Calendar, Check, Pencil } from 'lucide-react'
+import { Plus, Loader2, AlertCircle, TrendingDown, FileText, Calendar, Check, Pencil, ChevronDown } from 'lucide-react'
 import TopBar from '@/components/layout/TopBar'
 import ExportButtons from '@/components/ui/ExportButtons'
 import Spinner from '@/components/ui/Spinner'
@@ -13,9 +13,9 @@ import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
 import type {
   ClientSummary, ClientDetail, ClientStatement, Paginated,
-  RateGroupDetail, RateVehicleClass, RateServiceType,
+  RateGroupSummary, RateGroupDetail, RateVehicleClass, RateServiceType,
 } from '@/types'
-import { useRealtimeRefresh } from '@divoc/realtime-client'
+import { useRealtimeRefresh, type RealtimeConnectionState } from '@divoc/realtime-client'
 import { useOpsConnectionState } from '@/contexts/RealtimeContext'
 import type { QuoteTermsTemplateView, StandardTariffPreviewCell } from '@divoc/shared-types'
 
@@ -47,7 +47,7 @@ type FormData = {
   apContactName: string; apContactPhone: string; apContactEmail: string;
   apContactRole: string; apContactArea: string; apNotes: string;
   invoiceRecipient: string; invoiceAuthorizer: string; invoicePayer: string;
-  receptionDays: string;
+  receptionDays: string; rateGroupId: string;
 }
 
 const emptyForm: FormData = {
@@ -58,7 +58,51 @@ const emptyForm: FormData = {
   apContactName: '', apContactPhone: '', apContactEmail: '',
   apContactRole: '', apContactArea: '', apNotes: '',
   invoiceRecipient: '', invoiceAuthorizer: '', invoicePayer: '',
-  receptionDays: '',
+  receptionDays: '', rateGroupId: '',
+}
+
+function CorporateRateGroupSelect({
+  id,
+  value,
+  groups,
+  error,
+  onChange,
+  onRetry,
+}: {
+  id: string
+  value: string
+  groups: RateGroupSummary[] | null
+  error: string
+  onChange: (value: string) => void
+  onRetry: () => void
+}) {
+  const selectedGroup = groups?.find(group => group.id === value)
+  const loading = groups === null && !error
+
+  return (
+    <div>
+      <label className="mb-1 block text-xs font-medium text-slate-500" htmlFor={id}>Tarifario CORP *</label>
+      <select
+        id={id}
+        required
+        disabled={loading}
+        value={value}
+        onChange={event => onChange(event.target.value)}
+        className="w-full rounded-xl border border-line-control bg-white px-3 py-2 text-sm text-divoc-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-60"
+      >
+        <option value="">{loading ? 'Cargando tarifarios…' : 'Selecciona un tarifario CORP'}</option>
+        {groups?.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}
+      </select>
+      {selectedGroup?.notes && <p className="mt-2 text-xs leading-relaxed text-content-secondary">{selectedGroup.notes}</p>}
+      {error && (
+        <div className="mt-2 flex items-center gap-2 text-xs text-red-600">
+          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+          <span>{error}</span>
+          <button type="button" onClick={onRetry} className="font-semibold underline">Reintentar</button>
+        </div>
+      )}
+    </div>
+  )
 }
 
 // ---------- Client Modal (form + statement tabs) ----------
@@ -71,9 +115,7 @@ function ClientModal({
   onSaved: () => void
 }) {
   const fieldId = useId()
-  const { user } = useAuth()
   const isEdit = !!client
-  const canEditTariffs = user?.role === 'admin'
   const [tab, setTab] = useState<'info' | 'billing' | 'tariff' | 'statement'>('info')
   const [form, setForm] = useState<FormData>(client ? {
     rfc: client.rfc,
@@ -101,13 +143,32 @@ function ClientModal({
     invoiceAuthorizer: client.invoiceAuthorizer ?? '',
     invoicePayer: client.invoicePayer ?? '',
     receptionDays: client.receptionDays !== null ? String(client.receptionDays) : '',
+    rateGroupId: client.rateGroupId ?? '',
   } : emptyForm)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [statement, setStatement] = useState<ClientStatement | null>(null)
   const [stmtLoading, setStmtLoading] = useState(false)
+  const [rateGroups, setRateGroups] = useState<RateGroupSummary[] | null>(null)
+  const [rateGroupsError, setRateGroupsError] = useState('')
+  const [assignedRateGroupId, setAssignedRateGroupId] = useState(client?.rateGroupId ?? '')
+  const [assignmentMessage, setAssignmentMessage] = useState('')
 
   function set(k: keyof FormData, v: string) { setForm(f => ({ ...f, [k]: v })) }
+
+  const loadRateGroups = useCallback(async () => {
+    setRateGroupsError('')
+    try {
+      const result = await api.rateGroups.list()
+      setRateGroups(result.data
+        .filter(group => group.systemKey === null)
+        .sort(compareCorporateRateGroups))
+    } catch (caught) {
+      setRateGroupsError((caught as Error).message || 'No se pudieron cargar los tarifarios.')
+    }
+  }, [])
+
+  useEffect(() => { void loadRateGroups() }, [loadRateGroups])
 
   useEffect(() => {
     if (tab === 'statement' && client && !statement) {
@@ -122,6 +183,10 @@ function ClientModal({
   async function submit() {
     if (!form.rfc || !form.name) {
       setError('RFC y nombre son requeridos.')
+      return
+    }
+    if (!form.rateGroupId) {
+      setError('Selecciona un tarifario CORP para el cliente.')
       return
     }
     setBusy(true); setError('')
@@ -150,6 +215,7 @@ function ClientModal({
       invoiceAuthorizer: form.invoiceAuthorizer.trim() || undefined,
       invoicePayer: form.invoicePayer.trim() || undefined,
       receptionDays: form.receptionDays ? parseInt(form.receptionDays) : undefined,
+      rateGroupId: form.rateGroupId,
       ...(isEdit ? { active: form.active === 'true' } : {}),
     }
     try {
@@ -161,6 +227,28 @@ function ClientModal({
       onSaved(); onClose()
     } catch (e) {
       setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function saveTariffAssignment() {
+    if (!client || !form.rateGroupId) {
+      setError('Selecciona un tarifario CORP para el cliente.')
+      return
+    }
+    setBusy(true)
+    setError('')
+    setAssignmentMessage('')
+    try {
+      const result = await api.clients.update(client.id, { rateGroupId: form.rateGroupId })
+      const savedId = result.client.rateGroupId ?? ''
+      set('rateGroupId', savedId)
+      setAssignedRateGroupId(savedId)
+      setAssignmentMessage(`Asignación guardada: ${result.client.rateGroup?.name ?? 'tarifario corporativo'}.`)
+      onSaved()
+    } catch (caught) {
+      setError((caught as Error).message)
     } finally {
       setBusy(false)
     }
@@ -203,6 +291,18 @@ function ClientModal({
             <label className={label} htmlFor={`${fieldId}-nombre-comercial`}>Nombre comercial</label>
             <input id={`${fieldId}-nombre-comercial`} className={input} value={form.commercialName} onChange={e => set('commercialName', e.target.value)} placeholder="Como lo conocen" />
           </div>
+          {!isEdit && (
+            <div className="col-span-2 rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+              <CorporateRateGroupSelect
+                id={`${fieldId}-tarifario-corp-alta`}
+                value={form.rateGroupId}
+                groups={rateGroups}
+                error={rateGroupsError}
+                onChange={value => { set('rateGroupId', value); setError('') }}
+                onRetry={() => void loadRateGroups()}
+              />
+            </div>
+          )}
           <div>
             <label className={label} htmlFor={`${fieldId}-telefono`}>Teléfono</label>
             <input id={`${fieldId}-telefono`} className={input} value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="(656) 000 0000" />
@@ -353,7 +453,48 @@ function ClientModal({
 
       {/* Tariff tab */}
       {tab === 'tariff' && client && (
-        <TariffTab client={client} canEditTariffs={canEditTariffs} />
+        <div className="space-y-5">
+          <div>
+            <h3 className="text-sm font-semibold text-divoc-ink">Tarifario asignado al cliente</h3>
+            <p className="mt-1 text-xs text-content-secondary">
+              El cliente utiliza el catálogo central del CORP seleccionado; aquí no se almacenan importes individuales.
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+            <CorporateRateGroupSelect
+              id={`${fieldId}-tarifario-corp`}
+              value={form.rateGroupId}
+              groups={rateGroups}
+              error={rateGroupsError}
+              onChange={value => {
+                set('rateGroupId', value)
+                setError('')
+                setAssignmentMessage('')
+              }}
+              onRetry={() => void loadRateGroups()}
+            />
+          </div>
+
+          {assignmentMessage && (
+            <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+              {assignmentMessage}
+            </p>
+          )}
+
+          <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
+            <button type="button" onClick={onClose} className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm text-slate-600 transition hover:border-slate-300">Cerrar</button>
+            <button
+              type="button"
+              onClick={() => void saveTariffAssignment()}
+              disabled={busy || !form.rateGroupId || form.rateGroupId === assignedRateGroupId || rateGroups === null}
+              className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-divoc-gold to-divoc-gold-2 px-5 py-2.5 text-sm font-semibold text-divoc-navy transition hover:opacity-90 disabled:opacity-50"
+            >
+              {busy && <Loader2 className="h-4 w-4 animate-spin" />}
+              Guardar asignación
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Statement tab */}
@@ -437,17 +578,32 @@ function TariffCell({
   const [editing, setEditing] = useState(false)
   const [value, setValue] = useState(rate.amount)
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (!editing) setValue(rate.amount)
+  }, [editing, rate.amount])
+
+  function cancel() {
+    setValue(rate.amount)
+    setError('')
+    setEditing(false)
+  }
 
   async function save() {
-    const amount = parseFloat(value)
-    if (Number.isNaN(amount) || amount < 0) return
+    const amount = Number(value)
+    if (!Number.isFinite(amount) || amount < 0) {
+      setError('Ingresa un importe válido.')
+      return
+    }
     setBusy(true)
+    setError('')
     try {
-      await api.rateGroups.updateRate(rate.id, amount)
-      onSaved(rate.id, amount.toFixed(2))
+      const result = await api.rateGroups.updateRate(rate.id, amount)
+      onSaved(rate.id, result.rate.amount)
       setEditing(false)
-    } catch {
-      setValue(rate.amount)
+    } catch (caught) {
+      setError((caught as Error).message || 'No se pudo guardar.')
     } finally {
       setBusy(false)
     }
@@ -455,16 +611,20 @@ function TariffCell({
 
   if (editing) {
     return (
-      <div className="flex items-center gap-1">
-        <input
-          type="number" min="0" step="0.01" autoFocus
-          value={value} onChange={e => setValue(e.target.value)}
-          onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setEditing(false) }}
-          className="w-20 rounded-md border border-line-control px-1.5 py-0.5 text-xs text-right focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
-        />
-        <button onClick={save} disabled={busy} className="text-emerald-600 disabled:opacity-40">
-          {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-        </button>
+      <div className="flex flex-col items-end gap-0.5">
+        <div className="flex items-center gap-1">
+          <input
+            aria-label={`Importe ${VEHICLE_CLASS_LABELS[rate.vehicleClass]} ${SERVICE_TYPE_LABELS[rate.serviceType]} ${rate.currency}`}
+            type="number" min="0" step="0.01" autoFocus
+            value={value} onChange={e => { setValue(e.target.value); setError('') }}
+            onKeyDown={e => { if (e.key === 'Enter') void save(); if (e.key === 'Escape') cancel() }}
+            className={`w-20 rounded-md border px-1.5 py-0.5 text-xs text-right focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 ${error ? 'border-red-400' : 'border-line-control'}`}
+          />
+          <button type="button" title="Guardar importe" onClick={() => void save()} disabled={busy} className="text-emerald-600 disabled:opacity-40">
+            {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+          </button>
+        </div>
+        {error && <p role="alert" className="max-w-28 text-right text-[10px] leading-tight text-red-600">{error}</p>}
       </div>
     )
   }
@@ -475,7 +635,9 @@ function TariffCell({
 
   return (
     <button
-      onClick={() => setEditing(true)}
+      type="button"
+      title="Editar importe"
+      onClick={() => { setError(''); setEditing(true) }}
       className="group flex w-full items-center justify-end gap-1 rounded-md px-1.5 py-0.5 text-right text-xs text-divoc-ink hover:bg-divoc-gold/10"
     >
       {fmt.currencyDecimal(rate.amount)}
@@ -484,46 +646,26 @@ function TariffCell({
   )
 }
 
-function TariffTab({ client, canEditTariffs }: { client: ClientDetail; canEditTariffs: boolean }) {
-  const [group, setGroup] = useState<RateGroupDetail | null>(null)
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    if (!client.rateGroup) { setLoading(false); return }
-    setLoading(true)
-    api.rateGroups.get(client.rateGroup.id)
-      .then(({ group }) => setGroup(group))
-      .catch(() => {})
-      .finally(() => setLoading(false))
-  }, [client.rateGroup])
-
-  function handleSaved(rateId: string, amount: string) {
-    setGroup(g => g ? { ...g, rates: g.rates.map(r => r.id === rateId ? { ...r, amount } : r) } : g)
-  }
-
-  if (loading) return <Spinner className="py-12" />
-  if (!client.rateGroup) {
-    return (
-      <div className="py-10 text-center text-sm text-content-secondary">
-        Este cliente no tiene un grupo de tarifa asignado.
-      </div>
-    )
-  }
-  if (!group) {
-    return <p className="py-8 text-center text-sm text-red-500">No se pudo cargar el tarifario.</p>
-  }
-
+function TariffMatrix({
+  group, canEditTariffs, onSaved, showHeading = true,
+}: {
+  group: RateGroupDetail
+  canEditTariffs: boolean
+  onSaved: (id: string, amount: string) => void
+  showHeading?: boolean
+}) {
   const currencies = Array.from(new Set(group.rates.map(r => r.currency))).sort()
-  const vehicleClasses = Array.from(new Set(group.rates.map(r => r.vehicleClass))) as RateVehicleClass[]
+  const vehicleClasses = (Object.keys(VEHICLE_CLASS_LABELS) as RateVehicleClass[])
+    .filter(vc => group.rates.some(r => r.vehicleClass === vc))
   const serviceTypes = (Object.keys(SERVICE_TYPE_LABELS) as RateServiceType[])
     .filter(st => group.rates.some(r => r.serviceType === st))
 
   return (
     <div className="space-y-6">
-      <div>
+      {showHeading && <div>
         <p className="text-sm font-semibold text-divoc-ink">{group.name}</p>
         {group.notes && <p className="mt-0.5 text-xs text-content-secondary">{group.notes}</p>}
-      </div>
+      </div>}
 
       {currencies.map(currency => (
         <div key={currency} className="overflow-x-auto rounded-xl border border-slate-100">
@@ -551,7 +693,7 @@ function TariffTab({ client, canEditTariffs }: { client: ClientDetail; canEditTa
                       const rate = rowRates.find(r => r.serviceType === st)
                       return (
                         <td key={st} className="px-1 py-1 text-right">
-                          {rate ? <TariffCell rate={rate} canEdit={canEditTariffs} onSaved={handleSaved} /> : <span className="text-slate-500">—</span>}
+                          {rate ? <TariffCell rate={rate} canEdit={canEditTariffs} onSaved={onSaved} /> : <span className="text-slate-500">—</span>}
                         </td>
                       )
                     })}
@@ -656,6 +798,176 @@ function CommercialAdministration() {
   )
 }
 
+function corporateRateGroupNumber(name: string): number {
+  const match = name.match(/\bCO(?:RP|PR)\s*(\d+)\b/i)
+  return match ? Number(match[1]) : Number.MAX_SAFE_INTEGER
+}
+
+function compareCorporateRateGroups(left: RateGroupSummary, right: RateGroupSummary): number {
+  const numberDifference = corporateRateGroupNumber(left.name) - corporateRateGroupNumber(right.name)
+  return numberDifference || left.name.localeCompare(right.name, 'es', { numeric: true })
+}
+
+function TariffsAdministration({
+  canEditTariffs,
+  connectionState,
+}: {
+  canEditTariffs: boolean
+  connectionState: RealtimeConnectionState
+}) {
+  const [groups, setGroups] = useState<RateGroupSummary[] | null>(null)
+  const [details, setDetails] = useState<Record<string, RateGroupDetail>>({})
+  const [openGroupId, setOpenGroupId] = useState<string | null>(null)
+  const [loadingGroupId, setLoadingGroupId] = useState<string | null>(null)
+  const [error, setError] = useState('')
+  const [detailErrors, setDetailErrors] = useState<Record<string, string>>({})
+
+  const loadGroups = useCallback(async () => {
+    setError('')
+    try {
+      const result = await api.rateGroups.list()
+      setGroups(result.data
+        .filter(group => group.systemKey === null)
+        .sort(compareCorporateRateGroups))
+    } catch (caught) {
+      setError((caught as Error).message || 'No se pudieron cargar los tarifarios.')
+    }
+  }, [])
+
+  const loadGroup = useCallback(async (id: string, showLoading = true) => {
+    if (showLoading) setLoadingGroupId(id)
+    setDetailErrors(current => ({ ...current, [id]: '' }))
+    try {
+      const result = await api.rateGroups.get(id)
+      setDetails(current => ({ ...current, [id]: result.group }))
+    } catch (caught) {
+      setDetailErrors(current => ({
+        ...current,
+        [id]: (caught as Error).message || 'No se pudo cargar este tarifario.',
+      }))
+    } finally {
+      if (showLoading) setLoadingGroupId(current => current === id ? null : current)
+    }
+  }, [])
+
+  const refreshTariffs = useCallback(async () => {
+    await Promise.all([
+      loadGroups(),
+      openGroupId ? loadGroup(openGroupId, false) : Promise.resolve(),
+    ])
+  }, [loadGroup, loadGroups, openGroupId])
+
+  useEffect(() => { void loadGroups() }, [loadGroups])
+  useRealtimeRefresh(['rates', 'clients'], refreshTariffs, { connectionState })
+
+  function toggleGroup(id: string) {
+    if (openGroupId === id) {
+      setOpenGroupId(null)
+      return
+    }
+    setOpenGroupId(id)
+    if (!details[id]) void loadGroup(id)
+  }
+
+  function handleSaved(groupId: string, rateId: string, amount: string) {
+    setDetails(current => {
+      const group = current[groupId]
+      if (!group) return current
+      return {
+        ...current,
+        [groupId]: {
+          ...group,
+          rates: group.rates.map(rate => rate.id === rateId ? { ...rate, amount } : rate),
+        },
+      }
+    })
+  }
+
+  return (
+    <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2">
+            <h2 className="font-semibold text-divoc-ink">Tarifarios</h2>
+            {groups && (
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                {groups.length} CORP
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-content-secondary">
+            Tarifas corporativas vigentes por unidad, servicio y moneda.
+            {canEditTariffs ? ' Selecciona un importe para editarlo.' : ''}
+          </p>
+        </div>
+      </div>
+
+      {error && (
+        <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <span className="flex items-center gap-2"><AlertCircle className="h-4 w-4 shrink-0" />{error}</span>
+          <button type="button" onClick={() => void loadGroups()} className="shrink-0 text-xs font-semibold underline">Reintentar</button>
+        </div>
+      )}
+
+      {groups === null && !error && <Spinner className="py-10" />}
+
+      {groups?.length === 0 && (
+        <p className="py-10 text-center text-sm text-content-secondary">No hay tarifarios corporativos registrados.</p>
+      )}
+
+      {groups && groups.length > 0 && (
+        <div className="mt-4 overflow-hidden rounded-xl border border-slate-200">
+          {groups.map((group, index) => {
+            const isOpen = openGroupId === group.id
+            const detail = details[group.id]
+            const detailError = detailErrors[group.id]
+            return (
+              <div key={group.id} className={index > 0 ? 'border-t border-slate-200' : ''}>
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  aria-controls={`tariff-group-${group.id}`}
+                  onClick={() => toggleGroup(group.id)}
+                  className="flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-slate-50"
+                >
+                  <ChevronDown className={`h-4 w-4 shrink-0 text-content-secondary transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-divoc-ink">{group.name}</p>
+                    {group.notes && <p className="mt-0.5 truncate text-xs text-content-secondary">{group.notes}</p>}
+                  </div>
+                  <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">
+                    {group._count.clients} {group._count.clients === 1 ? 'cliente' : 'clientes'}
+                  </span>
+                </button>
+
+                {isOpen && (
+                  <div id={`tariff-group-${group.id}`} className="border-t border-slate-100 bg-slate-50/60 px-4 py-4">
+                    {loadingGroupId === group.id && !detail && <Spinner className="py-8" />}
+                    {detailError && (
+                      <div className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                        <span>{detailError}</span>
+                        <button type="button" onClick={() => void loadGroup(group.id)} className="shrink-0 text-xs font-semibold underline">Reintentar</button>
+                      </div>
+                    )}
+                    {detail && (
+                      <TariffMatrix
+                        group={detail}
+                        canEditTariffs={canEditTariffs}
+                        onSaved={(rateId, amount) => handleSaved(group.id, rateId, amount)}
+                        showHeading={false}
+                      />
+                    )}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </section>
+  )
+}
+
 export default function Clientes() {
   const { user } = useAuth()
   const connectionState = useOpsConnectionState()
@@ -704,6 +1016,7 @@ export default function Clientes() {
       </TopBar>
       <div className="p-8">
         {user?.role === 'admin' && <CommercialAdministration />}
+        <TariffsAdministration canEditTariffs={user?.role === 'admin'} connectionState={connectionState} />
         <div className="flex flex-wrap items-center gap-3 mb-6">
           <input type="search" placeholder="Buscar por nombre o RFC…"
             value={search} onChange={e => { setSearch(e.target.value); setPage(1) }}
