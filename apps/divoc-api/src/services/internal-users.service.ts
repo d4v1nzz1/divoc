@@ -35,15 +35,19 @@ function handleKnownPrismaError(error: unknown): never {
   throw error
 }
 
-async function assertAvailableDriver(driverId: string): Promise<void> {
+async function getDriverIdentity(
+  driverId: string,
+  options: { requireActive: boolean },
+): Promise<{ id: string; name: string }> {
   const driver = await prisma.driver.findUnique({
     where: { id: driverId },
-    select: { id: true, status: true },
+    select: { id: true, name: true, status: true },
   })
   if (!driver) throw statusError('El expediente del chofer no existe', 400)
-  if (driver.status === 'inactive') {
+  if (options.requireActive && driver.status === 'inactive') {
     throw statusError('No se puede asignar una cuenta a un chofer inactivo', 409)
   }
+  return driver
 }
 
 export async function listInternalUsers(
@@ -100,14 +104,16 @@ export async function createInternalUser(
   actorId: string,
   ip: string | null,
 ) {
-  if (data.role === 'driver') await assertAvailableDriver(data.driverId!)
+  const driver = data.role === 'driver'
+    ? await getDriverIdentity(data.driverId!, { requireActive: true })
+    : null
   const passwordHash = await argon2.hash(data.password)
 
   try {
     return await prisma.$transaction(async tx => {
       const user = await tx.user.create({
         data: {
-          name: data.name.trim(),
+          name: driver?.name ?? data.name.trim(),
           email: data.email.trim().toLowerCase(),
           passwordHash,
           role: data.role,
@@ -164,7 +170,9 @@ export async function updateInternalUser(
   if (nextRole === 'driver' && !nextDriverId) {
     throw statusError('Seleccione el expediente del chofer', 400)
   }
-  if (nextDriverId && nextDriverId !== existing.driverId) await assertAvailableDriver(nextDriverId)
+  const driver = nextDriverId
+    ? await getDriverIdentity(nextDriverId, { requireActive: nextDriverId !== existing.driverId })
+    : null
 
   const passwordHash = data.password ? await argon2.hash(data.password) : undefined
   const shouldRevokeSessions = data.active === false || data.role !== undefined || passwordHash !== undefined
@@ -174,7 +182,9 @@ export async function updateInternalUser(
       const user = await tx.user.update({
         where: { id },
         data: {
-          ...(data.name !== undefined && { name: data.name.trim() }),
+          ...(nextRole === 'driver'
+            ? { name: driver!.name }
+            : data.name !== undefined && { name: data.name.trim() }),
           ...(data.email !== undefined && { email: data.email.trim().toLowerCase() }),
           ...(data.role !== undefined && { role: data.role }),
           ...(data.active !== undefined && { active: data.active }),

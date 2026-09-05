@@ -9,6 +9,7 @@ vi.mock('@divoc/db', () => ({
       count: vi.fn(),
       findMany: vi.fn(),
     },
+    user: { updateMany: vi.fn() },
     reservation: { findMany: vi.fn() },
     auditLog: { create: vi.fn() },
     $transaction: vi.fn(),
@@ -63,6 +64,7 @@ const driver = {
 describe('drivers.service', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(prisma.$transaction).mockImplementation((async (callback: (tx: typeof prisma) => unknown) => callback(prisma)) as never)
     vi.mocked(prisma.auditLog.create).mockResolvedValue({} as never)
   })
 
@@ -111,6 +113,21 @@ describe('drivers.service', () => {
     expect(emitToOps).toHaveBeenCalledWith('driver:status_changed', expect.objectContaining({
       id: driver.id, from: 'available', to: 'busy',
     }))
+  })
+
+  it('keeps the linked account name aligned with the driver record', async () => {
+    vi.mocked(prisma.driver.findUnique).mockResolvedValue({
+      id: driver.id, status: 'available', name: driver.name,
+    } as never)
+    vi.mocked(prisma.driver.update).mockResolvedValue({ ...driver, name: 'Fernando Cano Gutiérrez' } as never)
+    vi.mocked(prisma.user.updateMany).mockResolvedValue({ count: 1 } as never)
+
+    await updateDriver(driver.id, { name: 'Fernando Cano Gutiérrez' } as never, 'user-1', null)
+
+    expect(prisma.user.updateMany).toHaveBeenCalledWith({
+      where: { driverId: driver.id },
+      data: { name: 'Fernando Cano Gutiérrez' },
+    })
   })
 
   it('flags an expired license as unavailable in getDriverAvailability', async () => {

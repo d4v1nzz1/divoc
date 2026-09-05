@@ -145,32 +145,44 @@ export async function updateDriver(
   }
 
   try {
-    const driver = await prisma.driver.update({
-      where: { id },
-      data: {
-        ...(data.name !== undefined && { name: data.name.trim() }),
-        ...(data.phone !== undefined && { phone: data.phone?.trim() || null }),
-        ...(data.email !== undefined && { email: data.email?.trim().toLowerCase() || null }),
-        ...(data.license !== undefined && { license: data.license.trim().toUpperCase() }),
-        ...(data.licenseExpiry !== undefined && {
-          licenseExpiry: data.licenseExpiry ? new Date(data.licenseExpiry) : null,
-        }),
-        ...(data.documents !== undefined && { documents: data.documents ?? Prisma.JsonNull }),
-        ...(data.status !== undefined && { status: data.status as never }),
-        ...(data.modality !== undefined && { modality: data.modality as never }),
-        ...(data.commissionPct !== undefined && {
-          commissionPct: data.commissionPct !== null
-            ? new Prisma.Decimal(data.commissionPct)
-            : null,
-        }),
-        ...(data.baseSalary !== undefined && {
-          baseSalary: data.baseSalary !== null
-            ? new Prisma.Decimal(data.baseSalary)
-            : null,
-        }),
-        ...(data.notes !== undefined && { notes: data.notes?.trim() || null }),
-      },
-      select: driverDetailSelect,
+    const driver = await prisma.$transaction(async tx => {
+      const updated = await tx.driver.update({
+        where: { id },
+        data: {
+          ...(data.name !== undefined && { name: data.name.trim() }),
+          ...(data.phone !== undefined && { phone: data.phone?.trim() || null }),
+          ...(data.email !== undefined && { email: data.email?.trim().toLowerCase() || null }),
+          ...(data.license !== undefined && { license: data.license.trim().toUpperCase() }),
+          ...(data.licenseExpiry !== undefined && {
+            licenseExpiry: data.licenseExpiry ? new Date(data.licenseExpiry) : null,
+          }),
+          ...(data.documents !== undefined && { documents: data.documents ?? Prisma.JsonNull }),
+          ...(data.status !== undefined && { status: data.status as never }),
+          ...(data.modality !== undefined && { modality: data.modality as never }),
+          ...(data.commissionPct !== undefined && {
+            commissionPct: data.commissionPct !== null
+              ? new Prisma.Decimal(data.commissionPct)
+              : null,
+          }),
+          ...(data.baseSalary !== undefined && {
+            baseSalary: data.baseSalary !== null
+              ? new Prisma.Decimal(data.baseSalary)
+              : null,
+          }),
+          ...(data.notes !== undefined && { notes: data.notes?.trim() || null }),
+        },
+        select: driverDetailSelect,
+      })
+
+      // Driver identity is mastered by the operational record. Keep a linked
+      // access account aligned without making admins maintain the name twice.
+      if (updated.name !== existing.name) {
+        await tx.user.updateMany({
+          where: { driverId: id },
+          data: { name: updated.name },
+        })
+      }
+      return updated
     })
 
     await writeAuditLog('UPDATE', id, userId, ip, {

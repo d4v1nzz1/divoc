@@ -8,10 +8,12 @@ import SkeletonRow from '@/components/ui/SkeletonRow'
 import EmptyState from '@/components/ui/EmptyState'
 import Modal from '@/components/ui/Modal'
 import Pagination from '@/components/ui/Pagination'
+import DriverAccessSection from '@/components/drivers/DriverAccessSection'
 import { api } from '@/lib/api'
 import type { DriverSummary, DriverDetail, DriverStatus, Paginated } from '@/types'
 import { useRealtimeRefresh } from '@divoc/realtime-client'
 import { useOpsConnectionState } from '@/contexts/RealtimeContext'
+import { useAuth } from '@/contexts/AuthContext'
 
 const STATUSES: DriverStatus[] = ['available','busy','off_duty','vacation','inactive']
 const MODALITIES = ['commission','salary','mixed']
@@ -31,10 +33,12 @@ const emptyForm: FormData = {
 }
 
 function DriverModal({
-  driver, onClose, onSaved,
+  driver, canManageAccess, onClose, onCreated, onSaved,
 }: {
   driver: DriverDetail | null
+  canManageAccess: boolean
   onClose: () => void
+  onCreated: (driver: DriverDetail) => void
   onSaved: () => void
 }) {
   const fieldId = useId()
@@ -77,10 +81,13 @@ function DriverModal({
     try {
       if (isEdit && driver) {
         await api.drivers.update(driver.id, payload)
+        onSaved(); onClose()
       } else {
-        await api.drivers.create(payload)
+        const result = await api.drivers.create(payload)
+        onSaved()
+        if (canManageAccess) onCreated(result.driver)
+        else onClose()
       }
-      onSaved(); onClose()
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -150,6 +157,7 @@ function DriverModal({
           <textarea id={`${fieldId}-notas`} rows={2} className={`${input} resize-none`} value={form.notes} onChange={e => set('notes', e.target.value)} placeholder="Observaciones…" />
         </div>
       </div>
+      {canManageAccess && <DriverAccessSection driver={driver} />}
       <div className="flex justify-end gap-3 pt-4 mt-2 border-t border-slate-100">
         <button onClick={onClose} className="px-5 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-600 hover:border-slate-300 transition">Cancelar</button>
         <button onClick={submit} disabled={busy}
@@ -163,6 +171,7 @@ function DriverModal({
 }
 
 export default function Choferes() {
+  const { user } = useAuth()
   const connectionState = useOpsConnectionState()
   const [searchParams, setSearchParams] = useSearchParams()
   const [result, setResult] = useState<Paginated<DriverSummary> | null>(null)
@@ -295,8 +304,11 @@ export default function Choferes() {
 
       {editing !== null && (
         <DriverModal
+          key={editing === 'new' ? 'new' : editing.id}
           driver={editing === 'new' ? null : editing}
+          canManageAccess={user?.role === 'admin'}
           onClose={() => setEditing(null)}
+          onCreated={setEditing}
           onSaved={load}
         />
       )}

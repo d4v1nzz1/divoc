@@ -93,4 +93,55 @@ describe('internal-users.service', () => {
       where: { userId: account.id, revoked: false },
     }))
   })
+
+  it('uses the driver record as the source of the account name', async () => {
+    vi.mocked(prisma.driver.findUnique).mockResolvedValue({
+      id: 'driver-1', name: 'Nombre del expediente', status: 'available',
+    } as never)
+    vi.mocked(prisma.user.create).mockResolvedValue({
+      ...account,
+      role: 'driver',
+      driverId: 'driver-1',
+      name: 'Nombre del expediente',
+    } as never)
+
+    await createInternalUser({
+      name: 'Nombre capturado por separado',
+      email: 'chofer@divoc.mx',
+      password: 'temporal-2026',
+      role: 'driver',
+      driverId: 'driver-1',
+    }, 'admin-1', null)
+
+    expect(prisma.user.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ name: 'Nombre del expediente' }),
+    }))
+  })
+
+  it('restores the driver record name when a linked account is updated', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      id: 'user-driver',
+      name: 'Nombre anterior',
+      email: 'chofer@divoc.mx',
+      role: 'driver',
+      active: true,
+      driverId: 'driver-1',
+    } as never)
+    vi.mocked(prisma.driver.findUnique).mockResolvedValue({
+      id: 'driver-1', name: 'Nombre del expediente', status: 'available',
+    } as never)
+    vi.mocked(prisma.user.update).mockResolvedValue({
+      ...account,
+      id: 'user-driver',
+      role: 'driver',
+      driverId: 'driver-1',
+      name: 'Nombre del expediente',
+    } as never)
+
+    await updateInternalUser('user-driver', { email: 'nuevo@divoc.mx' }, 'admin-1', null)
+
+    expect(prisma.user.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ name: 'Nombre del expediente' }),
+    }))
+  })
 })

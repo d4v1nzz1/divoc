@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent, type MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
+import { useNavigate } from 'react-router-dom'
 import {
   CheckCircle2,
   Loader2,
@@ -56,6 +57,7 @@ function dateLabel(value: string | null): string {
 }
 
 export default function TalentModal({ open, currentUserId, onClose }: Props) {
+  const navigate = useNavigate()
   const [users, setUsers] = useState<InternalUser[]>([])
   const [drivers, setDrivers] = useState<DriverSummary[]>([])
   const [loading, setLoading] = useState(false)
@@ -107,8 +109,10 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
 
   const availableDrivers = useMemo(() => {
     const assigned = new Set(users.filter(user => user.id !== editingId).map(user => user.driverId).filter(Boolean))
-    return drivers.filter(driver => driver.status !== 'inactive' && !assigned.has(driver.id))
-  }, [drivers, users, editingId])
+    return drivers.filter(driver => (driver.status !== 'inactive' || driver.id === form.driverId) && !assigned.has(driver.id))
+  }, [drivers, users, editingId, form.driverId])
+
+  const editingUser = users.find(user => user.id === editingId) ?? null
 
   function startCreate() {
     setEditingId(null)
@@ -121,7 +125,7 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
   function startEdit(user: InternalUser) {
     setEditingId(user.id)
     setForm({
-      name: user.name,
+      name: user.driver?.name ?? user.name,
       email: user.email,
       role: user.role,
       driverId: user.driverId ?? '',
@@ -142,13 +146,24 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
     setFieldErrors(current => ({ ...current, [field]: '' }))
   }
 
+  function selectDriver(driverId: string) {
+    const driver = drivers.find(candidate => candidate.id === driverId)
+    setForm(current => ({
+      ...current,
+      driverId,
+      ...(driver ? { name: driver.name } : {}),
+    }))
+    setFieldErrors(current => ({ ...current, driverId: '', name: '' }))
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault()
     setError('')
     setSuccess('')
 
+    const selectedDriver = drivers.find(driver => driver.id === form.driverId)
     const payload = {
-      name: form.name,
+      name: form.role === 'driver' && selectedDriver ? selectedDriver.name : form.name,
       email: form.email,
       role: form.role,
       driverId: form.role === 'driver' ? form.driverId || null : null,
@@ -283,7 +298,7 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
                       <span className={`mt-0.5 h-2.5 w-2.5 rounded-full ${user.active ? 'bg-emerald-500' : 'bg-slate-300'}`} aria-hidden="true" />
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="truncate text-sm font-semibold text-divoc-navy">{user.name}</h3>
+                          <h3 className="truncate text-sm font-semibold text-divoc-navy">{user.driver?.name ?? user.name}</h3>
                           <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">{ROLE_LABELS[user.role]}</span>
                           {!user.active && <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700">Sin acceso</span>}
                         </div>
@@ -296,7 +311,7 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
                           type="button"
                           onClick={() => startEdit(user)}
                           className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-divoc-navy"
-                          aria-label={`Editar cuenta de ${user.name}`}
+                          aria-label={`Editar cuenta de ${user.driver?.name ?? user.name}`}
                         >
                           <Pencil className="h-4 w-4" />
                         </button>
@@ -332,8 +347,14 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
 
             <form onSubmit={submit} noValidate className="space-y-4">
               <label className="block text-xs font-semibold text-slate-600">
-                Nombre completo
-                <input value={form.name} onChange={event => setField('name', event.target.value)} className={fieldClass} autoComplete="name" />
+                {form.role === 'driver' ? 'Nombre completo (proviene del expediente)' : 'Nombre completo'}
+                <input
+                  value={form.name}
+                  onChange={event => setField('name', event.target.value)}
+                  readOnly={form.role === 'driver'}
+                  className={`${fieldClass} ${form.role === 'driver' ? 'cursor-not-allowed bg-slate-50 text-slate-500' : ''}`}
+                  autoComplete="name"
+                />
                 {fieldErrors.name && <span className="mt-1 block text-xs text-red-600">{fieldErrors.name}</span>}
               </label>
               <label className="block text-xs font-semibold text-slate-600">
@@ -346,17 +367,30 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
                 <select value={form.role} onChange={event => setField('role', event.target.value as InternalUserRole)} className={fieldClass}>
                   <option value="admin">Administración</option>
                   <option value="ops">Operaciones</option>
-                  <option value="driver">Conductor</option>
+                  {editingUser?.role === 'driver' && <option value="driver">Conductor</option>}
                 </select>
                 {fieldErrors.role && <span className="mt-1 block text-xs text-red-600">{fieldErrors.role}</span>}
+                {!editingId && <span className="mt-1 block text-[11px] font-normal text-slate-500">El acceso de un conductor se crea desde su expediente en Choferes.</span>}
               </label>
               {form.role === 'driver' && (
                 <label className="block text-xs font-semibold text-slate-600">
                   Expediente de chofer
-                  <select value={form.driverId} onChange={event => setField('driverId', event.target.value)} className={fieldClass}>
+                  <select value={form.driverId} onChange={event => selectDriver(event.target.value)} className={fieldClass}>
                     <option value="">Seleccione un chofer</option>
                     {availableDrivers.map(driver => <option key={driver.id} value={driver.id}>{driver.name} · {driver.license}</option>)}
                   </select>
+                  {availableDrivers.length === 0 && !form.driverId && (
+                    <span className="mt-2 block rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-normal text-amber-800">
+                      No hay expedientes disponibles. Todos están vinculados o este conductor aún no tiene expediente.
+                      <button
+                        type="button"
+                        onClick={() => { onClose(); navigate('/choferes') }}
+                        className="ml-1 font-semibold underline underline-offset-2"
+                      >
+                        Ir a Choferes
+                      </button>
+                    </span>
+                  )}
                   {fieldErrors.driverId && <span className="mt-1 block text-xs text-red-600">{fieldErrors.driverId}</span>}
                 </label>
               )}
