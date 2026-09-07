@@ -21,7 +21,6 @@ import {
   retryReservationRequestEmailDelivery,
   triggerReservationRequestEmailProcessing,
 } from '../services/reservation-request-email-deliveries.service'
-import { reservationsTeamEmail } from '../services/microsoft-graph-email.service'
 
 const opsAdmin = requireRole('admin', 'ops')
 
@@ -134,9 +133,6 @@ export async function reservationRequestRoutes(app: FastifyInstance): Promise<vo
     '/api/reservation-requests/:id/email-deliveries/:purpose/retry',
     { preHandler: opsAdmin },
     async (request, reply) => {
-      if (request.user.role !== 'admin' && request.user.email.toLowerCase() !== reservationsTeamEmail()) {
-        return reply.status(403).send({ error: 'Forbidden' })
-      }
       const parsed = reservationRequestEmailDeliveryParamsSchema.safeParse(request.params)
       if (!parsed.success) {
         return reply.status(400).send({ error: 'Invalid request', details: parsed.error.flatten() })

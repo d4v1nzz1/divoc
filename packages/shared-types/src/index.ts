@@ -29,13 +29,10 @@ export type JwtPayload = {
   role: 'admin' | 'ops' | 'driver' | 'client'
 }
 
-export const OPERATIONS_COORDINATOR_EMAIL = 'coordinador@cdivoc.com'
-
 export function canManageOperationalAssignments(
   actor: Pick<JwtPayload, 'email' | 'role'> | null | undefined,
 ): boolean {
-  return actor?.role === 'admin'
-    || actor?.email.toLowerCase() === OPERATIONS_COORDINATOR_EMAIL
+  return actor?.role === 'admin' || actor?.role === 'ops'
 }
 
 export type OperationalAssignmentState = 'confirmed' | 'sent' | 'unassigned'

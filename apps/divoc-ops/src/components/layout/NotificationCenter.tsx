@@ -36,7 +36,7 @@ export function NotificationCard({ notification }: { notification: OpsNotificati
   const [rejectionReason, setRejectionReason] = useState('')
   const isMine = notification.claimedBy?.id === user?.id
   const isReservationsOperator = user?.capabilities?.canAcceptQuotesManually
-    ?? (user?.role === 'admin' || user?.email.toLowerCase() === 'reservaciones@cdivoc.com')
+    ?? (user?.role === 'admin' || user?.role === 'ops')
   const canManage = isReservationsOperator && (isMine || user?.role === 'admin')
   const isChange = notification.type === 'passenger_change_request'
   const isClientRequest = notification.type === 'client_service_request'

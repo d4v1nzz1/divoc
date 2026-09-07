@@ -5,7 +5,7 @@ import {
 } from '@divoc/shared-types'
 import { requireOperationalAssignmentManager } from './rbac'
 
-function requestFor(role: 'admin' | 'ops', email: string) {
+function requestFor(role: 'admin' | 'ops' | 'driver', email: string) {
   return { user: { sub: 'user-1', role, email } }
 }
 
@@ -19,7 +19,8 @@ describe('operational assignment authorization', () => {
   it.each([
     ['admin', 'admin@cdivoc.com'],
     ['ops', 'coordinador@cdivoc.com'],
-    ['ops', 'COORDINADOR@CDIVOC.COM'],
+    ['ops', 'operaciones@cdivoc.com'],
+    ['ops', 'reservaciones@cdivoc.com'],
   ] as const)('allows %s %s', async (role, email) => {
     const { reply, status } = replyMock()
 
@@ -34,12 +35,12 @@ describe('operational assignment authorization', () => {
     expect(status).not.toHaveBeenCalled()
   })
 
-  it('rejects another operations account with 403', async () => {
+  it('rejects a driver account with 403', async () => {
     const { reply, status, send } = replyMock()
 
     await requireOperationalAssignmentManager.call(
       {} as never,
-      requestFor('ops', 'operaciones@cdivoc.com') as never,
+      requestFor('driver', 'chofer@cdivoc.com') as never,
       reply as never,
       vi.fn(),
     )

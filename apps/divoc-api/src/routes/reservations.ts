@@ -53,7 +53,6 @@ import {
   getReservationEmailDelivery,
   retryReservationEmailDelivery,
 } from '../services/reservation-email-deliveries.service'
-import { reservationsTeamEmail } from '../services/microsoft-graph-email.service'
 import { listItineraryBillingAllocations, updateServicePassengerAllocations } from '../services/passenger-billing.service'
 
 const opsAdmin = requireRole('admin', 'ops')
@@ -352,9 +351,6 @@ export async function reservationRoutes(app: FastifyInstance): Promise<void> {
   })
 
   app.post('/api/service-quotes/:id/accept-manually', { preHandler: opsAdmin }, async (request, reply) => {
-    if (request.user.role !== 'admin' && request.user.email.toLowerCase() !== reservationsTeamEmail()) {
-      return reply.status(403).send({ error: 'Forbidden' })
-    }
     const { id } = request.params as { id: string }
     const parsed = manualQuoteAcceptanceSchema.safeParse(request.body)
     if (!parsed.success) return reply.status(400).send({ error: 'Invalid request', details: parsed.error.flatten() })
@@ -367,9 +363,6 @@ export async function reservationRoutes(app: FastifyInstance): Promise<void> {
   })
 
   app.post('/api/itineraries/:id/confirm', { preHandler: opsAdmin }, async (request, reply) => {
-    if (request.user.role !== 'admin' && request.user.email.toLowerCase() !== reservationsTeamEmail()) {
-      return reply.status(403).send({ error: 'Forbidden' })
-    }
     const { id } = request.params as { id: string }
     try {
       return reply.send({ itinerary: await confirmItineraryDesign(id, request.user.sub, request.ip ?? null) })

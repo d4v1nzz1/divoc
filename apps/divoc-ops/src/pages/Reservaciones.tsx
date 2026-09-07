@@ -504,7 +504,7 @@ function TramosTab({
   const fieldId = useId()
   const { user } = useAuth()
   const canFinalizeDesign = user?.capabilities?.canAcceptQuotesManually
-    ?? (user?.role === 'admin' || user?.email.toLowerCase() === 'reservaciones@cdivoc.com')
+    ?? (user?.role === 'admin' || user?.role === 'ops')
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState('')
   const [expandedSegments, setExpandedSegments] = useState<Set<string>>(new Set())

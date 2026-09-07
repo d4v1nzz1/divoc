@@ -131,7 +131,7 @@ export default function Solicitudes() {
 
   const notification = selected?.notifications[0]
   const canManage = user?.capabilities?.canAcceptQuotesManually
-    ?? (user?.role === 'admin' || user?.email.toLowerCase() === 'reservaciones@cdivoc.com')
+    ?? (user?.role === 'admin' || user?.role === 'ops')
   const canDesign = canManage && selected?.status === 'in_review' && notification?.status === 'in_progress'
   const draftId = selected?.segments.find(segment => segment.draftReservationId)?.draftReservationId
 

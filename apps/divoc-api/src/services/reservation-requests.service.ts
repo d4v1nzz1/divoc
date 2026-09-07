@@ -39,7 +39,8 @@ function publicRequestResult(request: {
 }
 
 function canManageRequest(role: string, email: string): boolean {
-  return role === 'admin' || email.toLowerCase() === reservationsTeamEmail()
+  void email
+  return role === 'admin' || role === 'ops'
 }
 
 const requestDetailSelect = {

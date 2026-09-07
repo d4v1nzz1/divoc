@@ -2,7 +2,6 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify'
 import { loginSchema } from '@divoc/shared-types'
 import * as authService from '../services/auth.service'
 import { isStatusError } from '../lib/errors'
-import { reservationsTeamEmail } from '../services/microsoft-graph-email.service'
 
 const COOKIE_NAME = 'rt'
 const COOKIE_OPTIONS = {
@@ -25,8 +24,7 @@ function withOpsCapabilities<T extends { email: string; role: string }>(user: T)
   return {
     ...user,
     capabilities: {
-      canAcceptQuotesManually: user.role === 'admin'
-        || user.email.toLowerCase() === reservationsTeamEmail(),
+      canAcceptQuotesManually: user.role === 'admin' || user.role === 'ops',
     },
   }
 }

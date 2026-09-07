@@ -182,7 +182,7 @@ describe('reservation requests service', () => {
     expect(mocks.emitTargeted).not.toHaveBeenCalled()
   })
 
-  it('allows OPS to read a request while mutation permissions remain restricted', async () => {
+  it('allows every OPS account to read a request', async () => {
     mocks.requestFindFirst.mockResolvedValue({ id: 'request-1', status: 'in_review' })
 
     await expect(getReservationRequestForDesign('request-1', 'client', 'cliente@empresa.com'))
@@ -215,7 +215,7 @@ describe('reservation requests service', () => {
 
     const result = await rejectReservationRequest(
       'request-1', { reason: 'No existe disponibilidad para el horario solicitado.' },
-      { id: 'user-1', role: 'ops', email: 'reservaciones@cdivoc.com' }, null,
+      { id: 'user-1', role: 'ops', email: 'operaciones@cdivoc.com' }, null,
     )
 
     expect(result).toMatchObject({ status: 'rejected' })
@@ -255,7 +255,7 @@ describe('reservation requests service', () => {
         luggage: 1, channel: 'web', paymentType: 'cxc', isMultiDay: false,
         requestedVehicleClass: 'sedan', category: 'local',
       }],
-    }, { id: 'user-1', role: 'ops', email: 'reservaciones@cdivoc.com' }, null)
+    }, { id: 'user-1', role: 'ops', email: 'operaciones@cdivoc.com' }, null)
 
     expect(result).toMatchObject({ id: 'itinerary-1', designStatus: 'in_design' })
     expect(mocks.createBulk).toHaveBeenCalledWith(expect.objectContaining({
