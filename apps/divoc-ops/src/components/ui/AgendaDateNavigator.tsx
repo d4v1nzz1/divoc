@@ -62,11 +62,13 @@ export default function AgendaDateNavigator({
   onChange,
   label = 'Orden del día',
   className = '',
+  compact = false,
 }: {
   selectedDate: string
   onChange: (date: string) => void
   label?: string
   className?: string
+  compact?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const [visibleMonth, setVisibleMonth] = useState(() => startOfMonth(selectedDate))
@@ -101,12 +103,12 @@ export default function AgendaDateNavigator({
   }
 
   return (
-    <div className={`flex items-center justify-center gap-3 ${className}`}>
+    <div className={`flex items-center justify-center ${compact ? 'gap-2' : 'gap-3'} ${className}`}>
       <button
         type="button"
         onClick={() => onChange(addBusinessDateDays(selectedDate, -1))}
         aria-label="Mostrar el día anterior"
-        className="rounded-xl border border-black/10 bg-white p-2.5 text-slate-500 transition hover:border-divoc-gold hover:text-divoc-ink"
+        className={`border border-black/10 bg-white text-slate-500 transition hover:border-divoc-gold hover:text-divoc-ink ${compact ? 'rounded-lg p-2' : 'rounded-xl p-2.5'}`}
       >
         <ChevronLeft className="h-4 w-4" />
       </button>
@@ -117,13 +119,13 @@ export default function AgendaDateNavigator({
           onClick={toggleCalendar}
           aria-haspopup="dialog"
           aria-expanded={open}
-          className="min-w-56 rounded-2xl border border-divoc-gold/40 bg-white px-5 py-2 text-center shadow-sm transition hover:border-divoc-gold focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 sm:min-w-80"
+          className={`${compact ? 'min-w-60 rounded-xl px-4 py-1.5 sm:min-w-72' : 'min-w-56 rounded-2xl px-5 py-2 sm:min-w-80'} border border-divoc-gold/40 bg-white text-center shadow-sm transition hover:border-divoc-gold focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2`}
         >
           <span className="flex items-center justify-center gap-1.5 text-xs font-medium text-content-secondary">
             <CalendarDays className="h-3.5 w-3.5" />
             {label}
           </span>
-          <span className="block text-sm font-semibold capitalize text-divoc-ink">{selectedDateLabel}</span>
+          <span className="block text-sm font-semibold text-divoc-ink first-letter:uppercase">{selectedDateLabel}</span>
         </button>
 
         {open && (
@@ -141,7 +143,7 @@ export default function AgendaDateNavigator({
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
-              <p className="text-sm font-semibold capitalize text-divoc-ink">{visibleMonthLabel}</p>
+              <p className="text-sm font-semibold text-divoc-ink first-letter:uppercase">{visibleMonthLabel}</p>
               <button
                 type="button"
                 onClick={() => setVisibleMonth(month => addMonths(month, 1))}
@@ -197,7 +199,7 @@ export default function AgendaDateNavigator({
         type="button"
         onClick={() => onChange(addBusinessDateDays(selectedDate, 1))}
         aria-label="Mostrar el día siguiente"
-        className="rounded-xl border border-black/10 bg-white p-2.5 text-slate-500 transition hover:border-divoc-gold hover:text-divoc-ink"
+        className={`border border-black/10 bg-white text-slate-500 transition hover:border-divoc-gold hover:text-divoc-ink ${compact ? 'rounded-lg p-2' : 'rounded-xl p-2.5'}`}
       >
         <ChevronRight className="h-4 w-4" />
       </button>

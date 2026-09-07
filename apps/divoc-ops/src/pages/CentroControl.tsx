@@ -1,12 +1,9 @@
-import { useEffect, useRef, useState, useCallback } from 'react'
+import { useEffect, useRef, useState, useCallback, type ReactNode } from 'react'
 import {
   Activity, AlertTriangle, Bell, CalendarClock, CalendarDays, CarFront, CheckCircle2,
-  CircleDollarSign, Clock, Info, Loader2, Plus, RefreshCw, Users, X,
+  ChartNoAxesColumnIncreasing, ChevronRight, CircleDollarSign, Clock, FileText, Info,
+  ListTodo, Loader2, Plus, ReceiptText, RefreshCw, Users, WalletCards, X,
 } from 'lucide-react'
-import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-  PieChart, Pie, Cell, Legend,
-} from 'recharts'
 import { DueDateCalendar, type DueDateEvent, type IsoDate } from '@divoc/ui'
 import TopBar from '@/components/layout/TopBar'
 import Spinner from '@/components/ui/Spinner'
@@ -32,8 +29,6 @@ const CATEGORY_LABELS: Record<string, string> = {
   local: 'Local', local_el_paso: 'Local ELP', cruce: 'Cruce', cruce_express: 'Express',
   disposicion: 'Disposición', patrimonial: 'Patrimonial', especial_multidia: 'Multi-día',
 }
-const PIE_COLORS = ['#C9A961', '#1565C0', '#10B981', '#6366F1']
-
 const PAYMENT_CLASSES: Record<string, string> = {
   'CXC': 'bg-slate-100 text-slate-600',
   'PAGO DIRECTO': 'bg-emerald-50 text-emerald-700',
@@ -43,11 +38,11 @@ const PAYMENT_CLASSES: Record<string, string> = {
 
 type KpiTone = 'neutral' | 'positive' | 'warning' | 'danger'
 
-const KPI_TONES: Record<KpiTone, { icon: string; value: string }> = {
-  neutral: { icon: 'bg-slate-100 text-slate-600', value: 'text-divoc-ink' },
-  positive: { icon: 'bg-emerald-50 text-emerald-700', value: 'text-emerald-800' },
-  warning: { icon: 'bg-amber-50 text-amber-700', value: 'text-amber-800' },
-  danger: { icon: 'bg-red-50 text-red-700', value: 'text-red-800' },
+const KPI_TONES: Record<KpiTone, { icon: string; value: string; card: string }> = {
+  neutral: { icon: 'bg-slate-100 text-slate-600', value: 'text-divoc-ink', card: 'border-slate-200 bg-white' },
+  positive: { icon: 'bg-emerald-50 text-emerald-700', value: 'text-divoc-ink', card: 'border-slate-200 bg-white' },
+  warning: { icon: 'bg-amber-50 text-amber-700', value: 'text-amber-800', card: 'border-slate-200 bg-white' },
+  danger: { icon: 'bg-red-50 text-red-600', value: 'text-red-700', card: 'border-red-200 bg-red-50/20' },
 }
 
 function KpiTile({
@@ -56,36 +51,88 @@ function KpiTile({
   sublabel,
   icon: Icon,
   tone = 'neutral',
+  compact = false,
+  progress,
 }: {
   label: string
   value: string | number
   sublabel?: string
   icon?: typeof Info
   tone?: KpiTone
+  compact?: boolean
+  progress?: number
 }) {
   const styles = KPI_TONES[tone]
   return (
-    <div className="flex min-w-0 items-start gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3.5 shadow-sm">
+    <div className={`flex min-w-0 items-start rounded-xl border shadow-sm ${styles.card} ${compact ? 'gap-2.5 px-3 py-2.5' : 'min-h-[96px] gap-3 px-3.5 py-3'}`}>
       {Icon && (
-        <span className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${styles.icon}`}>
-          <Icon className="h-4 w-4" aria-hidden="true" />
+        <span className={`mt-0.5 flex shrink-0 items-center justify-center rounded-lg ${styles.icon} ${compact ? 'h-9 w-9' : 'h-11 w-11'}`}>
+          <Icon className={compact ? 'h-4 w-4' : 'h-5 w-5'} aria-hidden="true" />
         </span>
       )}
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <p className="text-[10px] font-semibold uppercase tracking-wide text-content-secondary">{label}</p>
-        <p className={`mt-0.5 text-xl font-bold font-display ${styles.value}`}>{value}</p>
-        {sublabel && <p className="mt-0.5 truncate text-[11px] text-content-secondary">{sublabel}</p>}
+        <p className={`mt-0.5 font-sans text-xl font-bold leading-none ${styles.value}`}>{value}</p>
+        {sublabel && <p className="mt-1 truncate text-[11px] text-content-secondary">{sublabel}</p>}
+        {progress != null && (
+          <div className="mt-2 flex items-center gap-2" aria-label={`${progress}% de cumplimiento`}>
+            <span
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={progress}
+              className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100"
+            >
+              <span className="block h-full rounded-full bg-divoc-gold transition-[width]" style={{ width: `${Math.max(0, Math.min(100, progress))}%` }} />
+            </span>
+            <span className="text-[10px] font-semibold text-content-secondary">{progress}%</span>
+          </div>
+        )}
       </div>
     </div>
   )
 }
 
-function SectionHeading({ id, title, description }: { id?: string; title: string; description: string }) {
+function SectionHeading({ id, title, description, icon: Icon }: { id?: string; title: string; description: string; icon?: typeof Info }) {
   return (
-    <div>
-      <h2 id={id} className="text-sm font-bold text-divoc-navy">{title}</h2>
-      <p className="mt-0.5 text-xs text-content-secondary">{description}</p>
+    <div className="flex items-start gap-2.5">
+      {Icon && <Icon className="mt-0.5 h-5 w-5 shrink-0 text-divoc-gold" aria-hidden="true" />}
+      <div>
+        <h2 id={id} className="text-[15px] font-bold leading-tight text-divoc-navy">{title}</h2>
+        <p className="mt-0.5 text-[11px] leading-tight text-content-secondary">{description}</p>
+      </div>
     </div>
+  )
+}
+
+function CompactListCard({
+  title,
+  icon: Icon,
+  empty,
+  emptyLabel,
+  children,
+}: {
+  title: string
+  icon: typeof Info
+  empty: boolean
+  emptyLabel: string
+  children?: ReactNode
+}) {
+  return (
+    <article className="min-h-28 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+      <div className="flex items-center gap-2 border-b border-slate-100 px-3 py-2.5">
+        <Icon className="h-4 w-4 shrink-0 text-divoc-navy" aria-hidden="true" />
+        <h3 className="truncate text-xs font-semibold text-divoc-navy">{title}</h3>
+      </div>
+      {empty ? (
+        <div className="flex min-h-20 flex-col items-center justify-center px-3 py-3 text-center text-content-secondary">
+          <ChartNoAxesColumnIncreasing className="h-5 w-5 text-slate-300" aria-hidden="true" />
+          <p className="mt-1 text-[11px]">{emptyLabel}</p>
+        </div>
+      ) : (
+        <div className="max-h-32 divide-y divide-slate-100 overflow-y-auto px-3">{children}</div>
+      )}
+    </article>
   )
 }
 
@@ -150,7 +197,6 @@ function canAssignTrip(row: TodayTripRow): boolean {
 }
 
 function TripTable({
-  title,
   rows,
   drivers,
   vehicles,
@@ -162,7 +208,6 @@ function TripTable({
   onDraftChange,
   onAssign,
 }: {
-  title: string
   rows: TodayTripRow[]
   drivers: DriverSummary[]
   vehicles: VehicleSummary[]
@@ -175,13 +220,10 @@ function TripTable({
   onAssign: (row: TodayTripRow, draft: AssignmentDraft) => void
 }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
-      <div className="px-4 py-2.5 border-b border-slate-100">
-        <p className="text-xs font-bold uppercase tracking-widest text-divoc-navy">{title}</p>
-      </div>
+    <div className="overflow-hidden border-t border-slate-100 bg-white">
       <div className="overflow-x-auto">
         {rows.length === 0 ? (
-          <p className="px-4 py-6 text-center text-sm text-slate-500">Sin servicios</p>
+          <p className="flex min-h-[86px] items-center justify-center px-4 py-5 text-sm text-slate-500">Sin servicios para este filtro</p>
         ) : (
           <table className="w-full text-xs">
             <thead>
@@ -279,7 +321,7 @@ function TripTable({
                             <span className="whitespace-nowrap">{r.vehicle ? `${r.vehicle.brand} ${r.vehicle.model}` : '—'}</span>
                           </>
                         )}
-                        <div className="col-span-2 min-h-8 pt-1">
+                        {(canSubmit || rowFeedback?.error || rowFeedback?.warnings?.length) && <div className="col-span-2 pt-1">
                           {canSubmit && (
                             <button
                               type="button"
@@ -294,7 +336,7 @@ function TripTable({
                           {rowFeedback?.warnings?.map((warning, index) => (
                             <p key={index} className="text-xs text-amber-700">{warning}</p>
                           ))}
-                        </div>
+                        </div>}
                       </div>
                     </td>
                     <td className="px-2.5 py-2 whitespace-nowrap" aria-disabled={assignmentState === 'unassigned'}>
@@ -391,8 +433,13 @@ function AlertsPanel({ summary, onChanged }: { summary: TodaySummary; onChanged:
     <section className="rounded-xl border border-slate-200 bg-white shadow-sm" aria-labelledby="operational-alerts-title">
       <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
         <div>
-          <p id="operational-alerts-title" className="text-xs font-bold uppercase tracking-widest text-divoc-navy">Bandeja operativa</p>
-          <p className="mt-0.5 text-[11px] text-content-secondary">Pendientes priorizados del equipo</p>
+            <span className="flex items-center gap-2">
+              <ListTodo className="h-5 w-5 text-divoc-gold" aria-hidden="true" />
+              <span>
+                <span id="operational-alerts-title" className="block text-[15px] font-bold leading-tight text-divoc-navy">Bandeja operativa</span>
+                <span className="mt-0.5 block text-[11px] text-content-secondary">Pendientes priorizados del equipo</span>
+              </span>
+            </span>
         </div>
         <button
           type="button"
@@ -404,17 +451,17 @@ function AlertsPanel({ summary, onChanged }: { summary: TodaySummary; onChanged:
         </button>
       </div>
       <div className="grid grid-cols-3 gap-2 border-b border-slate-100 p-3">
-        <div className="rounded-lg bg-red-50 px-2 py-2 text-center">
-          <p className="text-base font-bold text-red-700">{urgentCount}</p>
-          <p className="text-[10px] font-semibold uppercase text-red-600">Críticas</p>
+        <div className="flex items-center justify-center gap-2 rounded-lg bg-red-50 px-2 py-2">
+          <AlertTriangle className="h-4 w-4 text-red-600" />
+          <span><p className="text-base font-bold leading-none text-red-700">{urgentCount}</p><p className="mt-1 text-[9px] font-semibold uppercase text-red-600">Críticas</p></span>
         </div>
-        <div className="rounded-lg bg-amber-50 px-2 py-2 text-center">
-          <p className="text-base font-bold text-amber-800">{openCount}</p>
-          <p className="text-[10px] font-semibold uppercase text-amber-700">Pendientes</p>
+        <div className="flex items-center justify-center gap-2 rounded-lg bg-amber-50 px-2 py-2">
+          <ListTodo className="h-4 w-4 text-amber-700" />
+          <span><p className="text-base font-bold leading-none text-amber-800">{openCount}</p><p className="mt-1 text-[9px] font-semibold uppercase text-amber-700">Pendientes</p></span>
         </div>
-        <div className="rounded-lg bg-blue-50 px-2 py-2 text-center">
-          <p className="text-base font-bold text-blue-800">{reservationRequestOpenCount}</p>
-          <p className="text-[10px] font-semibold uppercase text-blue-700">Solicitudes</p>
+        <div className="flex items-center justify-center gap-2 rounded-lg bg-blue-50 px-2 py-2">
+          <Users className="h-4 w-4 text-blue-700" />
+          <span><p className="text-base font-bold leading-none text-blue-800">{reservationRequestOpenCount}</p><p className="mt-1 text-[9px] font-semibold uppercase text-blue-700">Solicitudes</p></span>
         </div>
       </div>
       <div className="max-h-64 space-y-2 overflow-y-auto p-3">
@@ -505,7 +552,7 @@ function DueDateWatch({ events, today }: { events: DueDateEvent[]; today: string
       <div className="border-b border-slate-100 px-4 py-3">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p id="due-date-watch-title" className="text-xs font-bold uppercase tracking-widest text-divoc-navy">Vencimientos</p>
+            <p id="due-date-watch-title" className="text-[15px] font-bold leading-tight text-divoc-navy">Vencimientos</p>
             <p className="mt-0.5 text-[11px] text-content-secondary">Facturas y cobros por atender</p>
           </div>
           <CalendarClock className="h-4 w-4 text-divoc-gold" aria-hidden="true" />
@@ -513,13 +560,13 @@ function DueDateWatch({ events, today }: { events: DueDateEvent[]; today: string
       </div>
       <div className="p-3">
         <div className="grid grid-cols-2 gap-2">
-          <div className="rounded-lg bg-red-50 px-3 py-2">
-            <p className="text-lg font-bold text-red-700">{overdue.length}</p>
-            <p className="text-[10px] font-semibold uppercase text-red-600">Vencidos</p>
+          <div className="flex items-center gap-3 rounded-lg bg-red-50 px-3 py-2">
+            <Clock className="h-5 w-5 shrink-0 text-red-600" />
+            <span><p className="text-lg font-bold leading-none text-red-700">{overdue.length}</p><p className="mt-1 text-[10px] font-semibold uppercase text-red-600">Vencidos</p></span>
           </div>
-          <div className="rounded-lg bg-amber-50 px-3 py-2">
-            <p className="text-lg font-bold text-amber-800">{nextSevenDays.length}</p>
-            <p className="text-[10px] font-semibold uppercase text-amber-700">Próx. 7 días</p>
+          <div className="flex items-center gap-3 rounded-lg bg-amber-50 px-3 py-2">
+            <CalendarDays className="h-5 w-5 shrink-0 text-amber-700" />
+            <span><p className="text-lg font-bold leading-none text-amber-800">{nextSevenDays.length}</p><p className="mt-1 text-[10px] font-semibold uppercase text-amber-700">Próx. 7 días</p></span>
           </div>
         </div>
         {priorityEvents.length === 0 ? (
@@ -738,13 +785,13 @@ export default function CentroControl() {
 
   if (loading) return (
     <>
-      <TopBar title="Centro de Control Operativo" subtitle="Resumen operativo del día" />
+      <TopBar title="Centro de Control Operativo" subtitle="Resumen operativo del día" compact />
       <Spinner className="mt-24" />
     </>
   )
   if (error || !summary) return (
     <>
-      <TopBar title="Centro de Control Operativo" subtitle="Resumen operativo del día" />
+      <TopBar title="Centro de Control Operativo" subtitle="Resumen operativo del día" compact />
       <div className="p-8">
         <ErrorState
           message={error || 'El servidor no devolvió el resumen del día.'}
@@ -789,7 +836,6 @@ export default function CentroControl() {
     { id: 'crossings', label: 'Cruces', count: tripGroups.crossings.length },
     { id: 'local', label: 'Locales', count: tripGroups.local.length },
   ]
-  const selectedTripTab = tripTabs.find(tab => tab.id === tripView) ?? tripTabs[0]
   const completionRate = kpis.totalServices > 0 ? Math.round((kpis.completed / kpis.totalServices) * 100) : 0
   const watchEvents: DueDateEvent[] = [
     ...summary.pendingInvoices.map(invoice => ({
@@ -812,10 +858,10 @@ export default function CentroControl() {
 
   return (
     <>
-      <TopBar title="Centro de Control Operativo" subtitle="Resumen operativo del día">
-        <div className="flex items-center gap-3 text-xs text-content-secondary">
-          <span className="flex items-center gap-1"><CalendarDays className="w-3.5 h-3.5" /> {fmt.date(summary.generatedAt)}</span>
-          <span className="flex items-center gap-1"><Clock className="w-3.5 h-3.5" /> {fmt.time(summary.generatedAt)}</span>
+      <TopBar title="Centro de Control Operativo" subtitle="Resumen operativo del día" compact>
+        <div className="hidden items-center gap-3 text-xs text-content-secondary lg:flex">
+          <span className="flex items-center gap-1.5 whitespace-nowrap"><CalendarDays className="h-4 w-4" /> {fmt.date(summary.generatedAt)}</span>
+          <span className="flex items-center gap-1.5 whitespace-nowrap"><Clock className="h-4 w-4" /> {fmt.time(summary.generatedAt)}</span>
           <button
             type="button"
             aria-label="Actualizar Centro de Control"
@@ -823,40 +869,41 @@ export default function CentroControl() {
               void refreshControlData()
               if (dueDateRange) loadDueDateRange(dueDateRange.from, dueDateRange.to)
             }}
-            className="text-content-secondary hover:text-content-accent"
+            className="rounded-lg p-1.5 text-content-secondary transition hover:bg-slate-100 hover:text-content-accent"
           >
             <RefreshCw className="w-3.5 h-3.5" />
           </button>
         </div>
       </TopBar>
 
-      <div className="min-h-full bg-slate-50 p-4 md:p-5">
-        <div className="mx-auto max-w-[1800px] space-y-5">
-          <section aria-labelledby="operation-status-title">
-            <SectionHeading id="operation-status-title" title="Estado de la operación" description="Lo que requiere lectura inmediata durante el turno de hoy." />
-            <div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-3 2xl:grid-cols-6">
-              <KpiTile label="Activos" value={kpis.active} sublabel="Servicios en operación" icon={Activity} tone={kpis.active > 0 ? 'positive' : 'neutral'} />
-              <KpiTile label="Sin asignar" value={todayUnassignedTrips.length} sublabel="Requieren chofer o unidad" icon={AlertTriangle} tone={todayUnassignedTrips.length > 0 ? 'danger' : 'positive'} />
-              <KpiTile label="Unidades operando" value={kpis.unitsInService} sublabel="Flotilla ocupada ahora" icon={CarFront} />
-              <KpiTile label="Pasajeros" value={kpis.passengers} sublabel="Programados para hoy" icon={Users} />
-              <KpiTile label="Finalizados" value={`${kpis.completed}/${kpis.totalServices}`} sublabel={`${completionRate}% de cumplimiento`} icon={CheckCircle2} tone={completionRate === 100 ? 'positive' : 'neutral'} />
-              <KpiTile label="Incidencias" value={kpis.incidents} sublabel="Requieren seguimiento" icon={AlertTriangle} tone={kpis.incidents > 0 ? 'warning' : 'positive'} />
-            </div>
+      <div className="min-h-full bg-[#f5f8fc] p-3 md:p-4">
+        <div className="mx-auto max-w-[1800px] space-y-3.5">
+          <section className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6" aria-label="Estado de la operación">
+            <KpiTile label="Activos" value={kpis.active} sublabel="Servicios en operación" icon={Activity} tone={kpis.active > 0 ? 'positive' : 'neutral'} />
+            <KpiTile label="Sin asignar" value={todayUnassignedTrips.length} sublabel="Requieren chofer o unidad" icon={AlertTriangle} tone={todayUnassignedTrips.length > 0 ? 'danger' : 'positive'} />
+            <KpiTile label="Unidades operando" value={kpis.unitsInService} sublabel="Flotilla ocupada ahora" icon={CarFront} />
+            <KpiTile label="Pasajeros" value={kpis.passengers} sublabel="Programados para hoy" icon={Users} />
+            <KpiTile label="Finalizados" value={`${kpis.completed}/${kpis.totalServices}`} sublabel="Cumplimiento del día" icon={CheckCircle2} tone={completionRate === 100 ? 'positive' : 'neutral'} progress={completionRate} />
+            <KpiTile label="Incidencias" value={kpis.incidents} sublabel="Requieren seguimiento" icon={AlertTriangle} tone={kpis.incidents > 0 ? 'warning' : 'positive'} />
           </section>
 
-          <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_350px]">
-            <main className="order-2 min-w-0 space-y-6 xl:order-1 xl:col-start-1 xl:row-start-1">
-              <section aria-labelledby="today-operation-title">
-                <SectionHeading id="today-operation-title" title="Operación del día" description="Consulte cualquier jornada y atienda primero los servicios sin asignación." />
-                <AgendaDateNavigator
-                  selectedDate={selectedDate}
-                  onChange={changeSelectedDate}
-                  className="my-4"
-                />
+          <div className="grid grid-cols-1 items-start gap-3.5 xl:grid-cols-[minmax(0,1fr)_350px]">
+            <main className="order-2 min-w-0 space-y-3.5 xl:order-1 xl:col-start-1 xl:row-start-1">
+              <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" aria-labelledby="today-operation-title">
+                <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5">
+                  <SectionHeading id="today-operation-title" title="Operación del día" description="Consulte cualquier jornada y atienda primero los servicios sin asignación." icon={CalendarDays} />
+                  <AgendaDateNavigator
+                    selectedDate={selectedDate}
+                    onChange={changeSelectedDate}
+                    compact
+                  />
+                </div>
                 {selectedDayError ? (
-                  <InlineError message={`No se pudo consultar la operación del día: ${selectedDayError}`} onRetry={loadSelectedDay} />
+                  <div className="border-t border-slate-100 p-3">
+                    <InlineError message={`No se pudo consultar la operación del día: ${selectedDayError}`} onRetry={loadSelectedDay} />
+                  </div>
                 ) : selectedDayLoading ? (
-                  <div className="flex min-h-32 items-center justify-center rounded-xl border border-slate-200 bg-white shadow-sm">
+                  <div className="flex min-h-36 items-center justify-center border-t border-slate-100 bg-white">
                     <div className="flex items-center gap-2 text-sm text-content-secondary">
                       <Loader2 className="h-4 w-4 animate-spin" />
                       Cargando operación…
@@ -864,7 +911,7 @@ export default function CentroControl() {
                   </div>
                 ) : (
                   <>
-                    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white p-2 shadow-sm">
+                    <div className="overflow-x-auto border-t border-slate-100 px-2.5 py-2">
                       <div className="flex min-w-max gap-1" role="tablist" aria-label="Filtrar servicios del día">
                         {tripTabs.map(tab => {
                           const selected = tab.id === tripView
@@ -897,16 +944,15 @@ export default function CentroControl() {
                         })}
                       </div>
                     </div>
-                    <div id="today-trip-panel" role="tabpanel" className="mt-2">
+                    <div id="today-trip-panel" role="tabpanel">
                       {assignmentDataError && canManageAssignments && (
                         <InlineError
-                          className="mb-2"
+                          className="mx-3 mb-2"
                           message={`No se pudieron consultar choferes y unidades: ${assignmentDataError}`}
                           onRetry={loadAssignmentData}
                         />
                       )}
                       <TripTable
-                        title={`${selectedTripTab.label} · ${selectedTripTab.count}`}
                         rows={tripGroups[tripView]}
                         drivers={drivers}
                         vehicles={vehicles}
@@ -923,166 +969,107 @@ export default function CentroControl() {
                 )}
               </section>
 
-              <section id="vencimientos" className="scroll-mt-24" aria-labelledby="due-date-calendar-title">
-                <SectionHeading id="due-date-calendar-title" title="Vencimientos y cobros programados" description="Monitoreo de compromisos financieros por fecha." />
+              <section id="vencimientos" className="scroll-mt-24 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" aria-labelledby="due-date-calendar-title">
+                <div className="px-3.5 py-2.5">
+                  <SectionHeading id="due-date-calendar-title" title="Vencimientos y cobros programados" description="Monitoreo de compromisos financieros por fecha." icon={CalendarDays} />
+                </div>
                 {dueDateError && (
                   <InlineError
-                    className="mb-2 mt-3"
+                    className="mx-3 mb-2"
                     message={`No se pudieron consultar los vencimientos del periodo: ${dueDateError}`}
                     onRetry={dueDateRange ? () => loadDueDateRange(dueDateRange.from, dueDateRange.to) : undefined}
                   />
                 )}
-                <div className="mt-3 rounded-2xl bg-white shadow-sm">
-                  <DueDateCalendar events={dueDateEvents} onRangeChange={loadDueDateRange} />
-                </div>
+                <DueDateCalendar events={dueDateEvents} onRangeChange={loadDueDateRange} compact />
               </section>
 
-              <section aria-labelledby="financial-summary-title">
-                <SectionHeading id="financial-summary-title" title="Resumen financiero" description="Ingresos generados hoy y composición por esquema de cobro." />
-                <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
-                  <KpiTile label="Ingresos de hoy" value={fmt.currency(financial.totalRevenue)} sublabel={`${kpis.completed} servicios finalizados`} icon={CircleDollarSign} tone="positive" />
-                  <KpiTile label="Cobro directo" value={fmt.currency(financial.directPaymentRevenue)} sublabel={`${kpis.directPaymentCount} servicios`} icon={CircleDollarSign} />
-                  <KpiTile label="Cuentas por cobrar" value={fmt.currency(financial.cxcRevenue)} sublabel={`${kpis.cxcCount} servicios`} icon={CalendarClock} tone={financial.pendingCollectionCount > 0 ? 'warning' : 'neutral'} />
-                  <KpiTile label="Cobros pendientes" value={financial.pendingCollectionCount} sublabel="Requieren conciliación" icon={AlertTriangle} tone={financial.pendingCollectionCount > 0 ? 'warning' : 'positive'} />
+              <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" aria-labelledby="financial-summary-title">
+                <div className="px-3.5 py-2.5">
+                  <SectionHeading id="financial-summary-title" title="Resumen financiero" description="Ingresos generados hoy y composición por esquema de cobro." icon={WalletCards} />
                 </div>
-                <div className="mt-2 flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs shadow-sm">
+                <div className="grid grid-cols-2 gap-2 border-t border-slate-100 p-2.5 lg:grid-cols-4">
+                  <KpiTile compact label="Ingresos de hoy" value={fmt.currency(financial.totalRevenue)} sublabel={`${kpis.completed} servicios finalizados`} icon={CircleDollarSign} tone="positive" />
+                  <KpiTile compact label="Cobro directo" value={fmt.currency(financial.directPaymentRevenue)} sublabel={`${kpis.directPaymentCount} servicios`} icon={CircleDollarSign} />
+                  <KpiTile compact label="Cuentas por cobrar" value={fmt.currency(financial.cxcRevenue)} sublabel={`${kpis.cxcCount} servicios`} icon={CalendarClock} tone={financial.pendingCollectionCount > 0 ? 'warning' : 'neutral'} />
+                  <KpiTile compact label="Cobros pendientes" value={financial.pendingCollectionCount} sublabel="Requieren conciliación" icon={AlertTriangle} tone={financial.pendingCollectionCount > 0 ? 'warning' : 'positive'} />
+                </div>
+                <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 px-3 py-2 text-[11px]">
                   <span className="font-semibold text-divoc-navy">Esquemas de hoy</span>
-                  <span className="rounded-full bg-slate-100 px-2 py-1 text-slate-600">CxC {kpis.cxcCount}</span>
-                  <span className="rounded-full bg-emerald-50 px-2 py-1 text-emerald-700">Directo {kpis.directPaymentCount}</span>
-                  <span className="rounded-full bg-blue-50 px-2 py-1 text-blue-700">Anticipo 50% {kpis.prepaid50Count}</span>
-                  <span className="rounded-full bg-indigo-50 px-2 py-1 text-indigo-700">Anticipo 100% {kpis.prepaid100Count}</span>
-                  <span className="rounded-full bg-purple-50 px-2 py-1 text-purple-700">Cortesía {kpis.courtesyCount}</span>
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-600">CxC&nbsp; {kpis.cxcCount}</span>
+                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700">Directo&nbsp; {kpis.directPaymentCount}</span>
+                  <span className="rounded-full bg-blue-50 px-2 py-0.5 text-blue-700">Anticipo 50%&nbsp; {kpis.prepaid50Count}</span>
+                  <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-indigo-700">Anticipo 100%&nbsp; {kpis.prepaid100Count}</span>
+                  <span className="rounded-full bg-purple-50 px-2 py-0.5 text-purple-700">Cortesía&nbsp; {kpis.courtesyCount}</span>
                   <span className="ml-auto text-content-secondary">Promedio por viaje: <strong className="text-divoc-ink">{fmt.currency(financial.avgPerTrip)}</strong></span>
                 </div>
               </section>
 
-              <section aria-labelledby="revenue-analysis-title">
-                <SectionHeading id="revenue-analysis-title" title="Composición de ingresos" description="Lectura comparativa por servicio, unidad y cliente." />
-                <div className="mt-3 grid grid-cols-1 gap-4 lg:grid-cols-3">
-                  <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                    <p className="mb-3 text-xs font-bold uppercase tracking-widest text-divoc-navy">Por tipo de servicio</p>
-                    {categoryData.length > 0 ? (
-                      <ResponsiveContainer width="100%" height={210}>
-                        <PieChart>
-                          <Pie data={categoryData} cx="50%" cy="45%" innerRadius={44} outerRadius={68} dataKey="value" paddingAngle={3}>
-                            {categoryData.map((_, i) => <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}
-                          </Pie>
-                          <Legend iconType="circle" iconSize={7} formatter={v => <span style={{ color: '#64748b', fontSize: 11 }}>{v}</span>} />
-                          <Tooltip formatter={v => fmt.currency(v as number)} contentStyle={{ borderRadius: 10, border: '1px solid #e2e8f0', fontSize: 12 }} />
-                        </PieChart>
-                      </ResponsiveContainer>
-                    ) : <p className="py-16 text-center text-xs text-slate-500">Sin ingresos hoy</p>}
-                  </div>
-
-                  <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                    <p className="mb-3 text-xs font-bold uppercase tracking-widest text-divoc-navy">Por vehículo</p>
-                    {vehicleData.length > 0 ? (
-                      <ResponsiveContainer width="100%" height={210}>
-                        <BarChart data={vehicleData} layout="vertical" margin={{ left: 10 }}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" horizontal={false} />
-                          <XAxis type="number" tick={{ fontSize: 10, fill: '#64748b' }} axisLine={false} tickLine={false} />
-                          <YAxis type="category" dataKey="name" tick={{ fontSize: 10, fill: '#64748b' }} axisLine={false} tickLine={false} width={70} />
-                          <Tooltip formatter={v => fmt.currency(v as number)} contentStyle={{ borderRadius: 10, border: '1px solid #e2e8f0', fontSize: 12 }} />
-                          <Bar dataKey="value" fill="#C9A961" radius={[0, 4, 4, 0]} />
-                        </BarChart>
-                      </ResponsiveContainer>
-                    ) : <p className="py-16 text-center text-xs text-slate-500">Sin ingresos hoy</p>}
-                  </div>
-
-                  <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                    <p className="mb-3 text-xs font-bold uppercase tracking-widest text-divoc-navy">Top clientes</p>
-                    {summary.topClients.length > 0 ? (
-                      <div className="space-y-1">
-                        {summary.topClients.map((client, index) => (
-                          <div key={client.clientId} className="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-slate-50">
-                            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[10px] font-bold text-slate-600">{index + 1}</span>
-                            <span className="min-w-0 flex-1 truncate text-sm text-divoc-ink">{client.name}</span>
-                            <span className="shrink-0 text-sm font-semibold text-divoc-ink">{fmt.currency(client.revenue)}</span>
-                          </div>
-                        ))}
+              <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" aria-labelledby="revenue-analysis-title">
+                <div className="px-3.5 py-2.5">
+                  <SectionHeading id="revenue-analysis-title" title="Composición de ingresos" description="Lectura comparativa por servicio, unidad y cliente." icon={ChartNoAxesColumnIncreasing} />
+                </div>
+                <div className="grid grid-cols-1 gap-2 border-t border-slate-100 p-2.5 sm:grid-cols-2 lg:grid-cols-5">
+                  <CompactListCard title="Por tipo de servicio" icon={ChartNoAxesColumnIncreasing} empty={categoryData.length === 0} emptyLabel="Sin ingresos hoy">
+                    {categoryData.slice(0, 4).map(item => (
+                      <div key={item.name} className="flex items-center justify-between gap-2 py-2 text-[11px]">
+                        <span className="truncate text-content-secondary">{item.name}</span>
+                        <strong className="shrink-0 text-divoc-ink">{fmt.currency(item.value)}</strong>
                       </div>
-                    ) : <p className="py-16 text-center text-xs text-slate-500">Sin ingresos hoy</p>}
-                  </div>
-                </div>
-              </section>
-
-              <section className="grid grid-cols-1 gap-4 2xl:grid-cols-2" aria-label="Seguimiento de cobranza">
-                <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-                  <div className="border-b border-slate-100 px-4 py-3">
-                    <p className="text-xs font-bold uppercase tracking-widest text-divoc-navy">Cobros pendientes</p>
-                  </div>
-                  {summary.pendingInvoices.length === 0 ? (
-                    <p className="px-4 py-6 text-center text-sm text-slate-500">Sin facturas pendientes</p>
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full min-w-[30rem] text-sm">
-                        <thead>
-                          <tr className="bg-slate-50 text-xs uppercase tracking-wide text-content-secondary">
-                            <th className="px-4 py-2 text-left">Cliente</th>
-                            <th className="px-4 py-2 text-left">Vence</th>
-                            <th className="px-4 py-2 text-right">Monto</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-50">
-                          {summary.pendingInvoices.map(invoice => (
-                            <tr key={invoice.id}>
-                              <td className="px-4 py-2.5 text-divoc-ink">{invoice.client}</td>
-                              <td className="px-4 py-2.5 text-slate-500">{fmt.date(invoice.dueAt)}</td>
-                              <td className="px-4 py-2.5 text-right font-semibold text-divoc-ink">{fmt.currency(invoice.balance)}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-
-                <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-                  <div className="border-b border-slate-100 px-4 py-3">
-                    <p className="text-xs font-bold uppercase tracking-widest text-divoc-navy">Cobros CxC programados</p>
-                  </div>
-                  {summary.upcomingCollections.length === 0 ? (
-                    <p className="px-4 py-6 text-center text-sm text-slate-500">Sin cobros CxC programados</p>
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full min-w-[42rem] text-sm">
-                        <thead>
-                          <tr className="bg-slate-50 text-xs uppercase tracking-wide text-content-secondary">
-                            <th className="px-4 py-2 text-left">Folio</th>
-                            <th className="px-4 py-2 text-left">Cliente</th>
-                            <th className="px-4 py-2 text-left">Fecha</th>
-                            <th className="px-4 py-2 text-right">Monto</th>
-                            <th className="px-4 py-2 text-right">Acción</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-50">
-                          {summary.upcomingCollections.map(collection => (
-                            <tr key={collection.serviceId}>
-                              <td className="px-4 py-2.5 font-mono text-xs text-slate-500">{collection.folio}</td>
-                              <td className="px-4 py-2.5 text-divoc-ink">{collection.client}</td>
-                              <td className="px-4 py-2.5 text-slate-500">{fmt.date(collection.scheduledCollectionAt)}</td>
-                              <td className="px-4 py-2.5 text-right font-semibold text-divoc-ink">{fmt.currency(collection.total)}</td>
-                              <td className="px-4 py-2.5 text-right">
-                                <button
-                                  type="button"
-                                  onClick={() => setPendingCollection({ id: collection.id, client: collection.client, total: collection.total })}
-                                  disabled={collectingId === collection.id}
-                                  className="rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-40"
-                                >
-                                  {collectingId === collection.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Marcar como cobrado'}
-                                </button>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
+                    ))}
+                  </CompactListCard>
+                  <CompactListCard title="Por vehículo" icon={CarFront} empty={vehicleData.length === 0} emptyLabel="Sin ingresos hoy">
+                    {vehicleData.slice(0, 4).map(item => (
+                      <div key={item.name} className="flex items-center justify-between gap-2 py-2 text-[11px]">
+                        <span className="truncate font-mono text-content-secondary">{item.name}</span>
+                        <strong className="shrink-0 text-divoc-ink">{fmt.currency(item.value)}</strong>
+                      </div>
+                    ))}
+                  </CompactListCard>
+                  <CompactListCard title="Top clientes" icon={Users} empty={summary.topClients.length === 0} emptyLabel="Sin ingresos hoy">
+                    {summary.topClients.slice(0, 4).map((client, index) => (
+                      <div key={client.clientId} className="flex items-center gap-2 py-2 text-[11px]">
+                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[10px] font-bold text-slate-500">{index + 1}</span>
+                        <span className="min-w-0 flex-1 truncate text-content-secondary">{client.name}</span>
+                        <strong className="shrink-0 text-divoc-ink">{fmt.currency(client.revenue)}</strong>
+                      </div>
+                    ))}
+                  </CompactListCard>
+                  <CompactListCard title="Cobros pendientes" icon={FileText} empty={summary.pendingInvoices.length === 0} emptyLabel="Sin facturas pendientes">
+                    {summary.pendingInvoices.slice(0, 4).map(invoice => (
+                      <div key={invoice.id} className="flex items-center justify-between gap-2 py-2 text-[11px]">
+                        <span className="min-w-0">
+                          <span className="block truncate text-divoc-ink">{invoice.client}</span>
+                          <span className="block text-[10px] text-content-secondary">Vence {fmt.date(invoice.dueAt)}</span>
+                        </span>
+                        <strong className="shrink-0 text-red-700">{fmt.currency(invoice.balance)}</strong>
+                      </div>
+                    ))}
+                  </CompactListCard>
+                  <CompactListCard title="Cobros CxC programados" icon={ReceiptText} empty={summary.upcomingCollections.length === 0} emptyLabel="Sin cobros CxC programados">
+                    {summary.upcomingCollections.slice(0, 4).map(collection => (
+                      <button
+                        key={collection.serviceId}
+                        type="button"
+                        aria-label={`Registrar cobro de ${fmt.currency(collection.total)} para ${collection.client}`}
+                        title="Registrar cobro"
+                        onClick={() => setPendingCollection({ id: collection.id, client: collection.client, total: collection.total })}
+                        disabled={collectingId === collection.id}
+                        className="flex w-full items-center gap-2 py-2 text-left text-[11px] transition hover:text-content-accent disabled:opacity-40"
+                      >
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-medium text-divoc-ink">{collection.client}</span>
+                          <span className="block truncate font-mono text-[10px] text-content-secondary">{collection.folio}</span>
+                        </span>
+                        <strong className="shrink-0 text-divoc-ink">{fmt.currency(collection.total)}</strong>
+                        <ChevronRight className="h-3.5 w-3.5 shrink-0 text-divoc-gold" />
+                      </button>
+                    ))}
+                  </CompactListCard>
                 </div>
               </section>
             </main>
 
-            <aside className="order-1 grid grid-cols-1 gap-4 self-start md:grid-cols-2 xl:order-2 xl:col-start-2 xl:row-start-1 xl:sticky xl:top-4 xl:block xl:max-h-[calc(100vh-2rem)] xl:space-y-4 xl:overflow-y-auto xl:pr-1">
+            <aside className="order-1 grid grid-cols-1 gap-3.5 self-start md:grid-cols-2 xl:order-2 xl:col-start-2 xl:row-start-1 xl:sticky xl:top-3 xl:block xl:max-h-[calc(100vh-1.5rem)] xl:space-y-3.5 xl:overflow-y-auto xl:pr-1">
               <DueDateWatch events={watchEvents} today={summary.operationalDate} />
               <AlertsPanel summary={summary} onChanged={load} />
             </aside>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
 import { monthGrid, weekRow } from './dateGrid'
 import { toIsoDate, fromIsoDate, addDays, monthLabel, formatDayLong, WEEKDAY_LABELS } from '../itinerary/dateUtils'
 import type { IsoDate } from '../itinerary/types'
@@ -25,11 +25,13 @@ interface DueDateCalendarProps {
   /** Called on mount and whenever navigation changes the visible range — fetch data for [from, to]. */
   onRangeChange: (from: IsoDate, to: IsoDate) => void
   onSelectEvent?: (event: DueDateEvent) => void
+  /** Dense dashboard treatment with the selected-day detail beside the grid. */
+  compact?: boolean
 }
 
 const VIEW_LABELS: Record<ViewMode, string> = { month: 'Mensual', week: 'Semanal', day: 'Diario' }
 
-export default function DueDateCalendar({ events, onRangeChange, onSelectEvent }: DueDateCalendarProps) {
+export default function DueDateCalendar({ events, onRangeChange, onSelectEvent, compact = false }: DueDateCalendarProps) {
   const today = toIsoDate(new Date())
   const [view, setView] = useState<ViewMode>('month')
   const [anchor, setAnchor] = useState<IsoDate>(today)
@@ -40,10 +42,14 @@ export default function DueDateCalendar({ events, onRangeChange, onSelectEvent }
   const month = anchorObj.getMonth()
 
   const grid = useMemo(() => {
-    if (view === 'month') return monthGrid(year, month, today)
+    if (view === 'month') {
+      const weeks = monthGrid(year, month, today)
+      if (compact && weeks.length > 5 && weeks.at(-1)?.every(day => !day.inMonth)) weeks.pop()
+      return weeks
+    }
     if (view === 'week') return [weekRow(anchor, today)]
     return [[{ date: anchor, inMonth: true, isToday: anchor === today }]]
-  }, [view, year, month, anchor, today])
+  }, [view, year, month, anchor, today, compact])
 
   useEffect(() => {
     const from = grid[0]?.[0]?.date ?? anchor
@@ -78,22 +84,24 @@ export default function DueDateCalendar({ events, onRangeChange, onSelectEvent }
   const selectedEvents = eventsByDay.get(selectedDate) ?? []
 
   return (
-    <div className="rounded-2xl border border-slate-200 overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 px-5 py-3 border-b border-slate-100">
+    <div className={`${compact ? '' : 'rounded-2xl border border-slate-200'} overflow-hidden`}>
+      <div className={`flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50 ${compact ? 'px-3 py-2' : 'px-5 py-3'}`}>
         <div className="flex items-center gap-2">
           <button type="button" onClick={() => navigate(-1)}
+            aria-label={view === 'month' ? 'Mostrar mes anterior' : view === 'week' ? 'Mostrar semana anterior' : 'Mostrar día anterior'}
             className="p-1.5 rounded-lg text-slate-400 hover:text-divoc-ink hover:bg-white transition">
             <ChevronLeft className="w-4 h-4" />
           </button>
-          <p className="text-sm font-semibold text-divoc-ink capitalize min-w-40 text-center">{headerLabel}</p>
+          <p className={`${compact ? 'min-w-36' : 'min-w-40'} text-center text-sm font-semibold text-divoc-ink first-letter:uppercase`}>{headerLabel}</p>
           <button type="button" onClick={() => navigate(1)}
+            aria-label={view === 'month' ? 'Mostrar mes siguiente' : view === 'week' ? 'Mostrar semana siguiente' : 'Mostrar día siguiente'}
             className="p-1.5 rounded-lg text-slate-400 hover:text-divoc-ink hover:bg-white transition">
             <ChevronRight className="w-4 h-4" />
           </button>
         </div>
         <div className="flex gap-1">
           {(['month', 'week', 'day'] as const).map(v => (
-            <button key={v} type="button" onClick={() => setView(v)}
+            <button key={v} type="button" onClick={() => setView(v)} aria-pressed={view === v}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
                 view === v ? 'bg-divoc-navy text-white' : 'text-slate-500 hover:bg-white'
               }`}>
@@ -103,7 +111,8 @@ export default function DueDateCalendar({ events, onRangeChange, onSelectEvent }
         </div>
       </div>
 
-      <div className="p-4">
+      <div className={compact ? 'grid lg:grid-cols-[minmax(0,1fr)_300px]' : ''}>
+      <div className={compact ? 'p-3' : 'p-4'}>
         {view !== 'day' && (
           <div className="grid grid-cols-7 mb-1">
             {WEEKDAY_LABELS.map(w => (
@@ -118,7 +127,7 @@ export default function DueDateCalendar({ events, onRangeChange, onSelectEvent }
             const isSelected = day.date === selectedDate
             return (
               <button key={day.date} type="button" onClick={() => setSelectedDate(day.date)}
-                className={`text-left rounded-xl border px-2 py-1.5 transition ${view === 'day' ? 'w-full' : 'min-h-16'} ${
+                className={`text-left border px-2 transition ${compact ? 'rounded-lg py-1' : 'rounded-xl py-1.5'} ${view === 'day' ? 'w-full' : compact ? 'h-8 overflow-hidden' : 'min-h-16'} ${
                   isSelected ? 'border-divoc-gold bg-divoc-gold/10' : 'border-slate-100 hover:border-slate-200'
                 } ${!day.inMonth && view === 'month' ? 'opacity-40' : ''}`}>
                 <span className={`text-xs font-semibold ${day.isToday ? 'text-divoc-gold' : 'text-divoc-ink'}`}>
@@ -136,11 +145,16 @@ export default function DueDateCalendar({ events, onRangeChange, onSelectEvent }
         </div>
       </div>
 
-      <div className="border-t border-slate-100 px-5 py-3">
+      <div className={`${compact ? 'border-t px-4 py-3 lg:border-l lg:border-t-0' : 'border-t px-5 py-3'} border-slate-100`}>
         <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-2">
           Vencimientos y cobros el {formatDayLong(selectedDate)}
         </p>
-        {selectedEvents.length === 0 ? (
+        {selectedEvents.length === 0 ? compact ? (
+          <div className="flex min-h-40 flex-col items-center justify-center text-center text-slate-400">
+            <CalendarDays className="h-9 w-9 text-slate-300" aria-hidden="true" />
+            <p className="mt-2 max-w-44 text-xs leading-5">Sin vencimientos ni cobros programados este día.</p>
+          </div>
+        ) : (
           <p className="text-xs text-slate-400">Sin vencimientos ni cobros programados este día.</p>
         ) : (
           <ul className="space-y-1.5">
@@ -161,6 +175,7 @@ export default function DueDateCalendar({ events, onRangeChange, onSelectEvent }
             ))}
           </ul>
         )}
+      </div>
       </div>
     </div>
   )

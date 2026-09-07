@@ -6,6 +6,7 @@ import {
   PanelLeftClose, PanelLeftOpen,
   UserRoundCog,
   ClipboardList,
+  Hexagon,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { fmt } from '@/lib/format'
@@ -15,7 +16,9 @@ const STORAGE_KEY = 'divoc_sidebar_collapsed'
 
 function loadCollapsed(): boolean {
   try {
-    return localStorage.getItem(STORAGE_KEY) === '1'
+    const stored = localStorage.getItem(STORAGE_KEY)
+    if (stored != null) return stored === '1'
+    return window.matchMedia('(max-width: 1023px)').matches
   } catch {
     return false
   }
@@ -63,32 +66,37 @@ export default function Sidebar() {
   }
 
   return (
-    <aside className={`${collapsed ? 'w-[68px]' : 'w-64'} shrink-0 h-screen sticky top-0 bg-white border-r border-slate-200 flex flex-col overflow-hidden transition-[width] duration-200 ease-in-out`}>
+    <aside className={`${collapsed ? 'w-[68px]' : 'w-[220px]'} sticky top-0 flex h-screen shrink-0 flex-col overflow-hidden border-r border-slate-200 bg-white transition-[width] duration-200 ease-in-out`}>
 
       {/* Logo + toggle */}
-      <div className="px-4 py-6 border-b border-slate-100 flex items-center gap-2">
+      <div className={`flex min-h-[70px] items-center border-b border-slate-100 ${collapsed ? 'justify-center px-2' : 'px-4'}`}>
         <button
           onClick={toggleCollapsed}
           title={collapsed ? 'Expandir menú' : 'Colapsar menú'}
-          className="shrink-0 w-8 h-8 flex items-center justify-center rounded-lg text-content-secondary
-                     hover:text-divoc-navy hover:bg-slate-50 transition"
+          className={`shrink-0 flex h-9 w-9 items-center justify-center rounded-lg text-content-secondary transition hover:bg-slate-50 hover:text-divoc-navy ${collapsed ? '' : 'order-2 ml-auto'}`}
         >
           {collapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
         </button>
         {!collapsed && (
-          <div className="min-w-0">
-            <p className="font-display text-xl font-bold text-divoc-navy tracking-wide truncate">DIVOC</p>
-            <p className="text-xs text-content-secondary mt-0.5 font-normal truncate">Panel Operativo</p>
+          <div className="order-1 flex min-w-0 items-center gap-2.5">
+            <span className="relative flex h-9 w-9 shrink-0 items-center justify-center text-divoc-gold" aria-hidden="true">
+              <Hexagon className="h-8 w-8 fill-divoc-gold/15 stroke-[2.5]" />
+              <span className="absolute h-2.5 w-2.5 rotate-45 rounded-[2px] border-2 border-divoc-gold" />
+            </span>
+            <div className="min-w-0">
+              <p className="font-display truncate text-xl font-bold tracking-wide text-divoc-navy">DIVOC</p>
+              <p className="mt-0.5 truncate text-[11px] font-normal text-content-secondary">Panel Operativo</p>
+            </div>
           </div>
         )}
       </div>
 
       {/* Nueva reservación */}
-      <div className={`mt-5 ${collapsed ? 'px-2' : 'px-4'}`}>
+      <div className={`mt-4 ${collapsed ? 'px-2' : 'px-3'}`}>
         <button
           onClick={() => navigate('/reservaciones/nueva')}
           title="Nueva Reservación"
-          className={`w-full flex items-center justify-center gap-2 py-2.5 rounded-xl
+          className={`flex w-full items-center justify-center gap-2 rounded-xl py-2.5
                      bg-gradient-to-r from-divoc-gold to-divoc-gold-2 text-divoc-navy font-semibold
                      text-sm hover:opacity-90 transition shadow-gold
                      ${collapsed ? 'px-0' : 'px-4'}`}
@@ -99,7 +107,7 @@ export default function Sidebar() {
       </div>
 
       {/* Nav */}
-      <nav className="flex-1 px-3 mt-5 space-y-0.5 overflow-y-auto">
+      <nav className="mt-3 flex-1 space-y-0.5 overflow-y-auto px-2.5">
         {NAV.filter(item => !item.adminOnly || user?.role === 'admin').map(({ to, label, icon: Icon, live }) => (
           <NavLink
             key={to}
@@ -107,7 +115,7 @@ export default function Sidebar() {
             end={to === '/'}
             title={collapsed ? label : undefined}
             className={({ isActive }) =>
-              `relative flex items-center gap-3 py-2.5 text-sm font-medium transition-all rounded-lg
+              `relative flex items-center gap-3 rounded-lg py-2 text-[13px] font-medium transition-all
                ${collapsed ? 'px-3 justify-center' : 'px-3'}
                ${isActive
                 ? 'border-l-2 border-divoc-gold bg-slate-50 text-divoc-navy pl-[10px]'
