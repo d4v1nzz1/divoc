@@ -3,18 +3,20 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   Activity,
   AlertCircle,
+  BarChart3,
   BadgeCheck,
+  CalendarDays,
   CalendarClock,
   Car,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
-  CircleDot,
   Droplets,
   Edit3,
+  Fuel,
   Gauge,
+  ListFilter,
   Loader2,
   Plus,
+  Search,
   ShieldCheck,
   TrendingUp,
   Wallet,
@@ -29,8 +31,6 @@ import ExportButtons from '@/components/ui/ExportButtons'
 import { fmt } from '@/lib/format'
 import {
   isPatrimonialOverdue,
-  PATRIMONIAL_STATUS_CLASSES,
-  PATRIMONIAL_STATUS_LABELS,
   PATRIMONIAL_TYPE_LABELS,
   patrimonialRecordUrl,
 } from '@/lib/patrimonial'
@@ -348,6 +348,7 @@ export default function Flotilla() {
   const [summary, setSummary] = useState<FleetSummary | null>(null)
   const [activeRecords, setActiveRecords] = useState<PatrimonialRecord[]>([])
   const [status, setStatus] = useState('')
+  const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [selectedDetail, setSelectedDetail] = useState<VehicleDetail | null>(null)
   const [loading, setLoading] = useState(true)
@@ -402,9 +403,21 @@ export default function Flotilla() {
     () => activeRecords.filter(record => record.status === 'ready_for_release'),
     [activeRecords],
   )
-  const selected = selectedDetail ?? vehicles.find(vehicle => vehicle.id === selectedId) ?? null
+  const selected = selectedDetail?.id === selectedId
+    ? selectedDetail
+    : vehicles.find(vehicle => vehicle.id === selectedId) ?? null
   const selectedActiveRecord = selected ? activeByVehicle.get(selected.id) : undefined
-  const selectedIndex = selected ? vehicles.findIndex(vehicle => vehicle.id === selected.id) : -1
+  const visibleVehicles = useMemo(() => {
+    const normalized = query.trim().toLocaleLowerCase('es-MX')
+    if (!normalized) return vehicles
+    return vehicles.filter(vehicle => [
+      vehicle.plate,
+      vehicle.econNumber,
+      vehicle.brand,
+      vehicle.model,
+      String(vehicle.year),
+    ].some(value => value?.toLocaleLowerCase('es-MX').includes(normalized)))
+  }, [query, vehicles])
 
   function openPatrimonial(vehicleId: string) {
     navigate(patrimonialRecordUrl(vehicleId))
@@ -426,18 +439,10 @@ export default function Flotilla() {
     setSearchParams(prev => { prev.delete('open'); return prev }, { replace: true })
   }, [searchParams, setSearchParams])
 
-  function moveSelection(direction: -1 | 1) {
-    if (!vehicles.length) return
-    const nextIndex = selectedIndex < 0
-      ? 0
-      : (selectedIndex + direction + vehicles.length) % vehicles.length
-    setSelectedId(vehicles[nextIndex].id)
-  }
-
   return (
-    <div className="min-h-screen bg-slate-50 text-divoc-ink lg:flex lg:h-full lg:min-h-0 lg:flex-col lg:overflow-hidden">
+    <div className="min-h-screen bg-slate-50 text-divoc-ink">
       <header className="shrink-0 border-b border-slate-200 bg-white px-5 py-3 lg:px-6">
-        <div className="mx-auto flex max-w-7xl flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="mx-auto flex max-w-[1600px] flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-content-secondary">Operación</p>
             <h1 className="mt-0.5 font-display text-xl font-semibold text-divoc-ink">Flotilla</h1>
@@ -463,7 +468,7 @@ export default function Flotilla() {
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col px-4 py-4 sm:px-6 lg:min-h-0 lg:overflow-hidden lg:px-6 lg:py-3">
+      <main className="mx-auto w-full max-w-[1600px] px-4 py-4 sm:px-6 lg:px-6 lg:py-4">
         {(overdueRecords.length > 0 || readyRecords.length > 0) && (
           <div className="mb-2 flex shrink-0 flex-col gap-2 lg:flex-row">
             {overdueRecords.length > 0 && (
@@ -509,58 +514,37 @@ export default function Flotilla() {
           </div>
         ) : (
           <>
-            <section className="mb-3 grid shrink-0 gap-2 md:grid-cols-2 xl:grid-cols-5">
-              <KpiTile icon={<Car />} label="Activas" value={summary ? `${summary.fleet.active} / ${summary.fleet.total}` : `${vehicles.length}`} sublabel={`${summary?.fleet.available ?? 0} disponibles`} />
-              <KpiTile icon={<Gauge />} label="Disponibilidad" value={`${summary?.fleet.availabilityPct ?? 0}%`} sublabel={`${summary?.fleet.inService ?? 0} en servicio`} />
-              <KpiTile icon={<Wrench />} label="Intervenciones" value={`${summary?.interventions.active ?? activeRecords.length}`} sublabel={`${summary?.interventions.overdue ?? overdueRecords.length} vencidas`} accent={summary?.interventions.overdue ? 'red' : 'gold'} />
-              <KpiTile icon={<Wallet />} label="Ingreso mensual" value={fmt.currency(summary?.economics.monthlyRevenue ?? 0)} sublabel={`${summary?.economics.completedTripsThisMonth ?? 0} viajes cerrados`} />
-              <KpiTile icon={<TrendingUp />} label="Oportunidad" value={fmt.currency(summary?.economics.estimatedIdleOpportunity ?? 0)} sublabel="Estimado por ociosidad" />
+            <section className="mb-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
+              <KpiTile icon={<Car />} label="Activas" value={summary ? `${summary.fleet.active} / ${summary.fleet.total}` : `${vehicles.length}`} sublabel={`${summary?.fleet.available ?? 0} disponibles`} progress={percentage(summary?.fleet.active, summary?.fleet.total)} />
+              <KpiTile icon={<Gauge />} label="Disponibilidad" value={`${summary?.fleet.availabilityPct ?? 0}%`} sublabel={`${summary?.fleet.inService ?? 0} en servicio`} progress={summary?.fleet.availabilityPct ?? 0} tone="emerald" />
+              <KpiTile icon={<Wrench />} label="Intervenciones" value={`${summary?.interventions.active ?? activeRecords.length}`} sublabel={`${summary?.interventions.overdue ?? overdueRecords.length} vencidas`} progress={percentage(summary?.interventions.active, summary?.fleet.active)} tone={summary?.interventions.overdue ? 'red' : 'gold'} />
+              <KpiTile icon={<Wallet />} label="Ingreso mensual" value={fmt.currency(summary?.economics.monthlyRevenue ?? 0)} sublabel={`${summary?.economics.completedTripsThisMonth ?? 0} viajes cerrados`} progress={percentage(summary?.economics.monthlyRevenue, (summary?.economics.monthlyRevenue ?? 0) + (summary?.economics.estimatedIdleOpportunity ?? 0))} tone="emerald" />
+              <KpiTile icon={<TrendingUp />} label="Oportunidad" value={fmt.currency(summary?.economics.estimatedIdleOpportunity ?? 0)} sublabel="Estimado por ociosidad" progress={percentage(summary?.economics.estimatedIdleOpportunity, (summary?.economics.monthlyRevenue ?? 0) + (summary?.economics.estimatedIdleOpportunity ?? 0))} />
             </section>
 
-            <section className="grid gap-3 lg:min-h-0 lg:flex-1 lg:overflow-hidden xl:grid-cols-[minmax(0,4fr)_minmax(0,6fr)]">
-              <VehicleHero
+            <section className="mb-3 grid gap-3 xl:grid-cols-12">
+              <FleetStatusOverview summary={summary} />
+              <PlanningOverview vehicle={selected} />
+              <EconomicsOverview summary={summary} />
+            </section>
+
+            <section className="grid items-start gap-3 xl:grid-cols-[280px_minmax(0,1fr)]">
+              <VehicleInventory
+                vehicles={visibleVehicles}
+                total={vehicles.length}
+                query={query}
+                onQueryChange={setQuery}
+                selectedId={selected?.id ?? null}
+                activeByVehicle={activeByVehicle}
+                onSelect={setSelectedId}
+              />
+              <VehicleProfile
                 vehicle={selected}
                 activeRecord={selectedActiveRecord}
                 detailLoading={detailLoading}
                 onEdit={() => selected && openEdit(selected.id)}
                 onOpenPatrimonial={() => selected && openPatrimonial(selected.id)}
               />
-              <VehicleProfile vehicle={selected} activeRecord={selectedActiveRecord} />
-            </section>
-
-            <section className="mt-2 shrink-0 rounded-lg border border-slate-200 bg-white p-2 shadow-sm lg:h-[108px]">
-              <div className="mb-1 flex items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-sm font-semibold leading-4 text-divoc-ink">Inventario operativo</h2>
-                </div>
-                <div className="flex gap-1.5">
-                  <button
-                    onClick={() => moveSelection(-1)}
-                    className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-divoc-gold hover:text-content-accent"
-                    title="Unidad anterior"
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                  </button>
-                  <button
-                    onClick={() => moveSelection(1)}
-                    className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-divoc-gold hover:text-content-accent"
-                    title="Unidad siguiente"
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-              <div className="flex gap-2 overflow-x-auto pb-1">
-                {vehicles.map(vehicle => (
-                  <VehicleCarouselCard
-                    key={vehicle.id}
-                    vehicle={vehicle}
-                    activeRecord={activeByVehicle.get(vehicle.id)}
-                    selected={vehicle.id === selected?.id}
-                    onClick={() => setSelectedId(vehicle.id)}
-                  />
-                ))}
-              </div>
             </section>
           </>
         )}
@@ -606,31 +590,227 @@ function KpiTile({
   label,
   value,
   sublabel,
-  accent = 'gold',
+  progress,
+  tone = 'gold',
 }: {
   icon: ReactElement
   label: string
   value: string
   sublabel: string
-  accent?: 'gold' | 'red'
+  progress: number
+  tone?: 'gold' | 'red' | 'emerald'
 }) {
-  const accentClass = accent === 'red' ? 'text-red-600 bg-red-50' : 'text-divoc-gold bg-divoc-gold/10'
+  const toneClasses = {
+    gold: { icon: 'bg-divoc-gold/10 text-content-accent', bar: 'bg-divoc-gold' },
+    red: { icon: 'bg-red-50 text-red-600', bar: 'bg-red-500' },
+    emerald: { icon: 'bg-emerald-50 text-emerald-700', bar: 'bg-emerald-500' },
+  }[tone]
+  const safeProgress = Math.max(0, Math.min(100, progress))
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
-      <div className="flex items-center justify-between gap-3">
-        <div className={`flex h-8 w-8 items-center justify-center rounded-lg [&_svg]:h-4 [&_svg]:w-4 ${accentClass}`}>
+    <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+      <div className="flex items-start gap-3">
+        <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg [&_svg]:h-[18px] [&_svg]:w-[18px] ${toneClasses.icon}`}>
           {icon}
         </div>
-        <CircleDot className="h-2.5 w-2.5 text-emerald-500" />
+        <div className="min-w-0">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-content-secondary">{label}</p>
+          <p className="mt-0.5 truncate text-xl font-bold leading-6 text-divoc-ink">{value}</p>
+          <p className="mt-0.5 truncate text-[11px] text-slate-500">{sublabel}</p>
+        </div>
       </div>
-      <p className="mt-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-content-secondary">{label}</p>
-      <p className="mt-0.5 truncate text-xl font-semibold text-divoc-ink">{value}</p>
-      <p className="mt-0.5 truncate text-[11px] text-slate-500">{sublabel}</p>
+      <div className="mt-3 flex items-center gap-2">
+        <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-200">
+          <div className={`h-full rounded-full transition-[width] duration-500 ${toneClasses.bar}`} style={{ width: `${safeProgress}%` }} />
+        </div>
+        <span className="w-8 text-right text-[10px] font-semibold text-slate-600">{Math.round(safeProgress)}%</span>
+      </div>
     </div>
   )
 }
 
-function VehicleHero({
+function FleetStatusOverview({ summary }: { summary: FleetSummary | null }) {
+  const total = summary?.fleet.total ?? 0
+  const available = summary?.fleet.available ?? 0
+  const inService = summary?.fleet.inService ?? 0
+  const interventions = summary?.interventions.active ?? 0
+  const availableStop = percentage(available, total)
+  const serviceStop = availableStop + percentage(inService, total)
+  const interventionStop = Math.min(100, serviceStop + percentage(interventions, total))
+  const donut = `conic-gradient(#47ad74 0 ${availableStop}%, #94a3b8 ${availableStop}% ${serviceStop}%, #c9a961 ${serviceStop}% ${interventionStop}%, #e2e8f0 ${interventionStop}% 100%)`
+
+  return (
+    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm xl:col-span-4">
+      <PanelTitle icon={<Car />} title="Estado operativo" />
+      <div className="mt-3 flex items-center justify-around gap-5">
+        <div className="relative h-32 w-32 shrink-0 rounded-full" style={{ background: donut }}>
+          <div className="absolute inset-[17px] flex flex-col items-center justify-center rounded-full bg-white shadow-inner">
+            <span className="text-2xl font-bold text-divoc-ink">{total}</span>
+            <span className="text-[11px] text-slate-500">unidades</span>
+          </div>
+        </div>
+        <div className="min-w-0 space-y-3 text-xs">
+          <Legend color="bg-emerald-500" value={available} label="disponibles" />
+          <Legend color="bg-slate-400" value={inService} label="en servicio" />
+          <Legend color="bg-divoc-gold" value={interventions} label="en intervención" />
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function PlanningOverview({ vehicle }: { vehicle: VehicleSummary | VehicleDetail | null }) {
+  const insurance = vehicle && 'insurance' in vehicle ? vehicle.insurance : null
+  const rows = [
+    { icon: <CalendarClock />, label: 'Próximo mtto', value: vehicle?.nextService ? fmt.date(vehicle.nextService) : 'Pendiente', pending: !vehicle?.nextService },
+    { icon: <ShieldCheck />, label: 'Seguro México', value: insurance?.mx?.expiresAt ? `Vence ${fmt.date(insurance.mx.expiresAt)}` : 'Sin datos', pending: !insurance?.mx?.expiresAt },
+    { icon: <ShieldCheck />, label: 'Seguro EUA', value: insurance?.us?.expiresAt ? `Vence ${fmt.date(insurance.us.expiresAt)}` : 'Sin datos', pending: !insurance?.us?.expiresAt },
+    { icon: <BadgeCheck />, label: 'Registro SENTRI', value: vehicle ? SENTRI_LABELS[vehicle.sentriStatus] : 'Pendiente', pending: vehicle?.sentriStatus !== 'registered' },
+    { icon: <Droplets />, label: 'Aquacar Club', value: vehicle?.aquacarClubAmount ? fmt.currencyDecimal(vehicle.aquacarClubAmount) : 'Pendiente', pending: !vehicle?.aquacarClubAmount },
+  ]
+
+  return (
+    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm xl:col-span-4">
+      <PanelTitle icon={<CalendarDays />} title="Planeación y cumplimiento" />
+      <div className="mt-2 divide-y divide-slate-100">
+        {rows.map(row => (
+          <div key={row.label} className="grid grid-cols-[18px_minmax(0,1fr)_minmax(100px,auto)] items-center gap-2 py-1.5 text-[11px]">
+            <span className="text-slate-400 [&_svg]:h-3.5 [&_svg]:w-3.5">{row.icon}</span>
+            <span className="truncate text-slate-600">{row.label}</span>
+            <span className={`truncate text-right font-semibold ${row.pending ? 'text-amber-700' : 'text-divoc-ink'}`}>{row.value}</span>
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function EconomicsOverview({ summary }: { summary: FleetSummary | null }) {
+  const revenue = summary?.economics.monthlyRevenue ?? 0
+  const costs = summary?.economics.aquacarMonthlyCost ?? 0
+  const utility = revenue - costs
+  const opportunity = summary?.economics.estimatedIdleOpportunity ?? 0
+  const values = [revenue, costs, Math.max(0, utility), opportunity]
+  const max = Math.max(...values, 1)
+  const metrics = [
+    { label: 'Ingresos', value: revenue, color: 'text-emerald-700', bar: 'bg-emerald-500' },
+    { label: 'Costos', value: costs, color: 'text-divoc-ink', bar: 'bg-slate-400' },
+    { label: 'Utilidad', value: utility, color: utility >= 0 ? 'text-emerald-700' : 'text-red-600', bar: utility >= 0 ? 'bg-emerald-500' : 'bg-red-500' },
+    { label: 'Oportunidad', value: opportunity, color: 'text-amber-700', bar: 'bg-divoc-gold' },
+  ]
+
+  return (
+    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm xl:col-span-4">
+      <PanelTitle icon={<BarChart3 />} title="Desempeño económico" />
+      <div className="mt-3 grid grid-cols-4 divide-x divide-slate-200">
+        {metrics.map(metric => (
+          <div key={metric.label} className="px-2 text-center first:pl-0 last:pr-0">
+            <p className="truncate text-[9px] text-slate-500">{metric.label}</p>
+            <p className={`mt-0.5 truncate text-sm font-bold ${metric.color}`}>{fmt.currency(metric.value)}</p>
+          </div>
+        ))}
+      </div>
+      <div className="mt-3 flex h-16 items-end gap-3 border-b border-slate-200 px-3">
+        {metrics.map(metric => (
+          <div key={metric.label} className="flex h-full min-w-0 flex-1 flex-col justify-end text-center">
+            <span className="mb-1 truncate text-[9px] font-semibold text-slate-600">{fmt.currency(metric.value)}</span>
+            <div className={`mx-auto w-8 max-w-full rounded-t ${metric.bar}`} style={{ height: `${Math.max(metric.value > 0 ? 7 : 2, Math.abs(metric.value) / max * 40)}px` }} />
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function PanelTitle({ icon, title }: { icon: ReactElement; title: string }) {
+  return (
+    <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
+      <span className="text-content-accent [&_svg]:h-[18px] [&_svg]:w-[18px]">{icon}</span>
+      <h2 className="text-sm font-bold text-divoc-ink">{title}</h2>
+    </div>
+  )
+}
+
+function Legend({ color, value, label }: { color: string; value: number; label: string }) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className={`h-3 w-3 shrink-0 rounded-full ${color}`} />
+      <span><strong className="text-divoc-ink">{value}</strong> <span className="text-slate-500">{label}</span></span>
+    </div>
+  )
+}
+
+function VehicleInventory({
+  vehicles,
+  total,
+  query,
+  onQueryChange,
+  selectedId,
+  activeByVehicle,
+  onSelect,
+}: {
+  vehicles: VehicleSummary[]
+  total: number
+  query: string
+  onQueryChange: (value: string) => void
+  selectedId: string | null
+  activeByVehicle: Map<string, PatrimonialRecord>
+  onSelect: (id: string) => void
+}) {
+  return (
+    <aside className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm xl:sticky xl:top-3">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <ListFilter className="h-[18px] w-[18px] text-content-accent" />
+          <h2 className="text-sm font-bold text-divoc-ink">Inventario operativo</h2>
+        </div>
+        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">{total}</span>
+      </div>
+      <label className="relative mt-3 block">
+        <span className="sr-only">Buscar unidad</span>
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+        <input
+          value={query}
+          onChange={event => onQueryChange(event.target.value)}
+          className="h-9 w-full rounded-lg border border-line-control bg-white pl-9 pr-3 text-xs text-divoc-ink outline-none placeholder:text-slate-400 focus:border-focus focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-1"
+          placeholder="Buscar unidad..."
+        />
+      </label>
+      <div className="mt-2 max-h-[580px] space-y-1.5 overflow-y-auto pr-0.5">
+        {vehicles.map(vehicle => {
+          const activeRecord = activeByVehicle.get(vehicle.id)
+          const overdue = activeRecord ? isPatrimonialOverdue(activeRecord) : false
+          return (
+            <button
+              key={vehicle.id}
+              onClick={() => onSelect(vehicle.id)}
+              className={`flex w-full items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left transition ${
+                vehicle.id === selectedId
+                  ? 'border-divoc-gold bg-divoc-gold/10 shadow-sm'
+                  : 'border-slate-100 bg-slate-50/70 hover:border-divoc-gold/50 hover:bg-white'
+              }`}
+            >
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-slate-500 shadow-sm">
+                <Car className="h-4 w-4" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-mono text-[11px] font-bold text-divoc-ink">{vehicle.econNumber ?? vehicle.plate}</span>
+                <span className="block truncate text-[10px] text-slate-500">{vehicle.brand} {vehicle.model} · {vehicle.year}</span>
+              </span>
+              {activeRecord ? (
+                <span className={`shrink-0 rounded-full px-2 py-0.5 text-[9px] font-semibold ${overdue ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700'}`}>{overdue ? 'Vencida' : 'Intervención'}</span>
+              ) : (
+                <StatusBadge status={vehicle.status} variant="vehicle" />
+              )}
+            </button>
+          )
+        })}
+        {!vehicles.length && <p className="px-3 py-8 text-center text-xs text-slate-500">No hay unidades que coincidan.</p>}
+      </div>
+    </aside>
+  )
+}
+
+function VehicleProfile({
   vehicle,
   activeRecord,
   detailLoading,
@@ -644,153 +824,105 @@ function VehicleHero({
   onOpenPatrimonial: () => void
 }) {
   if (!vehicle) return null
+  const vin = 'vin' in vehicle ? vehicle.vin : null
+  const notes = 'notes' in vehicle ? vehicle.notes : null
+  const insurance = 'insurance' in vehicle ? vehicle.insurance : null
+  const identity = [
+    ['Propietario', vehicle.ownerName],
+    ['Tipo', vehicle.vehicleType],
+    ['Modelo', `${vehicle.brand} ${vehicle.model}`],
+    ['Serie', vin],
+    ['Año', String(vehicle.year)],
+    ['Color', vehicle.color],
+    ['Placas', vehicle.plate],
+    ['Capacidad', `${vehicle.capacity} pax`],
+  ] as const
+  const compliance = [
+    ['SENTRI', SENTRI_LABELS[vehicle.sentriStatus]],
+    ['Aceite', vehicle.oilType],
+    ['Mantenimiento', vehicle.lastService ? fmt.date(vehicle.lastService) : null],
+    ['Próximo mtto', vehicle.nextService ? fmt.date(vehicle.nextService) : null],
+    ['Aquacar Club', vehicle.aquacarClubAmount ? fmt.currencyDecimal(vehicle.aquacarClubAmount) : null],
+    ['Registro SENTRI', SENTRI_LABELS[vehicle.sentriStatus]],
+  ] as const
   const overdue = activeRecord ? isPatrimonialOverdue(activeRecord) : false
+
   return (
-    <section className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-      <div className="flex items-start justify-between gap-4">
+    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="flex flex-col gap-3 border-b border-slate-100 pb-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-xl font-semibold text-divoc-ink">{vehicle.econNumber ?? vehicle.plate}</h2>
+            <h2 className="font-mono text-xl font-bold text-divoc-ink">{vehicle.econNumber ?? vehicle.plate}</h2>
             <StatusBadge status={vehicle.status} variant="vehicle" />
           </div>
-          <p className="mt-0.5 text-sm text-slate-500">{vehicle.brand} {vehicle.model} · {vehicle.year}</p>
+          <p className="mt-0.5 text-xs text-slate-500">{vehicle.brand} {vehicle.model} · {vehicle.year} · Placas {vehicle.plate}</p>
         </div>
         <button
           onClick={onEdit}
-          className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-divoc-gold hover:text-content-accent"
-          title="Editar unidad"
+          className="inline-flex h-9 items-center justify-center gap-2 self-start rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-divoc-ink transition hover:border-divoc-gold hover:text-content-accent"
         >
           {detailLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Edit3 className="h-4 w-4" />}
+          Editar
         </button>
       </div>
 
-      <div className="my-3 flex h-28 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50">
-        <div className="relative flex h-24 w-full max-w-md items-center justify-center">
-          <div className="absolute bottom-5 h-2 w-56 rounded-full bg-slate-300/70 blur-md" />
-          <Car className="h-20 w-20 text-slate-500" strokeWidth={1.15} />
-          <div className="absolute left-1/2 top-2 -translate-x-1/2 rounded-full border border-divoc-gold/30 bg-divoc-gold/10 px-3 py-1 font-mono text-[11px] font-semibold text-content-accent">
-            {vehicle.plate}
-          </div>
+      <div className="mt-3 grid gap-3 lg:grid-cols-[1.05fr_1fr]">
+        <div className="space-y-3">
+          <InfoCard icon={<Car />} title="Identidad del vehículo">
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+              {identity.map(([label, value], index) => (
+                <DetailTile key={label} label={label} value={valueOrPending(value)} wide={index === 0 || index === 3} />
+              ))}
+            </div>
+          </InfoCard>
+          <InfoCard icon={<ShieldCheck />} title="Seguros">
+            <div className="grid gap-2 sm:grid-cols-2">
+              <InsurancePolicyCard title="Seguro México" policy={insurance?.mx} />
+              <InsurancePolicyCard title="Seguro EUA" policy={insurance?.us} />
+            </div>
+          </InfoCard>
+        </div>
+
+        <div className="space-y-3">
+          <InfoCard icon={<Activity />} title="Estado operativo">
+            <div className="grid gap-2 sm:grid-cols-[1fr_180px]">
+              <div className="flex min-h-[54px] flex-wrap items-center gap-2 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
+                <StatusBadge status={vehicle.status} variant="vehicle" />
+                {activeRecord ? (
+                  <button onClick={onOpenPatrimonial} className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${overdue ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700'}`}>
+                    {PATRIMONIAL_TYPE_LABELS[activeRecord.type]}
+                  </button>
+                ) : (
+                  <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700">Sin intervención activa</span>
+                )}
+              </div>
+              <DetailTile label="Notas" value={valueOrPending(notes)} />
+            </div>
+          </InfoCard>
+          <InfoCard icon={<Wrench />} title="Mantenimiento y cumplimiento">
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+              {compliance.map(([label, value]) => <DetailTile key={label} label={label} value={valueOrPending(value)} />)}
+            </div>
+          </InfoCard>
+          <VehicleBalanceCard vehicleId={vehicle.id} />
         </div>
       </div>
 
-      <div className="grid shrink-0 grid-cols-3 gap-2">
-        <MiniMetric icon={<BadgeCheck />} label="SENTRI" value={SENTRI_LABELS[vehicle.sentriStatus]} />
-        <MiniMetric icon={<Droplets />} label="Aceite" value={valueOrPending(vehicle.oilType)} />
-        <MiniMetric icon={<Activity />} label="Capacidad" value={`${vehicle.capacity} pax`} />
+      <div className="mt-3">
+        <FuelLogCard vehicleId={vehicle.id} />
       </div>
-
-      {activeRecord && (
-        <button
-          onClick={onOpenPatrimonial}
-          className={`mt-3 w-full rounded-lg border px-3 py-2 text-left transition ${
-            overdue
-              ? 'border-red-200 bg-red-50 hover:bg-red-100/60'
-              : 'border-divoc-gold/30 bg-divoc-gold/10 hover:bg-divoc-gold/15'
-          }`}
-        >
-          <span className="flex items-center gap-2 text-sm font-semibold text-divoc-ink">
-            <Wrench className={`h-4 w-4 ${overdue ? 'text-red-600' : 'text-divoc-gold'}`} />
-            {PATRIMONIAL_TYPE_LABELS[activeRecord.type]}
-          </span>
-          <span className="mt-2 flex flex-wrap items-center gap-2">
-            <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${PATRIMONIAL_STATUS_CLASSES[activeRecord.status]}`}>
-              {PATRIMONIAL_STATUS_LABELS[activeRecord.status]}
-            </span>
-            {activeRecord.estimatedEndAt && (
-              <span className={`inline-flex items-center gap-1 text-xs ${overdue ? 'text-red-700' : 'text-slate-500'}`}>
-                <CalendarClock className="h-3 w-3" />
-                {fmt.date(activeRecord.estimatedEndAt)}
-              </span>
-            )}
-          </span>
-        </button>
-      )}
     </section>
   )
 }
 
-function MiniMetric({ icon, label, value }: { icon: ReactElement; label: string; value: string }) {
+function InfoCard({ icon, title, children }: { icon: ReactElement; title: string; children: ReactNode }) {
   return (
-    <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5">
-      <div className="mb-1 text-divoc-gold [&_svg]:h-4 [&_svg]:w-4">{icon}</div>
-      <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-content-secondary">{label}</p>
-      <p className="mt-0.5 truncate text-xs font-semibold text-divoc-ink">{value}</p>
-    </div>
-  )
-}
-
-function VehicleProfile({
-  vehicle,
-  activeRecord,
-}: {
-  vehicle: VehicleSummary | VehicleDetail | null
-  activeRecord?: PatrimonialRecord
-}) {
-  if (!vehicle) return null
-  const vin = 'vin' in vehicle ? vehicle.vin : null
-  const notes = 'notes' in vehicle ? vehicle.notes : null
-  const insurance = 'insurance' in vehicle ? vehicle.insurance : null
-  const rows = [
-    ['PROPIETARIO', vehicle.ownerName],
-    ['TIPO', vehicle.vehicleType],
-    ['MODELO', `${vehicle.brand} ${vehicle.model}`],
-    ['SERIE', vin],
-    ['AÑO', String(vehicle.year)],
-    ['COLOR', vehicle.color],
-    ['PLACAS', vehicle.plate],
-    ['TIPO DE ACEITE', vehicle.oilType],
-    ['MANTENIMIENTO', vehicle.lastService ? fmt.date(vehicle.lastService) : null],
-    ['PROXIMO MTTO', vehicle.nextService ? fmt.date(vehicle.nextService) : null],
-    ['AQUACAR CLUB', vehicle.aquacarClubAmount ? fmt.currencyDecimal(vehicle.aquacarClubAmount) : null],
-    ['REGISTRO SENTRI', SENTRI_LABELS[vehicle.sentriStatus]],
-  ] as const
-
-  return (
-    <section className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-      <div className="mb-3 flex shrink-0 items-start justify-between gap-4">
-        <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-content-secondary">Perfil del vehículo</p>
-          <h2 className="mt-0.5 text-lg font-semibold text-divoc-ink">Ficha administrativa</h2>
-        </div>
-        <ShieldCheck className="h-5 w-5 text-divoc-gold" />
+    <section className="rounded-lg border border-slate-200 p-3">
+      <div className="mb-2 flex items-center gap-2 text-content-accent">
+        <span className="[&_svg]:h-4 [&_svg]:w-4">{icon}</span>
+        <h3 className="text-xs font-bold text-divoc-ink">{title}</h3>
       </div>
-
-      <div className="grid shrink-0 gap-2 sm:grid-cols-2 xl:grid-cols-3">
-        {rows.map(([label, value]) => (
-          <DetailTile key={label} label={label} value={valueOrPending(value)} />
-        ))}
-      </div>
-
-      <div className="mt-3 grid min-h-0 gap-2 md:grid-cols-2">
-        <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-content-secondary">Estado operativo</p>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <StatusBadge status={vehicle.status} variant="vehicle" />
-            {activeRecord ? (
-              <span className="rounded-full bg-divoc-gold/10 px-2.5 py-0.5 text-xs font-medium text-content-accent">
-                {PATRIMONIAL_TYPE_LABELS[activeRecord.type]}
-              </span>
-            ) : (
-              <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
-                Sin intervención activa
-              </span>
-            )}
-          </div>
-        </div>
-        <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-content-secondary">Notas</p>
-          <p className="mt-2 line-clamp-2 min-h-5 text-sm leading-5 text-slate-600">{valueOrPending(notes)}</p>
-        </div>
-      </div>
-
-      <div className="mt-2 grid gap-2 md:grid-cols-2">
-        <InsurancePolicyCard title="Seguro México" policy={insurance?.mx} />
-        <InsurancePolicyCard title="Seguro EUA" policy={insurance?.us} />
-      </div>
-
-      <VehicleBalanceCard vehicleId={vehicle.id} />
-      <FuelLogCard vehicleId={vehicle.id} />
+      {children}
     </section>
   )
 }
@@ -806,24 +938,22 @@ function VehicleBalanceCard({ vehicleId }: { vehicleId: string }) {
   if (!balance) return null
 
   return (
-    <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-content-secondary">Balance operativo</p>
-      <div className="mt-2 grid grid-cols-3 gap-2 text-xs">
-        <div>
-          <p className="text-content-secondary">Ingresos</p>
-          <p className="font-semibold text-divoc-ink">{fmt.currency(balance.revenue)}</p>
-        </div>
-        <div>
-          <p className="text-content-secondary">Costos</p>
-          <p className="font-semibold text-divoc-ink">{fmt.currency(balance.costs)}</p>
-        </div>
-        <div>
-          <p className="text-content-secondary">Utilidad</p>
-          <p className={`font-semibold ${balance.utility >= 0 ? 'text-emerald-700' : 'text-red-600'}`}>
-            {fmt.currency(balance.utility)}
-          </p>
-        </div>
+    <InfoCard icon={<BarChart3 />} title="Balance operativo">
+      <div className="grid grid-cols-3 gap-2 text-xs">
+        <BalanceMetric label="Ingresos" value={fmt.currency(balance.revenue)} tone="emerald" />
+        <BalanceMetric label="Costos" value={fmt.currency(balance.costs)} />
+        <BalanceMetric label="Utilidad" value={fmt.currency(balance.utility)} tone={balance.utility >= 0 ? 'emerald' : 'red'} />
       </div>
+    </InfoCard>
+  )
+}
+
+function BalanceMetric({ label, value, tone = 'default' }: { label: string; value: string; tone?: 'default' | 'emerald' | 'red' }) {
+  const toneClass = tone === 'emerald' ? 'text-emerald-700' : tone === 'red' ? 'text-red-600' : 'text-divoc-ink'
+  return (
+    <div className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
+      <p className="text-[10px] text-content-secondary">{label}</p>
+      <p className={`mt-0.5 truncate text-sm font-bold ${toneClass}`}>{value}</p>
     </div>
   )
 }
@@ -868,23 +998,26 @@ function FuelLogCard({ vehicleId }: { vehicleId: string }) {
     }
   }
 
-  const input = 'w-full text-xs border border-line-control rounded-lg px-2 py-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 text-divoc-ink'
+  const input = 'h-9 w-full rounded-lg border border-line-control bg-white px-3 text-xs text-divoc-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2'
 
   return (
-    <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-content-secondary">Combustible</p>
-      {error && <p className="mt-1.5 text-xs text-red-500">{error}</p>}
-      <div className="mt-2 grid grid-cols-4 gap-1.5">
-        <input type="number" min="0" step="0.1" className={input} placeholder="Litros" value={liters} onChange={e => setLiters(e.target.value)} />
-        <input type="number" min="0" step="0.01" className={input} placeholder="Costo" value={cost} onChange={e => setCost(e.target.value)} />
-        <input type="number" min="0" className={input} placeholder="Odómetro" value={odometer} onChange={e => setOdometer(e.target.value)} />
-        <input type="date" className={input} value={filledAt} onChange={e => setFilledAt(e.target.value)} />
+    <div className="rounded-lg border border-slate-200 p-3">
+      <div className="flex items-center gap-2">
+        <Fuel className="h-4 w-4 text-content-accent" />
+        <p className="text-xs font-bold text-divoc-ink">Combustible</p>
       </div>
-      <button onClick={submit} disabled={busy}
-        className="mt-1.5 flex items-center gap-1.5 rounded-lg bg-divoc-gold px-3 py-1.5 text-xs font-semibold text-divoc-navy disabled:opacity-50">
-        {busy && <Loader2 className="h-3 w-3 animate-spin" />}
-        Registrar carga
-      </button>
+      {error && <p className="mt-1.5 text-xs text-red-500">{error}</p>}
+      <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1.05fr_auto]">
+        <LabeledInput label="Litros"><input aria-label="Litros" type="number" min="0" step="0.1" className={input} placeholder="Litros" value={liters} onChange={e => setLiters(e.target.value)} /></LabeledInput>
+        <LabeledInput label="Costo"><input aria-label="Costo" type="number" min="0" step="0.01" className={input} placeholder="Costo" value={cost} onChange={e => setCost(e.target.value)} /></LabeledInput>
+        <LabeledInput label="Odómetro"><input aria-label="Odómetro" type="number" min="0" className={input} placeholder="Odómetro" value={odometer} onChange={e => setOdometer(e.target.value)} /></LabeledInput>
+        <LabeledInput label="Fecha"><input aria-label="Fecha" type="date" className={input} value={filledAt} onChange={e => setFilledAt(e.target.value)} /></LabeledInput>
+        <button onClick={submit} disabled={busy}
+          className="flex h-9 items-center justify-center gap-1.5 self-end rounded-lg bg-divoc-gold px-5 text-xs font-semibold text-divoc-navy shadow-gold transition hover:bg-divoc-gold-2 disabled:opacity-50">
+          {busy && <Loader2 className="h-3 w-3 animate-spin" />}
+          Registrar carga
+        </button>
+      </div>
 
       {logs.length > 0 && (
         <div className="mt-3 space-y-1 border-t border-slate-200 pt-2">
@@ -897,6 +1030,15 @@ function FuelLogCard({ vehicleId }: { vehicleId: string }) {
         </div>
       )}
     </div>
+  )
+}
+
+function LabeledInput({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label>
+      <span className="mb-1 block text-[10px] font-medium text-slate-500">{label}</span>
+      {children}
+    </label>
   )
 }
 
@@ -917,56 +1059,12 @@ function InsurancePolicyCard({ title, policy }: { title: string; policy?: Vehicl
   )
 }
 
-function DetailTile({ label, value }: { label: string; value: string }) {
+function DetailTile({ label, value, wide = false }: { label: string; value: string; wide?: boolean }) {
   return (
-    <div className="min-h-[52px] rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-      <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-content-secondary">{label}</p>
+    <div className={`min-h-[52px] rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 ${wide ? 'sm:col-span-2' : ''}`}>
+      <p className="text-[9px] font-medium text-content-secondary">{label}</p>
       <p className="mt-0.5 line-clamp-1 break-words text-xs font-semibold text-divoc-ink">{value}</p>
     </div>
-  )
-}
-
-function VehicleCarouselCard({
-  vehicle,
-  activeRecord,
-  selected,
-  onClick,
-}: {
-  vehicle: VehicleSummary
-  activeRecord?: PatrimonialRecord
-  selected: boolean
-  onClick: () => void
-}) {
-  const overdue = activeRecord ? isPatrimonialOverdue(activeRecord) : false
-  const nextServiceLabel = vehicle.nextService ? fmt.date(vehicle.nextService) : 'Pendiente'
-  return (
-    <button
-      onClick={onClick}
-      title={`Próx. MTTO: ${nextServiceLabel}`}
-      className={`h-[56px] min-w-[13rem] overflow-hidden rounded-lg border px-2.5 py-2 text-left transition ${
-        selected
-          ? 'border-divoc-gold bg-divoc-gold/10 shadow-gold'
-          : 'border-slate-200 bg-slate-50 hover:border-divoc-gold/60 hover:bg-white'
-      }`}
-    >
-      <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <p className="truncate font-mono text-xs font-semibold text-divoc-ink">
-            {vehicle.econNumber ?? vehicle.plate}
-            {vehicle.econNumber && <span className="font-sans font-medium text-content-secondary"> · {vehicle.plate}</span>}
-          </p>
-        </div>
-        <StatusBadge status={vehicle.status} variant="vehicle" />
-      </div>
-      <div className="mt-1 flex items-center gap-1.5 overflow-hidden">
-        <p className="min-w-0 flex-1 truncate text-[11px] font-semibold text-divoc-ink">{vehicle.brand} {vehicle.model}</p>
-        {activeRecord && (
-          <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${overdue ? 'bg-red-50 text-red-700' : 'bg-divoc-gold/10 text-content-accent'}`}>
-            {overdue ? 'Vencida' : 'Intervención'}
-          </span>
-        )}
-      </div>
-    </button>
   )
 }
 
@@ -1021,4 +1119,9 @@ function AlertPanel({
 function valueOrPending(value: string | number | null | undefined) {
   const text = value === null || value === undefined ? '' : String(value).trim()
   return text || 'Pendiente'
+}
+
+function percentage(value: number | null | undefined, total: number | null | undefined) {
+  if (!value || !total || total <= 0) return 0
+  return Math.round((value / total) * 100)
 }
