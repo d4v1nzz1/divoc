@@ -85,11 +85,12 @@ function WaitingTimeBadge({ sessionType, sessionStartedAt, marksCount }: {
   }, [sessionStartedAt])
 
   if (!sessionType) return null
+  const label = sessionType === 'pre_transit' ? 'Retraso previo al inicio' : 'Espera en vivo'
 
   return (
     <span className="mt-1 flex w-fit items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
       <Clock className="h-3 w-3" />
-      Espera en vivo: {formatWaitingElapsed(elapsedMs)}
+      {label}: {formatWaitingElapsed(elapsedMs)}
       {marksCount > 0 ? ` · ${marksCount} marca${marksCount !== 1 ? 's' : ''}` : ''}
     </span>
   )

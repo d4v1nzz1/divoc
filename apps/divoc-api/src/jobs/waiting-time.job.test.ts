@@ -1,8 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const tx = vi.hoisted(() => ({
+  reservation: { updateMany: vi.fn() },
   reservationEvent: { create: vi.fn() },
   auditLog: { create: vi.fn() },
+  driver: { update: vi.fn() },
+  vehicle: { update: vi.fn() },
+  patrimonialRecord: { findFirst: vi.fn() },
   user: { findUnique: vi.fn() },
 }))
 
@@ -28,19 +32,33 @@ vi.mock('@divoc/db', () => {
 vi.mock('../realtime/socket', () => ({
   emitToOps: vi.fn(),
   emitToDriver: vi.fn(),
+  emitToPassenger: vi.fn(),
   emitDashboardUpdate: vi.fn(),
 }))
 
 import { Prisma, prisma } from '@divoc/db'
-import { emitToDriver, emitToOps } from '../realtime/socket'
+import { emitToDriver, emitToOps, emitToPassenger } from '../realtime/socket'
 import { runWaitingTimeTick } from './waiting-time.job'
 
-function reservation(overrides: Partial<{ id: string; folio: string; driverId: string | null; scheduledAt: Date }> = {}) {
+function reservation(overrides: Partial<{
+  id: string
+  folio: string
+  driverId: string | null
+  vehicleId: string | null
+  scheduledAt: Date
+  startedAt: Date | null
+  status: string
+  operationalStatus: string | null
+}> = {}) {
   return {
     id: 'res-1',
     folio: 'DIV-1',
     driverId: null,
+    vehicleId: null,
     scheduledAt: new Date('2026-07-23T15:00:00.000Z'),
+    startedAt: null,
+    status: 'assigned',
+    operationalStatus: 'assigned',
     ...overrides,
   }
 }
@@ -51,8 +69,12 @@ describe('waiting-time.job — runWaitingTimeTick', () => {
     vi.mocked(prisma.reservation.findMany).mockResolvedValue([] as never)
     vi.mocked(prisma.reservationEvent.count).mockResolvedValue(0 as never)
     vi.mocked(prisma.reservationEvent.findFirst).mockResolvedValue(null as never)
+    tx.reservation.updateMany.mockResolvedValue({ count: 1 } as never)
     tx.reservationEvent.create.mockResolvedValue({} as never)
     tx.auditLog.create.mockResolvedValue({} as never)
+    tx.driver.update.mockResolvedValue({} as never)
+    tx.vehicle.update.mockResolvedValue({} as never)
+    tx.patrimonialRecord.findFirst.mockResolvedValue(null as never)
   })
 
   it('writes no mark before 16 minutes have elapsed', async () => {
@@ -89,10 +111,10 @@ describe('waiting-time.job — runWaitingTimeTick', () => {
     vi.useRealTimers()
   })
 
-  it('catches up on all missing marks in a single tick after downtime', async () => {
+  it('catches up on missing marks below the inactivity limit after downtime', async () => {
     vi.useFakeTimers()
-    // 250 min elapsed -> 4 marks due (16, 76, 136, 196)
-    vi.setSystemTime(new Date('2026-07-23T19:10:00.000Z'))
+    // 100 min elapsed -> 2 marks due (16, 76)
+    vi.setSystemTime(new Date('2026-07-23T16:40:00.000Z'))
     vi.mocked(prisma.reservation.findMany)
       .mockResolvedValueOnce([reservation()] as never)
       .mockResolvedValueOnce([] as never)
@@ -100,11 +122,88 @@ describe('waiting-time.job — runWaitingTimeTick', () => {
 
     await runWaitingTimeTick()
 
-    expect(tx.reservationEvent.create).toHaveBeenCalledTimes(4)
+    expect(tx.reservationEvent.create).toHaveBeenCalledTimes(2)
     const markNumbers = tx.reservationEvent.create.mock.calls.map(
       call => (call[0] as { data: { waitingMarkNumber: number } }).data.waitingMarkNumber,
     )
-    expect(markNumbers).toEqual([1, 2, 3, 4])
+    expect(markNumbers).toEqual([1, 2])
+    vi.useRealTimers()
+  })
+
+  it('automatically cancels an assigned trip after more than two hours without activity', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-07-23T17:01:00.000Z'))
+    vi.mocked(prisma.reservation.findMany)
+      .mockResolvedValueOnce([reservation({ driverId: 'driver-1', vehicleId: 'vehicle-1' })] as never)
+      .mockResolvedValueOnce([] as never)
+    vi.mocked(prisma.user.findFirst).mockResolvedValue({ id: 'user-1' } as never)
+
+    await runWaitingTimeTick()
+
+    expect(tx.reservation.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        status: 'assigned',
+        operationalStatus: 'assigned',
+        startedAt: null,
+        scheduledAt: { lt: new Date('2026-07-23T15:01:00.000Z') },
+      }),
+      data: expect.objectContaining({
+        status: 'cancelled',
+        operationalStatus: 'cancelled',
+        cancellationReason: 'SIN REGISTRO DE ACTIVIDAD',
+      }),
+    }))
+    expect(tx.reservationEvent.create).toHaveBeenCalledTimes(1)
+    expect(tx.reservationEvent.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        type: 'service_cancelled',
+        source: 'system',
+        previousValue: 'assigned',
+        newValue: 'cancelled',
+        reason: 'SIN REGISTRO DE ACTIVIDAD',
+      }),
+    }))
+    expect(tx.driver.update).toHaveBeenCalledWith({ where: { id: 'driver-1' }, data: { status: 'available' } })
+    expect(tx.vehicle.update).toHaveBeenCalledWith({ where: { id: 'vehicle-1' }, data: { status: 'available' } })
+    expect(emitToPassenger).toHaveBeenCalledWith('res-1', 'trip:status_changed', expect.objectContaining({
+      status: 'cancelled',
+      reason: 'SIN REGISTRO DE ACTIVIDAD',
+    }))
+    expect(emitToDriver).toHaveBeenCalledWith('user-1', 'trip:cancelled', { id: 'res-1', folio: 'DIV-1' })
+    expect(tx.reservationEvent.create).not.toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ type: 'waiting_time_registered' }),
+    }))
+    vi.useRealTimers()
+  })
+
+  it('does not cancel at exactly two hours', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-07-23T17:00:00.000Z'))
+    vi.mocked(prisma.reservation.findMany)
+      .mockResolvedValueOnce([reservation()] as never)
+      .mockResolvedValueOnce([] as never)
+
+    await runWaitingTimeTick()
+
+    expect(tx.reservation.updateMany).not.toHaveBeenCalled()
+    expect(tx.reservationEvent.create).toHaveBeenCalledTimes(2)
+    vi.useRealTimers()
+  })
+
+  it('does not auto-cancel a trip that already registered operational activity', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-07-23T19:10:00.000Z'))
+    vi.mocked(prisma.reservation.findMany)
+      .mockResolvedValueOnce([reservation({
+        operationalStatus: 'en_route_pickup',
+        startedAt: new Date('2026-07-23T15:05:00.000Z'),
+      })] as never)
+      .mockResolvedValueOnce([] as never)
+
+    await runWaitingTimeTick()
+
+    expect(tx.reservation.updateMany).not.toHaveBeenCalled()
+    expect(tx.reservationEvent.create).toHaveBeenCalledTimes(4)
     vi.useRealTimers()
   })
 

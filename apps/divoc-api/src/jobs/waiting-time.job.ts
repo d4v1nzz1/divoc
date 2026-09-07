@@ -1,18 +1,27 @@
 import cron from 'node-cron'
 import { prisma, Prisma } from '@divoc/db'
 import {
+  ACTIVE_PATRIMONIAL_STATUSES,
   PRE_TRANSIT_WT_STATUSES,
   waitingTimeMarksDue,
   waitingTimeMarkThresholdMin,
   type WaitingTimeSessionType,
 } from '@divoc/shared-types'
 import { createReservationEvent, getOpenWaitingSessionStartedAt } from '../services/reservation-events.service'
-import { emitDashboardUpdate, emitToDriver, emitToOps } from '../realtime/socket'
+import { emitDashboardUpdate, emitToDriver, emitToOps, emitToPassenger } from '../realtime/socket'
+
+export const PRE_TRANSIT_INACTIVITY_LIMIT_MIN = 120
+export const PRE_TRANSIT_INACTIVITY_REASON = 'SIN REGISTRO DE ACTIVIDAD'
 
 interface WtCandidate {
   id: string
   folio: string
   driverId: string | null
+  vehicleId: string | null
+  scheduledAt: Date
+  startedAt: Date | null
+  status: string
+  operationalStatus: string | null
 }
 
 /**
@@ -44,15 +53,37 @@ export async function runWaitingTimeTick(): Promise<void> {
         operationalStatus: { in: [...PRE_TRANSIT_WT_STATUSES] as never[] },
         status: { notIn: ['cancelled', 'no_show', 'merged'] },
       },
-      select: { id: true, folio: true, driverId: true, scheduledAt: true },
+      select: {
+        id: true,
+        folio: true,
+        driverId: true,
+        vehicleId: true,
+        scheduledAt: true,
+        startedAt: true,
+        status: true,
+        operationalStatus: true,
+      },
     })
     for (const r of preTransit) {
+      if (isInactiveAssignedTrip(r, now)) {
+        await cancelInactiveAssignedTrip(r, now)
+        continue
+      }
       await processSession(r, 'pre_transit', r.scheduledAt, now)
     }
 
     const waitingNow = await prisma.reservation.findMany({
       where: { requestDraft: false, archivedAt: null, operationalStatus: 'waiting' },
-      select: { id: true, folio: true, driverId: true },
+      select: {
+        id: true,
+        folio: true,
+        driverId: true,
+        vehicleId: true,
+        scheduledAt: true,
+        startedAt: true,
+        status: true,
+        operationalStatus: true,
+      },
     })
     for (const r of waitingNow) {
       const sessionStart = await getOpenWaitingSessionStartedAt(prisma, r.id)
@@ -62,6 +93,117 @@ export async function runWaitingTimeTick(): Promise<void> {
     console.error('[waiting-time.job] tick failed', err)
   } finally {
     running = false
+  }
+}
+
+function isInactiveAssignedTrip(reservation: WtCandidate, now: Date): boolean {
+  if (reservation.status !== 'assigned' || reservation.operationalStatus !== 'assigned' || reservation.startedAt) return false
+  return now.getTime() - reservation.scheduledAt.getTime() > PRE_TRANSIT_INACTIVITY_LIMIT_MIN * 60_000
+}
+
+async function cancelInactiveAssignedTrip(reservation: WtCandidate, now: Date): Promise<void> {
+  const cutoff = new Date(now.getTime() - PRE_TRANSIT_INACTIVITY_LIMIT_MIN * 60_000)
+
+  const cancelled = await prisma.$transaction(async tx => {
+    // Cross-process race guard: if OPS or the driver moved the trip while this
+    // tick was running, the conditional update leaves it untouched.
+    const result = await tx.reservation.updateMany({
+      where: {
+        id: reservation.id,
+        requestDraft: false,
+        archivedAt: null,
+        status: 'assigned',
+        operationalStatus: 'assigned',
+        startedAt: null,
+        scheduledAt: { lt: cutoff },
+      },
+      data: {
+        status: 'cancelled',
+        operationalStatus: 'cancelled',
+        cancelledAt: now,
+        cancellationReason: PRE_TRANSIT_INACTIVITY_REASON,
+      },
+    })
+    if (result.count === 0) return false
+
+    if (reservation.driverId) {
+      await tx.driver.update({
+        where: { id: reservation.driverId },
+        data: { status: 'available' },
+      })
+    }
+    if (reservation.vehicleId) {
+      const patrimonialBlock = await tx.patrimonialRecord.findFirst({
+        where: {
+          vehicleId: reservation.vehicleId,
+          status: { in: [...ACTIVE_PATRIMONIAL_STATUSES] as never[] },
+        },
+        select: { id: true },
+      })
+      await tx.vehicle.update({
+        where: { id: reservation.vehicleId },
+        data: { status: patrimonialBlock ? 'maintenance' : 'available' },
+      })
+    }
+
+    await createReservationEvent(tx, {
+      reservationId: reservation.id,
+      type: 'service_cancelled',
+      source: 'system',
+      actorName: 'Sistema DIVOC',
+      previousValue: 'assigned',
+      newValue: 'cancelled',
+      reason: PRE_TRANSIT_INACTIVITY_REASON,
+      createdAt: now,
+      metadata: {
+        automatic: true,
+        inactivityLimitMinutes: PRE_TRANSIT_INACTIVITY_LIMIT_MIN,
+        scheduledAt: reservation.scheduledAt.toISOString(),
+      },
+    })
+    await tx.auditLog.create({
+      data: {
+        action: 'UPDATE',
+        resource: 'reservation',
+        resourceId: reservation.id,
+        userId: null,
+        userEmail: 'system@divoc.internal',
+        payload: {
+          status: 'cancelled',
+          operationalStatus: 'cancelled',
+          cancellationReason: PRE_TRANSIT_INACTIVITY_REASON,
+          automatic: true,
+          inactivityLimitMinutes: PRE_TRANSIT_INACTIVITY_LIMIT_MIN,
+        },
+      },
+    })
+    return true
+  })
+
+  if (!cancelled) return
+
+  const payload = {
+    id: reservation.id,
+    folio: reservation.folio,
+    from: 'assigned',
+    to: 'cancelled',
+    reason: PRE_TRANSIT_INACTIVITY_REASON,
+    timestamp: now.toISOString(),
+  }
+  emitToOps('reservation:status_changed', payload)
+  emitDashboardUpdate('reservation:status_changed')
+  emitToPassenger(reservation.id, 'trip:status_changed', {
+    status: 'cancelled',
+    reason: PRE_TRANSIT_INACTIVITY_REASON,
+    timestamp: now.toISOString(),
+  })
+
+  if (reservation.driverId) {
+    const driverUser = await prisma.user.findFirst({
+      where: { driverId: reservation.driverId },
+      select: { id: true },
+    })
+    if (driverUser) emitToDriver(driverUser.id, 'trip:cancelled', { id: reservation.id, folio: reservation.folio })
   }
 }
 

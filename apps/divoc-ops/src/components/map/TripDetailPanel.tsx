@@ -423,7 +423,7 @@ function MetricsTab({ res, detail }: { res: ReservationSummary; detail: Reservat
         <div>
           <p className="text-xs text-amber-600 uppercase tracking-wide mb-1 flex items-center gap-1">
             <Clock className="w-3 h-3" />
-            {res.waitingTimeSessionType === 'pre_transit' ? 'Espera antes de iniciar' : 'Tiempo de espera'}
+            {res.waitingTimeSessionType === 'pre_transit' ? 'Retraso previo al inicio' : 'Espera en vivo'}
           </p>
           <p className="text-sm font-bold text-amber-700 tabular-nums">{wtElapsed}</p>
           {res.waitingTimeMarksCount > 0 && (
