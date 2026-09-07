@@ -8,6 +8,10 @@ vi.mock('../services/export-renderer', () => ({
   renderXlsx: vi.fn(async () => Buffer.from('xlsx-test')),
 }))
 
+vi.mock('../services/service-note-document-renderer', () => ({
+  renderServiceNotePdf: vi.fn(async () => Buffer.from('%PDF-service-note-test')),
+}))
+
 vi.mock('../services/exports.service', () => ({
   catalogForRole: vi.fn((role: string) => role === 'admin'
     ? [{ key: 'trips' }, { key: 'audit_logs' }]
@@ -15,11 +19,14 @@ vi.mock('../services/exports.service', () => ({
   buildExport: vi.fn(),
   buildReservationLog: vi.fn(),
   buildItineraryLog: vi.fn(),
+  buildServiceNote: vi.fn(),
   exportedRows: vi.fn(() => 1),
   recordExport: vi.fn(),
 }))
 
-import { buildExport, recordExport } from '../services/exports.service'
+import { renderPdf, renderXlsx } from '../services/export-renderer'
+import { renderServiceNotePdf } from '../services/service-note-document-renderer'
+import { buildExport, buildServiceNote, recordExport } from '../services/exports.service'
 import { exportRoutes } from './exports'
 
 const report: ExportDataset = {
@@ -45,6 +52,11 @@ describe('export routes', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(buildExport).mockResolvedValue(report)
+    vi.mocked(buildServiceNote).mockResolvedValue({
+      ...report,
+      title: 'Nota de servicio NOT-TEST-V1',
+      filename: 'nota-NOT-TEST-V1',
+    })
     vi.mocked(recordExport).mockResolvedValue()
   })
 
@@ -91,6 +103,32 @@ describe('export routes', () => {
     })
     expect(response.statusCode).toBe(413)
     expect(response.json()).toMatchObject({ error: 'Reduce el periodo' })
+    await instance.close()
+  })
+
+  it('uses the official note renderer for PDF without changing the XLSX export', async () => {
+    const instance = await app()
+    const noteId = '8b52a7f2-39ce-4b36-9eb6-26f4fc783fc1'
+    const authorization = { authorization: `Bearer ${token(instance, 'ops')}` }
+
+    const pdf = await instance.inject({
+      method: 'GET',
+      url: `/api/exports/service-note/${noteId}?format=pdf`,
+      headers: authorization,
+    })
+    const xlsx = await instance.inject({
+      method: 'GET',
+      url: `/api/exports/service-note/${noteId}?format=xlsx`,
+      headers: authorization,
+    })
+
+    expect(pdf.statusCode).toBe(200)
+    expect(pdf.headers['content-disposition']).toContain('nota-NOT-TEST-V1.pdf')
+    expect(renderServiceNotePdf).toHaveBeenCalledTimes(1)
+    expect(renderPdf).not.toHaveBeenCalled()
+    expect(xlsx.statusCode).toBe(200)
+    expect(xlsx.headers['content-disposition']).toContain('nota-NOT-TEST-V1.xlsx')
+    expect(renderXlsx).toHaveBeenCalledTimes(1)
     await instance.close()
   })
 })

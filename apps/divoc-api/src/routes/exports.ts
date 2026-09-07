@@ -4,6 +4,7 @@ import { EXPORT_REPORT_KEYS, exportQuerySchema } from '@divoc/shared-types'
 import { requireRole } from '../middleware/rbac'
 import { isStatusError } from '../lib/errors'
 import { renderPdf, renderXlsx, type ExportDataset } from '../services/export-renderer'
+import { renderServiceNotePdf } from '../services/service-note-document-renderer'
 import {
   buildExport,
   buildItineraryLog,
@@ -26,8 +27,9 @@ async function sendExport(
   reply: FastifyReply,
   dataset: ExportDataset,
   format: 'pdf' | 'xlsx',
+  pdfRenderer: (source: ExportDataset) => Promise<Buffer> = renderPdf,
 ) {
-  const body = format === 'pdf' ? await renderPdf(dataset) : await renderXlsx(dataset)
+  const body = format === 'pdf' ? await pdfRenderer(dataset) : await renderXlsx(dataset)
   const contentType = format === 'pdf'
     ? 'application/pdf'
     : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -78,7 +80,7 @@ export async function exportRoutes(app: FastifyInstance): Promise<void> {
     try {
       const report = await buildServiceNote(params.data.noteId)
       await recordExport(request.user.sub, request.ip ?? null, 'service_note', query.data.format, params.data, exportedRows(report))
-      return sendExport(reply, report, query.data.format)
+      return sendExport(reply, report, query.data.format, renderServiceNotePdf)
     } catch (error) {
       if (isStatusError(error)) return reply.status(error.statusCode).send({ error: error.message })
       throw error

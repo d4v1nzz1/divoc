@@ -494,6 +494,7 @@ export async function buildServiceNote(noteId: string): Promise<ExportDataset> {
         rows: reportLines.map(line => ({
           Tramo: line.sequence,
           Folio: line.reservationFolio,
+          Pasajero: line.passengerName,
           Estado: line.terminalStatus,
           Presupuesto: number(line.budgetAmount),
           WT: number(line.waitingCost),

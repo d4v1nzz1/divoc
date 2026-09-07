@@ -11,7 +11,7 @@ import { requireRole } from '../middleware/rbac'
 import * as svc from '../services/client-portal.service'
 import { isStatusError } from '../lib/errors'
 import { buildServiceNote } from '../services/exports.service'
-import { renderPdf } from '../services/export-renderer'
+import { renderServiceNotePdf } from '../services/service-note-document-renderer'
 import { getServiceQuotePdf } from '../services/service-quotes.service'
 
 const requireClient = requireRole('client')
@@ -110,7 +110,7 @@ export async function clientPortalRoutes(app: FastifyInstance): Promise<void> {
       return reply.status(404).send({ error: 'Not found' })
     }
     const report = await buildServiceNote(id)
-    const pdf = await renderPdf(report)
+    const pdf = await renderServiceNotePdf(report)
     return reply
       .header('Content-Type', 'application/pdf')
       .header('Content-Disposition', `attachment; filename="${report.filename}.pdf"`)
