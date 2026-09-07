@@ -33,7 +33,12 @@ import type {
   OpsNotification,
   ChangeRequestResolution,
   MapsRuntimeConfig,
+  PreviewRoutePayload,
+  RouteOption,
+  RouteOptionsView,
+  RoutePlanView,
   RouteView,
+  SaveRoutePlanPayload,
   ReservationEmailDeliveryView,
   ReservationRequestEmailDeliveryView,
   ReservationRequestEmailPurpose,
@@ -162,6 +167,19 @@ export const api = {
   maps: {
     config: () => req<MapsRuntimeConfig>('/public/maps/config'),
     reservationRoute: (id: string) => req<RouteView>(`/routes/reservations/${id}`),
+    routeOptions: (id: string) => req<RouteOptionsView>(`/routes/reservations/${id}/options`),
+    previewRoute: (id: string, data: PreviewRoutePayload) =>
+      req<RouteOption>(`/routes/reservations/${id}/preview`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    saveRoutePlan: (id: string, data: SaveRoutePlanPayload) =>
+      req<{ routePlan: RoutePlanView }>(`/routes/reservations/${id}/plan`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+    resetRoutePlan: (id: string) =>
+      req<void>(`/routes/reservations/${id}/plan`, { method: 'DELETE' }),
   },
   auth: {
     login: (email: string, password: string) =>

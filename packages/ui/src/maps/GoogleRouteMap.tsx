@@ -20,18 +20,29 @@ export interface GoogleRouteMarker {
   onClick?: () => void
 }
 
+export interface GoogleRoutePath {
+  id: string
+  path: RouteCoordinate[]
+}
+
 interface Props {
   apiKey: string
   mapId: string
   routePath: RouteCoordinate[]
+  alternativeRoutes?: GoogleRoutePath[]
   trail?: RouteCoordinate[]
   markers: GoogleRouteMarker[]
+  waypoints?: RouteCoordinate[]
+  editMode?: boolean
   viewportKey: string
   className?: string
   routeColor?: string
   trailColor?: string
   ariaLabel: string
   onError?: () => void
+  onMapClick?: (position: RouteCoordinate) => void
+  onWaypointMove?: (index: number, position: RouteCoordinate) => void
+  onAlternativeRouteClick?: (id: string) => void
 }
 
 function loadGoogleMaps(apiKey: string): Promise<void> {
@@ -87,18 +98,55 @@ function markerElement(kind: GoogleRouteMarker['kind']): HTMLElement {
   return element
 }
 
+function waypointElement(index: number): HTMLElement {
+  const element = document.createElement('div')
+  element.textContent = String(index + 1)
+  element.style.cssText = [
+    'width:24px',
+    'height:24px',
+    'border-radius:9999px',
+    'display:flex',
+    'align-items:center',
+    'justify-content:center',
+    'background:#9a7b28',
+    'border:3px solid #ffffff',
+    'box-shadow:0 2px 8px rgba(15,23,42,.5)',
+    'color:#ffffff',
+    'font:700 11px/1 system-ui,sans-serif',
+    'cursor:grab',
+  ].join(';')
+  return element
+}
+
+function advancedMarkerPosition(
+  value: google.maps.LatLng | google.maps.LatLngLiteral | google.maps.LatLngAltitudeLiteral | google.maps.LatLngAltitude | null | undefined,
+): RouteCoordinate | null {
+  if (!value) return null
+  const latitude = typeof value.lat === 'function' ? value.lat() : value.lat
+  const longitude = typeof value.lng === 'function' ? value.lng() : value.lng
+  return Number.isFinite(latitude) && Number.isFinite(longitude)
+    ? { lat: latitude, lng: longitude }
+    : null
+}
+
 export default function GoogleRouteMap({
   apiKey,
   mapId,
   routePath,
+  alternativeRoutes = [],
   trail = [],
   markers,
+  waypoints = [],
+  editMode = false,
   viewportKey,
   className,
   routeColor = '#9a7b28',
   trailColor = '#0B74D1',
   ariaLabel,
   onError,
+  onMapClick,
+  onWaypointMove,
+  onAlternativeRouteClick,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<google.maps.Map | null>(null)
@@ -139,6 +187,10 @@ export default function GoogleRouteMap({
   }, [apiKey, mapId])
 
   useEffect(() => {
+    mapRef.current?.setOptions({ draggableCursor: editMode ? 'crosshair' : null })
+  }, [editMode])
+
+  useEffect(() => {
     const map = mapRef.current
     if (!ready || !map) return
 
@@ -146,6 +198,23 @@ export default function GoogleRouteMap({
     for (const marker of markerOverlaysRef.current) marker.map = null
     overlaysRef.current = []
     markerOverlaysRef.current = []
+
+    for (const candidate of alternativeRoutes) {
+      if (candidate.path.length < 2) continue
+      const alternative = new google.maps.Polyline({
+        map,
+        path: candidate.path,
+        strokeColor: '#64748b',
+        strokeOpacity: 0.72,
+        strokeWeight: 5,
+        zIndex: 1,
+        clickable: Boolean(onAlternativeRouteClick),
+      })
+      if (onAlternativeRouteClick) {
+        alternative.addListener('click', () => onAlternativeRouteClick(candidate.id))
+      }
+      overlaysRef.current.push(alternative)
+    }
 
     if (routePath.length >= 2) {
       const route = new google.maps.Polyline({
@@ -180,11 +249,37 @@ export default function GoogleRouteMap({
       if (marker.onClick) overlay.addListener('click', marker.onClick)
       return overlay
     })
+    for (const [index, waypoint] of waypoints.entries()) {
+      const overlay = new google.maps.marker.AdvancedMarkerElement({
+        map,
+        position: waypoint,
+        title: `Punto de paso ${index + 1}`,
+        content: waypointElement(index),
+        gmpDraggable: editMode,
+        zIndex: 20,
+      })
+      if (editMode && onWaypointMove) {
+        overlay.addListener('dragend', () => {
+          const position = advancedMarkerPosition(overlay.position)
+          if (position) onWaypointMove(index, position)
+        })
+      }
+      markerOverlaysRef.current.push(overlay)
+    }
+
+    const mapClickListener = editMode && onMapClick
+      ? map.addListener('click', (event: google.maps.MapMouseEvent) => {
+          const latLng = event.latLng
+          if (latLng) onMapClick({ lat: latLng.lat(), lng: latLng.lng() })
+        })
+      : null
 
     if (lastViewportKeyRef.current !== viewportKey) {
       lastViewportKeyRef.current = viewportKey
       const bounds = new google.maps.LatLngBounds()
-      const fitPoints = routePath.length > 0 ? routePath : markers.map(marker => marker.position)
+      const fitPoints = routePath.length > 0
+        ? routePath
+        : alternativeRoutes.flatMap(candidate => candidate.path).concat(markers.map(marker => marker.position))
       for (const point of fitPoints) bounds.extend(point)
       if (!bounds.isEmpty()) map.fitBounds(bounds, 56)
     }
@@ -194,8 +289,23 @@ export default function GoogleRouteMap({
       for (const marker of markerOverlaysRef.current) marker.map = null
       overlaysRef.current = []
       markerOverlaysRef.current = []
+      mapClickListener?.remove()
     }
-  }, [markers, ready, routeColor, routePath, trail, trailColor, viewportKey])
+  }, [
+    alternativeRoutes,
+    editMode,
+    markers,
+    onAlternativeRouteClick,
+    onMapClick,
+    onWaypointMove,
+    ready,
+    routeColor,
+    routePath,
+    trail,
+    trailColor,
+    viewportKey,
+    waypoints,
+  ])
 
   return <div ref={containerRef} className={className} role="region" aria-label={ariaLabel} />
 }

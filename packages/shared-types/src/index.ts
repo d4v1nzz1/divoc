@@ -806,6 +806,46 @@ export type RouteCoordinate = z.infer<typeof routeCoordinateSchema>
 export const routePhaseSchema = z.enum(['planned', 'to_pickup', 'to_dropoff'])
 export type RoutePhase = z.infer<typeof routePhaseSchema>
 
+export const routePlanSourceSchema = z.enum(['suggested', 'custom'])
+export type RoutePlanSource = z.infer<typeof routePlanSourceSchema>
+
+export const routePlanViewSchema = z.object({
+  source: routePlanSourceSchema,
+  label: z.string().min(1).max(80),
+  waypoints: z.array(routeCoordinateSchema).max(10),
+  updatedAt: z.string().datetime(),
+})
+export type RoutePlanView = z.infer<typeof routePlanViewSchema>
+
+export const saveRoutePlanSchema = z.object({
+  source: routePlanSourceSchema,
+  label: z.string().trim().min(1).max(80),
+  waypoints: z.array(routeCoordinateSchema).min(1).max(10),
+}).strict()
+export type SaveRoutePlanPayload = z.infer<typeof saveRoutePlanSchema>
+
+export const previewRouteSchema = z.object({
+  waypoints: z.array(routeCoordinateSchema).max(10),
+}).strict()
+export type PreviewRoutePayload = z.infer<typeof previewRouteSchema>
+
+export const routeOptionSchema = z.object({
+  id: z.string(),
+  kind: z.enum(['default', 'alternative', 'custom']),
+  label: z.string(),
+  path: z.array(routeCoordinateSchema).min(2),
+  distanceMeters: z.number().int().nonnegative(),
+  durationSeconds: z.number().int().nonnegative(),
+  suggestedWaypoints: z.array(routeCoordinateSchema).max(10),
+})
+export type RouteOption = z.infer<typeof routeOptionSchema>
+
+export const routeOptionsViewSchema = z.object({
+  reservationId: z.string().uuid(),
+  options: z.array(routeOptionSchema).min(1),
+})
+export type RouteOptionsView = z.infer<typeof routeOptionsViewSchema>
+
 export const routeViewSchema = z.object({
   reservationId: z.string().uuid(),
   phase: routePhaseSchema,
@@ -818,6 +858,7 @@ export const routeViewSchema = z.object({
   driverLocation: routeCoordinateSchema.nullable(),
   driverLocationReportedAt: z.string().datetime().nullable(),
   trail: z.array(routeCoordinateSchema),
+  routePlan: routePlanViewSchema.nullable(),
 })
 export type RouteView = z.infer<typeof routeViewSchema>
 

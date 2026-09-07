@@ -10,6 +10,8 @@ Runbook para operar geocodificacion, rutas viales y mapas de seguimiento con Goo
 - Render del mapa: `GOOGLE_MAPS_API_KEY_BROWSER`, entregada en runtime y restringida por dominio.
 - APIs necesarias: Places API (New), Geocoding API, Routes API y Maps JavaScript API.
 - El mapa de OPS y Passenger es Google Maps; no se dibuja contenido de Routes sobre mapas de terceros.
+- OPS puede solicitar alternativas y fijar una ruta mediante hasta 10 puntos de paso `via`.
+- La geometria devuelta por Google permanece en cache transitorio; la base conserva solo los puntos confirmados por OPS.
 
 ## Crear y restringir la llave
 
@@ -62,8 +64,30 @@ GET /api/geocoding/search?q=aeropuerto
 GET /api/public/geocoding/search?q=aeropuerto
 GET /api/public/maps/config
 GET /api/routes/reservations/:reservationId
+GET /api/routes/reservations/:reservationId/options
+POST /api/routes/reservations/:reservationId/preview
+PUT /api/routes/reservations/:reservationId/plan
+DELETE /api/routes/reservations/:reservationId/plan
 GET /api/public/passenger/:token/route
 ```
+
+Los endpoints de edicion requieren rol `admin` u `ops`. `options` solicita la ruta
+principal y las alternativas disponibles. `preview` recalcula sin persistir. `plan`
+guarda o restablece los puntos de paso y escribe una entrada de auditoria.
+
+## Edicion operativa de rutas
+
+1. En Operaciones, selecciona una reservacion con coordenadas completas.
+2. Pulsa **Modificar ruta**.
+3. Elige una sugerencia de Google o activa **Personalizar con puntos de paso**.
+4. En modo personalizado, haz clic sobre avenidas para agregar puntos y arrastra los
+   marcadores numerados para corregirlos.
+5. Pulsa **Guardar ruta**. El mapa de Pasajero utilizara el mismo plan.
+
+La ruta hacia el punto de partida no usa los puntos del tramo. Durante el traslado al
+destino, el backend descarta automaticamente los puntos ya recorridos para evitar que
+un recalculo envie al vehiculo hacia atras. Restablecer elimina el plan y recupera el
+calculo automatico de Google.
 
 Respuesta esperada:
 

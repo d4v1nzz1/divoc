@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@divoc/db', () => ({
   prisma: {
@@ -10,6 +10,11 @@ vi.mock('@divoc/db', () => ({
 import { routeMonitoringInternals } from './route-monitoring.service'
 
 describe('route monitoring', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    delete process.env.GOOGLE_ROUTES_API_KEY_SERVER
+  })
+
   it('decodes the polyline geometry returned by Google Routes', () => {
     expect(routeMonitoringInternals.decodePolyline('_p~iF~ps|U_ulLnnqC_mqNvxq`@')).toEqual([
       { lat: 38.5, lng: -120.2 },
@@ -110,5 +115,93 @@ describe('route monitoring', () => {
       dropoffLng: -106.5,
       driver: null,
     })).toThrow('La reservacion no tiene coordenadas completas')
+  })
+
+  it('normalizes persisted waypoints and rejects malformed coordinates', () => {
+    expect(routeMonitoringInternals.readWaypoints([
+      { lat: 31.7, lng: -106.4 },
+      { lat: 'invalid', lng: -106.5 },
+      null,
+      { lat: 31.8, lng: -106.3 },
+    ])).toEqual([
+      { lat: 31.7, lng: -106.4 },
+      { lat: 31.8, lng: -106.3 },
+    ])
+  })
+
+  it('creates three ordered anchors for a suggested alternative', () => {
+    const path = Array.from({ length: 21 }, (_, index) => ({ lat: 31 + index / 100, lng: -106 }))
+    expect(routeMonitoringInternals.suggestedAnchors(path)).toEqual([
+      path[5],
+      path[10],
+      path[15],
+    ])
+  })
+
+  it('keeps only route waypoints that remain ahead of the vehicle', () => {
+    const path = Array.from({ length: 21 }, (_, index) => ({ lat: 31 + index / 100, lng: -106 }))
+    const waypoints = [path[5]!, path[10]!, path[15]!]
+    expect(routeMonitoringInternals.remainingWaypoints(path, path[8]!, waypoints)).toEqual([
+      path[15],
+    ])
+  })
+
+  it('asks Google for alternatives without intermediate points', async () => {
+    process.env.GOOGLE_ROUTES_API_KEY_SERVER = 'routes-key'
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        routes: [{
+          distanceMeters: 1_000,
+          duration: '120s',
+          routeLabels: ['DEFAULT_ROUTE'],
+          polyline: { encodedPolyline: '_p~iF~ps|U_ulLnnqC' },
+        }],
+      }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await routeMonitoringInternals.requestRoutes(
+      { lat: 31.7, lng: -106.4 },
+      { lat: 31.8, lng: -106.3 },
+      { alternatives: true },
+    )
+
+    const request = fetchMock.mock.calls[0]?.[1] as RequestInit
+    expect(JSON.parse(String(request.body))).toMatchObject({
+      computeAlternativeRoutes: true,
+      routingPreference: 'TRAFFIC_UNAWARE',
+    })
+  })
+
+  it('sends custom control points as pass-through waypoints', async () => {
+    process.env.GOOGLE_ROUTES_API_KEY_SERVER = 'routes-key'
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        routes: [{
+          distanceMeters: 1_000,
+          duration: '120s',
+          polyline: { encodedPolyline: '_p~iF~ps|U_ulLnnqC' },
+        }],
+      }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await routeMonitoringInternals.requestRoutes(
+      { lat: 31.7, lng: -106.4 },
+      { lat: 31.8, lng: -106.3 },
+      { waypoints: [{ lat: 31.75, lng: -106.35 }] },
+    )
+
+    const request = fetchMock.mock.calls[0]?.[1] as RequestInit
+    expect(JSON.parse(String(request.body))).toMatchObject({
+      intermediates: [{
+        via: true,
+        location: { latLng: { latitude: 31.75, longitude: -106.35 } },
+      }],
+    })
   })
 })
