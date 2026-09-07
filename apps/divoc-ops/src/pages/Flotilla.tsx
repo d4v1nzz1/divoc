@@ -1,4 +1,13 @@
-import { useEffect, useState, useCallback, useMemo, type ReactElement, type ReactNode } from 'react'
+import {
+  useEffect,
+  useState,
+  useCallback,
+  useMemo,
+  type ChangeEvent,
+  type DragEvent,
+  type ReactElement,
+  type ReactNode,
+} from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   Activity,
@@ -7,18 +16,25 @@ import {
   BadgeCheck,
   CalendarDays,
   CalendarClock,
+  Camera,
   Car,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Droplets,
   Edit3,
   Fuel,
   Gauge,
+  ImagePlus,
   ListFilter,
   Loader2,
   Plus,
   Search,
   ShieldCheck,
+  Star,
+  Trash2,
   TrendingUp,
+  UploadCloud,
   Wallet,
   Wrench,
 } from 'lucide-react'
@@ -41,6 +57,7 @@ import type {
   PatrimonialRecord,
   VehicleBalance,
   VehicleDetail,
+  VehiclePhoto,
   VehiclePolicy,
   VehicleSentriStatus,
   VehicleSummary,
@@ -53,6 +70,53 @@ function localDate(value = new Date()): string {
 
 function toIso(date: string): string {
   return new Date(`${date}T12:00:00`).toISOString()
+}
+
+async function compressVehiclePhoto(file: File): Promise<string> {
+  const acceptedTypes = new Set(['image/jpeg', 'image/png', 'image/webp'])
+  if (!acceptedTypes.has(file.type)) throw new Error(`${file.name}: usa una imagen JPG, PNG o WebP.`)
+  if (file.size > 12 * 1024 * 1024) throw new Error(`${file.name}: la imagen supera el límite de 12 MB.`)
+
+  let bitmap: ImageBitmap
+  try {
+    bitmap = await createImageBitmap(file)
+  } catch {
+    throw new Error(`${file.name}: no fue posible leer la imagen.`)
+  }
+
+  try {
+    const maxDimension = 1600
+    const initialScale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height))
+    let width = Math.max(1, Math.round(bitmap.width * initialScale))
+    let height = Math.max(1, Math.round(bitmap.height * initialScale))
+    let quality = 0.86
+    const canvas = document.createElement('canvas')
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('El navegador no pudo preparar la imagen.')
+
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      canvas.width = width
+      canvas.height = height
+      context.clearRect(0, 0, width, height)
+      context.drawImage(bitmap, 0, 0, width, height)
+      const dataUrl = canvas.toDataURL('image/webp', quality)
+      const encodedLength = dataUrl.slice(dataUrl.indexOf(',') + 1).length
+      const approximateBytes = Math.ceil(encodedLength * 0.75)
+      if (approximateBytes <= 850_000) return dataUrl
+
+      if (quality > 0.58) {
+        quality -= 0.08
+      } else {
+        width = Math.max(640, Math.round(width * 0.82))
+        height = Math.max(480, Math.round(height * 0.82))
+        quality = 0.76
+      }
+    }
+
+    throw new Error(`${file.name}: no fue posible optimizar la imagen al tamaño permitido.`)
+  } finally {
+    bitmap.close()
+  }
 }
 
 const STATUSES = ['available', 'in_service', 'maintenance', 'cleaning', 'incident', 'inactive'] as const
@@ -340,6 +404,240 @@ function VehicleModal({
   )
 }
 
+function VehiclePhotoImage({
+  photoId,
+  alt,
+  className,
+}: {
+  photoId: string
+  alt: string
+  className?: string
+}) {
+  const [src, setSrc] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    let currentUrl: string | null = null
+    let cancelled = false
+    setSrc(null)
+    setFailed(false)
+
+    api.vehiclePhotos.content(photoId)
+      .then(blob => {
+        if (cancelled) return
+        currentUrl = URL.createObjectURL(blob)
+        setSrc(currentUrl)
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true)
+      })
+
+    return () => {
+      cancelled = true
+      if (currentUrl) URL.revokeObjectURL(currentUrl)
+    }
+  }, [photoId])
+
+  if (!src || failed) {
+    return (
+      <span className={`flex items-center justify-center bg-slate-100 text-slate-300 ${className ?? ''}`} aria-label={failed ? `No se pudo cargar ${alt}` : `Cargando ${alt}`}>
+        {failed ? <Camera className="h-1/4 w-1/4" /> : <Loader2 className="h-1/4 w-1/4 animate-spin" />}
+      </span>
+    )
+  }
+
+  return <img src={src} alt={alt} className={className} />
+}
+
+function PhotoManagerModal({
+  vehicle,
+  onClose,
+  onChanged,
+}: {
+  vehicle: VehicleDetail
+  onClose: () => void
+  onChanged: (photos: VehiclePhoto[]) => void
+}) {
+  const [photos, setPhotos] = useState<VehiclePhoto[]>(vehicle.photos ?? [])
+  const [busy, setBusy] = useState(false)
+  const [dragging, setDragging] = useState(false)
+  const [error, setError] = useState('')
+  const remaining = Math.max(0, 6 - photos.length)
+
+  function commit(next: VehiclePhoto[]) {
+    setPhotos(next)
+    onChanged(next)
+  }
+
+  async function upload(files: FileList | File[]) {
+    const incoming = Array.from(files)
+    if (!incoming.length) return
+    if (incoming.length > remaining) {
+      setError(`Puedes agregar ${remaining === 1 ? 'una foto más' : `${remaining} fotos más`} a esta unidad.`)
+      return
+    }
+
+    setBusy(true)
+    setError('')
+    let next = [...photos]
+    try {
+      for (const file of incoming) {
+        const dataUrl = await compressVehiclePhoto(file)
+        const created = await api.vehiclePhotos.create(vehicle.id, {
+          dataUrl,
+          originalName: file.name,
+        })
+        next = [...next, created]
+        commit(next)
+      }
+    } catch (uploadError) {
+      setError((uploadError as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function saveOrder(next: VehiclePhoto[]) {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const ordered = await api.vehiclePhotos.reorder(vehicle.id, next.map(photo => photo.id))
+      commit(ordered)
+    } catch (orderError) {
+      setError((orderError as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function movePhoto(index: number, direction: -1 | 1) {
+    const destination = index + direction
+    if (destination < 0 || destination >= photos.length) return
+    const next = [...photos]
+    ;[next[index], next[destination]] = [next[destination], next[index]]
+    void saveOrder(next)
+  }
+
+  function makeCover(photo: VehiclePhoto) {
+    void saveOrder([photo, ...photos.filter(item => item.id !== photo.id)])
+  }
+
+  async function removePhoto(photo: VehiclePhoto) {
+    if (busy || !window.confirm('¿Eliminar esta foto de la unidad?')) return
+    setBusy(true)
+    setError('')
+    try {
+      await api.vehiclePhotos.delete(vehicle.id, photo.id)
+      commit(photos.filter(item => item.id !== photo.id).map((item, index) => ({ ...item, sortOrder: index })))
+    } catch (deleteError) {
+      setError((deleteError as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function handleInput(event: ChangeEvent<HTMLInputElement>) {
+    if (event.target.files) void upload(event.target.files)
+    event.target.value = ''
+  }
+
+  function handleDrop(event: DragEvent<HTMLLabelElement>) {
+    event.preventDefault()
+    setDragging(false)
+    if (!busy && remaining > 0) void upload(event.dataTransfer.files)
+  }
+
+  return (
+    <Modal title={`Fotos · ${vehicle.econNumber ?? vehicle.plate}`} onClose={onClose} size="xl">
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-start">
+          <div>
+            <p className="text-sm font-semibold text-divoc-ink">Galería del vehículo</p>
+            <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-500">
+              La primera imagen será la portada en Flotilla. Las fotos se optimizan automáticamente antes de guardarse.
+            </p>
+          </div>
+          <span className="shrink-0 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">{photos.length} / 6 fotos</span>
+        </div>
+
+        {error && (
+          <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {remaining > 0 && (
+          <label
+            onDragEnter={() => setDragging(true)}
+            onDragLeave={() => setDragging(false)}
+            onDragOver={event => event.preventDefault()}
+            onDrop={handleDrop}
+            className={`group flex min-h-36 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-5 text-center transition ${
+              dragging ? 'border-divoc-gold bg-divoc-gold/10' : 'border-slate-200 bg-slate-50 hover:border-divoc-gold hover:bg-divoc-gold/5'
+            } ${busy ? 'pointer-events-none opacity-60' : ''}`}
+          >
+            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-content-accent shadow-sm">
+              {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <UploadCloud className="h-5 w-5" />}
+            </span>
+            <span className="mt-3 text-sm font-semibold text-divoc-ink">{busy ? 'Procesando fotografías…' : 'Arrastra fotos aquí o selecciónalas'}</span>
+            <span className="mt-1 text-xs text-slate-500">JPG, PNG o WebP · hasta {remaining} {remaining === 1 ? 'imagen' : 'imágenes'} · máximo 12 MB cada una</span>
+            <input type="file" accept="image/jpeg,image/png,image/webp" multiple className="sr-only" disabled={busy} onChange={handleInput} />
+          </label>
+        )}
+
+        {photos.length > 0 ? (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {photos.map((photo, index) => (
+              <article key={photo.id} className={`overflow-hidden rounded-xl border bg-white ${index === 0 ? 'border-divoc-gold shadow-gold' : 'border-slate-200'}`}>
+                <div className="relative aspect-[4/3] bg-slate-100">
+                  <VehiclePhotoImage photoId={photo.id} alt={`${vehicle.brand} ${vehicle.model}, foto ${index + 1}`} className="h-full w-full object-contain" />
+                  {index === 0 && (
+                    <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-divoc-gold px-2 py-1 text-[10px] font-bold text-divoc-navy shadow-sm">
+                      <Star className="h-3 w-3 fill-current" /> Portada
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center justify-between gap-2 border-t border-slate-100 p-2">
+                  <p className="min-w-0 truncate text-[11px] text-slate-500" title={photo.originalName ?? `Foto ${index + 1}`}>
+                    {photo.originalName ?? `Foto ${index + 1}`}
+                  </p>
+                  <div className="flex shrink-0 items-center gap-1">
+                    {index > 0 && (
+                      <button type="button" onClick={() => makeCover(photo)} disabled={busy} title="Hacer portada" aria-label="Hacer foto de portada" className="rounded-md border border-divoc-gold/40 p-1.5 text-content-accent transition hover:bg-divoc-gold/10 disabled:opacity-40">
+                        <Star className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                    <button type="button" onClick={() => movePhoto(index, -1)} disabled={busy || index === 0} title={index === 1 ? 'Hacer portada' : 'Mover a la izquierda'} aria-label={index === 1 ? 'Hacer portada' : 'Mover foto a la izquierda'} className="rounded-md border border-slate-200 p-1.5 text-slate-500 transition hover:border-divoc-gold hover:text-content-accent disabled:cursor-not-allowed disabled:opacity-30">
+                      <ChevronLeft className="h-3.5 w-3.5" />
+                    </button>
+                    <button type="button" onClick={() => movePhoto(index, 1)} disabled={busy || index === photos.length - 1} title="Mover a la derecha" aria-label="Mover foto a la derecha" className="rounded-md border border-slate-200 p-1.5 text-slate-500 transition hover:border-divoc-gold hover:text-content-accent disabled:cursor-not-allowed disabled:opacity-30">
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </button>
+                    <button type="button" onClick={() => void removePhoto(photo)} disabled={busy} title="Eliminar foto" aria-label="Eliminar foto" className="rounded-md border border-red-100 p-1.5 text-red-500 transition hover:border-red-300 hover:bg-red-50 disabled:opacity-40">
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <div className="rounded-xl border border-slate-200 bg-white px-6 py-8 text-center">
+            <Camera className="mx-auto h-8 w-8 text-slate-300" />
+            <p className="mt-2 text-sm font-semibold text-divoc-ink">Esta unidad todavía no tiene fotografías</p>
+          </div>
+        )}
+
+        <div className="flex justify-end border-t border-slate-100 pt-4">
+          <button type="button" onClick={onClose} className="rounded-lg bg-divoc-navy px-5 py-2.5 text-sm font-semibold text-white transition hover:opacity-90">Listo</button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
 export default function Flotilla() {
   const connectionState = useOpsConnectionState()
   const navigate = useNavigate()
@@ -355,6 +653,7 @@ export default function Flotilla() {
   const [detailLoading, setDetailLoading] = useState(false)
   const [error, setError] = useState('')
   const [editing, setEditing] = useState<VehicleDetail | null | 'new'>(null)
+  const [managingPhotos, setManagingPhotos] = useState<VehicleDetail | null>(null)
 
   const load = useCallback(() => {
     setLoading(true)
@@ -423,11 +722,28 @@ export default function Flotilla() {
     navigate(patrimonialRecordUrl(vehicleId))
   }
 
+  function updateVehiclePhotos(vehicleId: string, photos: VehiclePhoto[]) {
+    setVehicles(current => current.map(vehicle =>
+      vehicle.id === vehicleId ? { ...vehicle, photos: photos.slice(0, 1) } : vehicle,
+    ))
+    setSelectedDetail(current => current?.id === vehicleId ? { ...current, photos } : current)
+  }
+
   async function openEdit(vehicleId: string) {
     try {
       const { vehicle } = await api.vehicles.get(vehicleId)
       setEditing(vehicle)
     } catch { /* ignore */ }
+  }
+
+  async function openPhotoManager(vehicleId: string, open: (vehicle: VehicleDetail) => void) {
+    try {
+      const { vehicle } = await api.vehicles.get(vehicleId)
+      setSelectedDetail(vehicle)
+      open(vehicle)
+    } catch (e) {
+      setError((e as Error).message)
+    }
   }
 
   // Deep-link from the global search bar (?open=<id>)
@@ -544,6 +860,7 @@ export default function Flotilla() {
                 detailLoading={detailLoading}
                 onEdit={() => selected && openEdit(selected.id)}
                 onOpenPatrimonial={() => selected && openPatrimonial(selected.id)}
+                onManagePhotos={() => selected && openPhotoManager(selected.id, setManagingPhotos)}
               />
             </section>
           </>
@@ -555,6 +872,13 @@ export default function Flotilla() {
           vehicle={editing === 'new' ? null : editing}
           onClose={() => setEditing(null)}
           onSaved={load}
+        />
+      )}
+      {managingPhotos && (
+        <PhotoManagerModal
+          vehicle={managingPhotos}
+          onClose={() => setManagingPhotos(null)}
+          onChanged={photos => updateVehiclePhotos(managingPhotos.id, photos)}
         />
       )}
     </div>
@@ -789,8 +1113,10 @@ function VehicleInventory({
                   : 'border-slate-100 bg-slate-50/70 hover:border-divoc-gold/50 hover:bg-white'
               }`}
             >
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-slate-500 shadow-sm">
-                <Car className="h-4 w-4" />
+              <span className="flex h-9 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-100 bg-white text-slate-400 shadow-sm">
+                {vehicle.photos?.[0]
+                  ? <VehiclePhotoImage photoId={vehicle.photos[0].id} alt={`${vehicle.brand} ${vehicle.model}`} className="h-full w-full object-cover" />
+                  : <Car className="h-4 w-4" />}
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-mono text-[11px] font-bold text-divoc-ink">{vehicle.econNumber ?? vehicle.plate}</span>
@@ -816,12 +1142,14 @@ function VehicleProfile({
   detailLoading,
   onEdit,
   onOpenPatrimonial,
+  onManagePhotos,
 }: {
   vehicle: VehicleSummary | VehicleDetail | null
   activeRecord?: PatrimonialRecord
   detailLoading: boolean
   onEdit: () => void
   onOpenPatrimonial: () => void
+  onManagePhotos: () => void
 }) {
   if (!vehicle) return null
   const vin = 'vin' in vehicle ? vehicle.vin : null
@@ -866,8 +1194,10 @@ function VehicleProfile({
         </button>
       </div>
 
-      <div className="mt-3 grid gap-3 lg:grid-cols-[1.05fr_1fr]">
-        <div className="space-y-3">
+      <div className="mt-3 grid gap-3 lg:grid-cols-2 2xl:grid-cols-12">
+        <VehicleGallery vehicle={vehicle} onManage={onManagePhotos} />
+
+        <div className="space-y-3 2xl:col-span-4">
           <InfoCard icon={<Car />} title="Identidad del vehículo">
             <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
               {identity.map(([label, value], index) => (
@@ -883,7 +1213,7 @@ function VehicleProfile({
           </InfoCard>
         </div>
 
-        <div className="space-y-3">
+        <div className="space-y-3 lg:col-span-2 2xl:col-span-4">
           <InfoCard icon={<Activity />} title="Estado operativo">
             <div className="grid gap-2 sm:grid-cols-[1fr_180px]">
               <div className="flex min-h-[54px] flex-wrap items-center gap-2 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
@@ -911,6 +1241,78 @@ function VehicleProfile({
       <div className="mt-3">
         <FuelLogCard vehicleId={vehicle.id} />
       </div>
+    </section>
+  )
+}
+
+function VehicleGallery({
+  vehicle,
+  onManage,
+}: {
+  vehicle: VehicleSummary | VehicleDetail
+  onManage: () => void
+}) {
+  const photos = vehicle.photos ?? []
+  const [activeIndex, setActiveIndex] = useState(0)
+
+  useEffect(() => {
+    setActiveIndex(0)
+  }, [vehicle.id, photos[0]?.id])
+
+  useEffect(() => {
+    setActiveIndex(current => Math.min(current, Math.max(photos.length - 1, 0)))
+  }, [photos.length])
+
+  const activePhoto = photos[activeIndex]
+
+  return (
+    <section className="rounded-lg border border-slate-200 p-3 lg:min-h-[390px] 2xl:col-span-4">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-content-accent">
+          <Camera className="h-4 w-4" />
+          <h3 className="text-xs font-bold text-divoc-ink">Vista del vehículo</h3>
+        </div>
+        <button type="button" onClick={onManage} className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2 py-1 text-[10px] font-semibold text-slate-600 transition hover:border-divoc-gold hover:text-content-accent">
+          <ImagePlus className="h-3.5 w-3.5" />
+          Fotos
+        </button>
+      </div>
+
+      {activePhoto ? (
+        <>
+          <div className="group relative aspect-[4/3] overflow-hidden rounded-lg border border-slate-100 bg-gradient-to-br from-slate-50 to-slate-100">
+            <VehiclePhotoImage photoId={activePhoto.id} alt={`${vehicle.brand} ${vehicle.model}, vista ${activeIndex + 1}`} className="h-full w-full object-contain" />
+            <span className="absolute right-2 top-2 rounded-full bg-white/90 px-2 py-1 text-[10px] font-bold text-divoc-ink shadow-sm backdrop-blur">{vehicle.year}</span>
+            {photos.length > 1 && (
+              <>
+                <button type="button" onClick={() => setActiveIndex(index => (index - 1 + photos.length) % photos.length)} aria-label="Foto anterior" className="absolute left-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-divoc-ink opacity-0 shadow-md transition hover:bg-white group-hover:opacity-100 focus:opacity-100">
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <button type="button" onClick={() => setActiveIndex(index => (index + 1) % photos.length)} aria-label="Foto siguiente" className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-divoc-ink opacity-0 shadow-md transition hover:bg-white group-hover:opacity-100 focus:opacity-100">
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+                <span className="absolute bottom-2 right-2 rounded-full bg-divoc-navy/80 px-2 py-1 text-[10px] font-semibold text-white backdrop-blur">{activeIndex + 1} / {photos.length}</span>
+              </>
+            )}
+          </div>
+          <div className="mt-2 grid grid-cols-6 gap-1.5">
+            {photos.map((photo, index) => (
+              <button key={photo.id} type="button" onClick={() => setActiveIndex(index)} aria-label={`Ver foto ${index + 1}`} aria-current={activeIndex === index} className={`aspect-[4/3] overflow-hidden rounded-md border-2 bg-slate-50 transition ${activeIndex === index ? 'border-divoc-gold shadow-sm' : 'border-transparent hover:border-slate-300'}`}>
+                <VehiclePhotoImage photoId={photo.id} alt="" className="h-full w-full object-cover" />
+              </button>
+            ))}
+          </div>
+        </>
+      ) : (
+        <button type="button" onClick={onManage} className="flex min-h-[330px] w-full flex-col items-center justify-center rounded-lg border-2 border-dashed border-slate-200 bg-slate-50 px-6 text-center transition hover:border-divoc-gold hover:bg-divoc-gold/5">
+          <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white text-content-accent shadow-sm">
+            <ImagePlus className="h-6 w-6" />
+          </span>
+          <span className="mt-4 text-sm font-semibold text-divoc-ink">Agrega fotos de esta unidad</span>
+          <span className="mt-1 max-w-xs text-xs leading-5 text-slate-500">Una buena portada facilita identificarla en el inventario y mejora el control visual de la flotilla.</span>
+          <span className="mt-4 rounded-lg bg-divoc-gold px-4 py-2 text-xs font-bold text-divoc-navy shadow-gold">Subir fotografías</span>
+        </button>
+      )}
     </section>
   )
 }

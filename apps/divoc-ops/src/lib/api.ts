@@ -2,7 +2,7 @@ import type {
   AuthUser, KPIData, Paginated,
   ReservationSummary, ReservationDetail,
   ReservationEvent, OperationalStatus,
-  VehicleSummary, VehicleDetail,
+  VehicleSummary, VehicleDetail, VehiclePhoto,
   FleetSummary,
   VehicleExpense, VehicleBalance,
   DriverSummary, DriverDetail, DriverAvailability,
@@ -83,6 +83,22 @@ function req<T>(path: string, options: RequestInit = {}): Promise<T> {
   return method === 'GET'
     ? fetchServerQuery(path, () => performReq<T>(path, options))
     : completeServerMutation(path, performReq<T>(path, options))
+}
+
+async function fetchBlob(path: string): Promise<Blob> {
+  const token = localStorage.getItem('divoc_token')
+  const res = await fetch(`/api${path}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    credentials: 'include',
+  })
+  if (res.status === 401 || res.status === 403) {
+    localStorage.removeItem('divoc_token')
+    localStorage.removeItem('divoc_user')
+    window.location.href = '/login'
+    throw new ApiError(res.status, 'No autorizado')
+  }
+  if (!res.ok) throw new ApiError(res.status, 'No se pudo cargar la imagen')
+  return res.blob()
 }
 
 // Fetches a CSV report with the real auth header (not a query-param token hack)
@@ -419,6 +435,22 @@ export const api = {
       }),
     balance: (id: string, params: Record<string, string> = {}) =>
       req<VehicleBalance>(`/vehicles/${id}/balance${qs(params)}`),
+  },
+
+  vehiclePhotos: {
+    content: (photoId: string) => fetchBlob(`/vehicle-photos/${photoId}/content`),
+    create: async (vehicleId: string, data: { dataUrl: string; originalName?: string }) =>
+      (await req<{ photo: VehiclePhoto }>(`/vehicles/${vehicleId}/photos`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      })).photo,
+    reorder: async (vehicleId: string, photoIds: string[]) =>
+      (await req<{ photos: VehiclePhoto[] }>(`/vehicles/${vehicleId}/photos/order`, {
+        method: 'PATCH',
+        body: JSON.stringify({ photoIds }),
+      })).photos,
+    delete: (vehicleId: string, photoId: string) =>
+      req<void>(`/vehicles/${vehicleId}/photos/${photoId}`, { method: 'DELETE' }),
   },
 
   vehicleExpenses: {

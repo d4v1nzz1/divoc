@@ -727,6 +727,7 @@ model Vehicle {
   expenses           VehicleExpense[]
   fuelLogs           FuelLog[]
   accountingEntries  AccountingEntry[]
+  photos             VehiclePhoto[]
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -735,6 +736,20 @@ model Vehicle {
   @@index([plate])
   @@index([sentriStatus])
   @@map("vehicles")
+}
+
+model VehiclePhoto {
+  id           String   @id @default(uuid()) @db.Uuid
+  vehicleId    String   @map("vehicle_id") @db.Uuid
+  vehicle      Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  mimeType     String   @map("mime_type") @db.VarChar(30)
+  originalName String?  @map("original_name") @db.VarChar(255)
+  data         Bytes
+  sortOrder    Int      @default(0) @map("sort_order")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([vehicleId, sortOrder])
+  @@map("vehicle_photos")
 }
 
 // ============================================================

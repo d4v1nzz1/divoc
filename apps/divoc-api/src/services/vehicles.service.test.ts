@@ -3,6 +3,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('@divoc/db', () => ({
   prisma: {
     vehicle: { findUnique: vi.fn(), update: vi.fn() },
+    vehiclePhoto: {
+      count: vi.fn(),
+      aggregate: vi.fn(),
+      create: vi.fn(),
+      findMany: vi.fn(),
+      findFirst: vi.fn(),
+      findUnique: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
+    },
     patrimonialRecord: { findFirst: vi.fn(), findMany: vi.fn() },
     service: { findMany: vi.fn() },
     vehicleExpense: { findMany: vi.fn() },
@@ -25,7 +35,59 @@ vi.mock('@divoc/db', () => ({
 }))
 
 import { prisma } from '@divoc/db'
-import { getVehicleBalance, updateVehicle } from './vehicles.service'
+import { addVehiclePhoto, getVehicleBalance, reorderVehiclePhotos, updateVehicle } from './vehicles.service'
+
+describe('vehicle photos', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('stores valid image content as binary metadata and appends it to the gallery', async () => {
+    const binary = Buffer.from('RIFF0000WEBPvehicle-photo')
+    vi.mocked(prisma.vehicle.findUnique).mockResolvedValue({ id: 'vehicle-1' } as never)
+    vi.mocked(prisma.vehiclePhoto.count).mockResolvedValue(1)
+    vi.mocked(prisma.vehiclePhoto.aggregate).mockResolvedValue({ _max: { sortOrder: 0 } } as never)
+    vi.mocked(prisma.vehiclePhoto.create).mockResolvedValue({ id: 'photo-2', sortOrder: 1 } as never)
+
+    const result = await addVehiclePhoto('vehicle-1', {
+      dataUrl: `data:image/webp;base64,${binary.toString('base64')}`,
+      originalName: 'camioneta.webp',
+    }, 'user-1', null)
+
+    expect(result).toMatchObject({ id: 'photo-2', sortOrder: 1 })
+    expect(prisma.vehiclePhoto.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        vehicleId: 'vehicle-1',
+        mimeType: 'image/webp',
+        originalName: 'camioneta.webp',
+        sortOrder: 1,
+        data: binary,
+      }),
+    }))
+  })
+
+  it('rejects spoofed image content even when the data URL declares an allowed format', async () => {
+    vi.mocked(prisma.vehicle.findUnique).mockResolvedValue({ id: 'vehicle-1' } as never)
+    vi.mocked(prisma.vehiclePhoto.count).mockResolvedValue(0)
+    vi.mocked(prisma.vehiclePhoto.aggregate).mockResolvedValue({ _max: { sortOrder: null } } as never)
+
+    await expect(addVehiclePhoto('vehicle-1', {
+      dataUrl: `data:image/jpeg;base64,${Buffer.from('not-an-image').toString('base64')}`,
+    }, 'user-1', null)).rejects.toMatchObject({ statusCode: 400 })
+    expect(prisma.vehiclePhoto.create).not.toHaveBeenCalled()
+  })
+
+  it('requires a reorder request to contain every gallery photo exactly once', async () => {
+    const firstId = '00000000-0000-4000-8000-000000000001'
+    const secondId = '00000000-0000-4000-8000-000000000002'
+    vi.mocked(prisma.vehiclePhoto.findMany).mockResolvedValue([{ id: firstId }, { id: secondId }] as never)
+
+    await expect(reorderVehiclePhotos('vehicle-1', {
+      photoIds: [firstId, firstId],
+    }, 'user-1', null)).rejects.toMatchObject({ statusCode: 400 })
+    expect(prisma.$transaction).not.toHaveBeenCalled()
+  })
+})
 
 describe('updateVehicle — status guard', () => {
   beforeEach(() => {

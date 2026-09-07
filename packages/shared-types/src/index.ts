@@ -1573,6 +1573,20 @@ export type CreateVehiclePayload = z.infer<typeof createVehicleSchema>
 export const updateVehicleSchema = createVehicleSchema.partial()
 export type UpdateVehiclePayload = z.infer<typeof updateVehicleSchema>
 
+export const createVehiclePhotoSchema = z.object({
+  dataUrl: z.string()
+    .min(100)
+    .max(1_300_000)
+    .regex(/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/),
+  originalName: z.string().min(1).max(255).optional(),
+}).strict()
+export type CreateVehiclePhotoPayload = z.infer<typeof createVehiclePhotoSchema>
+
+export const reorderVehiclePhotosSchema = z.object({
+  photoIds: z.array(z.string().uuid()).min(1).max(6),
+}).strict()
+export type ReorderVehiclePhotosPayload = z.infer<typeof reorderVehiclePhotosSchema>
+
 export const vehicleFiltersSchema = z.object({
   status: z.enum(VEHICLE_STATUSES).optional(),
   page: z.coerce.number().int().min(1).default(1),

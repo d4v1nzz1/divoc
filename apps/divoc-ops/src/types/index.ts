@@ -292,6 +292,15 @@ export interface VehicleSummary {
   sentriStatus: VehicleSentriStatus
   lastService: string | null
   nextService: string | null
+  photos: VehiclePhoto[]
+  createdAt: string
+}
+
+export interface VehiclePhoto {
+  id: string
+  mimeType: string
+  originalName: string | null
+  sortOrder: number
   createdAt: string
 }
 

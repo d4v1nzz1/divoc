@@ -4,15 +4,32 @@ import type {
   UpdateVehiclePayload,
   VehicleFilters,
   VehicleBalanceFilters,
+  CreateVehiclePhotoPayload,
+  ReorderVehiclePhotosPayload,
 } from '@divoc/shared-types'
 import { ACTIVE_PATRIMONIAL_STATUSES } from '@divoc/shared-types'
 import { businessDateKey, businessDateTimeToInstant } from '@divoc/shared-types'
 import { findCurrentVehiclePatrimonialConflict } from '../lib/resource-availability'
 
 const cleaningPatrimonialTypes = new Set(['deep_cleaning', 'cleaning', 'full_wash'])
+const MAX_VEHICLE_PHOTOS = 6
+const MAX_VEHICLE_PHOTO_BYTES = 900_000
+
+const vehiclePhotoMetadataSelect = {
+  id: true,
+  mimeType: true,
+  originalName: true,
+  sortOrder: true,
+  createdAt: true,
+} satisfies Prisma.VehiclePhotoSelect
+
+const vehiclePhotoOrderBy: Prisma.VehiclePhotoOrderByWithRelationInput[] = [
+  { sortOrder: 'asc' },
+  { createdAt: 'asc' },
+]
 
 async function writeAuditLog(
-  action: 'CREATE' | 'UPDATE',
+  action: 'CREATE' | 'UPDATE' | 'DELETE',
   resourceId: string,
   userId: string,
   ip: string | null,
@@ -49,14 +66,23 @@ const vehicleSummarySelect = {
   nextService: true,
   createdAt: true,
   updatedAt: true,
-} as const
+  photos: {
+    select: vehiclePhotoMetadataSelect,
+    orderBy: vehiclePhotoOrderBy,
+    take: 1,
+  },
+} satisfies Prisma.VehicleSelect
 
 const vehicleDetailSelect = {
   ...vehicleSummarySelect,
   vin: true,
   insurance: true,
   notes: true,
-} as const
+  photos: {
+    select: vehiclePhotoMetadataSelect,
+    orderBy: vehiclePhotoOrderBy,
+  },
+} satisfies Prisma.VehicleSelect
 
 export async function listVehicles(filters: VehicleFilters) {
   const where: Prisma.VehicleWhereInput = {
@@ -120,6 +146,132 @@ export async function getVehicle(id: string) {
     ...vehicle,
     status: cleaningPatrimonialTypes.has(block.type) ? 'cleaning' as const : 'maintenance' as const,
   }
+}
+
+export async function addVehiclePhoto(
+  vehicleId: string,
+  payload: CreateVehiclePhotoPayload,
+  userId: string,
+  ip: string | null,
+) {
+  const [vehicle, photoCount, orderAggregate] = await Promise.all([
+    prisma.vehicle.findUnique({ where: { id: vehicleId }, select: { id: true } }),
+    prisma.vehiclePhoto.count({ where: { vehicleId } }),
+    prisma.vehiclePhoto.aggregate({ where: { vehicleId }, _max: { sortOrder: true } }),
+  ])
+  if (!vehicle) throw Object.assign(new Error('Vehicle not found'), { statusCode: 404 })
+  if (photoCount >= MAX_VEHICLE_PHOTOS) {
+    throw Object.assign(new Error(`A vehicle can have up to ${MAX_VEHICLE_PHOTOS} photos`), { statusCode: 409 })
+  }
+
+  const { mimeType, data } = decodeVehiclePhoto(payload.dataUrl)
+  const photo = await prisma.vehiclePhoto.create({
+    data: {
+      vehicleId,
+      mimeType,
+      originalName: payload.originalName?.trim(),
+      data,
+      sortOrder: (orderAggregate._max.sortOrder ?? -1) + 1,
+    },
+    select: vehiclePhotoMetadataSelect,
+  })
+  await writeAuditLog('UPDATE', vehicleId, userId, ip, {
+    operation: 'photo_added',
+    photoId: photo.id,
+    bytes: data.length,
+  } satisfies Prisma.InputJsonObject)
+  return photo
+}
+
+export async function reorderVehiclePhotos(
+  vehicleId: string,
+  payload: ReorderVehiclePhotosPayload,
+  userId: string,
+  ip: string | null,
+) {
+  const photos = await prisma.vehiclePhoto.findMany({
+    where: { vehicleId },
+    select: { id: true },
+  })
+  if (photos.length === 0) throw Object.assign(new Error('Vehicle has no photos'), { statusCode: 404 })
+  const existingIds = new Set(photos.map(photo => photo.id))
+  if (
+    payload.photoIds.length !== photos.length
+    || new Set(payload.photoIds).size !== photos.length
+    || payload.photoIds.some(id => !existingIds.has(id))
+  ) {
+    throw Object.assign(new Error('Photo order must include every vehicle photo exactly once'), { statusCode: 400 })
+  }
+
+  await prisma.$transaction(payload.photoIds.map((id, sortOrder) =>
+    prisma.vehiclePhoto.update({ where: { id }, data: { sortOrder } }),
+  ))
+  await writeAuditLog('UPDATE', vehicleId, userId, ip, {
+    operation: 'photos_reordered',
+    photoIds: payload.photoIds,
+  } satisfies Prisma.InputJsonObject)
+  return prisma.vehiclePhoto.findMany({
+    where: { vehicleId },
+    select: vehiclePhotoMetadataSelect,
+    orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+  })
+}
+
+export async function deleteVehiclePhoto(
+  vehicleId: string,
+  photoId: string,
+  userId: string,
+  ip: string | null,
+) {
+  const photo = await prisma.vehiclePhoto.findFirst({
+    where: { id: photoId, vehicleId },
+    select: { id: true },
+  })
+  if (!photo) throw Object.assign(new Error('Vehicle photo not found'), { statusCode: 404 })
+
+  await prisma.vehiclePhoto.delete({ where: { id: photoId } })
+  const remaining = await prisma.vehiclePhoto.findMany({
+    where: { vehicleId },
+    select: { id: true },
+    orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+  })
+  if (remaining.length > 0) {
+    await prisma.$transaction(remaining.map((item, sortOrder) =>
+      prisma.vehiclePhoto.update({ where: { id: item.id }, data: { sortOrder } }),
+    ))
+  }
+  await writeAuditLog('UPDATE', vehicleId, userId, ip, {
+    operation: 'photo_deleted',
+    photoId,
+  } satisfies Prisma.InputJsonObject)
+}
+
+export async function getVehiclePhotoContent(photoId: string) {
+  const photo = await prisma.vehiclePhoto.findUnique({
+    where: { id: photoId },
+    select: { data: true, mimeType: true },
+  })
+  if (!photo) throw Object.assign(new Error('Vehicle photo not found'), { statusCode: 404 })
+  return photo
+}
+
+function decodeVehiclePhoto(dataUrl: string): { mimeType: string; data: Buffer } {
+  const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl)
+  if (!match) throw Object.assign(new Error('Invalid vehicle photo'), { statusCode: 400 })
+  const mimeType = match[1]
+  const encoded = match[2]
+  if (!mimeType || !encoded) throw Object.assign(new Error('Invalid vehicle photo'), { statusCode: 400 })
+  const data = Buffer.from(encoded, 'base64')
+  if (data.length === 0 || data.length > MAX_VEHICLE_PHOTO_BYTES) {
+    throw Object.assign(new Error('Vehicle photo must be smaller than 900 KB'), { statusCode: 413 })
+  }
+  const valid = mimeType === 'image/jpeg'
+    ? data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff
+    : mimeType === 'image/png'
+      ? data.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+      : data.subarray(0, 4).toString('ascii') === 'RIFF' && data.subarray(8, 12).toString('ascii') === 'WEBP'
+  if (!valid) throw Object.assign(new Error('Vehicle photo content does not match its format'), { statusCode: 400 })
+  return { mimeType, data }
 }
 
 export async function getVehicleBalance(id: string, filters: VehicleBalanceFilters) {
