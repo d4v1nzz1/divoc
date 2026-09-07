@@ -24,7 +24,7 @@ const ROUTE_DOMAINS: Array<[RegExp, MutationDescriptor]> = [
   [/\/passengers?\b/, { entity: 'passenger', topics: ['passengers', 'reservations'] }],
   [/\/clients?\b/, { entity: 'client', topics: ['clients', 'invoices', 'dashboard'] }],
   [/\/drivers?\b/, { entity: 'driver', topics: ['drivers', 'reservations', 'dashboard'] }],
-  [/\/patrimonial-records?\b/, { entity: 'patrimonial-record', topics: ['patrimonial', 'vehicles', 'dashboard'] }],
+  [/\/patrimonial-records?\b/, { entity: 'patrimonial-record', topics: ['patrimonial', 'vehicles', 'drivers', 'reservations', 'dashboard'] }],
   [/\/vehicle-expenses?\b/, { entity: 'vehicle-expense', topics: ['vehicle-expenses', 'vehicles', 'accounting', 'dashboard'] }],
   [/\/vehicles?\b/, { entity: 'vehicle', topics: ['vehicles', 'reservations', 'dashboard'] }],
   [/\/rate-groups?\b|\/tariffs?\b/, { entity: 'rate-group', topics: ['rates', 'quotes'] }],

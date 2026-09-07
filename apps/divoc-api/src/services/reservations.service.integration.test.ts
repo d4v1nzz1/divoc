@@ -24,7 +24,7 @@ vi.mock('@divoc/db', () => ({
     passengerServiceAllocation: { create: vi.fn() },
     vehicle: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     driver: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
-    patrimonialRecord: { findFirst: vi.fn() },
+    patrimonialRecord: { findFirst: vi.fn(), findMany: vi.fn() },
     tariffRate: { findFirst: vi.fn() },
     reservationEvent: { create: vi.fn(), count: vi.fn() },
     auditLog: { create: vi.fn() },
@@ -262,6 +262,7 @@ describe('reservations.service — status transitions integration', () => {
     vi.mocked(prisma.reservationEvent.create).mockResolvedValue({} as never)
     vi.mocked(prisma.reservationEvent.count).mockResolvedValue(0)
     vi.mocked(prisma.driver.update).mockResolvedValue({} as never)
+    vi.mocked(prisma.patrimonialRecord.findMany).mockResolvedValue([])
     vi.mocked(prisma.reservation.findUniqueOrThrow).mockResolvedValue(mockReservation as never)
     vi.mocked(prisma.itinerary.create).mockResolvedValue({ id: 'itin-uuid-1', folio: 'ITN-20260530-AAABBB' } as never)
     vi.mocked(prisma.folioSequence.upsert).mockResolvedValue({ lastValue: 1 } as never)
@@ -571,6 +572,35 @@ describe('reservations.service — status transitions integration', () => {
       } as never)
       vi.mocked(prisma.user.findFirst).mockResolvedValue(null)
     }
+
+    it('rejects an otherwise available vehicle when its patrimonial window overlaps', async () => {
+      stubHappyPathAssignment()
+      vi.mocked(prisma.patrimonialRecord.findFirst).mockResolvedValue({
+        id: 'patrimonial-1', type: 'mechanical_review', destination: 'Taller Central',
+        availabilityMode: 'scheduled_window', startedAt: mockReservation.scheduledAt,
+        estimatedEndAt: new Date(mockReservation.scheduledAt.getTime() + 3_600_000),
+      } as never)
+
+      await expect(assignReservation('res-uuid-1', { driverId, vehicleId }, 'user-admin', null))
+        .rejects.toMatchObject({ statusCode: 409 })
+      expect(prisma.reservation.update).not.toHaveBeenCalled()
+    })
+
+    it('rejects a driver whose patrimonial pickup overlaps the trip', async () => {
+      stubHappyPathAssignment()
+      vi.mocked(prisma.patrimonialRecord.findMany).mockResolvedValue([{
+        id: 'patrimonial-1', type: 'mechanical_review', destination: 'Taller Central',
+        availabilityMode: 'scheduled_window',
+        startedAt: new Date(mockReservation.scheduledAt.getTime() - 3_600_000),
+        estimatedEndAt: mockReservation.scheduledAt,
+        dropoffDriverId: null, dropoffDurationMinutes: 75,
+        pickupDriverId: driverId, pickupDurationMinutes: 75,
+      }] as never)
+
+      await expect(assignReservation('res-uuid-1', { driverId, vehicleId }, 'user-admin', null))
+        .rejects.toMatchObject({ statusCode: 409 })
+      expect(prisma.reservation.update).not.toHaveBeenCalled()
+    })
 
     it('does not block assignment and surfaces a warning when the driver already has an overlapping trip', async () => {
       stubHappyPathAssignment()

@@ -23,6 +23,12 @@ import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
 import { VEHICLE_EXPENSE_CATEGORIES, VEHICLE_EXPENSE_CATEGORY_LABELS } from '@divoc/shared-types'
 import {
+  businessDateKey,
+  businessDateTimeToInstant,
+  businessTimeValue,
+} from '@divoc/shared-types'
+import { LocationAutocomplete, type GeocodingSuggestion } from '@divoc/ui'
+import {
   ACTIVE_PATRIMONIAL_STATUSES,
   isPatrimonialOverdue,
   PATRIMONIAL_PRIORITY_CLASSES,
@@ -34,6 +40,8 @@ import {
 } from '@/lib/patrimonial'
 import type {
   Paginated,
+  DriverSummary,
+  PatrimonialAvailabilityMode,
   PatrimonialPriority,
   PatrimonialRecord,
   PatrimonialStatus,
@@ -49,8 +57,19 @@ interface FormState {
   type: PatrimonialType
   status: PatrimonialStatus
   priority: PatrimonialPriority
+  availabilityMode: PatrimonialAvailabilityMode
   startedAt: string
   estimatedEndAt: string
+  destination: string
+  destinationLat: number | null
+  destinationLng: number | null
+  destinationPlaceId: string | null
+  destinationCountryCode: 'MX' | 'US' | null
+  destinationVerificationToken: string | null
+  dropoffDriverId: string
+  dropoffDurationMinutes: string
+  pickupDriverId: string
+  pickupDurationMinutes: string
   provider: string
   responsible: string
   estimatedCost: string
@@ -59,12 +78,26 @@ interface FormState {
 }
 
 function localDate(value = new Date()): string {
-  const offset = value.getTimezoneOffset() * 60_000
-  return new Date(value.getTime() - offset).toISOString().slice(0, 10)
+  return businessDateKey(value)
 }
 
-function toIso(date: string): string {
-  return new Date(`${date}T12:00:00`).toISOString()
+function localDateTime(value: Date | string = new Date()): string {
+  return `${businessDateKey(value)}T${businessTimeValue(value)}`
+}
+
+function toIso(value: string): string {
+  const [date, time] = value.split('T')
+  if (!date || !time) throw new RangeError('Fecha y hora incompletas')
+  return businessDateTimeToInstant(date, time).toISOString()
+}
+
+function displayLocalDateTime(value: string): string {
+  if (!value) return 'pendiente'
+  try {
+    return fmt.datetime(toIso(value))
+  } catch {
+    return value
+  }
 }
 
 function emptyForm(): FormState {
@@ -73,8 +106,19 @@ function emptyForm(): FormState {
     type: 'mechanical_review',
     status: 'scheduled',
     priority: 'medium',
-    startedAt: localDate(),
+    availabilityMode: 'scheduled_window',
+    startedAt: localDateTime(),
     estimatedEndAt: '',
+    destination: '',
+    destinationLat: null,
+    destinationLng: null,
+    destinationPlaceId: null,
+    destinationCountryCode: null,
+    destinationVerificationToken: null,
+    dropoffDriverId: '',
+    dropoffDurationMinutes: '75',
+    pickupDriverId: '',
+    pickupDurationMinutes: '75',
     provider: '',
     responsible: '',
     estimatedCost: '',
@@ -89,8 +133,19 @@ function formFromRecord(record: PatrimonialRecord): FormState {
     type: record.type,
     status: record.status,
     priority: record.priority,
-    startedAt: record.startedAt.slice(0, 10),
-    estimatedEndAt: record.estimatedEndAt?.slice(0, 10) ?? '',
+    availabilityMode: record.availabilityMode,
+    startedAt: localDateTime(record.startedAt),
+    estimatedEndAt: record.estimatedEndAt ? localDateTime(record.estimatedEndAt) : '',
+    destination: record.destination ?? '',
+    destinationLat: record.destinationLat === null ? null : Number(record.destinationLat),
+    destinationLng: record.destinationLng === null ? null : Number(record.destinationLng),
+    destinationPlaceId: record.destinationPlaceId,
+    destinationCountryCode: record.destinationCountryCode,
+    destinationVerificationToken: null,
+    dropoffDriverId: record.dropoffDriverId ?? '',
+    dropoffDurationMinutes: String(record.dropoffDurationMinutes),
+    pickupDriverId: record.pickupDriverId ?? '',
+    pickupDurationMinutes: String(record.pickupDurationMinutes),
     provider: record.provider ?? '',
     responsible: record.responsible ?? '',
     estimatedCost: record.estimatedCost ?? '',
@@ -102,11 +157,13 @@ function formFromRecord(record: PatrimonialRecord): FormState {
 function InterventionModal({
   record,
   vehicles,
+  drivers,
   onClose,
   onSaved,
 }: {
   record: PatrimonialRecord | null
   vehicles: VehicleSummary[]
+  drivers: DriverSummary[]
   onClose: () => void
   onSaved: () => void
 }) {
@@ -120,28 +177,44 @@ function InterventionModal({
   }
 
   async function submit() {
-    if (!form.vehicleId || !form.startedAt) {
-      setError('La unidad y la fecha de ingreso son requeridas.')
+    if (!form.vehicleId || !form.startedAt || !form.destination.trim() || !form.dropoffDriverId) {
+      setError('Unidad, ingreso, destino y chofer de entrega son requeridos.')
+      return
+    }
+    if (form.availabilityMode === 'scheduled_window' && (!form.estimatedEndAt || !form.pickupDriverId)) {
+      setError('La salida y el chofer de recogida son requeridos para una intervención programada.')
       return
     }
 
     setBusy(true)
     setError('')
-    const payload = {
-      ...(!isEdit && { vehicleId: form.vehicleId }),
-      type: form.type,
-      status: form.status,
-      priority: form.priority,
-      startedAt: toIso(form.startedAt),
-      estimatedEndAt: form.estimatedEndAt ? toIso(form.estimatedEndAt) : null,
-      provider: form.provider.trim() || null,
-      responsible: form.responsible.trim() || null,
-      estimatedCost: form.estimatedCost ? Number(form.estimatedCost) : null,
-      ...(isEdit && { finalCost: form.finalCost ? Number(form.finalCost) : null }),
-      notes: form.notes.trim() || null,
-    }
-
     try {
+      const payload = {
+        ...(!isEdit && { vehicleId: form.vehicleId }),
+        type: form.type,
+        status: form.status,
+        priority: form.priority,
+        availabilityMode: form.availabilityMode,
+        startedAt: form.availabilityMode === 'immediate_hold' && !isEdit
+          ? new Date().toISOString()
+          : toIso(form.startedAt),
+        estimatedEndAt: form.estimatedEndAt ? toIso(form.estimatedEndAt) : null,
+        destination: form.destination.trim(),
+        destinationLat: form.destinationLat,
+        destinationLng: form.destinationLng,
+        destinationPlaceId: form.destinationPlaceId,
+        destinationCountryCode: form.destinationCountryCode,
+        destinationVerificationToken: form.destinationVerificationToken,
+        dropoffDriverId: form.dropoffDriverId,
+        dropoffDurationMinutes: Number(form.dropoffDurationMinutes),
+        pickupDriverId: form.pickupDriverId || null,
+        pickupDurationMinutes: Number(form.pickupDurationMinutes),
+        provider: form.provider.trim() || null,
+        responsible: form.responsible.trim() || null,
+        estimatedCost: form.estimatedCost ? Number(form.estimatedCost) : null,
+        ...(isEdit && { finalCost: form.finalCost ? Number(form.finalCost) : null }),
+        notes: form.notes.trim() || null,
+      }
       if (record) await api.patrimonial.update(record.id, payload)
       else {
         const createPayload = {
@@ -165,12 +238,18 @@ function InterventionModal({
 
   async function release() {
     if (!record) return
+    if (!form.pickupDriverId) {
+      setError('Asigna el chofer que recoge la unidad antes de liberarla.')
+      return
+    }
     setBusy(true)
     setError('')
     try {
       await api.patrimonial.release(record.id, {
         finalCost: form.finalCost ? Number(form.finalCost) : undefined,
         notes: form.notes.trim() || undefined,
+        pickupDriverId: form.pickupDriverId,
+        pickupDurationMinutes: Number(form.pickupDurationMinutes),
       })
       onSaved()
       onClose()
@@ -202,6 +281,30 @@ function InterventionModal({
   const input = 'w-full text-sm border border-line-control rounded-xl px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 text-divoc-ink'
   const label = 'block text-xs font-medium text-slate-500 mb-1'
   const finalized = record?.status === 'released' || record?.status === 'cancelled'
+
+  function setDestination(value: string) {
+    setForm(current => ({
+      ...current,
+      destination: value,
+      destinationLat: null,
+      destinationLng: null,
+      destinationPlaceId: null,
+      destinationCountryCode: null,
+      destinationVerificationToken: null,
+    }))
+  }
+
+  function selectDestination(suggestion: GeocodingSuggestion) {
+    setForm(current => ({
+      ...current,
+      destination: suggestion.label,
+      destinationLat: suggestion.lat,
+      destinationLng: suggestion.lon,
+      destinationPlaceId: suggestion.placeId,
+      destinationCountryCode: suggestion.countryCode,
+      destinationVerificationToken: suggestion.verificationToken,
+    }))
+  }
 
   return (
     <Modal
@@ -263,15 +366,109 @@ function InterventionModal({
             ))}
           </select>
         </div>
-        <div>
-          <label className={label} htmlFor="patrimonial-started-at">Fecha de ingreso *</label>
-          <input id="patrimonial-started-at" type="date" className={input} value={form.startedAt} disabled={finalized}
-            onChange={event => set('startedAt', event.target.value)} />
+        <div className="sm:col-span-2">
+          <span className={label}>Disponibilidad operativa *</span>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <button type="button" disabled={finalized}
+              onClick={() => set('availabilityMode', 'scheduled_window')}
+              className={`rounded-xl border px-4 py-3 text-left text-sm ${form.availabilityMode === 'scheduled_window' ? 'border-divoc-gold bg-divoc-sand text-divoc-navy' : 'border-slate-200 text-slate-600'}`}>
+              <span className="block font-semibold">Intervención programada</span>
+              <span className="mt-1 block text-xs opacity-75">Se bloquea sólo entre ingreso y salida.</span>
+            </button>
+            <button type="button" disabled={finalized}
+              onClick={() => set('availabilityMode', 'immediate_hold')}
+              className={`rounded-xl border px-4 py-3 text-left text-sm ${form.availabilityMode === 'immediate_hold' ? 'border-red-300 bg-red-50 text-red-800' : 'border-slate-200 text-slate-600'}`}>
+              <span className="block font-semibold">Retirar unidad ahora</span>
+              <span className="mt-1 block text-xs opacity-75">Queda bloqueada hasta liberarla manualmente.</span>
+            </button>
+          </div>
+        </div>
+        <div className="sm:col-span-2">
+          <label className={label} htmlFor="patrimonial-destination">Destino de la intervención *</label>
+          <LocationAutocomplete id="patrimonial-destination" className={input}
+            value={form.destination} onChange={setDestination} onSelect={selectDestination}
+            placeholder="Busca taller, agencia o dirección" />
+          {form.destinationPlaceId && (
+            <p className="mt-1 text-xs text-emerald-600">Ubicación identificada</p>
+          )}
         </div>
         <div>
-          <label className={label} htmlFor="patrimonial-estimated-end">Salida estimada</label>
-          <input id="patrimonial-estimated-end" type="date" className={input} value={form.estimatedEndAt} disabled={finalized}
+          <label className={label} htmlFor="patrimonial-started-at">
+            {form.availabilityMode === 'immediate_hold' ? 'Retiro / ingreso *' : 'Fecha y hora de ingreso *'}
+          </label>
+          <input id="patrimonial-started-at" type="datetime-local" className={input} value={form.startedAt}
+            disabled={finalized || (form.availabilityMode === 'immediate_hold' && !isEdit)}
+            onChange={event => set('startedAt', event.target.value)} />
+          {form.availabilityMode === 'immediate_hold' && !isEdit && (
+            <p className="mt-1 text-xs text-red-600">Se registrará la hora exacta al confirmar.</p>
+          )}
+        </div>
+        <div>
+          <label className={label} htmlFor="patrimonial-estimated-end">
+            Salida {form.availabilityMode === 'scheduled_window' ? '*' : 'estimada'}
+          </label>
+          <input id="patrimonial-estimated-end" type="datetime-local" className={input} value={form.estimatedEndAt} disabled={finalized}
             onChange={event => set('estimatedEndAt', event.target.value)} />
+          {form.availabilityMode === 'immediate_hold' && (
+            <p className="mt-1 text-xs text-slate-500">Es informativa; la unidad seguirá bloqueada hasta liberarla.</p>
+          )}
+        </div>
+        <div className={`sm:col-span-2 rounded-xl border px-4 py-3 text-sm ${form.availabilityMode === 'immediate_hold' ? 'border-red-200 bg-red-50 text-red-800' : 'border-blue-200 bg-blue-50 text-blue-800'}`}>
+          {form.availabilityMode === 'immediate_hold' ? (
+            <>
+              <p className="font-semibold">La unidad saldrá de operación al confirmar.</p>
+              <p className="mt-1 text-xs">Permanecerá bloqueada hasta usar “Liberar unidad”, aunque exista una salida estimada.</p>
+            </>
+          ) : (
+            <>
+              <p className="font-semibold">Ventana de indisponibilidad</p>
+              <p className="mt-1 text-xs">
+                Del {displayLocalDateTime(form.startedAt)} al {displayLocalDateTime(form.estimatedEndAt)}. Disponible nuevamente al terminar.
+              </p>
+            </>
+          )}
+        </div>
+        <div>
+          <label className={label} htmlFor="patrimonial-dropoff-driver">Chofer de entrega *</label>
+          <select id="patrimonial-dropoff-driver" className={input} value={form.dropoffDriverId} disabled={finalized}
+            onChange={event => set('dropoffDriverId', event.target.value)}>
+            <option value="">Selecciona un chofer</option>
+            {record?.dropoffDriver && !drivers.some(driver => driver.id === record.dropoffDriver?.id) && (
+              <option value={record.dropoffDriver.id}>{record.dropoffDriver.name}</option>
+            )}
+            {drivers.map(driver => <option key={driver.id} value={driver.id}>{driver.name}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className={label} htmlFor="patrimonial-dropoff-duration">Duración estimada de entrega</label>
+          <div className="flex items-center gap-2">
+            <input id="patrimonial-dropoff-duration" type="number" min="1" max="1440" className={input}
+              value={form.dropoffDurationMinutes} disabled={finalized}
+              onChange={event => set('dropoffDurationMinutes', event.target.value)} />
+            <span className="text-xs text-slate-500">min</span>
+          </div>
+        </div>
+        <div>
+          <label className={label} htmlFor="patrimonial-pickup-driver">
+            Chofer de recogida {form.availabilityMode === 'scheduled_window' ? '*' : ''}
+          </label>
+          <select id="patrimonial-pickup-driver" className={input} value={form.pickupDriverId} disabled={finalized}
+            onChange={event => set('pickupDriverId', event.target.value)}>
+            <option value="">Pendiente</option>
+            {record?.pickupDriver && !drivers.some(driver => driver.id === record.pickupDriver?.id) && (
+              <option value={record.pickupDriver.id}>{record.pickupDriver.name}</option>
+            )}
+            {drivers.map(driver => <option key={driver.id} value={driver.id}>{driver.name}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className={label} htmlFor="patrimonial-pickup-duration">Duración estimada de recogida</label>
+          <div className="flex items-center gap-2">
+            <input id="patrimonial-pickup-duration" type="number" min="1" max="1440" className={input}
+              value={form.pickupDurationMinutes} disabled={finalized}
+              onChange={event => set('pickupDurationMinutes', event.target.value)} />
+            <span className="text-xs text-slate-500">min</span>
+          </div>
         </div>
         <div>
           <label className={label} htmlFor="patrimonial-provider">Proveedor</label>
@@ -480,6 +677,7 @@ export default function Patrimonial() {
   const [activeRecords, setActiveRecords] = useState<PatrimonialRecord[]>([])
   const [vehicles, setVehicles] = useState<VehicleSummary[]>([])
   const [allVehicles, setAllVehicles] = useState<VehicleSummary[]>([])
+  const [drivers, setDrivers] = useState<DriverSummary[]>([])
   const [view, setView] = useState<ViewFilter>('active')
   const [type, setType] = useState('')
   const [page, setPage] = useState(1)
@@ -501,13 +699,15 @@ export default function Patrimonial() {
     Promise.all([
       api.patrimonial.list(params),
       api.vehicles.list({ page: 1, limit: 100 }),
+      api.drivers.list({ page: 1, limit: 100 }),
       api.patrimonial.list({ active: true, page: 1, limit: 100 }),
     ])
-      .then(([records, vehicleResult, activeResult]) => {
+      .then(([records, vehicleResult, driverResult, activeResult]) => {
         const blockedVehicleIds = new Set(activeResult.data.map(record => record.vehicle.id))
         setResult(records)
         setActiveRecords(activeResult.data)
         setAllVehicles(vehicleResult.data)
+        setDrivers(driverResult.data.filter(driver => !['inactive', 'vacation'].includes(driver.status)))
         setVehicles(vehicleResult.data.filter(vehicle =>
           !['in_service', 'inactive'].includes(vehicle.status)
           && !blockedVehicleIds.has(vehicle.id)))
@@ -658,7 +858,7 @@ export default function Patrimonial() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-100">
-                  {['Unidad', 'Intervención', 'Ingreso', 'Salida estimada', 'Responsable', 'Prioridad', 'Estado'].map(header => (
+                  {['Unidad', 'Intervención', 'Destino', 'Ingreso', 'Salida estimada', 'Choferes', 'Prioridad', 'Estado'].map(header => (
                     <th key={header} className="whitespace-nowrap px-5 py-3.5 text-left text-xs font-semibold uppercase tracking-wide text-content-secondary">
                       {header}
                     </th>
@@ -666,9 +866,9 @@ export default function Patrimonial() {
                 </tr>
               </thead>
               {loading
-                ? <SkeletonRow cols={7} />
+                ? <SkeletonRow cols={8} />
                 : error
-                  ? <tbody><tr><td colSpan={7} className="p-8 text-center text-sm text-red-500">{error}</td></tr></tbody>
+                  ? <tbody><tr><td colSpan={8} className="p-8 text-center text-sm text-red-500">{error}</td></tr></tbody>
                   : !result?.data.length
                     ? <EmptyState title="Sin intervenciones patrimoniales" subtitle="Registra mantenimiento, limpieza o revisión para una unidad existente." />
                     : (
@@ -680,17 +880,26 @@ export default function Patrimonial() {
                               <p className="font-mono font-medium text-divoc-ink">{record.vehicle.plate}</p>
                               <p className="text-xs text-content-secondary">{record.vehicle.brand} {record.vehicle.model}</p>
                             </td>
-                            <td className="px-5 py-4 font-medium text-divoc-ink">{PATRIMONIAL_TYPE_LABELS[record.type]}</td>
-                            <td className="px-5 py-4 text-xs text-slate-500">{fmt.date(record.startedAt)}</td>
+                            <td className="px-5 py-4 font-medium text-divoc-ink">
+                              <span className="block">{PATRIMONIAL_TYPE_LABELS[record.type]}</span>
+                              <span className="text-[11px] font-normal text-content-secondary">
+                                {record.availabilityMode === 'immediate_hold' ? 'Retiro inmediato' : 'Ventana programada'}
+                              </span>
+                            </td>
+                            <td className="max-w-[14rem] truncate px-5 py-4 text-xs text-slate-600" title={record.destination ?? ''}>
+                              {record.destination || '—'}
+                            </td>
+                            <td className="px-5 py-4 text-xs text-slate-500">{fmt.datetime(record.startedAt)}</td>
                             <td className="px-5 py-4 text-xs text-slate-500">
                               {record.estimatedEndAt ? (
                                 <span className="inline-flex items-center gap-1">
-                                  <CalendarClock className="h-3.5 w-3.5" /> {fmt.date(record.estimatedEndAt)}
+                                  <CalendarClock className="h-3.5 w-3.5" /> {fmt.datetime(record.estimatedEndAt)}
                                 </span>
-                              ) : '—'}
+                              ) : record.availabilityMode === 'immediate_hold' ? 'Hasta liberar' : '—'}
                             </td>
-                            <td className="px-5 py-4 text-slate-600">
-                              {record.responsible || record.provider || '—'}
+                            <td className="px-5 py-4 text-xs text-slate-600">
+                              <span className="block">Entrega: {record.dropoffDriver?.name ?? 'Pendiente'}</span>
+                              <span className="block">Recoge: {record.pickupDriver?.name ?? 'Pendiente'}</span>
                             </td>
                             <td className={`px-5 py-4 text-xs font-semibold ${PATRIMONIAL_PRIORITY_CLASSES[record.priority]}`}>
                               {PATRIMONIAL_PRIORITY_LABELS[record.priority]}
@@ -733,6 +942,7 @@ export default function Patrimonial() {
         <InterventionModal
           record={editing === 'new' ? null : editing}
           vehicles={vehicles}
+          drivers={drivers}
           onClose={() => setEditing(null)}
           onSaved={load}
         />

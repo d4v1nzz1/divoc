@@ -281,6 +281,7 @@ function DriverTab({ res, driver, availability }: {
   const licenseBg = days === null ? 'bg-slate-100'
     : days < 0 ? 'bg-red-50' : days < 30 ? 'bg-amber-50' : 'bg-emerald-50'
   const licenseLabel = days === null ? 'Sin fecha' : days < 0 ? `Vencida hace ${-days} días` : days < 30 ? `Vence en ${days} días` : `Vigente · vence ${fmt.date(driver.licenseExpiry!)}`
+  const nextPatrimonial = availability?.upcomingPatrimonialMovements?.[0]
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(11rem,0.45fr)] lg:gap-6">
@@ -321,15 +322,29 @@ function DriverTab({ res, driver, availability }: {
       </div>
 
       {/* Right: next assignment */}
-      {availability?.nextReservation && (
-        <div className="border-t border-slate-100 pt-4 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0">
-          <p className="mb-1.5 flex items-center gap-1 text-xs uppercase tracking-wide text-slate-500">
-            <Calendar className="w-3 h-3" />Próximo viaje
-          </p>
-          <p className="text-xs font-mono text-slate-500">{availability.nextReservation.folio}</p>
-          <p className="text-xs font-semibold text-divoc-ink mt-0.5">{availability.nextReservation.passengerName}</p>
-          <p className="mt-0.5 text-xs text-slate-500">{fmt.time(availability.nextReservation.scheduledAt)}</p>
-          <p className="truncate text-xs text-slate-500">{availability.nextReservation.pickup}</p>
+      {(availability?.nextReservation || nextPatrimonial) && (
+        <div className="space-y-4 border-t border-slate-100 pt-4 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0">
+          {availability?.nextReservation && (
+            <div>
+              <p className="mb-1.5 flex items-center gap-1 text-xs uppercase tracking-wide text-slate-500">
+                <Calendar className="w-3 h-3" />Próximo viaje
+              </p>
+              <p className="text-xs font-mono text-slate-500">{availability.nextReservation.folio}</p>
+              <p className="text-xs font-semibold text-divoc-ink mt-0.5">{availability.nextReservation.passengerName}</p>
+              <p className="mt-0.5 text-xs text-slate-500">{fmt.datetime(availability.nextReservation.scheduledAt)}</p>
+              <p className="truncate text-xs text-slate-500">{availability.nextReservation.pickup}</p>
+            </div>
+          )}
+          {nextPatrimonial && (
+            <div className="rounded-lg bg-amber-50 p-2.5">
+              <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">
+                {nextPatrimonial.movement === 'dropoff' ? 'Entrega patrimonial' : 'Recogida patrimonial'}
+              </p>
+              <p className="mt-1 text-xs font-semibold text-divoc-ink">Unidad {nextPatrimonial.vehicle.plate}</p>
+              <p className="text-xs text-slate-600">{fmt.datetime(nextPatrimonial.scheduledAt)}</p>
+              <p className="truncate text-xs text-slate-500">{nextPatrimonial.destination ?? 'Destino pendiente'}</p>
+            </div>
+          )}
         </div>
       )}
     </div>

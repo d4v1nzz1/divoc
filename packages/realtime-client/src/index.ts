@@ -68,7 +68,7 @@ const MUTATION_DEPENDENCIES: Partial<Record<RealtimeTopic, RealtimeTopic[]>> = {
   clients: ['clients', 'invoices', 'dashboard'],
   drivers: ['drivers', 'reservations', 'dashboard'],
   vehicles: ['vehicles', 'reservations', 'dashboard'],
-  patrimonial: ['patrimonial', 'vehicles', 'dashboard'],
+  patrimonial: ['patrimonial', 'vehicles', 'drivers', 'reservations', 'dashboard'],
   'vehicle-expenses': ['vehicle-expenses', 'vehicles', 'accounting', 'dashboard'],
   'fuel-logs': ['fuel-logs', 'vehicles', 'accounting', 'dashboard'],
   rates: ['rates', 'quotes'],

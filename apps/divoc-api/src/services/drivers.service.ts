@@ -1,4 +1,6 @@
 import { prisma, Prisma } from '@divoc/db'
+import { ACTIVE_PATRIMONIAL_STATUSES } from '@divoc/shared-types'
+import { findDriverPatrimonialConflict } from '../lib/resource-availability'
 import type {
   CreateDriverPayload,
   UpdateDriverPayload,
@@ -219,7 +221,8 @@ export async function getDriverAvailability(id: string) {
 
   const now = new Date()
 
-  const upcoming = await prisma.reservation.findMany({
+  const [upcoming, upcomingPatrimonial, currentPatrimonial] = await Promise.all([
+    prisma.reservation.findMany({
     where: {
       requestDraft: false,
       archivedAt: null,
@@ -238,7 +241,26 @@ export async function getDriverAvailability(id: string) {
     },
     orderBy: { scheduledAt: 'asc' },
     take: 5,
-  })
+    }),
+    prisma.patrimonialRecord.findMany({
+      where: {
+        status: { in: [...ACTIVE_PATRIMONIAL_STATUSES] as never[] },
+        OR: [
+          { dropoffDriverId: id, startedAt: { gte: now } },
+          { pickupDriverId: id, estimatedEndAt: { gte: now } },
+        ],
+      },
+      select: {
+        id: true, type: true, destination: true, startedAt: true, estimatedEndAt: true,
+        dropoffDriverId: true, dropoffDurationMinutes: true,
+        pickupDriverId: true, pickupDurationMinutes: true,
+        vehicle: { select: { id: true, plate: true } },
+      },
+      orderBy: { startedAt: 'asc' },
+      take: 10,
+    }),
+    findDriverPatrimonialConflict(id, { start: now, end: new Date(now.getTime() + 1) }),
+  ])
 
   const licenseExpired = driver.licenseExpiry
     ? new Date(driver.licenseExpiry) < now
@@ -249,10 +271,30 @@ export async function getDriverAvailability(id: string) {
     name: driver.name,
     status: driver.status,
     licenseExpired,
-    available: driver.status === 'available' && !licenseExpired,
-    upcomingCount: upcoming.length,
+    available: driver.status === 'available' && !licenseExpired && !currentPatrimonial,
+    upcomingCount: upcoming.length + upcomingPatrimonial.length,
     nextReservation: upcoming[0] ?? null,
     upcomingReservations: upcoming,
+    upcomingPatrimonialMovements: upcomingPatrimonial.flatMap(record => [
+      ...(record.dropoffDriverId === id ? [{
+        id: `${record.id}:dropoff`,
+        recordId: record.id,
+        movement: 'dropoff' as const,
+        scheduledAt: record.startedAt,
+        durationMinutes: record.dropoffDurationMinutes,
+        destination: record.destination,
+        vehicle: record.vehicle,
+      }] : []),
+      ...(record.pickupDriverId === id && record.estimatedEndAt ? [{
+        id: `${record.id}:pickup`,
+        recordId: record.id,
+        movement: 'pickup' as const,
+        scheduledAt: record.estimatedEndAt,
+        durationMinutes: record.pickupDurationMinutes,
+        destination: record.destination,
+        vehicle: record.vehicle,
+      }] : []),
+    ]).sort((left, right) => left.scheduledAt.getTime() - right.scheduledAt.getTime()),
   }
 }
 

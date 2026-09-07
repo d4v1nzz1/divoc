@@ -20,6 +20,7 @@ import {
   TRIP_CATEGORY_LABELS,
   PAYMENT_METHODS, PAYMENT_METHOD_LABELS, PAYMENT_TYPE_LABELS,
   businessDateKey, businessDayRange, businessDateTimeToInstant, businessTimeValue, classifyServicePeriod,
+  AVERAGE_SERVICE_DURATION_MIN,
   canManageOperationalAssignments,
   isPrepaidPaymentType,
   updateReservationSchema,
@@ -53,6 +54,7 @@ import type {
   WaitingTimeSessionType,
   ItineraryView,
   PassengerBillingAllocationView,
+  PatrimonialRecord,
 } from '@/types'
 import { useNotifications } from '@/contexts/NotificationsContext'
 import { NotificationCard } from '@/components/layout/NotificationCenter'
@@ -1526,6 +1528,7 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
   const [loading, setLoading] = useState(true)
   const [drivers, setDrivers] = useState<DriverSummary[]>([])
   const [vehicles, setVehicles] = useState<VehicleSummary[]>([])
+  const [patrimonialRecords, setPatrimonialRecords] = useState<PatrimonialRecord[]>([])
   const [clients, setClients] = useState<ClientSummary[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -1591,9 +1594,11 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
     if (canManageAssignments) {
       api.drivers.list({ status: 'available', limit: 100 }).then(d => setDrivers(d.data)).catch(() => {})
       api.vehicles.list({ status: 'available', limit: 100 }).then(v => setVehicles(v.data)).catch(() => {})
+      api.patrimonial.list({ active: true, limit: 100 }).then(result => setPatrimonialRecords(result.data)).catch(() => {})
     } else {
       setDrivers([])
       setVehicles([])
+      setPatrimonialRecords([])
     }
     api.clients.list({ limit: 100 }).then(c => setClients(c.data)).catch(() => {})
   }, [canManageAssignments, id, refreshReservation])
@@ -1776,6 +1781,28 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
   if (!res) return <Drawer title="Error" onClose={onClose}><p className="text-red-500 text-sm">{error}</p></Drawer>
 
   const s = res.status
+  const assignmentStart = new Date(res.scheduledAt).getTime()
+  const assignmentEnd = res.scheduledEndAt
+    ? new Date(res.scheduledEndAt).getTime()
+    : assignmentStart + AVERAGE_SERVICE_DURATION_MIN * 60_000
+  const overlapsAssignment = (start: number, end: number) => assignmentStart < end && assignmentEnd > start
+  const eligibleAssignmentVehicles = vehicles.filter(vehicle => !patrimonialRecords.some(record => {
+    if (record.vehicle.id !== vehicle.id) return false
+    const start = new Date(record.startedAt).getTime()
+    const end = record.availabilityMode === 'immediate_hold'
+      ? Number.POSITIVE_INFINITY
+      : record.estimatedEndAt ? new Date(record.estimatedEndAt).getTime() : Number.POSITIVE_INFINITY
+    return overlapsAssignment(start, end)
+  }))
+  const eligibleAssignmentDrivers = drivers.filter(driver => !patrimonialRecords.some(record => {
+    const dropoffStart = new Date(record.startedAt).getTime()
+    if (record.dropoffDriverId === driver.id && overlapsAssignment(
+      dropoffStart, dropoffStart + record.dropoffDurationMinutes * 60_000,
+    )) return true
+    if (!record.estimatedEndAt || record.pickupDriverId !== driver.id) return false
+    const pickupStart = new Date(record.estimatedEndAt).getTime()
+    return overlapsAssignment(pickupStart, pickupStart + record.pickupDurationMinutes * 60_000)
+  }))
   const reservationNotifications = notifications.filter(notification => (
     notification.reservation?.id === id && notification.status !== 'resolved'
   ))
@@ -2212,7 +2239,7 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
               <select id={`${fieldId}-chofer-disponible`} value={assignDriverId} onChange={e => setAssignDriverId(e.target.value)}
                 className="w-full text-sm border border-line-control rounded-lg px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2">
                 <option value="">— Seleccionar —</option>
-                {drivers.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+                {eligibleAssignmentDrivers.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
               </select>
             </div>
             <div>
@@ -2220,7 +2247,7 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
               <select id={`${fieldId}-unidad-disponible`} value={assignVehicleId} onChange={e => setAssignVehicleId(e.target.value)}
                 className="w-full text-sm border border-line-control rounded-lg px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2">
                 <option value="">— Seleccionar —</option>
-                {vehicles.map(v => <option key={v.id} value={v.id}>{v.plate} — {v.brand} {v.model} ({v.capacity} pax)</option>)}
+                {eligibleAssignmentVehicles.map(v => <option key={v.id} value={v.id}>{v.plate} — {v.brand} {v.model} ({v.capacity} pax)</option>)}
               </select>
             </div>
           </div>

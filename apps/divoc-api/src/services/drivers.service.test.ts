@@ -11,6 +11,7 @@ vi.mock('@divoc/db', () => ({
     },
     user: { updateMany: vi.fn() },
     reservation: { findMany: vi.fn() },
+    patrimonialRecord: { findMany: vi.fn() },
     auditLog: { create: vi.fn() },
     $transaction: vi.fn(),
   },
@@ -66,6 +67,7 @@ describe('drivers.service', () => {
     vi.clearAllMocks()
     vi.mocked(prisma.$transaction).mockImplementation((async (callback: (tx: typeof prisma) => unknown) => callback(prisma)) as never)
     vi.mocked(prisma.auditLog.create).mockResolvedValue({} as never)
+    vi.mocked(prisma.patrimonialRecord.findMany).mockResolvedValue([])
   })
 
   it('creates a driver and writes an audit log', async () => {

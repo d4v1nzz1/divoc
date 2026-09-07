@@ -9,6 +9,7 @@ import {
   type MergePreviewView,
 } from '@divoc/shared-types'
 import { getItinerary } from './itineraries.service'
+import { findDriverPatrimonialConflict, findVehiclePatrimonialConflict } from '../lib/resource-availability'
 
 const ELIGIBLE_STATUSES = ['pending', 'confirmed', 'assigned'] as const
 const BLOCKING_NOTE_STATUS = 'issued'
@@ -191,23 +192,24 @@ async function previewPair(pair: MergePreviewPayload['pairs'][number]): Promise<
     where: { id: pair.vehicleId },
     select: {
       id: true, plate: true, capacity: true, status: true,
-      patrimonialRecords: {
-        where: { status: { in: ['scheduled', 'in_progress'] as never[] } },
-        select: { id: true },
-        take: 1,
-      },
     },
   })
   if (!vehicle) throw statusError('Unidad no encontrada', 404)
   if (vehicle.capacity < peak) {
     throw statusError(`La unidad ${vehicle.plate} admite ${vehicle.capacity} pasajeros y la ruta requiere ${peak}`, 409)
   }
-  if (vehicle.patrimonialRecords.length > 0 || (vehicle.status !== 'available' && vehicle.id !== target.vehicleId)) {
+  if (vehicle.status !== 'available' && vehicle.id !== target.vehicleId) {
     throw statusError(`La unidad ${vehicle.plate} no está disponible`, 409)
   }
   const start = new Date(pair.stops[0]!.plannedAt)
   const end = new Date(pair.stops[pair.stops.length - 1]!.plannedAt)
   const windowStart = new Date(start.getTime() - AVERAGE_SERVICE_DURATION_MIN * 60_000)
+  const patrimonialVehicleConflict = await findVehiclePatrimonialConflict(
+    vehicle.id, { start: windowStart, end },
+  )
+  if (patrimonialVehicleConflict) {
+    throw statusError(`La unidad ${vehicle.plate} tiene una intervención patrimonial en ese horario`, 409)
+  }
   const conflict = await prisma.reservation.findFirst({
     where: {
       id: { notIn: [target.id, source.id] },
@@ -226,6 +228,12 @@ async function previewPair(pair: MergePreviewPayload['pairs'][number]): Promise<
     if (!driver) throw statusError('Chofer no encontrado', 404)
     if (driver.status !== 'available' && driver.id !== target.driverId) {
       throw statusError(`El chofer ${driver.name} no está disponible`, 409)
+    }
+    const patrimonialDriverConflict = await findDriverPatrimonialConflict(
+      driver.id, { start: windowStart, end },
+    )
+    if (patrimonialDriverConflict) {
+      throw statusError(`El chofer ${driver.name} tiene un movimiento patrimonial en ese horario`, 409)
     }
     const driverConflict = await prisma.reservation.findFirst({
       where: {

@@ -75,15 +75,8 @@ export function isPatrimonialOverdue(
 ): boolean {
   if (!record.estimatedEndAt || record.status === 'ready_for_release') return false
 
-  const estimatedDay = new Date(record.estimatedEndAt)
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  const endDay = new Date(
-    estimatedDay.getFullYear(),
-    estimatedDay.getMonth(),
-    estimatedDay.getDate(),
-  )
-
-  return endDay < today && ACTIVE_PATRIMONIAL_STATUSES.includes(record.status)
+  return new Date(record.estimatedEndAt) < now
+    && ACTIVE_PATRIMONIAL_STATUSES.includes(record.status)
 }
 
 export function patrimonialRecordUrl(vehicleId: string): string {

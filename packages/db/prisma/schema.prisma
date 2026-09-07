@@ -192,6 +192,11 @@ enum PatrimonialPriority {
   urgent
 }
 
+enum PatrimonialAvailabilityMode {
+  scheduled_window
+  immediate_hold
+}
+
 enum PaymentMethod {
   cash
   card_zettle
@@ -679,6 +684,8 @@ model Driver {
   userAccount        User?               @relation("UserDriver")
   tipSettlements     TipSettlement[]
   tripLocationPoints TripLocationPoint[]
+  patrimonialDropoffs PatrimonialRecord[] @relation("PatrimonialDropoffDriver")
+  patrimonialPickups  PatrimonialRecord[] @relation("PatrimonialPickupDriver")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -742,9 +749,21 @@ model PatrimonialRecord {
   type           PatrimonialType
   status         PatrimonialStatus   @default(scheduled)
   priority       PatrimonialPriority @default(medium)
+  availabilityMode PatrimonialAvailabilityMode @default(immediate_hold) @map("availability_mode")
   startedAt      DateTime            @map("started_at")
   estimatedEndAt DateTime?           @map("estimated_end_at")
   completedAt    DateTime?           @map("completed_at")
+  destination            String?
+  destinationLat         Decimal?             @map("destination_lat") @db.Decimal(10, 7)
+  destinationLng         Decimal?             @map("destination_lng") @db.Decimal(10, 7)
+  destinationPlaceId     String?              @map("destination_place_id") @db.VarChar(255)
+  destinationCountryCode LocationCountryCode? @map("destination_country_code")
+  dropoffDriverId        String?              @map("dropoff_driver_id") @db.Uuid
+  dropoffDriver          Driver?              @relation("PatrimonialDropoffDriver", fields: [dropoffDriverId], references: [id], onDelete: SetNull)
+  dropoffDurationMinutes Int                  @default(75) @map("dropoff_duration_minutes")
+  pickupDriverId         String?              @map("pickup_driver_id") @db.Uuid
+  pickupDriver           Driver?              @relation("PatrimonialPickupDriver", fields: [pickupDriverId], references: [id], onDelete: SetNull)
+  pickupDurationMinutes  Int                  @default(75) @map("pickup_duration_minutes")
   provider       String?
   responsible    String?
   estimatedCost  Decimal?            @map("estimated_cost") @db.Decimal(12, 2)
@@ -761,6 +780,9 @@ model PatrimonialRecord {
   @@index([type])
   @@index([startedAt])
   @@index([completedAt])
+  @@index([availabilityMode, startedAt, estimatedEndAt])
+  @@index([dropoffDriverId, startedAt])
+  @@index([pickupDriverId, estimatedEndAt])
   @@map("patrimonial_records")
 }
 

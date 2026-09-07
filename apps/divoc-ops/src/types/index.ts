@@ -13,6 +13,7 @@ import type {
   PatrimonialType,
   PatrimonialStatus,
   PatrimonialPriority,
+  PatrimonialAvailabilityMode,
   InvoiceStatus,
   ReminderChannel,
   WaitingTimeSessionType,
@@ -48,6 +49,7 @@ export type {
   PatrimonialType,
   PatrimonialStatus,
   PatrimonialPriority,
+  PatrimonialAvailabilityMode,
   InvoiceStatus,
   ReminderChannel,
   WaitingTimeSessionType,
@@ -458,9 +460,21 @@ export interface PatrimonialRecord {
   type: PatrimonialType
   status: PatrimonialStatus
   priority: PatrimonialPriority
+  availabilityMode: PatrimonialAvailabilityMode
   startedAt: string
   estimatedEndAt: string | null
   completedAt: string | null
+  destination: string | null
+  destinationLat: string | null
+  destinationLng: string | null
+  destinationPlaceId: string | null
+  destinationCountryCode: 'MX' | 'US' | null
+  dropoffDriverId: string | null
+  dropoffDurationMinutes: number
+  dropoffDriver: { id: string; name: string; status: DriverStatus } | null
+  pickupDriverId: string | null
+  pickupDurationMinutes: number
+  pickupDriver: { id: string; name: string; status: DriverStatus } | null
   provider: string | null
   responsible: string | null
   estimatedCost: string | null
@@ -578,6 +592,7 @@ export interface TodayTripRow {
   id: string
   folio: string
   scheduledAt: string
+  scheduledEndAt: string | null
   category: string | null
   passengerName: string
   passengers: number
@@ -872,6 +887,15 @@ export interface DriverAvailability {
   upcomingCount: number
   nextReservation: DriverNextReservation | null
   upcomingReservations: ReservationSummary[]
+  upcomingPatrimonialMovements: Array<{
+    id: string
+    recordId: string
+    movement: 'dropoff' | 'pickup'
+    scheduledAt: string
+    durationMinutes: number
+    destination: string | null
+    vehicle: { id: string; plate: string }
+  }>
 }
 
 // Accounting (contabilidad gerencial general)

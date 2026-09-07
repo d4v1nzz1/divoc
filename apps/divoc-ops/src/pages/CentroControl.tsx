@@ -17,13 +17,14 @@ import AgendaDateNavigator from '@/components/ui/AgendaDateNavigator'
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
 import type {
-  DriverSummary, OperationalAlert, Paginated, TodaySummary, TodayTripRow, VehicleSummary,
+  DriverSummary, OperationalAlert, Paginated, PatrimonialRecord, TodaySummary, TodayTripRow, VehicleSummary,
 } from '@/types'
 import { useNotifications } from '@/contexts/NotificationsContext'
 import { useRealtimeRefresh } from '@divoc/realtime-client'
 import { useOpsConnectionState } from '@/contexts/RealtimeContext'
 import {
-  businessDateKey, businessDayRange, canManageOperationalAssignments, operationalAssignmentState,
+  AVERAGE_SERVICE_DURATION_MIN, businessDateKey, businessDayRange,
+  canManageOperationalAssignments, operationalAssignmentState,
 } from '@divoc/shared-types'
 import { useAuth } from '@/contexts/AuthContext'
 
@@ -110,6 +111,38 @@ interface AssignmentFeedback {
 
 type TripView = 'all' | 'unassigned' | 'afterHours' | 'morning' | 'afternoon' | 'crossings' | 'local'
 
+function overlaps(start: number, end: number, otherStart: number, otherEnd: number): boolean {
+  return start < otherEnd && end > otherStart
+}
+
+function tripInterval(row: TodayTripRow): [number, number] {
+  const start = new Date(row.scheduledAt).getTime()
+  const end = row.scheduledEndAt
+    ? new Date(row.scheduledEndAt).getTime()
+    : start + AVERAGE_SERVICE_DURATION_MIN * 60_000
+  return [start, end]
+}
+
+function vehicleBlockedForTrip(record: PatrimonialRecord, row: TodayTripRow): boolean {
+  const [tripStart, tripEnd] = tripInterval(row)
+  const start = new Date(record.startedAt).getTime()
+  const end = record.availabilityMode === 'immediate_hold'
+    ? Number.POSITIVE_INFINITY
+    : record.estimatedEndAt ? new Date(record.estimatedEndAt).getTime() : Number.POSITIVE_INFINITY
+  return overlaps(tripStart, tripEnd, start, end)
+}
+
+function driverBlockedForTrip(record: PatrimonialRecord, driverId: string, row: TodayTripRow): boolean {
+  const [tripStart, tripEnd] = tripInterval(row)
+  const dropoffStart = new Date(record.startedAt).getTime()
+  if (record.dropoffDriverId === driverId && overlaps(
+    tripStart, tripEnd, dropoffStart, dropoffStart + record.dropoffDurationMinutes * 60_000,
+  )) return true
+  if (!record.estimatedEndAt || record.pickupDriverId !== driverId) return false
+  const pickupStart = new Date(record.estimatedEndAt).getTime()
+  return overlaps(tripStart, tripEnd, pickupStart, pickupStart + record.pickupDurationMinutes * 60_000)
+}
+
 function canAssignTrip(row: TodayTripRow): boolean {
   if (row.status === 'confirmed') return true
   return row.status === 'assigned'
@@ -121,6 +154,7 @@ function TripTable({
   rows,
   drivers,
   vehicles,
+  patrimonialRecords,
   canManageAssignments,
   drafts,
   assigningId,
@@ -132,6 +166,7 @@ function TripTable({
   rows: TodayTripRow[]
   drivers: DriverSummary[]
   vehicles: VehicleSummary[]
+  patrimonialRecords: PatrimonialRecord[]
   canManageAssignments: boolean
   drafts: Record<string, AssignmentDraft>
   assigningId: string
@@ -158,6 +193,10 @@ function TripTable({
             </thead>
             <tbody className="divide-y divide-slate-50">
               {rows.map(r => {
+                const eligibleDrivers = drivers.filter(driver =>
+                  !patrimonialRecords.some(record => driverBlockedForTrip(record, driver.id, r)))
+                const eligibleVehicles = vehicles.filter(vehicle =>
+                  !patrimonialRecords.some(record => record.vehicle.id === vehicle.id && vehicleBlockedForTrip(record, r)))
                 const draft = drafts[r.id] ?? {
                   driverId: r.driver?.id ?? '',
                   vehicleId: r.vehicle?.id ?? '',
@@ -169,8 +208,8 @@ function TripTable({
                 const isAssigning = assigningId === r.id
                 const rowFeedback = feedback[r.id]
                 const assignmentState = operationalAssignmentState(r.driver?.id, r.driverConfirmedAt)
-                const missingDriver = r.driver && !drivers.some(driver => driver.id === r.driver?.id)
-                const missingVehicle = r.vehicle && !vehicles.some(vehicle => vehicle.id === r.vehicle?.id)
+                const missingDriver = r.driver && !eligibleDrivers.some(driver => driver.id === r.driver?.id)
+                const missingVehicle = r.vehicle && !eligibleVehicles.some(vehicle => vehicle.id === r.vehicle?.id)
 
                 return (
                   <tr key={r.id} className="hover:bg-slate-50/60">
@@ -199,7 +238,7 @@ function TripTable({
                             >
                               <option value="">— Seleccionar —</option>
                               {missingDriver && <option value={r.driver!.id}>{r.driver!.name}</option>}
-                              {drivers.map(driver => (
+                              {eligibleDrivers.map(driver => (
                                 <option
                                   key={driver.id}
                                   value={driver.id}
@@ -222,11 +261,12 @@ function TripTable({
                                   {r.vehicle!.plate} — {r.vehicle!.brand} {r.vehicle!.model}
                                 </option>
                               )}
-                              {vehicles.map(vehicle => (
+                              {eligibleVehicles.map(vehicle => (
                                 <option
                                   key={vehicle.id}
                                   value={vehicle.id}
-                                  disabled={vehicle.status !== 'available'}
+                                  disabled={vehicle.status !== 'available' && !patrimonialRecords.some(record =>
+                                    record.vehicle.id === vehicle.id && record.availabilityMode === 'scheduled_window')}
                                 >
                                   {vehicle.plate} — {vehicle.brand} {vehicle.model} ({vehicle.capacity} pax) · {VEHICLE_STATUS_LABELS[vehicle.status]}
                                 </option>
@@ -518,6 +558,7 @@ export default function CentroControl() {
   const [selectedDayError, setSelectedDayError] = useState('')
   const [drivers, setDrivers] = useState<DriverSummary[]>([])
   const [vehicles, setVehicles] = useState<VehicleSummary[]>([])
+  const [patrimonialRecords, setPatrimonialRecords] = useState<PatrimonialRecord[]>([])
   const [assignmentDataError, setAssignmentDataError] = useState('')
   const [assignmentDrafts, setAssignmentDrafts] = useState<Record<string, AssignmentDraft>>({})
   const [assignmentFeedback, setAssignmentFeedback] = useState<Record<string, AssignmentFeedback>>({})
@@ -608,17 +649,20 @@ export default function CentroControl() {
     if (!canManageAssignments) {
       setDrivers([])
       setVehicles([])
+      setPatrimonialRecords([])
       setAssignmentDataError('')
       return
     }
     setAssignmentDataError('')
     try {
-      const [allDrivers, allVehicles] = await Promise.all([
+      const [allDrivers, allVehicles, activePatrimonial] = await Promise.all([
         loadEveryPage(page => api.drivers.list({ page, limit: 100 })),
         loadEveryPage(page => api.vehicles.list({ page, limit: 100 })),
+        loadEveryPage(page => api.patrimonial.list({ active: true, page, limit: 100 })),
       ])
       setDrivers(allDrivers)
       setVehicles(allVehicles)
+      setPatrimonialRecords(activePatrimonial)
     } catch (cause) {
       setAssignmentDataError((cause as Error).message)
     }
@@ -683,7 +727,7 @@ export default function CentroControl() {
   useEffect(() => { void refreshOperationalData() }, [refreshOperationalData])
   useEffect(() => { void loadSelectedDay() }, [loadSelectedDay])
   useRealtimeRefresh(
-    ['dashboard', 'reservations', 'drivers', 'vehicles', 'invoices', 'notifications'],
+    ['dashboard', 'reservations', 'drivers', 'vehicles', 'patrimonial', 'invoices', 'notifications'],
     refreshControlData,
     { connectionState },
   )
@@ -866,6 +910,7 @@ export default function CentroControl() {
                         rows={tripGroups[tripView]}
                         drivers={drivers}
                         vehicles={vehicles}
+                        patrimonialRecords={patrimonialRecords}
                         canManageAssignments={canManageAssignments}
                         drafts={assignmentDrafts}
                         assigningId={assigningId}

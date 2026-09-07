@@ -2,6 +2,7 @@
 // Add components here as they are needed across multiple apps.
 
 export { default as LocationAutocomplete } from './LocationAutocomplete'
+export type { GeocodingSuggestion } from './LocationAutocomplete'
 
 export { default as ItineraryBuilder } from './itinerary/ItineraryBuilder'
 export type { SegmentWithEstimate } from './itinerary/ItineraryBuilder'

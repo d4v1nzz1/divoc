@@ -248,12 +248,14 @@ export async function buildExport(key: ExportReportKey, filters: Filters): Promi
   if (key === 'patrimonial') {
     const rows = await prisma.patrimonialRecord.findMany({
       where: { startedAt: { gte: from, lte: to }, ...(filters.vehicleId ? { vehicleId: filters.vehicleId } : {}), ...(filters.status ? { status: filters.status as never } : {}), ...(filters.category ? { type: filters.category as never } : {}) },
-      select: { type: true, status: true, priority: true, startedAt: true, estimatedEndAt: true, completedAt: true, provider: true, responsible: true, estimatedCost: true, finalCost: true, notes: true, vehicle: { select: { plate: true } } },
+      select: { type: true, status: true, priority: true, availabilityMode: true, startedAt: true, estimatedEndAt: true, completedAt: true, destination: true, provider: true, responsible: true, estimatedCost: true, finalCost: true, notes: true, dropoffDriver: { select: { name: true } }, pickupDriver: { select: { name: true } }, vehicle: { select: { plate: true } } },
       orderBy: { startedAt: 'desc' },
     })
     return dataset(key, filters, { Registros: rows.length, 'Costo final': rows.reduce((s, r) => s + number(r.finalCost), 0) }, [{ name: 'Patrimonial', rows: rows.map(r => ({
       Unidad: r.vehicle.plate, Tipo: r.type, Estatus: r.status, Prioridad: r.priority,
+      Modalidad: r.availabilityMode, Destino: r.destination,
       Inicio: r.startedAt, 'Fin estimado': r.estimatedEndAt, Completado: r.completedAt,
+      'Chofer entrega': r.dropoffDriver?.name ?? null, 'Chofer recogida': r.pickupDriver?.name ?? null,
       Proveedor: r.provider, Responsable: r.responsible, Estimado: number(r.estimatedCost),
       Final: number(r.finalCost), Notas: r.notes,
     })) }])

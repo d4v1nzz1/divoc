@@ -1,11 +1,11 @@
 import { prisma, Prisma } from '@divoc/db'
 import {
-  ACTIVE_PATRIMONIAL_STATUSES,
   isPrepaidPaymentType,
   type OperationalStatus,
   type OperationalStatusChangedEvent,
   type ReservationEventSource,
 } from '@divoc/shared-types'
+import { findCurrentVehicleImmediateHold } from '../lib/resource-availability'
 import {
   administrativeStatusForOperational,
   assertOperationalTransition,
@@ -262,13 +262,7 @@ async function synchronizeResources(
     return
   }
 
-  const patrimonialBlock = await tx.patrimonialRecord.findFirst({
-    where: {
-      vehicleId,
-      status: { in: [...ACTIVE_PATRIMONIAL_STATUSES] as never[] },
-    },
-    select: { id: true },
-  })
+  const patrimonialBlock = await findCurrentVehicleImmediateHold(vehicleId, tx)
   await tx.vehicle.update({
     where: { id: vehicleId },
     data: { status: patrimonialBlock ? 'maintenance' : 'available' },

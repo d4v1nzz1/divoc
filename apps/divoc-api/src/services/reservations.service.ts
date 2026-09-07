@@ -1,7 +1,6 @@
 import crypto from 'crypto'
 import { prisma, Prisma } from '@divoc/db'
 import {
-  ACTIVE_PATRIMONIAL_STATUSES,
   businessDateKey,
   type ReservationEventSource,
   type ReservationStatus,
@@ -10,6 +9,13 @@ import {
 import { emitToOps, emitDashboardUpdate, emitToDriver, emitToPassenger } from '../realtime/socket'
 import { assertValidTransition } from '../lib/reservation-transitions'
 import { findSchedulingConflicts, buildConflictWarnings } from '../lib/conflict-detection'
+import {
+  findDriverPatrimonialConflict,
+  findCurrentVehicleImmediateHold,
+  findVehiclePatrimonialConflict,
+  formatResourceConflictTime,
+  reservationInterval,
+} from '../lib/resource-availability'
 import { transitionOperationalStatus } from './operational-flow.service'
 import { createReservationEvent } from './reservation-events.service'
 import {
@@ -1255,11 +1261,6 @@ export async function assignReservation(
       status: true,
       plate: true,
       capacity: true,
-      patrimonialRecords: {
-        where: { status: { in: [...ACTIVE_PATRIMONIAL_STATUSES] as never[] } },
-        select: { id: true },
-        take: 1,
-      },
     },
   })
   if (!vehicle) throw Object.assign(new Error('Vehicle not found'), { statusCode: 404 })
@@ -1279,9 +1280,28 @@ export async function assignReservation(
   }
   if (
     data.vehicleId !== existing.vehicleId
-    && (vehicle.status !== 'available' || vehicle.patrimonialRecords.length > 0)
+    && vehicle.status !== 'available'
   ) {
     throw Object.assign(new Error('Vehicle is not available for assignment'), { statusCode: 409 })
+  }
+
+  const assignmentInterval = reservationInterval(existing.scheduledAt, existing.scheduledEndAt)
+  const patrimonialVehicleConflict = await findVehiclePatrimonialConflict(
+    data.vehicleId, assignmentInterval,
+  )
+  if (patrimonialVehicleConflict) {
+    throw Object.assign(new Error(
+      `La unidad tiene una intervención patrimonial en ${patrimonialVehicleConflict.destination ?? 'destino pendiente'} desde ${formatResourceConflictTime(patrimonialVehicleConflict.startedAt)}`,
+    ), { statusCode: 409 })
+  }
+  const patrimonialDriverConflict = await findDriverPatrimonialConflict(
+    data.driverId, assignmentInterval,
+  )
+  if (patrimonialDriverConflict) {
+    const movement = patrimonialDriverConflict.movement === 'dropoff' ? 'entrega' : 'recogida'
+    throw Object.assign(new Error(
+      `El chofer tiene una ${movement} patrimonial en ${patrimonialDriverConflict.destination ?? 'destino pendiente'}`,
+    ), { statusCode: 409 })
   }
 
   // Non-blocking: warn (don't crash) on driver/vehicle schedule overlap — client
@@ -1338,26 +1358,16 @@ export async function assignReservation(
     }
 
     if (existing.vehicleId && existing.vehicleId !== data.vehicleId) {
-      const oldPatrimonialBlock = await tx.patrimonialRecord.findFirst({
-        where: {
-          vehicleId: existing.vehicleId,
-          status: { in: [...ACTIVE_PATRIMONIAL_STATUSES] as never[] },
-        },
-        select: { id: true },
-      })
+      const oldPatrimonialBlock = await findCurrentVehicleImmediateHold(existing.vehicleId, tx)
       await tx.vehicle.update({
         where: { id: existing.vehicleId },
         data: { status: oldPatrimonialBlock ? 'maintenance' : 'available' },
       })
     }
     if (existing.vehicleId !== data.vehicleId) {
-      const newVehiclePatrimonialBlock = await tx.patrimonialRecord.findFirst({
-        where: {
-          vehicleId: data.vehicleId,
-          status: { in: [...ACTIVE_PATRIMONIAL_STATUSES] as never[] },
-        },
-        select: { id: true },
-      })
+      const newVehiclePatrimonialBlock = await findVehiclePatrimonialConflict(
+        data.vehicleId, assignmentInterval, undefined, tx,
+      )
       if (newVehiclePatrimonialBlock) {
         throw Object.assign(new Error('Vehicle is not available for assignment'), { statusCode: 409 })
       }
@@ -1715,13 +1725,7 @@ async function transitionStatus(
         })
       }
       if (existing.vehicleId) {
-        const patrimonialBlock = await tx.patrimonialRecord.findFirst({
-          where: {
-            vehicleId: existing.vehicleId,
-            status: { in: [...ACTIVE_PATRIMONIAL_STATUSES] as never[] },
-          },
-          select: { id: true },
-        })
+        const patrimonialBlock = await findCurrentVehicleImmediateHold(existing.vehicleId, tx)
         await tx.vehicle.update({
           where: { id: existing.vehicleId },
           data: { status: patrimonialBlock ? 'maintenance' : 'available' },

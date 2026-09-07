@@ -7,6 +7,9 @@ import type {
 } from '@divoc/shared-types'
 import { ACTIVE_PATRIMONIAL_STATUSES } from '@divoc/shared-types'
 import { businessDateKey, businessDateTimeToInstant } from '@divoc/shared-types'
+import { findCurrentVehiclePatrimonialConflict } from '../lib/resource-availability'
+
+const cleaningPatrimonialTypes = new Set(['deep_cleaning', 'cleaning', 'full_wash'])
 
 async function writeAuditLog(
   action: 'CREATE' | 'UPDATE',
@@ -71,8 +74,27 @@ export async function listVehicles(filters: VehicleFilters) {
     }),
   ])
 
+  const now = new Date()
+  const currentPatrimonial = data.length === 0 ? [] : await prisma.patrimonialRecord.findMany({
+    where: {
+      vehicleId: { in: data.map(vehicle => vehicle.id) },
+      status: { in: [...ACTIVE_PATRIMONIAL_STATUSES] as never[] },
+      startedAt: { lte: now },
+      OR: [
+        { availabilityMode: 'immediate_hold' as never },
+        { availabilityMode: 'scheduled_window' as never, estimatedEndAt: { gt: now } },
+      ],
+    },
+    select: { vehicleId: true, type: true },
+  })
+  const patrimonialTypeByVehicle = new Map(currentPatrimonial.map(record => [record.vehicleId, record.type]))
+
   return {
-    data,
+    data: data.map(vehicle => {
+      const type = patrimonialTypeByVehicle.get(vehicle.id)
+      if (!type || vehicle.status === 'in_service' || vehicle.status === 'inactive') return vehicle
+      return { ...vehicle, status: cleaningPatrimonialTypes.has(type) ? 'cleaning' as const : 'maintenance' as const }
+    }),
     meta: {
       page: filters.page,
       limit: filters.limit,
@@ -92,7 +114,12 @@ export async function getVehicle(id: string) {
     throw Object.assign(new Error('Vehicle not found'), { statusCode: 404 })
   }
 
-  return vehicle
+  const block = await findCurrentVehiclePatrimonialConflict(id)
+  if (!block || vehicle.status === 'in_service' || vehicle.status === 'inactive') return vehicle
+  return {
+    ...vehicle,
+    status: cleaningPatrimonialTypes.has(block.type) ? 'cleaning' as const : 'maintenance' as const,
+  }
 }
 
 export async function getVehicleBalance(id: string, filters: VehicleBalanceFilters) {
@@ -173,7 +200,10 @@ export async function getFleetSummary() {
     }),
     prisma.patrimonialRecord.findMany({
       where: { status: { in: [...ACTIVE_PATRIMONIAL_STATUSES] as never[] } },
-      select: { id: true, estimatedEndAt: true },
+      select: {
+        id: true, vehicleId: true, type: true, availabilityMode: true,
+        startedAt: true, estimatedEndAt: true,
+      },
     }),
     prisma.service.findMany({
       where: {
@@ -186,10 +216,21 @@ export async function getFleetSummary() {
     }),
   ])
 
-  const total = vehicles.length
-  const available = vehicles.filter(vehicle => vehicle.status === 'available').length
-  const inService = vehicles.filter(vehicle => vehicle.status === 'in_service').length
-  const maintenance = vehicles.filter(vehicle => vehicle.status === 'maintenance').length
+  const currentPatrimonialByVehicle = new Map(activeRecords
+    .filter(record => record.startedAt <= now && (
+      record.availabilityMode === 'immediate_hold'
+      || (record.estimatedEndAt !== null && record.estimatedEndAt > now)
+    ))
+    .map(record => [record.vehicleId, record.type]))
+  const effectiveVehicles = vehicles.map(vehicle => {
+    const type = currentPatrimonialByVehicle.get(vehicle.id)
+    if (!type || vehicle.status === 'in_service' || vehicle.status === 'inactive') return vehicle
+    return { ...vehicle, status: cleaningPatrimonialTypes.has(type) ? 'cleaning' as const : 'maintenance' as const }
+  })
+  const total = effectiveVehicles.length
+  const available = effectiveVehicles.filter(vehicle => vehicle.status === 'available').length
+  const inService = effectiveVehicles.filter(vehicle => vehicle.status === 'in_service').length
+  const maintenance = effectiveVehicles.filter(vehicle => vehicle.status === 'maintenance' || vehicle.status === 'cleaning').length
   const inactive = vehicles.filter(vehicle => vehicle.status === 'inactive').length
   const activeVehicles = total - inactive
   const upcomingMaintenance = vehicles.filter(vehicle =>
@@ -301,13 +342,7 @@ export async function updateVehicle(
     // While a patrimonial intervention is active, it owns the vehicle status
     // (maintenance/cleaning) — the only way out is releasing/cancelling the
     // record, not a manual status edit here.
-    const activePatrimonialRecord = await prisma.patrimonialRecord.findFirst({
-      where: {
-        vehicleId: id,
-        status: { in: [...ACTIVE_PATRIMONIAL_STATUSES] as never[] },
-      },
-      select: { id: true },
-    })
+    const activePatrimonialRecord = await findCurrentVehiclePatrimonialConflict(id)
     if (activePatrimonialRecord) {
       throw Object.assign(
         new Error('Vehicle has an active patrimonial record'),

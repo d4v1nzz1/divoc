@@ -1880,37 +1880,115 @@ export const ACTIVE_PATRIMONIAL_STATUSES = [
 export const PATRIMONIAL_PRIORITIES = ['low', 'medium', 'high', 'urgent'] as const
 export type PatrimonialPriority = (typeof PATRIMONIAL_PRIORITIES)[number]
 
+export const PATRIMONIAL_AVAILABILITY_MODES = ['scheduled_window', 'immediate_hold'] as const
+export type PatrimonialAvailabilityMode = (typeof PATRIMONIAL_AVAILABILITY_MODES)[number]
+
+const patrimonialLocationFields = {
+  destination: z.string().trim().min(3).max(500),
+  destinationLat: z.number().min(-90).max(90).nullable().optional(),
+  destinationLng: z.number().min(-180).max(180).nullable().optional(),
+  destinationCountryCode: z.enum(LOCATION_COUNTRY_CODES).nullable().optional(),
+  destinationPlaceId: z.string().min(1).max(255).nullable().optional(),
+  destinationVerificationToken: z.string().min(1).max(4000).nullable().optional(),
+}
+
+function validatePatrimonialWindow(
+  data: {
+    availabilityMode?: PatrimonialAvailabilityMode
+    startedAt?: string
+    estimatedEndAt?: string | null
+    pickupDriverId?: string | null
+  },
+  ctx: z.RefinementCtx,
+): void {
+  if (data.startedAt && data.estimatedEndAt
+    && new Date(data.estimatedEndAt).getTime() <= new Date(data.startedAt).getTime()) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['estimatedEndAt'],
+      message: 'La salida debe ser posterior al ingreso',
+    })
+  }
+  if (data.availabilityMode === 'scheduled_window' && !data.estimatedEndAt) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['estimatedEndAt'],
+      message: 'La salida es requerida para una intervención programada',
+    })
+  }
+  if (data.availabilityMode === 'scheduled_window' && !data.pickupDriverId) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['pickupDriverId'],
+      message: 'Asigne el chofer que recogerá la unidad',
+    })
+  }
+}
+
+function validatePatrimonialChronology(
+  data: { startedAt?: string; estimatedEndAt?: string | null },
+  ctx: z.RefinementCtx,
+): void {
+  if (data.startedAt && data.estimatedEndAt
+    && new Date(data.estimatedEndAt).getTime() <= new Date(data.startedAt).getTime()) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['estimatedEndAt'],
+      message: 'La salida debe ser posterior al ingreso',
+    })
+  }
+}
+
 export const createPatrimonialRecordSchema = z.object({
   vehicleId: z.string().uuid(),
   type: z.enum(PATRIMONIAL_TYPES),
   status: z.enum(ACTIVE_PATRIMONIAL_STATUSES).default('scheduled'),
   priority: z.enum(PATRIMONIAL_PRIORITIES).default('medium'),
+  availabilityMode: z.enum(PATRIMONIAL_AVAILABILITY_MODES),
   startedAt: z.string().datetime(),
   estimatedEndAt: z.string().datetime().optional(),
+  ...patrimonialLocationFields,
+  dropoffDriverId: z.string().uuid(),
+  dropoffDurationMinutes: z.number().int().min(1).max(1440).default(75),
+  pickupDriverId: z.string().uuid().nullable().optional(),
+  pickupDurationMinutes: z.number().int().min(1).max(1440).default(75),
   provider: z.string().max(200).optional(),
   responsible: z.string().max(200).optional(),
   estimatedCost: z.number().min(0).optional(),
   notes: z.string().max(3000).optional(),
-}).strict()
+}).strict().superRefine(validatePatrimonialWindow)
 export type CreatePatrimonialRecordPayload = z.infer<typeof createPatrimonialRecordSchema>
 
 export const updatePatrimonialRecordSchema = z.object({
   type: z.enum(PATRIMONIAL_TYPES).optional(),
   status: z.enum(PATRIMONIAL_STATUSES).optional(),
   priority: z.enum(PATRIMONIAL_PRIORITIES).optional(),
+  availabilityMode: z.enum(PATRIMONIAL_AVAILABILITY_MODES).optional(),
   startedAt: z.string().datetime().optional(),
   estimatedEndAt: z.string().datetime().nullable().optional(),
+  destination: z.string().trim().min(3).max(500).optional(),
+  destinationLat: z.number().min(-90).max(90).nullable().optional(),
+  destinationLng: z.number().min(-180).max(180).nullable().optional(),
+  destinationCountryCode: z.enum(LOCATION_COUNTRY_CODES).nullable().optional(),
+  destinationPlaceId: z.string().min(1).max(255).nullable().optional(),
+  destinationVerificationToken: z.string().min(1).max(4000).nullable().optional(),
+  dropoffDriverId: z.string().uuid().nullable().optional(),
+  dropoffDurationMinutes: z.number().int().min(1).max(1440).optional(),
+  pickupDriverId: z.string().uuid().nullable().optional(),
+  pickupDurationMinutes: z.number().int().min(1).max(1440).optional(),
   provider: z.string().max(200).nullable().optional(),
   responsible: z.string().max(200).nullable().optional(),
   estimatedCost: z.number().min(0).nullable().optional(),
   finalCost: z.number().min(0).nullable().optional(),
   notes: z.string().max(3000).nullable().optional(),
-}).strict()
+}).strict().superRefine(validatePatrimonialChronology)
 export type UpdatePatrimonialRecordPayload = z.infer<typeof updatePatrimonialRecordSchema>
 
 export const releasePatrimonialRecordSchema = z.object({
   finalCost: z.number().min(0).optional(),
   notes: z.string().max(3000).optional(),
+  pickupDriverId: z.string().uuid().optional(),
+  pickupDurationMinutes: z.number().int().min(1).max(1440).optional(),
 }).strict()
 export type ReleasePatrimonialRecordPayload = z.infer<typeof releasePatrimonialRecordSchema>
 

@@ -13,6 +13,7 @@ interface TripRow {
   id: string
   folio: string
   scheduledAt: Date
+  scheduledEndAt: Date | null
   category: string | null
   dispositionHours: number | null
   waitingHours: Prisma.Decimal | null
@@ -103,7 +104,7 @@ export async function getScheduledCollections(from: Date, to: Date) {
 }
 
 const TRIP_SELECT = {
-  id: true, folio: true, scheduledAt: true, category: true,
+  id: true, folio: true, scheduledAt: true, scheduledEndAt: true, category: true,
   dispositionHours: true, waitingHours: true,
   passengerName: true, passengers: true, pickup: true, dropoff: true,
   status: true, operationalStatus: true, driverConfirmedAt: true, paymentType: true,
@@ -192,6 +193,7 @@ export async function getTodaySummary(dateKey: string = businessDateKey()) {
     id: trip.id,
     folio: trip.folio,
     scheduledAt: trip.scheduledAt,
+    scheduledEndAt: trip.scheduledEndAt,
     category: trip.category,
     passengerName: trip.passengerName,
     passengers: trip.passengers,

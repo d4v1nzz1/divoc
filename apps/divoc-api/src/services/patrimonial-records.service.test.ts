@@ -6,14 +6,18 @@ vi.mock('@divoc/db', () => ({
       findUnique: vi.fn(),
       update: vi.fn(),
     },
+    driver: { findUnique: vi.fn() },
+    reservation: { findMany: vi.fn() },
     patrimonialRecord: {
       findFirst: vi.fn(),
+      findMany: vi.fn(),
       findUnique: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
       count: vi.fn(),
     },
     auditLog: { create: vi.fn() },
+    operationalNote: { create: vi.fn() },
     $transaction: vi.fn(),
   },
   Prisma: {
@@ -43,9 +47,21 @@ const record = {
   type: 'mechanical_review',
   status: 'scheduled',
   priority: 'medium',
+  availabilityMode: 'immediate_hold',
   startedAt: new Date('2026-06-18T12:00:00.000Z'),
   estimatedEndAt: null,
   completedAt: null,
+  destination: 'Taller Central',
+  destinationLat: null,
+  destinationLng: null,
+  destinationPlaceId: null,
+  destinationCountryCode: null,
+  dropoffDriverId: '11111111-1111-4111-8111-111111111111',
+  dropoffDurationMinutes: 75,
+  dropoffDriver: { id: '11111111-1111-4111-8111-111111111111', name: 'Chofer Uno', status: 'available' },
+  pickupDriverId: '22222222-2222-4222-8222-222222222222',
+  pickupDurationMinutes: 75,
+  pickupDriver: { id: '22222222-2222-4222-8222-222222222222', name: 'Chofer Dos', status: 'available' },
   provider: null,
   responsible: null,
   estimatedCost: null,
@@ -71,9 +87,14 @@ describe('patrimonial-records.service', () => {
       callback(prisma as never))
     vi.mocked(prisma.vehicle.update).mockResolvedValue({} as never)
     vi.mocked(prisma.auditLog.create).mockResolvedValue({} as never)
+    vi.mocked(prisma.driver.findUnique).mockResolvedValue({
+      id: record.dropoffDriverId, name: 'Chofer', status: 'available', licenseExpiry: null,
+    } as never)
+    vi.mocked(prisma.reservation.findMany).mockResolvedValue([])
+    vi.mocked(prisma.patrimonialRecord.findMany).mockResolvedValue([])
   })
 
-  it('creates an intervention and blocks the existing vehicle', async () => {
+  it('keeps a vehicle available before a scheduled intervention window', async () => {
     vi.mocked(prisma.vehicle.findUnique).mockResolvedValue({
       id: record.vehicle.id,
       status: 'available',
@@ -86,13 +107,17 @@ describe('patrimonial-records.service', () => {
       type: 'mechanical_review',
       status: 'scheduled',
       priority: 'medium',
+      availabilityMode: 'scheduled_window',
       startedAt: '2026-06-18T12:00:00.000Z',
+      estimatedEndAt: '2026-06-18T16:00:00.000Z',
+      destination: 'Taller Central',
+      dropoffDriverId: record.dropoffDriverId,
+      dropoffDurationMinutes: 75,
+      pickupDriverId: record.pickupDriverId,
+      pickupDurationMinutes: 75,
     }, 'user-1', null)
 
-    expect(prisma.vehicle.update).toHaveBeenCalledWith({
-      where: { id: record.vehicle.id },
-      data: { status: 'maintenance' },
-    })
+    expect(prisma.vehicle.update).not.toHaveBeenCalled()
     expect(prisma.auditLog.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
@@ -103,7 +128,7 @@ describe('patrimonial-records.service', () => {
     )
   })
 
-  it('puts the vehicle in cleaning status for a cleaning-type intervention', async () => {
+  it('blocks the vehicle immediately for an unscheduled hold', async () => {
     vi.mocked(prisma.vehicle.findUnique).mockResolvedValue({
       id: record.vehicle.id,
       status: 'available',
@@ -118,7 +143,12 @@ describe('patrimonial-records.service', () => {
       type: 'full_wash',
       status: 'scheduled',
       priority: 'medium',
+      availabilityMode: 'immediate_hold',
       startedAt: '2026-06-18T12:00:00.000Z',
+      destination: 'Lavado Central',
+      dropoffDriverId: record.dropoffDriverId,
+      dropoffDurationMinutes: 75,
+      pickupDurationMinutes: 75,
     }, 'user-1', null)
 
     expect(prisma.vehicle.update).toHaveBeenCalledWith({
@@ -129,7 +159,7 @@ describe('patrimonial-records.service', () => {
 
   it('re-derives maintenance/cleaning on update when the intervention stays active', async () => {
     vi.mocked(prisma.patrimonialRecord.findUnique).mockResolvedValue({
-      id: record.id,
+      ...record,
       vehicleId: record.vehicle.id,
       status: 'in_cleaning',
       type: 'deep_cleaning',
@@ -146,7 +176,7 @@ describe('patrimonial-records.service', () => {
 
   it('releases the vehicle when no active intervention remains', async () => {
     vi.mocked(prisma.patrimonialRecord.findUnique).mockResolvedValue({
-      id: record.id,
+      ...record,
       vehicleId: record.vehicle.id,
       status: 'ready_for_release',
     } as never)
