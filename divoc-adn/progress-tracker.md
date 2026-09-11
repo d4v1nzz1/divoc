@@ -1109,6 +1109,13 @@ Not blocking development, blocking demo/delivery.
 - [x] Mockdata local idempotente para visualización: unidad `DEMO-R01`, chofer,
   10 cargas del mes vigente con cálculos y servicios relacionados, más una alerta
   intencional de bajo rendimiento. El comando se bloquea fuera de hosts locales.
+- [x] Desplegado en Hetzner con la release
+  `release-20260911-1606-fleet-performance`
+  (`155dff468bda97639fc0579f8725e129c6114b0a`): bundle SHA-256
+  `c17419c3ca0b73648661f3290282a5212d6721d7c3bc8806cb8d4c5f275d55e9`,
+  respaldo previo `divoc_20260911_160702.sql.gz` verificado, build 8/8,
+  migración aplicada, health/API/base sanos y dominios vigentes. El seed demo no
+  se ejecutó en producción para no contaminar flotilla, servicios ni indicadores.
 - [ ] Distancia estimada permanece nula: el modelo actual guarda intención de ruta,
   pero no persiste la distancia planeada calculada por Google. No se hizo backfill ni
   se convirtió una respuesta transitoria en fuente autoritativa.
