@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { AlertTriangle, Car, Clock3, MapPin, RefreshCw, Search, UserRound } from 'lucide-react'
+import { AlertTriangle, Car, Check, Clock3, MapPin, RefreshCw, Search, UserRound } from 'lucide-react'
 import { fmt } from '@/lib/format'
 import { OPERATIONAL_STATUS_CLASSES, OPERATIONAL_STATUS_LABELS } from '@/lib/operational'
 import { getLocationFreshness, parseCoordinates, type DriverLocation } from '@/lib/operations'
@@ -65,7 +65,7 @@ export default function OperationsQueue({
       <div className="shrink-0 space-y-3 border-b border-slate-200 p-3">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-bold text-divoc-ink">Cola operativa</h2>
+            <h2 id="operations-queue-title" className="text-sm font-bold text-divoc-ink">Cola operativa</h2>
             <p className="text-xs text-slate-500">{filtered.length} de {reservations.length} servicios</p>
           </div>
           {refreshing && <span role="status" className="text-xs font-semibold text-slate-500">Actualizando…</span>}
@@ -156,6 +156,11 @@ export default function OperationsQueue({
                       <span className="inline-flex items-center gap-1"><Car className="h-3.5 w-3.5" aria-hidden="true" />{reservation.driver?.name ?? 'Sin chofer'}{reservation.vehicle ? ` · ${reservation.vehicle.plate}` : ''}</span>
                       <span className={`font-semibold ${freshness === 'live' ? 'text-emerald-700' : freshness === 'stale' ? 'text-amber-700' : 'text-slate-500'}`}>{gpsLabel}</span>
                       {(!hasPickup || !hasDropoff) && <span className="font-semibold text-amber-700">Ubicación incompleta</span>}
+                      {isSelected && (
+                        <span className="inline-flex items-center gap-1 font-bold text-divoc-navy">
+                          <Check className="h-3.5 w-3.5" aria-hidden="true" />Seleccionado
+                        </span>
+                      )}
                     </div>
                   </button>
                 </li>

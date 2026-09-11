@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
-import { List, Map, RefreshCw, Wifi, WifiOff } from 'lucide-react'
+import { List, Map, PanelRightOpen, RefreshCw, Wifi, WifiOff } from 'lucide-react'
 import TopBar from '@/components/layout/TopBar'
 import OperationsMap from '@/components/map/OperationsMap'
 import TripDetailPanel from '@/components/map/TripDetailPanel'
 import OperationsQueue from '@/components/operations/OperationsQueue'
 import { useOperationsBoard } from '@/hooks/useOperationsBoard'
 
-type CompactView = 'queue' | 'map'
+type OpenPanel = 'queue' | 'detail' | null
 
 function syncLabel(value: string | null): string {
   if (!value) return 'Sin sincronizar'
@@ -17,19 +17,29 @@ function syncLabel(value: string | null): string {
 
 export default function Operaciones() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [compactView, setCompactView] = useState<CompactView>('queue')
+  const [openPanel, setOpenPanel] = useState<OpenPanel>(null)
   const board = useOperationsBoard()
   const selected = board.reservations.find(reservation => reservation.id === selectedId) ?? null
 
   useEffect(() => {
     if (selectedId && !board.reservations.some(reservation => reservation.id === selectedId)) {
       setSelectedId(null)
+      setOpenPanel(panel => panel === 'detail' ? null : panel)
     }
   }, [board.reservations, selectedId])
 
+  useEffect(() => {
+    if (!openPanel) return
+    function closePanel(event: globalThis.KeyboardEvent) {
+      if (event.key === 'Escape') setOpenPanel(null)
+    }
+    window.addEventListener('keydown', closePanel)
+    return () => window.removeEventListener('keydown', closePanel)
+  }, [openPanel])
+
   function selectOperation(id: string) {
     setSelectedId(id)
-    setCompactView('map')
+    setOpenPanel('detail')
   }
 
   return (
@@ -76,27 +86,51 @@ export default function Operaciones() {
         </button>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2 border-b border-slate-200 bg-white p-2 lg:hidden" aria-label="Vista de operaciones">
+      <div className="flex shrink-0 items-center gap-2 border-b border-slate-200 bg-white p-2 lg:hidden" aria-label="Paneles de operaciones">
         <button
           type="button"
-          onClick={() => setCompactView('queue')}
-          aria-pressed={compactView === 'queue'}
-          className={`inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-divoc-navy ${compactView === 'queue' ? 'bg-divoc-navy text-white' : 'bg-slate-100 text-slate-600'}`}
+          onClick={() => setOpenPanel(panel => panel === 'queue' ? null : 'queue')}
+          aria-controls="operations-queue-panel"
+          aria-expanded={openPanel === 'queue'}
+          className={`inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-divoc-navy ${openPanel === 'queue' ? 'bg-divoc-navy text-white' : 'bg-slate-100 text-slate-600'}`}
         >
           <List className="h-4 w-4" aria-hidden="true" />Cola ({board.reservations.length})
         </button>
         <button
           type="button"
-          onClick={() => setCompactView('map')}
-          aria-pressed={compactView === 'map'}
-          className={`inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-divoc-navy ${compactView === 'map' ? 'bg-divoc-navy text-white' : 'bg-slate-100 text-slate-600'}`}
+          onClick={() => setOpenPanel(null)}
+          aria-pressed={openPanel === null}
+          className={`inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-divoc-navy ${openPanel === null ? 'bg-divoc-navy text-white' : 'bg-slate-100 text-slate-600'}`}
         >
           <Map className="h-4 w-4" aria-hidden="true" />Mapa
         </button>
+        {selected && (
+          <button
+            type="button"
+            onClick={() => setOpenPanel('detail')}
+            aria-controls="operations-detail-panel"
+            aria-expanded={openPanel === 'detail'}
+            className={`inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-divoc-navy ${openPanel === 'detail' ? 'bg-divoc-navy text-white' : 'bg-slate-100 text-slate-600'}`}
+          >
+            <PanelRightOpen className="h-4 w-4" aria-hidden="true" />Detalle
+          </button>
+        )}
       </div>
 
-      <main className="relative grid min-h-0 flex-1 lg:grid-cols-[20rem_minmax(0,1fr)] 2xl:grid-cols-[21rem_minmax(0,1fr)_25rem]">
-        <div className={`${compactView === 'queue' ? 'flex' : 'hidden'} min-h-0 border-r border-slate-200 lg:flex`}>
+      <main className="relative grid min-h-0 flex-1 overflow-hidden lg:grid-cols-[20rem_minmax(0,1fr)] 2xl:grid-cols-[21rem_minmax(0,1fr)_minmax(25.625rem,27.5rem)]">
+        {openPanel && (
+          <button
+            type="button"
+            aria-label="Cerrar panel abierto"
+            onClick={() => setOpenPanel(null)}
+            className="absolute inset-0 z-[1250] bg-slate-950/25 lg:hidden"
+          />
+        )}
+
+        <div
+          id="operations-queue-panel"
+          className={`absolute inset-y-0 left-0 z-[1300] flex min-h-0 w-[min(21rem,calc(100%-3rem))] border-r border-slate-200 shadow-2xl transition-[transform,visibility] duration-200 lg:static lg:z-auto lg:w-auto lg:translate-x-0 lg:visible lg:shadow-none ${openPanel === 'queue' ? 'visible translate-x-0' : 'invisible -translate-x-full'}`}
+        >
           <OperationsQueue
             reservations={board.reservations}
             selectedId={selectedId}
@@ -110,24 +144,41 @@ export default function Operaciones() {
           />
         </div>
 
-        <div className={`${compactView === 'map' ? 'block' : 'hidden'} min-h-0 bg-slate-200 lg:block ${selected ? '' : '2xl:col-span-2'}`}>
+        <div className={`min-h-0 min-w-0 bg-slate-200 ${selected && openPanel === 'detail' ? '' : '2xl:col-span-2'}`}>
           <OperationsMap
             reservations={board.reservations}
             selectedId={selectedId}
             onSelect={selectOperation}
             driverLocations={board.driverLocations}
             now={board.now}
+            layoutKey={openPanel === 'detail' ? 'inspector-open' : 'inspector-closed'}
           />
         </div>
 
-        {selected && (
-          <aside className="absolute bottom-2 left-2 right-2 z-[1200] flex max-h-[55dvh] min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl lg:left-[20.5rem] 2xl:static 2xl:z-auto 2xl:max-h-none 2xl:rounded-none 2xl:border-0 2xl:shadow-none">
+        {selected && openPanel !== 'detail' && (
+          <button
+            type="button"
+            onClick={() => setOpenPanel('detail')}
+            aria-controls="operations-detail-panel"
+            className="absolute right-3 top-3 z-[1100] hidden min-h-11 items-center gap-2 rounded-xl border border-divoc-gold bg-white px-3 py-2 text-sm font-bold text-divoc-navy shadow-lg transition hover:bg-amber-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-divoc-navy lg:inline-flex"
+          >
+            <PanelRightOpen className="h-4 w-4" aria-hidden="true" />
+            Ver detalle · {selected.folio}
+          </button>
+        )}
+
+        {selected && openPanel === 'detail' && (
+          <aside
+            id="operations-detail-panel"
+            aria-label={`Inspector de la operación ${selected.folio}`}
+            className="absolute inset-y-0 right-0 z-[1300] flex min-h-0 w-full flex-col overflow-hidden border-l border-slate-200 bg-white shadow-2xl sm:w-[min(27.5rem,calc(100%-3rem))] 2xl:static 2xl:z-auto 2xl:w-auto 2xl:shadow-none"
+          >
             <TripDetailPanel
               key={selected.id}
               reservation={selected}
               refreshToken={board.lastSuccessfulSync}
               onUpdated={() => { void board.refresh() }}
-              onClose={() => setSelectedId(null)}
+              onClose={() => setOpenPanel(null)}
             />
           </aside>
         )}

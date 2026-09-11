@@ -31,6 +31,7 @@ interface Props {
   onSelect: (id: string) => void
   driverLocations: Record<string, DriverLocation>
   now: number
+  layoutKey: string
 }
 
 function asPoint(value: [number, number] | null): RouteCoordinate | null {
@@ -65,6 +66,7 @@ export default function OperationsMap({
   onSelect,
   driverLocations,
   now,
+  layoutKey,
 }: Props) {
   const [config, setConfig] = useState<MapsRuntimeConfig | null>(null)
   const [route, setRoute] = useState<RouteView | null>(null)
@@ -355,7 +357,7 @@ export default function OperationsMap({
           markers={markers}
           waypoints={editing ? draftWaypoints : []}
           editMode={editing && manualMode}
-          viewportKey={`${selectedId ?? 'operations-overview'}:${editing ? 'editor' : 'view'}`}
+          viewportKey={`${selectedId ?? 'operations-overview'}:${editing ? 'editor' : 'view'}:${layoutKey}`}
           className="h-full w-full"
           ariaLabel="Mapa operativo de servicios en Ciudad Juárez y El Paso"
           onError={() => setMapError('Google Maps no pudo inicializarse.')}

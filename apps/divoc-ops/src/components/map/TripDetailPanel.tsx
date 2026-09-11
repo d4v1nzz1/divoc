@@ -165,69 +165,71 @@ function TripDetailsTab({ res, detail, onAuthorized }: {
     { label: 'Destino final',    address: res.dropoff, icon: <Flag   className="w-3.5 h-3.5 text-red-500" />,       dot: 'bg-red-500'    },
   ]
   return (
-    <div className="flex flex-col gap-3">
-
-      {/* Pasajero */}
-      <div className="flex items-start gap-3 border-b border-slate-100 pb-3">
-        <div className="w-8 h-8 rounded-full bg-divoc-navy flex items-center justify-center flex-shrink-0">
-          <User className="w-4 h-4 text-divoc-gold" />
-        </div>
-        <div className="min-w-0">
-          <p className="text-xs uppercase tracking-wide text-slate-500">Pasajero</p>
-          <p className="font-semibold text-divoc-ink text-sm">{res.passengerName}</p>
-          {res.passengerPhone && (
-            <a href={`tel:${res.passengerPhone}`} className="inline-flex min-h-10 items-center text-xs font-semibold text-divoc-navy underline decoration-divoc-gold decoration-2 underline-offset-2 hover:text-divoc-navy-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2">
-              {res.passengerPhone}
-            </a>
-          )}
-          {detail?.passengerEmail && (
-            <p className="break-all text-xs text-slate-500">{detail.passengerEmail}</p>
-          )}
-        </div>
-      </div>
-
-      {/* Stepper */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {points.map((p, i) => (
-          <div key={p.label} className="flex-1 flex gap-2.5">
-            <div className="flex flex-col items-center pt-0.5">
-              <span className={`w-3 h-3 rounded-full shrink-0 ${p.dot}`} />
-              {i === 0 && <span className="w-px flex-1 bg-slate-200 my-1" />}
-            </div>
-            <div className="pb-2">
-              <p className="mb-0.5 flex items-center gap-1 text-xs uppercase tracking-wide text-slate-500">
-                {p.icon}{p.label}
-              </p>
-              <p className="text-sm font-semibold text-divoc-ink leading-snug">{p.address}</p>
-              {i === 0 && (
-                <p className="mt-0.5 text-xs text-slate-500">
-                  {fmt.date(res.scheduledAt)} · {fmt.time(res.scheduledAt)}
+    <div className="flex flex-col gap-5">
+      <section aria-labelledby="trip-route-heading">
+        <h3 id="trip-route-heading" className="mb-3 text-xs font-bold uppercase tracking-wider text-divoc-navy">Ruta</h3>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {points.map((p, i) => (
+            <div key={p.label} className="flex min-w-0 gap-2.5">
+              <div className="flex flex-col items-center pt-0.5">
+                <span className={`h-3 w-3 shrink-0 rounded-full ${p.dot}`} />
+                {i === 0 && <span className="my-1 w-px flex-1 bg-slate-200" />}
+              </div>
+              <div className="min-w-0 pb-2">
+                <p className="mb-0.5 flex items-center gap-1 text-xs uppercase tracking-wide text-slate-500">
+                  {p.icon}{p.label}
                 </p>
-              )}
+                <p title={p.address} className="text-sm font-semibold leading-snug text-divoc-ink">{p.address}</p>
+                {i === 0 && (
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    {fmt.date(res.scheduledAt)} · {fmt.time(res.scheduledAt)}
+                  </p>
+                )}
+              </div>
             </div>
+          ))}
+        </div>
+      </section>
+
+      <section aria-labelledby="trip-service-heading" className="border-t border-slate-200 pt-4">
+        <h3 id="trip-service-heading" className="mb-3 text-xs font-bold uppercase tracking-wider text-divoc-navy">Datos del servicio</h3>
+        <div className="flex items-start gap-3">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-divoc-navy">
+            <User className="h-4 w-4 text-divoc-gold" aria-hidden="true" />
           </div>
-        ))}
-      </div>
+          <div className="min-w-0">
+            <p className="text-xs uppercase tracking-wide text-slate-500">Pasajero</p>
+            <p title={res.passengerName} className="truncate text-sm font-semibold text-divoc-ink">{res.passengerName}</p>
+            {res.passengerPhone && (
+              <a href={`tel:${res.passengerPhone}`} className="inline-flex min-h-10 items-center text-xs font-semibold text-divoc-navy underline decoration-divoc-gold decoration-2 underline-offset-2 hover:text-divoc-navy-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2">
+                {res.passengerPhone}
+              </a>
+            )}
+            {detail?.passengerEmail && (
+              <p className="break-all text-xs text-slate-500">{detail.passengerEmail}</p>
+            )}
+          </div>
+        </div>
 
-      {/* Pasajeros · Equipaje · Canal */}
-      <div className="grid grid-cols-2 gap-4 border-t border-slate-100 pt-2 sm:grid-cols-3">
-        <div>
-          <p className="mb-0.5 text-xs uppercase tracking-wide text-slate-500">Pasajeros</p>
-          <p className="text-sm font-semibold text-divoc-ink">{res.passengers}</p>
-        </div>
-        <div>
-          <p className="mb-0.5 text-xs uppercase tracking-wide text-slate-500">Equipaje</p>
-          <p className="text-sm font-semibold text-divoc-ink">{res.luggage} pzas</p>
-        </div>
-        <div>
-          <p className="mb-0.5 text-xs uppercase tracking-wide text-slate-500">Canal</p>
-          <p className="text-sm font-semibold text-divoc-ink">{CHANNEL_LABELS[res.channel] ?? res.channel}</p>
-        </div>
-      </div>
+        <dl className="mt-3 grid grid-cols-2 gap-4 rounded-xl bg-slate-50 p-3 sm:grid-cols-3">
+          <div>
+            <dt className="mb-0.5 text-xs uppercase tracking-wide text-slate-500">Pasajeros</dt>
+            <dd className="text-sm font-semibold text-divoc-ink">{res.passengers}</dd>
+          </div>
+          <div>
+            <dt className="mb-0.5 text-xs uppercase tracking-wide text-slate-500">Equipaje</dt>
+            <dd className="text-sm font-semibold text-divoc-ink">{res.luggage} pzas</dd>
+          </div>
+          <div>
+            <dt className="mb-0.5 text-xs uppercase tracking-wide text-slate-500">Canal</dt>
+            <dd className="text-sm font-semibold text-divoc-ink">{CHANNEL_LABELS[res.channel] ?? res.channel}</dd>
+          </div>
+        </dl>
+      </section>
 
-      {/* Authorized amount (cobro directo) */}
       {res.paymentType === 'direct' && detail && !detail.service && (
-        <div className="pt-1 border-t border-slate-100">
+        <section aria-labelledby="trip-payment-heading" className="border-t border-slate-200 pt-4">
+          <h3 id="trip-payment-heading" className="mb-3 text-xs font-bold uppercase tracking-wider text-divoc-navy">Cobro directo</h3>
           <AuthorizedAmountEditor
             reservationId={res.id}
             authorizedAmount={detail.authorizedAmount}
@@ -237,25 +239,25 @@ function TripDetailsTab({ res, detail, onAuthorized }: {
             hasService={!!detail.service}
             onAuthorized={onAuthorized}
           />
-        </div>
+        </section>
       )}
 
-      {/* Notes */}
       {(detail?.notes || detail?.internalNotes) && (
-        <div className="space-y-2 pt-1 border-t border-slate-100">
+        <section aria-labelledby="trip-notes-heading" className="space-y-3 border-t border-slate-200 pt-4">
+          <h3 id="trip-notes-heading" className="text-xs font-bold uppercase tracking-wider text-divoc-navy">Notas</h3>
           {detail.notes && (
             <div>
               <p className="mb-0.5 text-xs uppercase tracking-wide text-slate-500">Notas del pasajero</p>
-              <p className="text-xs text-slate-600">{detail.notes}</p>
+              <p className="whitespace-pre-wrap text-xs leading-relaxed text-slate-600">{detail.notes}</p>
             </div>
           )}
           {detail.internalNotes && (
             <div>
               <p className="mb-0.5 text-xs uppercase tracking-wide text-slate-500">Notas internas</p>
-              <p className="text-xs text-slate-600">{detail.internalNotes}</p>
+              <p className="whitespace-pre-wrap text-xs leading-relaxed text-slate-600">{detail.internalNotes}</p>
             </div>
           )}
-        </div>
+        </section>
       )}
     </div>
   )
@@ -739,6 +741,9 @@ function TripDetailPanelContent({ reservation, refreshToken, onUpdated, onClose 
     ? OPERATIONAL_FORWARD_TRANSITIONS[operationalStatus]
     : []
   const idBase = `trip-inspector-${reservation.id}`
+  const assignedVehicleLabel = effectiveReservation.vehicle
+    ? `${effectiveReservation.vehicle.brand} ${effectiveReservation.vehicle.model} · ${effectiveReservation.vehicle.plate}`
+    : 'Sin asignar'
 
   async function advanceOperation(nextOperationalStatus: OperationalStatus) {
     if (transitioning) return
@@ -771,77 +776,46 @@ function TripDetailPanelContent({ reservation, refreshToken, onUpdated, onClose 
 
   return (
     <section aria-labelledby={`${idBase}-title`} className="flex h-full min-h-0 w-full flex-col overflow-hidden border-t border-slate-200 bg-white lg:border-l lg:border-t-0">
-      <header className="shrink-0 border-b border-slate-200 bg-white p-4">
-        <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 id={`${idBase}-title`} className="font-mono text-sm font-bold text-divoc-ink">
-                {effectiveReservation.folio}
-              </h2>
-              {operationalStatus && (
-                <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${OPERATIONAL_STATUS_CLASSES[operationalStatus]}`}>
-                  {OPERATIONAL_STATUS_LABELS[operationalStatus]}
-                </span>
-              )}
-            </div>
-            <p className="mt-1 truncate text-base font-semibold text-divoc-ink">{effectiveReservation.passengerName}</p>
-            <dl className="mt-2 grid grid-cols-1 gap-x-4 gap-y-1 text-xs sm:grid-cols-2">
-              <div className="flex gap-1.5">
-                <dt className="font-medium text-slate-500">Programado:</dt>
-                <dd className="font-semibold text-divoc-ink">{fmt.date(effectiveReservation.scheduledAt)} · {fmt.time(effectiveReservation.scheduledAt)}</dd>
-              </div>
-              <div className="flex gap-1.5">
-                <dt className="font-medium text-slate-500">Chofer:</dt>
-                <dd className="truncate font-semibold text-divoc-ink">{effectiveReservation.driver?.name ?? 'Sin asignar'}</dd>
-              </div>
-              <div className="flex gap-1.5 sm:col-span-2">
-                <dt className="font-medium text-slate-500">Unidad:</dt>
-                <dd className="truncate font-semibold text-divoc-ink">
-                  {effectiveReservation.vehicle
-                    ? `${effectiveReservation.vehicle.brand} ${effectiveReservation.vehicle.model} · ${effectiveReservation.vehicle.plate}`
-                    : 'Sin asignar'}
-                </dd>
-              </div>
-            </dl>
-          </div>
-
-          <div className="flex flex-col gap-2 sm:flex-row xl:max-w-xs xl:flex-wrap xl:justify-end">
-            {onClose && (
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Cerrar detalle de la operación"
-                /* Icon-only control: the border is its only visual boundary, so it needs the
-                   3:1 of SC 1.4.11 — `line-control` is 4.76:1 on white, `slate-300` was 1.48:1. */
-                className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-line-control bg-white text-slate-600 transition hover:bg-slate-50 hover:text-divoc-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
+      <header className="relative shrink-0 border-b border-slate-200 bg-white p-4 pr-16">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 id={`${idBase}-title`} className="font-mono text-sm font-bold text-divoc-ink">
+              {effectiveReservation.folio}
+            </h2>
+            {operationalStatus && (
+              <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${OPERATIONAL_STATUS_CLASSES[operationalStatus]}`}>
+                {OPERATIONAL_STATUS_LABELS[operationalStatus]}
+              </span>
             )}
-            <Link
-              to={`/reservaciones?open=${encodeURIComponent(reservation.id)}`}
-              className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-divoc-navy transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
-            >
-              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-              Abrir expediente
-            </Link>
-            {nextOperationalStatuses.map(nextOperationalStatus => (
-              <button
-                key={nextOperationalStatus}
-                type="button"
-                onClick={() => { void advanceOperation(nextOperationalStatus) }}
-                disabled={transitioning}
-                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-divoc-navy px-3 py-2 text-xs font-semibold text-white transition hover:bg-divoc-navy-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {transitioning
-                  ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                  : <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />}
-                {transitioning ? 'Actualizando…' : `Avanzar a ${OPERATIONAL_STATUS_LABELS[nextOperationalStatus]}`}
-              </button>
-            ))}
           </div>
+          <p title={effectiveReservation.passengerName} className="mt-1 truncate text-base font-semibold text-divoc-ink">{effectiveReservation.passengerName}</p>
+          <dl className="mt-2 grid grid-cols-1 gap-x-4 gap-y-1 text-xs sm:grid-cols-2">
+            <div className="flex gap-1.5">
+              <dt className="font-medium text-slate-500">Programado:</dt>
+              <dd className="font-semibold text-divoc-ink">{fmt.date(effectiveReservation.scheduledAt)} · {fmt.time(effectiveReservation.scheduledAt)}</dd>
+            </div>
+            <div className="flex min-w-0 gap-1.5">
+              <dt className="font-medium text-slate-500">Chofer:</dt>
+              <dd title={effectiveReservation.driver?.name ?? 'Sin asignar'} className="truncate font-semibold text-divoc-ink">{effectiveReservation.driver?.name ?? 'Sin asignar'}</dd>
+            </div>
+            <div className="flex min-w-0 gap-1.5 sm:col-span-2">
+              <dt className="font-medium text-slate-500">Unidad:</dt>
+              <dd title={assignedVehicleLabel} className="truncate font-semibold text-divoc-ink">
+                {assignedVehicleLabel}
+              </dd>
+            </div>
+          </dl>
         </div>
-        {transitionError && <div role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-800">{transitionError}</div>}
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar detalle de la operación"
+            className="absolute right-4 top-4 inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-line-control bg-white text-slate-600 transition hover:bg-slate-50 hover:text-divoc-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
       </header>
 
       <TabBar active={tab} onChange={setTab} idBase={idBase} />
@@ -937,6 +911,37 @@ function TripDetailPanelContent({ reservation, refreshToken, onUpdated, onClose 
           </div>
         </div>
       </div>
+
+      <footer className="shrink-0 border-t border-slate-200 bg-white p-3 sm:p-4">
+        {transitionError && (
+          <div role="alert" className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-800">
+            {transitionError}
+          </div>
+        )}
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          <Link
+            to={`/reservaciones?open=${encodeURIComponent(reservation.id)}`}
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-line-control bg-white px-3 py-2 text-xs font-semibold text-divoc-navy transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
+          >
+            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            Abrir expediente
+          </Link>
+          {nextOperationalStatuses.map(nextOperationalStatus => (
+            <button
+              key={nextOperationalStatus}
+              type="button"
+              onClick={() => { void advanceOperation(nextOperationalStatus) }}
+              disabled={transitioning}
+              className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg bg-divoc-navy px-3 py-2 text-xs font-semibold text-white transition hover:bg-divoc-navy-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {transitioning
+                ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                : <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />}
+              {transitioning ? 'Actualizando…' : `Avanzar a ${OPERATIONAL_STATUS_LABELS[nextOperationalStatus]}`}
+            </button>
+          ))}
+        </div>
+      </footer>
     </section>
   )
 }
