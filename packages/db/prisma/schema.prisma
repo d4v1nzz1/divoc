@@ -427,6 +427,11 @@ enum PassengerChangeRequestStatus {
   not_possible
 }
 
+enum FuelLogStatus {
+  complete
+  needs_review
+}
+
 // ============================================================
 // USERS & AUTH
 // ============================================================
@@ -474,6 +479,8 @@ model User {
   createdQuoteTermsTemplates QuoteTermsTemplate[] @relation("QuoteTermsTemplateCreatedBy")
   createdPassengerCharges    PassengerCharge[]    @relation("PassengerChargeCreatedBy")
   updatedRoutePlans          ReservationRoutePlan[] @relation("RoutePlanUpdatedBy")
+  createdFuelLogs            FuelLog[]              @relation("FuelLogCreatedBy")
+  updatedFuelLogs            FuelLog[]              @relation("FuelLogUpdatedBy")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -722,6 +729,7 @@ model Vehicle {
   lastService      DateTime?     @map("last_service")
   nextService      DateTime?     @map("next_service")
   pettyCashBalance Decimal?      @default(0) @map("petty_cash_balance") @db.Decimal(12, 2)
+  currentOdometerKm Int?         @map("current_odometer_km")
 
   reservations       Reservation[]
   patrimonialRecords PatrimonialRecord[]
@@ -847,20 +855,53 @@ model FuelLog {
   driverId      String?      @map("driver_id") @db.Uuid
   driver        Driver?      @relation(fields: [driverId], references: [id], onDelete: SetNull)
 
-  liters     Decimal  @db.Decimal(8, 2)
-  cost       Decimal  @db.Decimal(10, 2)
-  odometer   Int?
-  filledAt   DateTime @map("filled_at")
-  receiptUrl String?  @map("receipt_url")
-  notes      String?
+  // Existing column names remain intact because reports and accounting already
+  // consume them. In the performance log they represent loaded liters, loaded
+  // amount and current odometer respectively.
+  liters              Decimal       @db.Decimal(8, 2)
+  cost                Decimal       @db.Decimal(10, 2)
+  odometer            Int?
+  filledAt            DateTime      @map("filled_at")
+  receiptUrl          String?       @map("receipt_url")
+  notes               String?
+  fuelLevelEighths    Int?          @map("fuel_level_eighths")
+  requestedAmount     Decimal?      @map("requested_amount") @db.Decimal(12, 2)
+  previousOdometerKm  Int?          @map("previous_odometer_km")
+  distanceKm          Int?          @map("distance_km")
+  pricePerLiter       Decimal?      @map("price_per_liter") @db.Decimal(10, 2)
+  efficiencyKmL       Decimal?      @map("efficiency_km_l") @db.Decimal(10, 2)
+  estimatedKm         Decimal?      @map("estimated_km") @db.Decimal(10, 2)
+  actualOperationalKm Decimal?      @map("actual_operational_km") @db.Decimal(10, 2)
+  varianceKm          Decimal?      @map("variance_km") @db.Decimal(10, 2)
+  status              FuelLogStatus @default(needs_review)
+  justification       String?
+  isInitialEntry      Boolean       @default(false) @map("is_initial_entry")
+  idempotencyKey      String?       @unique @map("idempotency_key") @db.Uuid
+  createdById         String?       @map("created_by_id") @db.Uuid
+  createdBy           User?         @relation("FuelLogCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedById         String?       @map("updated_by_id") @db.Uuid
+  updatedBy           User?         @relation("FuelLogUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  services            FuelLogService[]
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  @@index([vehicleId])
+  @@index([vehicleId, filledAt])
   @@index([driverId])
   @@index([filledAt])
+  @@index([status])
   @@map("fuel_logs")
+}
+
+model FuelLogService {
+  fuelLogId    String      @map("fuel_log_id") @db.Uuid
+  fuelLog      FuelLog     @relation(fields: [fuelLogId], references: [id], onDelete: Cascade)
+  reservationId String     @map("reservation_id") @db.Uuid
+  reservation  Reservation @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+
+  @@id([fuelLogId, reservationId])
+  @@index([reservationId])
+  @@map("fuel_log_services")
 }
 
 // ============================================================
@@ -1041,6 +1082,7 @@ model Reservation {
   service              Service?
   events               ReservationEvent[]
   fuelLogs             FuelLog[]
+  performanceFuelLogs  FuelLogService[]
   operationalNotes     OperationalNote[]
   notifications        Notification[]
   changeRequests       PassengerChangeRequest[]

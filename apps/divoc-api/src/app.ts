@@ -32,6 +32,7 @@ import { dashboardTodayRoutes } from './routes/dashboard-today'
 import { invoiceRoutes } from './routes/invoices'
 import { paymentRequestRoutes } from './routes/payment-requests'
 import { fuelLogRoutes } from './routes/fuel-logs'
+import { fleetPerformanceRoutes } from './routes/fleet-performance'
 import { accountingRoutes } from './routes/accounting'
 import { searchRoutes } from './routes/search'
 import { exportRoutes } from './routes/exports'
@@ -177,6 +178,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(invoiceRoutes)
   await app.register(paymentRequestRoutes)
   await app.register(fuelLogRoutes)
+  await app.register(fleetPerformanceRoutes)
   await app.register(accountingRoutes)
   await app.register(searchRoutes)
   await app.register(exportRoutes)

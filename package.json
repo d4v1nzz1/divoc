@@ -20,6 +20,7 @@
     "db:migrate": "pnpm --filter @divoc/db run migrate",
     "db:migrate:deploy": "pnpm --filter @divoc/db run migrate:deploy",
     "db:seed": "pnpm --filter @divoc/db run seed",
+    "db:seed:fleet-performance": "pnpm --filter @divoc/db run seed:fleet-performance",
     "db:studio": "pnpm --filter @divoc/db run studio",
     "docker:up": "docker-compose up -d",
     "docker:down": "docker-compose down",

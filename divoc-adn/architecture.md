@@ -105,6 +105,7 @@ divoc/
 | `clients` | Corporate accounts: RFC, credit terms, credit limit |
 | `drivers` | Fleet drivers: license, status, modality, commission |
 | `vehicles` | Fleet units: plate, capacity, status, insurance metadata |
+| `fuel_logs` / `fuel_log_services` | Single per-vehicle performance movement: fuel, odometer, derived metrics and related operational services |
 | `patrimonial_records` | Maintenance, cleaning and inspection history linked to fleet units |
 | `reservations` | Core entity: pickup, dropoff, schedule, assignment, administrative status, operational status, channel, passenger token |
 | `reservation_events` | Immutable operational timeline: creation, assignments, route/time edits, status changes, cancellations and financial close |
@@ -199,6 +200,8 @@ Full schema in `packages/db/prisma/schema.prisma`.
 - `POST  /api/vehicles` — create
 - `GET   /api/vehicles/:id` — detail
 - `PATCH /api/vehicles/:id` — update
+- `GET /api/vehicles/:id/performance/context|summary|entries|analytics` — performance log reads
+- `POST /api/vehicles/:id/performance/entries` — atomic, idempotent fuel and odometer movement
 
 ### Patrimonial (`ops`, `admin`)
 - `GET   /api/patrimonial-records` — paginated intervention list and history

@@ -164,6 +164,16 @@ pnpm db:migrate
 pnpm db:seed
 ```
 
+Para llenar solamente la Bitacora de rendimiento con una unidad ficticia,
+10 cargas del mes vigente, servicios relacionados y una alerta de revision:
+
+```powershell
+pnpm db:seed:fleet-performance
+```
+
+Este seed es idempotente, identifica sus registros con `DEMO` y rechaza cualquier
+`DATABASE_URL` cuyo host no sea local.
+
 Resultado esperado:
 
 ```text

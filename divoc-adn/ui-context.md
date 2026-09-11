@@ -144,6 +144,13 @@ Lucide React. Stroke-based. `h-4 w-4` inline, `h-5 w-5` for nav and buttons.
 Recharts on white surfaces. Use `--accent-primary` for primary series,
 `--state-success` for positive, `--state-error` for negative. No default Recharts colors.
 
+### Fleet performance log
+- The selected vehicle owns a compact `Rendimiento y combustible` summary card and a dedicated
+  `/flotilla/:vehicleId/rendimiento` view; returning preserves the selected vehicle.
+- Registration uses the existing modal pattern and presents client-side previews only. Server
+  calculations remain authoritative.
+- Evidence upload stays disabled until movement-scoped private storage and access control exist.
+
 ### UI Language
 Spanish formal Mexican for all visible labels, messages, and confirmations.
 English only for code identifiers, console output, and technical error codes.

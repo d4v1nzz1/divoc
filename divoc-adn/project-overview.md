@@ -85,6 +85,8 @@ client communication channels.
 - Passenger capacity respected in assignment.
 - Patrimonial interventions reference the same vehicle record and automatically block or
   release operational availability.
+- A single performance log unifies fuel loads, odometer readings and their related operational
+  services per vehicle; authoritative calculations and the current odometer are committed atomically.
 
 ### Drivers
 - CRUD with status: `available`, `busy`, `off_duty`, `vacation`, `inactive`.

@@ -1608,6 +1608,7 @@ export const createVehicleSchema = z.object({
   notes: z.string().max(2000).optional(),
   lastService: z.string().datetime().optional(),
   nextService: z.string().datetime().optional(),
+  currentOdometerKm: z.number().int().nonnegative().optional(),
 }).strict()
 export type CreateVehiclePayload = z.infer<typeof createVehicleSchema>
 
@@ -1712,6 +1713,44 @@ export const fuelLogFiltersSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
 }).strict()
 export type FuelLogFilters = z.infer<typeof fuelLogFiltersSchema>
+
+export const FUEL_LOG_STATUSES = ['complete', 'needs_review'] as const
+export type FuelLogStatus = (typeof FUEL_LOG_STATUSES)[number]
+
+export const createFleetPerformanceEntrySchema = z.object({
+  driverId: z.string().uuid(),
+  occurredAt: z.string().datetime(),
+  fuelLevelEighths: z.number().int().min(0).max(8),
+  requestedAmount: z.number().nonnegative().optional(),
+  loadedAmount: z.number().positive(),
+  litersLoaded: z.number().positive(),
+  previousOdometerKm: z.number().int().nonnegative(),
+  currentOdometerKm: z.number().int().nonnegative(),
+  serviceIds: z.array(z.string().uuid()).max(50).default([])
+    .refine(ids => new Set(ids).size === ids.length, 'Los servicios no deben repetirse'),
+  justification: z.string().trim().max(2000).optional(),
+  idempotencyKey: z.string().uuid(),
+}).strict().refine(data => data.currentOdometerKm >= data.previousOdometerKm, {
+  message: 'El odómetro actual no puede ser menor que el anterior',
+  path: ['currentOdometerKm'],
+})
+export type CreateFleetPerformanceEntryPayload = z.infer<typeof createFleetPerformanceEntrySchema>
+
+export const fleetPerformanceFiltersSchema = z.object({
+  from: z.string().datetime(),
+  to: z.string().datetime(),
+  status: z.enum(FUEL_LOG_STATUSES).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+}).strict().refine(data => new Date(data.from) <= new Date(data.to), {
+  message: 'La fecha inicial debe ser anterior a la fecha final',
+  path: ['from'],
+})
+export type FleetPerformanceFilters = z.infer<typeof fleetPerformanceFiltersSchema>
+
+export const fleetPerformanceContextSchema = z.object({
+  occurredAt: z.string().datetime(),
+}).strict()
 
 // ============================================================
 // ACCOUNTING (contabilidad gerencial general — ingresos y egresos que no

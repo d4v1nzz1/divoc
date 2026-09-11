@@ -26,6 +26,7 @@ const ROUTE_DOMAINS: Array<[RegExp, MutationDescriptor]> = [
   [/\/drivers?\b/, { entity: 'driver', topics: ['drivers', 'reservations', 'dashboard'] }],
   [/\/patrimonial-records?\b/, { entity: 'patrimonial-record', topics: ['patrimonial', 'vehicles', 'drivers', 'reservations', 'dashboard'] }],
   [/\/vehicle-expenses?\b/, { entity: 'vehicle-expense', topics: ['vehicle-expenses', 'vehicles', 'accounting', 'dashboard'] }],
+  [/\/performance\b/, { entity: 'fuel-log', topics: ['fuel-logs', 'vehicles', 'accounting', 'dashboard'] }],
   [/\/vehicles?\b/, { entity: 'vehicle', topics: ['vehicles', 'reservations', 'dashboard'] }],
   [/\/rate-groups?\b|\/tariffs?\b/, { entity: 'rate-group', topics: ['rates', 'quotes'] }],
   [/\/invoices?\b/, { entity: 'invoice', topics: ['invoices', 'payments', 'clients', 'accounting', 'dashboard'] }],
@@ -162,7 +163,7 @@ export async function publishSuccessfulMutation(request: FastifyRequest): Promis
 
   const params = record(request.params)
   const body = record(request.body)
-  const routeEntityId = params.id ?? params.reservationId ?? params.tripId
+  const routeEntityId = params.id ?? params.reservationId ?? params.tripId ?? params.vehicleId
   const entityId = String(routeEntityId ?? body.id ?? body.reservationId ?? 'collection')
   const audience: RealtimeAudience = { ops: true }
   await addScopedAudiences(request, descriptor.entity, entityId, audience, body, url)

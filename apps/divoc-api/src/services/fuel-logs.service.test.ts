@@ -65,4 +65,10 @@ describe('fuel-logs.service', () => {
     await expect(deleteFuelLog('missing', 'user-1', null)).rejects.toMatchObject({ statusCode: 404 })
     expect(prisma.fuelLog.delete).not.toHaveBeenCalled()
   })
+
+  it('does not physically delete a confirmed performance movement', async () => {
+    vi.mocked(prisma.fuelLog.findUnique).mockResolvedValue({ id: 'log-1', status: 'complete' } as never)
+    await expect(deleteFuelLog('log-1', 'user-1', null)).rejects.toMatchObject({ statusCode: 409 })
+    expect(prisma.fuelLog.delete).not.toHaveBeenCalled()
+  })
 })

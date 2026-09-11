@@ -292,6 +292,7 @@ export interface VehicleSummary {
   sentriStatus: VehicleSentriStatus
   lastService: string | null
   nextService: string | null
+  currentOdometerKm: number | null
   photos: VehiclePhoto[]
   createdAt: string
 }
@@ -361,6 +362,89 @@ export interface FuelLog {
   receiptUrl: string | null
   notes: string | null
   createdAt: string
+}
+
+export type FleetPerformanceStatus = 'complete' | 'needs_review'
+
+export interface FleetPerformanceService {
+  id: string
+  folio: string
+  scheduledAt: string
+  status: string
+  pickup: string
+  dropoff: string
+  financialServiceId: string | null
+}
+
+export interface FleetPerformanceEntry {
+  id: string
+  vehicleId: string
+  driverId: string | null
+  driver: { id: string; name: string } | null
+  liters: string
+  cost: string
+  odometer: number | null
+  filledAt: string
+  fuelLevelEighths: number | null
+  requestedAmount: string | null
+  previousOdometerKm: number | null
+  distanceKm: number | null
+  pricePerLiter: string | null
+  efficiencyKmL: string | null
+  estimatedKm: string | null
+  actualOperationalKm: string | null
+  varianceKm: string | null
+  status: FleetPerformanceStatus
+  justification: string | null
+  isInitialEntry: boolean
+  createdAt: string
+  createdBy: { id: string; name: string } | null
+  services: FleetPerformanceService[]
+  evidence: []
+}
+
+export interface FleetPerformanceSummary {
+  currentOdometerKm: number | null
+  lastMovement: FleetPerformanceEntry | null
+  period: {
+    movementCount: number
+    requestedAmount: string | null
+    loadedAmount: string
+    litersLoaded: string
+    distanceKm: number
+    averageEfficiencyKmL: string | null
+    varianceKm: string | null
+  }
+}
+
+export interface FleetPerformanceContext {
+  previousOdometerKm: number | null
+  previousReadingAt: string | null
+  isInitialEntry: boolean
+  drivers: Array<{ id: string; name: string; status: string }>
+  services: Array<{
+    id: string
+    folio: string
+    scheduledAt: string
+    status: string
+    pickup: string
+    dropoff: string
+    actualKm: number | null
+  }>
+}
+
+export interface FleetPerformanceAnalytics {
+  entries: Array<{
+    id: string
+    filledAt: string
+    efficiencyKmL: string | null
+    cost: string
+    distanceKm: number | null
+    estimatedKm: string | null
+    actualOperationalKm: string | null
+    status: FleetPerformanceStatus
+  }>
+  fleetAverageEfficiencyKmL: string | null
 }
 
 // Reports

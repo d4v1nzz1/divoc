@@ -108,8 +108,11 @@ export async function createFuelLog(
 }
 
 export async function deleteFuelLog(id: string, userId: string, ip: string | null) {
-  const existing = await prisma.fuelLog.findUnique({ where: { id }, select: { id: true } })
+  const existing = await prisma.fuelLog.findUnique({ where: { id }, select: { id: true, status: true } })
   if (!existing) throw Object.assign(new Error('Fuel log not found'), { statusCode: 404 })
+  if (existing.status === 'complete') {
+    throw Object.assign(new Error('Los movimientos confirmados no pueden eliminarse'), { statusCode: 409 })
+  }
 
   await prisma.fuelLog.delete({ where: { id } })
   await writeAuditLog('DELETE', id, userId, ip)

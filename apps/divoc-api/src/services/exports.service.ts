@@ -47,6 +47,10 @@ function number(value: unknown): number {
   return value === null || value === undefined ? 0 : Number(value)
 }
 
+function nullableNumber(value: unknown): number | null {
+  return value === null || value === undefined ? null : Number(value)
+}
+
 function rowCount(dataset: ExportDataset): number {
   return dataset.sheets.reduce((total, sheet) => total + sheet.rows.length, 0)
 }
@@ -128,7 +132,16 @@ export async function buildExport(key: ExportReportKey, filters: Filters): Promi
       Cargas: report.summary.count, Litros: report.summary.totalLiters, Costo: report.summary.totalCost,
     }, [{ name: 'Cargas', rows: report.logs.map(l => ({
       Fecha: l.filledAt, Unidad: l.vehicle.plate, Vehículo: `${l.vehicle.brand} ${l.vehicle.model}`,
-      Chofer: l.driver?.name ?? null, Litros: number(l.liters), Costo: number(l.cost), Odómetro: l.odometer,
+      Chofer: l.driver?.name ?? null,
+      'Nivel combustible': l.fuelLevelEighths === null ? null : `${l.fuelLevelEighths}/8`,
+      'Monto solicitado': nullableNumber(l.requestedAmount), 'Monto cargado': number(l.cost),
+      'Odómetro anterior': l.previousOdometerKm, 'Odómetro actual': l.odometer,
+      'Kilómetros recorridos': l.distanceKm, 'Litros cargados': number(l.liters),
+      'Precio por litro': nullableNumber(l.pricePerLiter), 'Rendimiento km/L': nullableNumber(l.efficiencyKmL),
+      'Kilómetros estimados': nullableNumber(l.estimatedKm), 'Kilómetros reales': nullableNumber(l.actualOperationalKm),
+      'Variación KM': nullableNumber(l.varianceKm),
+      Servicios: l.services.map(link => link.reservation.folio).join(', ') || null,
+      Estado: l.status, Justificación: l.justification,
     })) }, { name: 'Por unidad', rows: report.byVehicle.map(v => ({ Unidad: v.plate, Cargas: v.count, Litros: v.liters, Costo: v.cost })) }])
   }
 

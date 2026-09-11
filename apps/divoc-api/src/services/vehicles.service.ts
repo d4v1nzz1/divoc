@@ -64,6 +64,7 @@ const vehicleSummarySelect = {
   sentriStatus: true,
   lastService: true,
   nextService: true,
+  currentOdometerKm: true,
   createdAt: true,
   updatedAt: true,
   photos: {
@@ -459,6 +460,7 @@ export async function createVehicle(
         notes: data.notes?.trim(),
         lastService: data.lastService ? new Date(data.lastService) : undefined,
         nextService: data.nextService ? new Date(data.nextService) : undefined,
+        currentOdometerKm: data.currentOdometerKm,
       },
       select: vehicleDetailSelect,
     })
@@ -483,11 +485,23 @@ export async function updateVehicle(
 ) {
   const existing = await prisma.vehicle.findUnique({
     where: { id },
-    select: { id: true },
+    select: { id: true, currentOdometerKm: true },
   })
 
   if (!existing) {
     throw Object.assign(new Error('Vehicle not found'), { statusCode: 404 })
+  }
+
+  if (data.currentOdometerKm !== undefined) {
+    const latestReading = await prisma.fuelLog.findFirst({
+      where: { vehicleId: id, odometer: { not: null } },
+      orderBy: [{ filledAt: 'desc' }, { createdAt: 'desc' }],
+      select: { odometer: true },
+    })
+    const minimumOdometer = Math.max(existing.currentOdometerKm ?? 0, latestReading?.odometer ?? 0)
+    if (data.currentOdometerKm < minimumOdometer) {
+      throw Object.assign(new Error('El odómetro vigente no puede ser menor que la última lectura registrada'), { statusCode: 422 })
+    }
   }
 
   if (data.status !== undefined) {
@@ -529,6 +543,7 @@ export async function updateVehicle(
         ...(data.nextService !== undefined && {
           nextService: data.nextService ? new Date(data.nextService) : null,
         }),
+        ...(data.currentOdometerKm !== undefined && { currentOdometerKm: data.currentOdometerKm }),
       },
       select: vehicleDetailSelect,
     })

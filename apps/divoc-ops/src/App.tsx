@@ -9,6 +9,7 @@ import Solicitudes from '@/pages/Solicitudes'
 import NuevaReservacion from '@/pages/NuevaReservacion'
 import Operaciones from '@/pages/Operaciones'
 import Flotilla from '@/pages/Flotilla'
+import FleetPerformance from '@/pages/FleetPerformance'
 import Choferes from '@/pages/Choferes'
 import Clientes from '@/pages/Clientes'
 import Pasajeros from '@/pages/Pasajeros'
@@ -42,6 +43,7 @@ function AppRoutes() {
         <Route path="/reservaciones/nueva" element={<NuevaReservacion />} />
         <Route path="/operaciones" element={<Operaciones />} />
         <Route path="/flotilla" element={<Flotilla />} />
+        <Route path="/flotilla/:vehicleId/rendimiento" element={<FleetPerformance />} />
         <Route path="/divoc-patrimonial" element={<Patrimonial />} />
         <Route path="/choferes" element={<Choferes />} />
         <Route path="/clientes" element={<Clientes />} />

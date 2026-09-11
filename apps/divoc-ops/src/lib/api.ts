@@ -24,6 +24,10 @@ import type {
   ReservationRequestDetail,
   PassengerBillingAllocationView,
   SegmentBillingView,
+  FleetPerformanceSummary,
+  FleetPerformanceContext,
+  FleetPerformanceEntry,
+  FleetPerformanceAnalytics,
 } from '@/types'
 import type {
   BackupFileDto,
@@ -691,6 +695,22 @@ export const api = {
       }),
     delete: (id: string) =>
       req<void>(`/fuel-logs/${id}`, { method: 'DELETE' }),
+  },
+
+  fleetPerformance: {
+    context: (vehicleId: string, occurredAt: string) =>
+      req<FleetPerformanceContext>(`/vehicles/${vehicleId}/performance/context${qs({ occurredAt })}`),
+    summary: (vehicleId: string, params: Record<string, string | number>) =>
+      req<FleetPerformanceSummary>(`/vehicles/${vehicleId}/performance/summary${qs(params)}`),
+    entries: (vehicleId: string, params: Record<string, string | number>) =>
+      req<Paginated<FleetPerformanceEntry>>(`/vehicles/${vehicleId}/performance/entries${qs(params)}`),
+    analytics: (vehicleId: string, params: Record<string, string | number>) =>
+      req<FleetPerformanceAnalytics>(`/vehicles/${vehicleId}/performance/analytics${qs(params)}`),
+    create: (vehicleId: string, data: unknown) =>
+      req<{ entry: FleetPerformanceEntry }>(`/vehicles/${vehicleId}/performance/entries`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
   },
 
   reports: {

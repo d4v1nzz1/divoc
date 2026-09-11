@@ -1050,3 +1050,67 @@ Not blocking development, blocking demo/delivery.
   retroceder o elegir una fecha desde el calendario y consulta el resumen real
   de esa jornada con el rango horario de Ciudad Juárez. El resto del Centro de
   Control conserva el contexto operativo de hoy.
+
+## Limpieza productiva y respaldo externo — 2026-09-08
+
+- [x] Limpieza controlada de producción completada: solicitudes, reservaciones y
+  datos transaccionales relacionados quedaron en cero; se conservaron clientes,
+  usuarios, conductores, vehículos, tarifas, catálogos y consecutivos de folios.
+- [x] Respaldo previo verificado por checksum y mediante restauración aislada;
+  existe una copia manual fuera del servidor para esta diligencia.
+- [ ] **Pendiente diferido al cierre final: configurar respaldo off-site
+  automatizado con Restic.** Definir un bucket S3 compatible (preferentemente
+  Hetzner Object Storage), cargar `RESTIC_REPOSITORY`, `RESTIC_PASSWORD` y las
+  credenciales/region requeridas exclusivamente como secretos de producción,
+  inicializar el repositorio y comprobar `backup`, `snapshots`, `check` y una
+  restauración aislada. Hasta entonces, el cron genera respaldos locales y la
+  protección externa depende de copias manuales.
+
+## Calendario general DIVOC en Dashboard — 2026-09-11
+
+- [x] El calendario general se convirtió en el primer bloque y superficie
+  principal del Dashboard, antes de KPIs, gráficas y tablas secundarias.
+- [x] Fuente unificada y no paginada por rango para reservaciones, vencimientos
+  de factura, cobros CxC pendientes e intervenciones patrimoniales.
+- [x] Vista mensual responsive con filtros por tipo, contadores, selección de
+  día, agenda detallada y enlaces al módulo de origen de cada evento.
+- [x] Reservaciones e intervenciones de varios días permanecen visibles durante
+  todo su intervalo; el rango usa fechas de negocio de Ciudad Juárez.
+- [x] El calendario financiero del Centro de Control permanece especializado en
+  vencimientos y cobros programados, sin cambios funcionales.
+- [x] Validación local: endpoint autenticado con datos reales, rango inválido
+  rechazado con HTTP 400, revisión visual a 1440 px y 1024 px, typecheck limpio,
+  build de API/Ops y suite API con 508 pruebas aprobadas y 3 omitidas previstas.
+- [x] Desplegado en Hetzner con la release
+  `release-20260911-1438-dashboard-calendar` (`68195af735290bcfeee0d395134ba055509a651e`):
+  respaldo previo verificado, build 8/8, migrador sin pendientes y con salida 0,
+  API/base sanas, dominios vigentes en HTTP 200 y artefacto Ops verificado.
+
+## Bitácora de rendimiento por unidad — 2026-09-11
+
+- [x] `FuelLog` evolucionó de forma aditiva como identidad única para combustible,
+  kilometraje, cálculos, responsable, idempotencia, auditoría y relación N:M con
+  servicios operativos; no se creó una bitácora paralela.
+- [x] Alta transaccional serializable: valida unidad/chofer/servicios, compara el
+  odómetro anterior vigente, recalcula distancia, precio por litro y rendimiento,
+  actualiza el odómetro de la unidad y rechaza concurrencia divergente con HTTP 409.
+- [x] Visor de Flotilla: el formulario inferior fue sustituido por la tarjeta
+  `Rendimiento y combustible`, con estados de carga, vacío, error, datos y revisión.
+- [x] Modal accesible de registro con catálogos reales, vista previa no autoritativa,
+  bloqueo de doble envío y clave de idempotencia por intento.
+- [x] Vista `/flotilla/:vehicleId/rendimiento` con filtros, paginación, 18 columnas,
+  KPIs, gráficas Recharts, comparación contra flotilla y estado honesto de evidencias.
+- [x] Migración `20260911190000_add_fleet_performance_log` aplicada únicamente a la
+  base local; pruebas de integración confirmaron commit atómico, rollback,
+  idempotencia y conflicto entre dos escrituras simultáneas.
+- [x] Validación: 522 pruebas API aprobadas y 6 omitidas previstas; 3 pruebas DB
+  específicas aprobadas; typecheck de 11 proyectos, lint disponible y build completo
+  del monorepo limpios (advertencias de tamaño de bundle ya informativas).
+- [x] Mockdata local idempotente para visualización: unidad `DEMO-R01`, chofer,
+  10 cargas del mes vigente con cálculos y servicios relacionados, más una alerta
+  intencional de bajo rendimiento. El comando se bloquea fuera de hosts locales.
+- [ ] Distancia estimada permanece nula: el modelo actual guarda intención de ruta,
+  pero no persiste la distancia planeada calculada por Google. No se hizo backfill ni
+  se convirtió una respuesta transitoria en fuente autoritativa.
+- [ ] Carga de evidencias permanece deshabilitada: no existe almacenamiento privado
+  por movimiento con permisos; se preparó la interfaz sin crear un subsistema inseguro.

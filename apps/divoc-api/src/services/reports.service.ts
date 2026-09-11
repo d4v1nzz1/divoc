@@ -153,8 +153,13 @@ export async function getRevenueReport(filters: ReportFilters): Promise<RevenueR
 export interface FuelReport {
   logs: {
     id: string; liters: unknown; cost: unknown; odometer: number | null; filledAt: Date
+    fuelLevelEighths: number | null; requestedAmount: unknown; previousOdometerKm: number | null
+    distanceKm: number | null; pricePerLiter: unknown; efficiencyKmL: unknown
+    estimatedKm: unknown; actualOperationalKm: unknown; varianceKm: unknown
+    status: string; justification: string | null
     vehicle: { id: string; plate: string; brand: string; model: string }
     driver: { id: string; name: string } | null
+    services: { reservation: { folio: string } }[]
   }[]
   summary: { totalLiters: number; totalCost: number; count: number }
   byVehicle: { vehicleId: string; plate: string; liters: number; cost: number; count: number }[]
@@ -173,8 +178,20 @@ export async function getFuelReport(filters: ReportFilters): Promise<FuelReport>
       cost: true,
       odometer: true,
       filledAt: true,
+      fuelLevelEighths: true,
+      requestedAmount: true,
+      previousOdometerKm: true,
+      distanceKm: true,
+      pricePerLiter: true,
+      efficiencyKmL: true,
+      estimatedKm: true,
+      actualOperationalKm: true,
+      varianceKm: true,
+      status: true,
+      justification: true,
       vehicle: { select: { id: true, plate: true, brand: true, model: true } },
       driver: { select: { id: true, name: true } },
+      services: { select: { reservation: { select: { folio: true } } } },
     },
     orderBy: { filledAt: 'desc' },
   })

@@ -23,7 +23,6 @@ import {
   ChevronRight,
   Droplets,
   Edit3,
-  Fuel,
   Gauge,
   ImagePlus,
   ListFilter,
@@ -44,6 +43,7 @@ import Modal from '@/components/ui/Modal'
 import StatusBadge, { VEHICLE_STATUS_LABELS } from '@/components/ui/StatusBadge'
 import { api } from '@/lib/api'
 import ExportButtons from '@/components/ui/ExportButtons'
+import PerformanceSummaryCard from '@/components/fleet/PerformanceSummaryCard'
 import { fmt } from '@/lib/format'
 import {
   isPatrimonialOverdue,
@@ -52,7 +52,6 @@ import {
 } from '@/lib/patrimonial'
 import type {
   FleetSummary,
-  FuelLog,
   Paginated,
   PatrimonialRecord,
   VehicleBalance,
@@ -62,11 +61,6 @@ import type {
   VehicleSentriStatus,
   VehicleSummary,
 } from '@/types'
-
-function localDate(value = new Date()): string {
-  const offset = value.getTimezoneOffset() * 60_000
-  return new Date(value.getTime() - offset).toISOString().slice(0, 10)
-}
 
 function toIso(date: string): string {
   return new Date(`${date}T12:00:00`).toISOString()
@@ -153,6 +147,7 @@ type FormData = {
   notes: string
   lastService: string
   nextService: string
+  currentOdometerKm: string
   mxProvider: string
   mxPolicyNumber: string
   mxExpiresAt: string
@@ -179,6 +174,7 @@ const emptyForm: FormData = {
   notes: '',
   lastService: '',
   nextService: '',
+  currentOdometerKm: '',
   mxProvider: '',
   mxPolicyNumber: '',
   mxExpiresAt: '',
@@ -215,6 +211,7 @@ function VehicleModal({
     notes: vehicle.notes ?? '',
     lastService: vehicle.lastService ? vehicle.lastService.slice(0, 10) : '',
     nextService: vehicle.nextService ? vehicle.nextService.slice(0, 10) : '',
+    currentOdometerKm: vehicle.currentOdometerKm === null ? '' : String(vehicle.currentOdometerKm),
     mxProvider: vehicle.insurance?.mx?.provider ?? '',
     mxPolicyNumber: vehicle.insurance?.mx?.policyNumber ?? '',
     mxExpiresAt: vehicle.insurance?.mx?.expiresAt ? vehicle.insurance.mx.expiresAt.slice(0, 10) : '',
@@ -269,6 +266,7 @@ function VehicleModal({
       notes: form.notes.trim() || undefined,
       lastService: form.lastService ? new Date(form.lastService).toISOString() : undefined,
       nextService: form.nextService ? new Date(form.nextService).toISOString() : undefined,
+      currentOdometerKm: form.currentOdometerKm !== '' ? Number(form.currentOdometerKm) : undefined,
     }
     try {
       if (isEdit && vehicle) {
@@ -338,6 +336,9 @@ function VehicleModal({
         </Field>
         <Field label="Próximo MTTO" className={label}>
           <input type="date" className={input} value={form.nextService} onChange={e => set('nextService', e.target.value)} />
+        </Field>
+        <Field label="Odómetro vigente" className={label}>
+          <input type="number" min="0" className={input} value={form.currentOdometerKm} onChange={e => set('currentOdometerKm', e.target.value)} placeholder="Kilómetros" />
         </Field>
         <Field label="Registro SENTRI" className={label}>
           <select className={input} value={form.sentriStatus} onChange={e => set('sentriStatus', e.target.value)}>
@@ -679,6 +680,11 @@ export default function Flotilla() {
   useRealtimeRefresh(['vehicles', 'vehicle-expenses', 'patrimonial', 'fuel-logs'], load, { connectionState })
 
   useEffect(() => {
+    const unitId = searchParams.get('unit')
+    if (unitId && vehicles.some(vehicle => vehicle.id === unitId)) setSelectedId(unitId)
+  }, [searchParams, vehicles])
+
+  useEffect(() => {
     if (!selectedId) {
       setSelectedDetail(null)
       return
@@ -861,6 +867,7 @@ export default function Flotilla() {
                 onEdit={() => selected && openEdit(selected.id)}
                 onOpenPatrimonial={() => selected && openPatrimonial(selected.id)}
                 onManagePhotos={() => selected && openPhotoManager(selected.id, setManagingPhotos)}
+                onOpenPerformance={() => selected && navigate(`/flotilla/${selected.id}/rendimiento`)}
               />
             </section>
           </>
@@ -1143,6 +1150,7 @@ function VehicleProfile({
   onEdit,
   onOpenPatrimonial,
   onManagePhotos,
+  onOpenPerformance,
 }: {
   vehicle: VehicleSummary | VehicleDetail | null
   activeRecord?: PatrimonialRecord
@@ -1150,6 +1158,7 @@ function VehicleProfile({
   onEdit: () => void
   onOpenPatrimonial: () => void
   onManagePhotos: () => void
+  onOpenPerformance: () => void
 }) {
   if (!vehicle) return null
   const vin = 'vin' in vehicle ? vehicle.vin : null
@@ -1239,7 +1248,7 @@ function VehicleProfile({
       </div>
 
       <div className="mt-3">
-        <FuelLogCard vehicleId={vehicle.id} />
+        <PerformanceSummaryCard vehicleId={vehicle.id} onOpenFull={onOpenPerformance} />
       </div>
     </section>
   )
@@ -1357,90 +1366,6 @@ function BalanceMetric({ label, value, tone = 'default' }: { label: string; valu
       <p className="text-[10px] text-content-secondary">{label}</p>
       <p className={`mt-0.5 truncate text-sm font-bold ${toneClass}`}>{value}</p>
     </div>
-  )
-}
-
-function FuelLogCard({ vehicleId }: { vehicleId: string }) {
-  const connectionState = useOpsConnectionState()
-  const [logs, setLogs] = useState<FuelLog[]>([])
-  const [liters, setLiters] = useState('')
-  const [cost, setCost] = useState('')
-  const [odometer, setOdometer] = useState('')
-  const [filledAt, setFilledAt] = useState(localDate())
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-
-  const load = useCallback(() => {
-    api.fuelLogs.list({ vehicleId, limit: 5 }).then(r => setLogs(r.data)).catch(() => {})
-  }, [vehicleId])
-
-  useEffect(() => { load() }, [load])
-  useRealtimeRefresh(['fuel-logs', 'vehicles'], load, { connectionState })
-
-  async function submit() {
-    if (!liters || !cost) {
-      setError('Litros y costo son requeridos.')
-      return
-    }
-    setBusy(true); setError('')
-    try {
-      await api.fuelLogs.create({
-        vehicleId,
-        liters: parseFloat(liters),
-        cost: parseFloat(cost),
-        odometer: odometer ? parseInt(odometer) : undefined,
-        filledAt: toIso(filledAt),
-      })
-      setLiters(''); setCost(''); setOdometer('')
-      load()
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const input = 'h-9 w-full rounded-lg border border-line-control bg-white px-3 text-xs text-divoc-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2'
-
-  return (
-    <div className="rounded-lg border border-slate-200 p-3">
-      <div className="flex items-center gap-2">
-        <Fuel className="h-4 w-4 text-content-accent" />
-        <p className="text-xs font-bold text-divoc-ink">Combustible</p>
-      </div>
-      {error && <p className="mt-1.5 text-xs text-red-500">{error}</p>}
-      <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1.05fr_auto]">
-        <LabeledInput label="Litros"><input aria-label="Litros" type="number" min="0" step="0.1" className={input} placeholder="Litros" value={liters} onChange={e => setLiters(e.target.value)} /></LabeledInput>
-        <LabeledInput label="Costo"><input aria-label="Costo" type="number" min="0" step="0.01" className={input} placeholder="Costo" value={cost} onChange={e => setCost(e.target.value)} /></LabeledInput>
-        <LabeledInput label="Odómetro"><input aria-label="Odómetro" type="number" min="0" className={input} placeholder="Odómetro" value={odometer} onChange={e => setOdometer(e.target.value)} /></LabeledInput>
-        <LabeledInput label="Fecha"><input aria-label="Fecha" type="date" className={input} value={filledAt} onChange={e => setFilledAt(e.target.value)} /></LabeledInput>
-        <button onClick={submit} disabled={busy}
-          className="flex h-9 items-center justify-center gap-1.5 self-end rounded-lg bg-divoc-gold px-5 text-xs font-semibold text-divoc-navy shadow-gold transition hover:bg-divoc-gold-2 disabled:opacity-50">
-          {busy && <Loader2 className="h-3 w-3 animate-spin" />}
-          Registrar carga
-        </button>
-      </div>
-
-      {logs.length > 0 && (
-        <div className="mt-3 space-y-1 border-t border-slate-200 pt-2">
-          {logs.map(l => (
-            <div key={l.id} className="flex items-center justify-between text-xs">
-              <span className="text-slate-500">{fmt.date(l.filledAt)}</span>
-              <span className="text-divoc-ink">{Number(l.liters).toFixed(1)} L · {fmt.currencyDecimal(l.cost)}</span>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
-function LabeledInput({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <label>
-      <span className="mb-1 block text-[10px] font-medium text-slate-500">{label}</span>
-      {children}
-    </label>
   )
 }
 

@@ -45,6 +45,7 @@ export function queryTopicForPath(path: string): RealtimeTopic {
   if (/patrimonial/.test(path)) return 'patrimonial'
   if (/vehicle-expenses?/.test(path)) return 'vehicle-expenses'
   if (/fuel-logs?/.test(path)) return 'fuel-logs'
+  if (/performance/.test(path)) return 'fuel-logs'
   if (/vehicles?|fleet/.test(path)) return 'vehicles'
   if (/rate-groups?|tariffs?/.test(path)) return 'rates'
   if (/invoices?|statement/.test(path)) return 'invoices'
