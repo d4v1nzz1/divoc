@@ -5,6 +5,7 @@ import {
   PieChart, Pie, Cell, Legend,
 } from 'recharts'
 import TopBar from '@/components/layout/TopBar'
+import BusinessCalendar from '@/components/dashboard/BusinessCalendar'
 import KPICard from '@/components/ui/KPICard'
 import StatusBadge from '@/components/ui/StatusBadge'
 import Spinner from '@/components/ui/Spinner'
@@ -14,8 +15,16 @@ import { fmt } from '@/lib/format'
 import type { KPIData } from '@/types'
 import { useOpsConnectionState, useOpsSocket } from '@/contexts/RealtimeContext'
 import { useRealtimeRefresh } from '@divoc/realtime-client'
+import type { DashboardCalendarEvent, DashboardCalendarEventKind } from '@divoc/shared-types'
 
 const PIE_COLORS = ['#C9A961', '#1565C0', '#6366F1', '#10B981']
+
+const EMPTY_CALENDAR_COUNTS: Record<DashboardCalendarEventKind, number> = {
+  reservation: 0,
+  invoice_due: 0,
+  cxc_collection: 0,
+  patrimonial: 0,
+}
 
 function SectionHeader({ title, subtitle }: { title: string; subtitle?: string }) {
   return (
@@ -50,7 +59,13 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true)
   const [error, setError]     = useState('')
   const [live, setLive]       = useState(false)
+  const [calendarEvents, setCalendarEvents] = useState<DashboardCalendarEvent[]>([])
+  const [calendarCounts, setCalendarCounts] = useState(EMPTY_CALENDAR_COUNTS)
+  const [calendarLoading, setCalendarLoading] = useState(false)
+  const [calendarError, setCalendarError] = useState('')
   const refreshing            = useRef(false)
+  const calendarRequestId     = useRef(0)
+  const calendarRange         = useRef<{ from: string; to: string } | null>(null)
 
   const loadKpis = useCallback(() => {
     if (refreshing.current) return
@@ -62,8 +77,33 @@ export default function Dashboard() {
       .finally(() => { setLoading(false); refreshing.current = false })
   }, [])
 
+  const loadCalendar = useCallback((from: string, to: string) => {
+    calendarRange.current = { from, to }
+    const requestId = ++calendarRequestId.current
+    setCalendarLoading(true)
+    setCalendarError('')
+    api.dashboard.calendar(from, to)
+      .then(result => {
+        if (requestId !== calendarRequestId.current) return
+        setCalendarEvents(result.events)
+        setCalendarCounts(result.counts)
+      })
+      .catch((e: Error) => {
+        if (requestId === calendarRequestId.current) setCalendarError(e.message)
+      })
+      .finally(() => {
+        if (requestId === calendarRequestId.current) setCalendarLoading(false)
+      })
+  }, [])
+
+  const refreshCalendar = useCallback(() => {
+    const range = calendarRange.current
+    if (range) loadCalendar(range.from, range.to)
+  }, [loadCalendar])
+
   useEffect(() => { loadKpis() }, [loadKpis])
   useRealtimeRefresh(['dashboard', 'reservations', 'payments', 'invoices'], loadKpis, { connectionState })
+  useRealtimeRefresh(['dashboard', 'reservations', 'payments', 'invoices', 'patrimonial'], refreshCalendar, { connectionState })
 
   useEffect(() => {
     if (!socket) return
@@ -121,6 +161,15 @@ export default function Dashboard() {
       </TopBar>
 
       <div className="bg-white min-h-full p-6 space-y-5">
+
+        <BusinessCalendar
+          events={calendarEvents}
+          counts={calendarCounts}
+          loading={calendarLoading}
+          error={calendarError}
+          onRangeChange={loadCalendar}
+          onRetry={refreshCalendar}
+        />
 
         {/* ── KPI Strip ── */}
         <div className="grid grid-cols-2 xl:grid-cols-4 divide-y xl:divide-y-0 xl:divide-x divide-slate-100 bg-white rounded-xl border border-slate-200 overflow-hidden shadow-lux">

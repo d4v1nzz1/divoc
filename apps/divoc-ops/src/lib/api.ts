@@ -45,6 +45,7 @@ import type {
   StandardTariffPreviewCell,
   QuoteTermsTemplateView,
   PaymentRequestView,
+  DashboardCalendarView,
   FiscalTreatment,
   PaymentMethod,
 } from '@divoc/shared-types'
@@ -210,6 +211,8 @@ export const api = {
 
   dashboard: {
     kpis: () => req<KPIData>('/dashboard/kpis'),
+    calendar: (from: string, to: string) =>
+      req<DashboardCalendarView>(`/dashboard/calendar${qs({ from, to })}`),
   },
 
   search: {

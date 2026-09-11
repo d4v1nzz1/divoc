@@ -2176,6 +2176,58 @@ export const dashboardDayQuerySchema = z.object({
 }).strict()
 export type DashboardDayQuery = z.infer<typeof dashboardDayQuerySchema>
 
+export const dashboardCalendarRangeSchema = z.object({
+  from: businessDateQueryValueSchema,
+  to: businessDateQueryValueSchema,
+}).strict().superRefine((range, ctx) => {
+  const from = new Date(`${range.from}T00:00:00.000Z`)
+  const to = new Date(`${range.to}T00:00:00.000Z`)
+  const days = Math.round((to.getTime() - from.getTime()) / 86_400_000)
+  if (days < 0) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['to'],
+      message: 'La fecha final debe ser igual o posterior a la inicial',
+    })
+  } else if (days > 62) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['to'],
+      message: 'El calendario admite periodos de hasta 63 días',
+    })
+  }
+})
+export type DashboardCalendarRange = z.infer<typeof dashboardCalendarRangeSchema>
+
+export const DASHBOARD_CALENDAR_EVENT_KINDS = [
+  'reservation',
+  'invoice_due',
+  'cxc_collection',
+  'patrimonial',
+] as const
+export type DashboardCalendarEventKind = (typeof DASHBOARD_CALENDAR_EVENT_KINDS)[number]
+
+export interface DashboardCalendarEvent {
+  id: string
+  entityId: string
+  kind: DashboardCalendarEventKind
+  title: string
+  detail: string | null
+  startAt: string
+  endAt: string | null
+  allDay: boolean
+  amount: string | null
+  status: string
+  href: string
+}
+
+export interface DashboardCalendarView {
+  range: DashboardCalendarRange
+  generatedAt: string
+  events: DashboardCalendarEvent[]
+  counts: Record<DashboardCalendarEventKind, number>
+}
+
 export const createInvoiceReminderSchema = z.object({
   channel: z.enum(REMINDER_CHANNELS),
   sentAt: z.string().datetime(),

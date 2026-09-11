@@ -1,6 +1,8 @@
 import type { FastifyInstance } from 'fastify'
+import { dashboardCalendarRangeSchema } from '@divoc/shared-types'
 import { requireRole } from '../middleware/rbac'
 import { getKpis } from '../services/dashboard.service'
+import { getDashboardCalendar } from '../services/dashboard-calendar.service'
 
 export async function dashboardRoutes(app: FastifyInstance): Promise<void> {
   app.get(
@@ -9,6 +11,18 @@ export async function dashboardRoutes(app: FastifyInstance): Promise<void> {
     async (_request, reply) => {
       const kpis = await getKpis()
       return reply.send(kpis)
+    },
+  )
+
+  app.get(
+    '/api/dashboard/calendar',
+    { preHandler: requireRole('admin', 'ops') },
+    async (request, reply) => {
+      const parsed = dashboardCalendarRangeSchema.safeParse(request.query)
+      if (!parsed.success) {
+        return reply.status(400).send({ error: 'Invalid calendar range', details: parsed.error.flatten() })
+      }
+      return reply.send(await getDashboardCalendar(parsed.data))
     },
   )
 }
