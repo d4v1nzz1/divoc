@@ -123,4 +123,45 @@ describe('dashboard-today.service — upcomingCollections', () => {
     }))
     expect(summary.operationalDate).toBe('2026-09-08')
   })
+
+  it('reports invoice treatment progress for each daily operation', async () => {
+    const trip = (id: string, service: unknown) => ({
+      id, folio: `RSV-202609-${id}`, scheduledAt: new Date('2026-09-08T16:00:00.000Z'),
+      scheduledEndAt: null, category: 'local', dispositionHours: null, waitingHours: null,
+      passengerName: 'Cliente', passengers: 1, pickup: 'A', dropoff: 'B',
+      status: service ? 'completed' : 'assigned', operationalStatus: service ? 'completed' : 'assigned',
+      driverConfirmedAt: null, paymentType: 'cxc', notes: null, internalNotes: null,
+      client: null, driver: null, vehicle: null, service, paymentRequests: [],
+    })
+    const charge = (total: number, activeInvoiceId: string | null) => ({
+      total: new Prisma.Decimal(total), activeInvoiceId,
+    })
+    const service = (charges: ReturnType<typeof charge>[]) => ({
+      total: charges.reduce((sum, item) => sum.add(item.total), new Prisma.Decimal(0)),
+      paidAt: null,
+      passengerAllocations: [{ charges }],
+    })
+    vi.mocked(prisma.reservation.findMany).mockResolvedValue([
+      trip('000001', null),
+      trip('000002', service([charge(0, null)])),
+      trip('000003', service([charge(100, null)])),
+      trip('000004', service([charge(50, 'invoice-1'), charge(50, null)])),
+      trip('000005', service([charge(100, 'invoice-2')])),
+    ] as never)
+    vi.mocked(prisma.service.findMany).mockResolvedValue([])
+
+    const summary = await getTodaySummary('2026-09-08')
+    const treatmentByFolio = Object.fromEntries(
+      [...summary.morningTrips, ...summary.afternoonTrips, ...summary.afterHoursTrips]
+        .map(row => [row.folio, row.invoiceTreatment]),
+    )
+
+    expect(treatmentByFolio).toEqual({
+      'RSV-202609-000001': 'unavailable',
+      'RSV-202609-000002': 'no_charge',
+      'RSV-202609-000003': 'pending',
+      'RSV-202609-000004': 'partial',
+      'RSV-202609-000005': 'invoiced',
+    })
+  })
 })

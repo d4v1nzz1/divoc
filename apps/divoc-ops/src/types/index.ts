@@ -614,6 +614,7 @@ export interface TodayTripRow {
   driver: { id: string; name: string } | null
   vehicle: { id: string; plate: string; brand: string; model: string } | null
   fare: string | null
+  invoiceTreatment: 'unavailable' | 'no_charge' | 'pending' | 'partial' | 'invoiced'
   payment: 'CXC' | 'PAGO DIRECTO' | 'COBRAR' | 'CORTESÍA' | 'ANTICIPO CUBIERTO' | 'ANTICIPO PENDIENTE'
   comments: string | null
 }

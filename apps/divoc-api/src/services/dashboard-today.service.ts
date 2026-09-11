@@ -30,8 +30,32 @@ interface TripRow {
   client: { id: string; rateGroupId: string | null; name: string; commercialName: string | null } | null
   driver: { id: string; name: string } | null
   vehicle: { id: string; plate: string; brand: string; model: string; capacity: number } | null
-  service: { total: Prisma.Decimal; paidAt: Date | null } | null
+  service: {
+    total: Prisma.Decimal
+    paidAt: Date | null
+    passengerAllocations: Array<{
+      charges: Array<{ total: Prisma.Decimal; activeInvoiceId: string | null }>
+    }>
+  } | null
   paymentRequests: Array<{ status: string }>
+}
+
+type InvoiceTreatment = 'unavailable' | 'no_charge' | 'pending' | 'partial' | 'invoiced'
+
+function invoiceTreatment(row: TripRow): InvoiceTreatment {
+  if (!row.service) return 'unavailable'
+
+  const charges = row.service.passengerAllocations.flatMap(allocation => allocation.charges)
+  const total = charges.reduce((sum, charge) => sum.add(charge.total), new Prisma.Decimal(0))
+  if (Math.abs(Number(total)) < 0.005) return 'no_charge'
+
+  const pending = charges
+    .filter(charge => charge.activeInvoiceId == null)
+    .reduce((sum, charge) => sum.add(charge.total), new Prisma.Decimal(0))
+  if (Math.abs(Number(pending)) < 0.005) return 'invoiced'
+
+  const covered = total.sub(pending)
+  return Math.abs(Number(covered)) >= 0.005 ? 'partial' : 'pending'
 }
 
 function computeFare(row: TripRow, tariffIndex: Map<string, Prisma.Decimal>): Prisma.Decimal | null {
@@ -112,7 +136,15 @@ const TRIP_SELECT = {
   client: { select: { id: true, rateGroupId: true, name: true, commercialName: true } },
   driver: { select: { id: true, name: true } },
   vehicle: { select: { id: true, plate: true, brand: true, model: true, capacity: true } },
-  service: { select: { total: true, paidAt: true } },
+  service: {
+    select: {
+      total: true,
+      paidAt: true,
+      passengerAllocations: {
+        select: { charges: { select: { total: true, activeInvoiceId: true } } },
+      },
+    },
+  },
   paymentRequests: {
     where: { status: { in: ['pending', 'partially_paid', 'paid'] as Array<'pending' | 'partially_paid' | 'paid'> } },
     orderBy: { version: 'desc' },
@@ -207,6 +239,7 @@ export async function getTodaySummary(dateKey: string = businessDateKey()) {
     vehicle: trip.vehicle ? { id: trip.vehicle.id, plate: trip.vehicle.plate, brand: trip.vehicle.brand, model: trip.vehicle.model } : null,
     fare,
     payment: paymentLabel(trip),
+    invoiceTreatment: invoiceTreatment(trip),
     comments: trip.notes ?? trip.internalNotes ?? null,
   })
 

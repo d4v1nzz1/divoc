@@ -5,6 +5,7 @@ import {
   ListTodo, Loader2, Plus, ReceiptText, RefreshCw, Users, WalletCards, X,
 } from 'lucide-react'
 import { DueDateCalendar, type DueDateEvent, type IsoDate } from '@divoc/ui'
+import { Link } from 'react-router-dom'
 import TopBar from '@/components/layout/TopBar'
 import Spinner from '@/components/ui/Spinner'
 import StatusBadge, { DRIVER_STATUS_LABELS, VEHICLE_STATUS_LABELS } from '@/components/ui/StatusBadge'
@@ -34,6 +35,29 @@ const PAYMENT_CLASSES: Record<string, string> = {
   'PAGO DIRECTO': 'bg-emerald-50 text-emerald-700',
   'COBRAR': 'bg-amber-50 text-amber-700',
   'CORTESÍA': 'bg-purple-50 text-purple-700',
+}
+const INVOICE_TREATMENT: Record<TodayTripRow['invoiceTreatment'], { label: string; className: string }> = {
+  unavailable: { label: 'No disponible', className: 'bg-slate-100 text-slate-600' },
+  no_charge: { label: 'Sin cargo', className: 'bg-slate-100 text-slate-600' },
+  pending: { label: 'Pendiente', className: 'bg-amber-100 text-amber-800' },
+  partial: { label: 'Parcial', className: 'bg-blue-100 text-blue-800' },
+  invoiced: { label: 'Facturado', className: 'bg-emerald-100 text-emerald-800' },
+}
+
+function CompactFolio({ folio, reservationId }: { folio: string; reservationId: string }) {
+  const parts = folio.split('-')
+  return (
+    <Link
+      to={`/reservaciones?open=${encodeURIComponent(reservationId)}`}
+      className="inline-flex min-w-[4.25rem] flex-col rounded font-mono text-[11px] font-semibold leading-[1.15] text-content-accent underline decoration-divoc-gold/60 underline-offset-2 transition hover:text-divoc-navy hover:decoration-divoc-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
+      title={folio}
+      aria-label={`Abrir tramo ${folio}`}
+    >
+      {parts.map((part, index) => (
+        <span key={`${part}-${index}`} aria-hidden="true">{part}{index < parts.length - 1 ? '-' : ''}</span>
+      ))}
+    </Link>
+  )
 }
 
 type KpiTone = 'neutral' | 'positive' | 'warning' | 'danger'
@@ -228,7 +252,7 @@ function TripTable({
           <table className="w-full text-xs">
             <thead>
               <tr className="bg-slate-50 text-content-secondary uppercase tracking-wide">
-                {['Hora', 'Tipo', 'Cliente', 'Ruta', 'Chofer', 'Unidad', 'Asignación', 'Pax', 'Estatus', 'Tarifa', 'Pago', 'Comentarios'].map(h => (
+                {['Folio', 'Hora', 'Tipo', 'Cliente', 'Ruta', 'Chofer', 'Unidad', 'Asignación', 'Pax', 'Estatus', 'Tarifa', 'Pago', 'Factura', 'Comentarios'].map(h => (
                   <th key={h} className="px-2.5 py-2 text-left font-semibold whitespace-nowrap">{h}</th>
                 ))}
               </tr>
@@ -255,6 +279,9 @@ function TripTable({
 
                 return (
                   <tr key={r.id} className="hover:bg-slate-50/60">
+                    <td className="w-[4.75rem] px-2.5 py-2 align-top">
+                      <CompactFolio folio={r.folio} reservationId={r.id} />
+                    </td>
                     <td className="px-2.5 py-2 font-mono text-divoc-ink whitespace-nowrap">{fmt.time(r.scheduledAt)}</td>
                     <td className="px-2.5 py-2 whitespace-nowrap">{r.category ? CATEGORY_LABELS[r.category] ?? r.category : '—'}</td>
                     <td className="px-2.5 py-2 max-w-[9rem] truncate">{r.client?.name ?? '—'}</td>
@@ -354,6 +381,11 @@ function TripTable({
                     <td className="px-2.5 py-2">
                       <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ${PAYMENT_CLASSES[r.payment] ?? 'bg-slate-100 text-slate-600'}`}>
                         {r.payment}
+                      </span>
+                    </td>
+                    <td className="px-2.5 py-2">
+                      <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ${INVOICE_TREATMENT[r.invoiceTreatment].className}`}>
+                        {INVOICE_TREATMENT[r.invoiceTreatment].label}
                       </span>
                     </td>
                     <td className="px-2.5 py-2 max-w-[10rem] truncate text-content-secondary">{r.comments ?? '—'}</td>
