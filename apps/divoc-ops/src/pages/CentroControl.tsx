@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback, type ReactNode } from 'react'
 import {
   Activity, AlertTriangle, Bell, CalendarClock, CalendarDays, CarFront, CheckCircle2,
-  ChartNoAxesColumnIncreasing, ChevronRight, CircleDollarSign, Clock, FileText, Info,
+  ChartNoAxesColumnIncreasing, ChevronDown, ChevronRight, CircleDollarSign, Clock, FileText, Info,
   ListTodo, Loader2, Plus, ReceiptText, RefreshCw, Users, WalletCards, X,
 } from 'lucide-react'
 import { DueDateCalendar, type DueDateEvent, type IsoDate } from '@divoc/ui'
@@ -407,6 +407,7 @@ function AlertsPanel({ summary, onChanged }: { summary: TodaySummary; onChanged:
     .slice(0, 5)
   const urgentCount = activeNotifications.filter(notification => notification.severity === 'urgent').length
     + operationalAlerts.filter(alert => alert.severity === 'urgent').length
+  const [expanded, setExpanded] = useState(false)
   const [adding, setAdding] = useState(false)
   const [message, setMessage] = useState('')
   const [severity, setSeverity] = useState<'info' | 'warning' | 'urgent'>('warning')
@@ -441,16 +442,32 @@ function AlertsPanel({ summary, onChanged }: { summary: TodaySummary; onChanged:
               </span>
             </span>
         </div>
-        <button
-          type="button"
-          onClick={() => setAdding(a => !a)}
-          aria-label={adding ? 'Cerrar nueva alerta' : 'Agregar alerta operativa'}
-          className="flex h-8 w-8 items-center justify-center rounded-lg text-content-secondary hover:bg-slate-100 hover:text-content-accent"
-        >
-          {adding ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => {
+              setAdding(current => !current)
+              setExpanded(true)
+            }}
+            aria-label={adding ? 'Cerrar nueva alerta' : 'Agregar alerta operativa'}
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-content-secondary transition hover:bg-slate-100 hover:text-content-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
+          >
+            {adding ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+          </button>
+          <button
+            type="button"
+            aria-controls="operational-alerts-details"
+            aria-expanded={expanded}
+            aria-label={expanded ? 'Contraer bandeja operativa' : 'Desplegar bandeja operativa'}
+            title={expanded ? 'Contraer' : 'Desplegar'}
+            onClick={() => setExpanded(current => !current)}
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-content-secondary transition hover:bg-slate-100 hover:text-content-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
+          >
+            <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`} aria-hidden="true" />
+          </button>
+        </div>
       </div>
-      <div className="grid grid-cols-3 gap-2 border-b border-slate-100 p-3">
+      <div className={`grid grid-cols-3 gap-2 p-3 ${expanded ? 'border-b border-slate-100' : ''}`}>
         <div className="flex items-center justify-center gap-2 rounded-lg bg-red-50 px-2 py-2">
           <AlertTriangle className="h-4 w-4 text-red-600" />
           <span><p className="text-base font-bold leading-none text-red-700">{urgentCount}</p><p className="mt-1 text-[9px] font-semibold uppercase text-red-600">Críticas</p></span>
@@ -464,7 +481,7 @@ function AlertsPanel({ summary, onChanged }: { summary: TodaySummary; onChanged:
           <span><p className="text-base font-bold leading-none text-blue-800">{reservationRequestOpenCount}</p><p className="mt-1 text-[9px] font-semibold uppercase text-blue-700">Solicitudes</p></span>
         </div>
       </div>
-      <div className="max-h-64 space-y-2 overflow-y-auto p-3">
+      {expanded && <div id="operational-alerts-details" className="max-h-64 space-y-2 overflow-y-auto p-3">
         {reservationRequestOpenCount > 0 && (
           <a href="/solicitudes" className="block rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100">
             {reservationRequestOpenCount} solicitud{reservationRequestOpenCount === 1 ? '' : 'es'} SOL pendiente{reservationRequestOpenCount === 1 ? '' : 's'} de revisión · abrir Solicitudes
@@ -529,7 +546,7 @@ function AlertsPanel({ summary, onChanged }: { summary: TodaySummary; onChanged:
             Ver bandeja completa ({openCount})
           </button>
         )}
-      </div>
+      </div>}
     </section>
   )
 }
@@ -546,6 +563,7 @@ function DueDateWatch({ events, today }: { events: DueDateEvent[]; today: string
   const nextSevenDays = ordered.filter(event => !event.overdue && event.date >= today && event.date <= addIsoDays(today, 7))
   const upcoming = ordered.filter(event => !event.overdue && event.date >= today).slice(0, 4)
   const priorityEvents = [...overdue, ...upcoming.filter(event => !overdue.some(item => item.id === event.id))].slice(0, 4)
+  const [expanded, setExpanded] = useState(false)
 
   return (
     <section className="rounded-xl border border-slate-200 bg-white shadow-sm" aria-labelledby="due-date-watch-title">
@@ -555,7 +573,20 @@ function DueDateWatch({ events, today }: { events: DueDateEvent[]; today: string
             <p id="due-date-watch-title" className="text-[15px] font-bold leading-tight text-divoc-navy">Vencimientos</p>
             <p className="mt-0.5 text-[11px] text-content-secondary">Facturas y cobros por atender</p>
           </div>
-          <CalendarClock className="h-4 w-4 text-divoc-gold" aria-hidden="true" />
+          <div className="flex items-center gap-1">
+            <CalendarClock className="h-4 w-4 text-divoc-gold" aria-hidden="true" />
+            <button
+              type="button"
+              aria-controls="due-date-watch-details"
+              aria-expanded={expanded}
+              aria-label={expanded ? 'Contraer vencimientos' : 'Desplegar vencimientos'}
+              title={expanded ? 'Contraer' : 'Desplegar'}
+              onClick={() => setExpanded(current => !current)}
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-content-secondary transition hover:bg-slate-100 hover:text-content-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
+            >
+              <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`} aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </div>
       <div className="p-3">
@@ -569,7 +600,7 @@ function DueDateWatch({ events, today }: { events: DueDateEvent[]; today: string
             <span><p className="text-lg font-bold leading-none text-amber-800">{nextSevenDays.length}</p><p className="mt-1 text-[10px] font-semibold uppercase text-amber-700">Próx. 7 días</p></span>
           </div>
         </div>
-        {priorityEvents.length === 0 ? (
+        {expanded && <div id="due-date-watch-details">{priorityEvents.length === 0 ? (
           <p className="py-4 text-center text-xs text-content-secondary">Sin vencimientos en el periodo visible.</p>
         ) : (
           <ul className="mt-3 divide-y divide-slate-100">
@@ -588,6 +619,7 @@ function DueDateWatch({ events, today }: { events: DueDateEvent[]; today: string
         <a href="#vencimientos" className="mt-2 block rounded-lg border border-slate-200 px-3 py-2 text-center text-xs font-semibold text-divoc-navy transition hover:border-divoc-gold hover:bg-divoc-gold/5">
           Ver calendario completo
         </a>
+        </div>}
       </div>
     </section>
   )
@@ -887,8 +919,12 @@ export default function CentroControl() {
             <KpiTile label="Incidencias" value={kpis.incidents} sublabel="Requieren seguimiento" icon={AlertTriangle} tone={kpis.incidents > 0 ? 'warning' : 'positive'} />
           </section>
 
-          <div className="grid grid-cols-1 items-start gap-3.5 xl:grid-cols-[minmax(0,1fr)_350px]">
-            <main className="order-2 min-w-0 space-y-3.5 xl:order-1 xl:col-start-1 xl:row-start-1">
+          <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2" aria-label="Monitoreo y pendientes operativos">
+            <DueDateWatch events={watchEvents} today={summary.operationalDate} />
+            <AlertsPanel summary={summary} onChanged={load} />
+          </div>
+
+          <main className="min-w-0 space-y-3.5">
               <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" aria-labelledby="today-operation-title">
                 <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5">
                   <SectionHeading id="today-operation-title" title="Operación del día" description="Consulte cualquier jornada y atienda primero los servicios sin asignación." icon={CalendarDays} />
@@ -1067,13 +1103,7 @@ export default function CentroControl() {
                   </CompactListCard>
                 </div>
               </section>
-            </main>
-
-            <aside className="order-1 grid grid-cols-1 gap-3.5 self-start md:grid-cols-2 xl:order-2 xl:col-start-2 xl:row-start-1 xl:sticky xl:top-3 xl:block xl:max-h-[calc(100vh-1.5rem)] xl:space-y-3.5 xl:overflow-y-auto xl:pr-1">
-              <DueDateWatch events={watchEvents} today={summary.operationalDate} />
-              <AlertsPanel summary={summary} onChanged={load} />
-            </aside>
-          </div>
+          </main>
         </div>
       </div>
 
