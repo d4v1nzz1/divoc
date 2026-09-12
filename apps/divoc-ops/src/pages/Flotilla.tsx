@@ -1090,9 +1090,20 @@ function VehicleInventory({
   const canNavigate = vehicles.length > 1
 
   useEffect(() => {
-    listRef.current
-      ?.querySelector<HTMLElement>('[data-selected="true"]')
-      ?.scrollIntoView({ block: 'nearest' })
+    const list = listRef.current
+    const selectedRow = list?.querySelector<HTMLElement>('[data-selected="true"]')
+    if (!list || !selectedRow) return
+
+    const listRect = list.getBoundingClientRect()
+    const rowRect = selectedRow.getBoundingClientRect()
+    const visibleTop = Math.max(listRect.top, 8)
+    const visibleBottom = Math.min(listRect.bottom, window.innerHeight - 8)
+
+    if (rowRect.top < visibleTop) {
+      list.scrollTop -= visibleTop - rowRect.top
+    } else if (rowRect.bottom > visibleBottom) {
+      list.scrollTop += rowRect.bottom - visibleBottom
+    }
   }, [selectedId])
 
   function navigateUnits(direction: -1 | 1) {
