@@ -3,6 +3,7 @@ import {
   useState,
   useCallback,
   useMemo,
+  useRef,
   type ChangeEvent,
   type DragEvent,
   type ReactElement,
@@ -853,7 +854,6 @@ export default function Flotilla() {
             <section className="grid items-start gap-3 xl:grid-cols-[280px_minmax(0,1fr)]">
               <VehicleInventory
                 vehicles={visibleVehicles}
-                total={vehicles.length}
                 query={query}
                 onQueryChange={setQuery}
                 selectedId={selected?.id ?? null}
@@ -1072,7 +1072,6 @@ function Legend({ color, value, label }: { color: string; value: number; label: 
 
 function VehicleInventory({
   vehicles,
-  total,
   query,
   onQueryChange,
   selectedId,
@@ -1080,13 +1079,30 @@ function VehicleInventory({
   onSelect,
 }: {
   vehicles: VehicleSummary[]
-  total: number
   query: string
   onQueryChange: (value: string) => void
   selectedId: string | null
   activeByVehicle: Map<string, PatrimonialRecord>
   onSelect: (id: string) => void
 }) {
+  const listRef = useRef<HTMLDivElement>(null)
+  const selectedIndex = vehicles.findIndex(vehicle => vehicle.id === selectedId)
+  const canNavigate = vehicles.length > 1
+
+  useEffect(() => {
+    listRef.current
+      ?.querySelector<HTMLElement>('[data-selected="true"]')
+      ?.scrollIntoView({ block: 'nearest' })
+  }, [selectedId])
+
+  function navigateUnits(direction: -1 | 1) {
+    if (!vehicles.length) return
+    const origin = selectedIndex >= 0 ? selectedIndex : direction === 1 ? -1 : 0
+    const nextIndex = (origin + direction + vehicles.length) % vehicles.length
+    const nextVehicle = vehicles[nextIndex]
+    if (nextVehicle) onSelect(nextVehicle.id)
+  }
+
   return (
     <aside className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm xl:sticky xl:top-3">
       <div className="flex items-center justify-between gap-3">
@@ -1094,7 +1110,31 @@ function VehicleInventory({
           <ListFilter className="h-[18px] w-[18px] text-content-accent" />
           <h2 className="text-sm font-bold text-divoc-ink">Inventario operativo</h2>
         </div>
-        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">{total}</span>
+        <nav aria-label="Navegar entre unidades" className="inline-flex h-7 shrink-0 items-center overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+          <button
+            type="button"
+            onClick={() => navigateUnits(-1)}
+            disabled={!canNavigate}
+            aria-label="Unidad anterior"
+            title="Unidad anterior"
+            className="flex h-full w-7 items-center justify-center text-slate-500 transition hover:bg-divoc-gold/10 hover:text-content-accent disabled:cursor-not-allowed disabled:opacity-30"
+          >
+            <ChevronLeft className="h-3.5 w-3.5" />
+          </button>
+          <span aria-live="polite" className="min-w-[42px] border-x border-slate-200 px-1.5 text-center text-[10px] font-bold tabular-nums text-slate-600">
+            {vehicles.length ? `${selectedIndex >= 0 ? selectedIndex + 1 : '–'} / ${vehicles.length}` : '0 / 0'}
+          </span>
+          <button
+            type="button"
+            onClick={() => navigateUnits(1)}
+            disabled={!canNavigate}
+            aria-label="Unidad siguiente"
+            title="Unidad siguiente"
+            className="flex h-full w-7 items-center justify-center text-slate-500 transition hover:bg-divoc-gold/10 hover:text-content-accent disabled:cursor-not-allowed disabled:opacity-30"
+          >
+            <ChevronRight className="h-3.5 w-3.5" />
+          </button>
+        </nav>
       </div>
       <label className="relative mt-3 block">
         <span className="sr-only">Buscar unidad</span>
@@ -1106,13 +1146,14 @@ function VehicleInventory({
           placeholder="Buscar unidad..."
         />
       </label>
-      <div className="mt-2 max-h-[580px] space-y-1.5 overflow-y-auto pr-0.5">
+      <div ref={listRef} className="mt-2 max-h-[580px] space-y-1.5 overflow-y-auto pr-0.5">
         {vehicles.map(vehicle => {
           const activeRecord = activeByVehicle.get(vehicle.id)
           const overdue = activeRecord ? isPatrimonialOverdue(activeRecord) : false
           return (
             <button
               key={vehicle.id}
+              data-selected={vehicle.id === selectedId}
               onClick={() => onSelect(vehicle.id)}
               className={`flex w-full items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left transition ${
                 vehicle.id === selectedId
