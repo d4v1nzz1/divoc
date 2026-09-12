@@ -2,6 +2,8 @@ import { prisma, Prisma } from '@divoc/db'
 import {
   RATE_SERVICE_TYPES,
   RATE_VEHICLE_CLASSES,
+  type CreateCorporateRateGroupPayload,
+  type SetTariffRatePayload,
   type StandardTariffPreviewCell,
   type UpdateTariffRatePayload,
 } from '@divoc/shared-types'
@@ -9,7 +11,7 @@ import {
 export const STANDARD_RATE_GROUP_KEY = 'STANDARD_PUBLIC'
 
 async function writeAuditLog(
-  action: 'UPDATE',
+  action: 'CREATE' | 'UPDATE',
   resourceId: string,
   userId: string,
   ip: string | null,
@@ -56,6 +58,57 @@ export async function getRateGroup(id: string) {
   })
   if (!group) throw Object.assign(new Error('Rate group not found'), { statusCode: 404 })
   return group
+}
+
+export async function createCorporateRateGroup(
+  data: CreateCorporateRateGroupPayload,
+  userId: string,
+  ip: string | null,
+) {
+  try {
+    const group = await prisma.$transaction(async tx => {
+      const created = await tx.rateGroup.create({
+        data: {
+          name: data.name,
+          notes: data.notes || null,
+          rates: {
+            create: data.rates.map(rate => ({
+              vehicleClass: rate.vehicleClass,
+              serviceType: rate.serviceType,
+              currency: rate.currency,
+              amount: new Prisma.Decimal(rate.amount),
+            })),
+          },
+        },
+        select: { id: true },
+      })
+
+      await tx.auditLog.create({
+        data: {
+          action: 'CREATE',
+          resource: 'rate_group',
+          resourceId: created.id,
+          userId,
+          ip: ip ?? undefined,
+          payload: {
+            operation: 'create_corporate_rate_group',
+            name: data.name,
+            currencies: [...new Set(data.rates.map(rate => rate.currency))],
+            populatedCellCount: data.rates.length,
+          } satisfies Prisma.InputJsonObject,
+        },
+      })
+
+      return created
+    })
+
+    return getRateGroup(group.id)
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      throw Object.assign(new Error(`Ya existe un tarifario llamado ${data.name}`), { statusCode: 409 })
+    }
+    throw error
+  }
 }
 
 export async function previewStandardTariff(): Promise<StandardTariffPreviewCell[]> {
@@ -168,6 +221,50 @@ export async function updateTariffRate(
   })
 
   await writeAuditLog('UPDATE', id, userId, ip, {
+    amount: data.amount,
+  } satisfies Prisma.InputJsonObject)
+
+  return rate
+}
+
+export async function setTariffRate(
+  rateGroupId: string,
+  data: SetTariffRatePayload,
+  userId: string,
+  ip: string | null,
+) {
+  const group = await prisma.rateGroup.findUnique({
+    where: { id: rateGroupId },
+    select: { id: true, systemKey: true },
+  })
+  if (!group) throw Object.assign(new Error('Rate group not found'), { statusCode: 404 })
+  if (group.systemKey !== null) {
+    throw Object.assign(new Error('Las celdas N/A sólo se habilitan en tarifarios corporativos'), { statusCode: 422 })
+  }
+
+  const key = {
+    rateGroupId,
+    vehicleClass: data.vehicleClass,
+    serviceType: data.serviceType,
+    currency: data.currency,
+  }
+  const existing = await prisma.tariffRate.findUnique({
+    where: { rateGroupId_vehicleClass_serviceType_currency: key },
+    select: { id: true },
+  })
+  const rate = await prisma.tariffRate.upsert({
+    where: { rateGroupId_vehicleClass_serviceType_currency: key },
+    update: { amount: new Prisma.Decimal(data.amount) },
+    create: { ...key, amount: new Prisma.Decimal(data.amount) },
+    select: { id: true, vehicleClass: true, serviceType: true, currency: true, amount: true },
+  })
+
+  await writeAuditLog(existing ? 'UPDATE' : 'CREATE', rate.id, userId, ip, {
+    operation: existing ? 'update_tariff_rate' : 'enable_na_tariff_rate',
+    rateGroupId,
+    vehicleClass: data.vehicleClass,
+    serviceType: data.serviceType,
+    currency: data.currency,
     amount: data.amount,
   } satisfies Prisma.InputJsonObject)
 

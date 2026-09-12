@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify'
-import { updateTariffRateSchema } from '@divoc/shared-types'
+import { createCorporateRateGroupSchema, setTariffRateSchema, updateTariffRateSchema } from '@divoc/shared-types'
 import { requireRole } from '../middleware/rbac'
 import * as svc from '../services/rate-groups.service'
 import { isStatusError } from '../lib/errors'
@@ -43,6 +43,25 @@ export async function rateGroupRoutes(app: FastifyInstance): Promise<void> {
     },
   )
 
+  app.post(
+    '/api/rate-groups',
+    { preHandler: adminOnly },
+    async (request, reply) => {
+      const parsed = createCorporateRateGroupSchema.safeParse(request.body)
+      if (!parsed.success) {
+        return reply.status(400).send({ error: 'Revisa los datos del tarifario', details: parsed.error.flatten() })
+      }
+
+      try {
+        const group = await svc.createCorporateRateGroup(parsed.data, request.user.sub, request.ip ?? null)
+        return reply.status(201).send({ group })
+      } catch (err) {
+        if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+        throw err
+      }
+    },
+  )
+
   app.get(
     '/api/rate-groups/:id',
     { preHandler: opsAdmin },
@@ -51,6 +70,26 @@ export async function rateGroupRoutes(app: FastifyInstance): Promise<void> {
       try {
         const group = await svc.getRateGroup(id)
         return reply.send({ group })
+      } catch (err) {
+        if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+        throw err
+      }
+    },
+  )
+
+  app.put(
+    '/api/rate-groups/:id/rates',
+    { preHandler: adminOnly },
+    async (request, reply) => {
+      const { id } = request.params as { id: string }
+      const parsed = setTariffRateSchema.safeParse(request.body)
+      if (!parsed.success) {
+        return reply.status(400).send({ error: 'Revisa los datos de la tarifa', details: parsed.error.flatten() })
+      }
+
+      try {
+        const rate = await svc.setTariffRate(id, parsed.data, request.user.sub, request.ip ?? null)
+        return reply.send({ rate })
       } catch (err) {
         if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
         throw err

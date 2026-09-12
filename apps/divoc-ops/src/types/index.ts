@@ -679,6 +679,17 @@ export interface RateGroupDetail {
   rates: TariffRate[]
 }
 
+export interface CreateCorporateRateGroupPayload {
+  name: string
+  notes?: string
+  rates: Array<{
+    vehicleClass: Exclude<RateVehicleClass, 'suv_blindada'>
+    serviceType: RateServiceType
+    currency: 'MXN' | 'USD'
+    amount: number
+  }>
+}
+
 // Centro de Control Operativo (dashboard del día)
 
 export interface TodayTripRow {

@@ -11,7 +11,8 @@ import type {
   PassengerSummary, PassengerDetail, PassengerTrip,
   InvoiceSummary, InvoiceDetail, InvoiceServiceLine, InvoiceNoteLine, InvoiceReminder,
   FuelLog, TripsReport, RevenueReport, FuelReport, VehicleReport, PassengerReport,
-  RateGroupSummary, RateGroupDetail, TariffRate,
+  RateGroupSummary, RateGroupDetail, TariffRate, CreateCorporateRateGroupPayload,
+  RateVehicleClass, RateServiceType,
   TodaySummary, OperationalAlert, UpcomingCollection,
   AccountingEntry, PendingTip, IncomeStatement, BalanceSheet, CashFlowStatement,
   ItineraryView,
@@ -590,12 +591,27 @@ export const api = {
   rateGroups: {
     list: () =>
       req<{ data: RateGroupSummary[] }>('/rate-groups'),
+    create: (data: CreateCorporateRateGroupPayload) =>
+      req<{ group: RateGroupDetail }>('/rate-groups', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
     get: (id: string) =>
       req<{ group: RateGroupDetail }>(`/rate-groups/${id}`),
     updateRate: (id: string, amount: number) =>
       req<{ rate: TariffRate }>(`/tariff-rates/${id}`, {
         method: 'PATCH',
         body: JSON.stringify({ amount }),
+      }),
+    setRate: (groupId: string, data: {
+      vehicleClass: RateVehicleClass
+      serviceType: RateServiceType
+      currency: 'MXN' | 'USD'
+      amount: number
+    }) =>
+      req<{ rate: TariffRate }>(`/rate-groups/${groupId}/rates`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
       }),
     standardPreview: () =>
       req<{ cells: StandardTariffPreviewCell[] }>('/rate-groups/standard/recalculation-preview'),

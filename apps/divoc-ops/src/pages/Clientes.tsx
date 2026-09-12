@@ -13,31 +13,39 @@ import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
 import type {
   ClientSummary, ClientDetail, ClientStatement, Paginated,
-  RateGroupSummary, RateGroupDetail, RateVehicleClass, RateServiceType,
+  RateGroupSummary, RateGroupDetail, RateVehicleClass, RateServiceType, TariffRate,
 } from '@/types'
 import { useRealtimeRefresh, type RealtimeConnectionState } from '@divoc/realtime-client'
 import { useOpsConnectionState } from '@/contexts/RealtimeContext'
-import type { QuoteTermsTemplateView, StandardTariffPreviewCell } from '@divoc/shared-types'
-
-const VEHICLE_CLASS_LABELS: Record<RateVehicleClass, string> = {
-  sedan: 'Sedan',
-  suv: 'SUV',
-  suv_blindada: 'SUV Blindada',
-  van_s: 'Van (S)',
-  van_m: 'Van (M)',
-  van_l: 'Van (L)',
-}
+import {
+  RATE_VEHICLE_CLASSES,
+  RATE_VEHICLE_CLASS_LABELS as VEHICLE_CLASS_LABELS,
+  type QuoteTermsTemplateView,
+  type StandardTariffPreviewCell,
+} from '@divoc/shared-types'
 
 const SERVICE_TYPE_LABELS: Record<RateServiceType, string> = {
-  local_cd_juarez: 'Local Cd. Juárez',
-  local_el_paso: 'Local El Paso, TX',
-  cruce_regular: 'Cruce fronterizo regular',
-  cruce_express: 'Cruce fronterizo Sentry/Global Entry',
-  waiting_hour: 'Tiempo de espera / hora',
+  local_cd_juarez: 'Local Transportation (Cd. Juárez)',
+  local_el_paso: 'Local Transportation (El Paso, TX.)',
+  cruce_regular: 'International Border Crossing (Regular)',
+  cruce_express: 'International Border Crossing (Sentry-Global Entry) (Express)',
+  waiting_hour: 'Waiting Time x Hrs',
   disposicion_8h: 'Disposición 8 hrs',
   disposicion_12h: 'Disposición 12 hrs',
-  disposicion_waiting_hour: 'Disposición / espera x hora',
+  disposicion_waiting_hour: 'Disposición Waiting Time x Hrs',
 }
+
+const TARIFF_VEHICLE_ROWS: Array<{
+  vehicleClass: Exclude<RateVehicleClass, 'suv_blindada'>
+  unit: string
+  passengers: string
+}> = [
+  { vehicleClass: 'sedan', unit: 'Sedan', passengers: '1 a 3' },
+  { vehicleClass: 'suv', unit: 'SUV', passengers: '3 a 6' },
+  { vehicleClass: 'van_s', unit: 'Van(S)', passengers: '1 a 11' },
+  { vehicleClass: 'van_m', unit: 'Van(M)', passengers: '14' },
+  { vehicleClass: 'van_l', unit: 'Van(L)', passengers: '14 & 20' },
+]
 
 type FormData = {
   rfc: string; name: string; commercialName: string; address: string;
@@ -568,12 +576,197 @@ function ClientModal({
 
 // ---------- Tariff tab (rate group breakdown, editable) ----------
 
+function CreateCorpModal({
+  suggestedName,
+  onClose,
+  onCreated,
+}: {
+  suggestedName: string
+  onClose: () => void
+  onCreated: (group: RateGroupDetail) => void
+}) {
+  const [name, setName] = useState(suggestedName)
+  const [notes, setNotes] = useState('')
+  const [values, setValues] = useState<Record<string, string>>({})
+  const [captureUsd, setCaptureUsd] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const serviceTypes = Object.keys(SERVICE_TYPE_LABELS) as RateServiceType[]
+
+  function setCell(currency: 'MXN' | 'USD', vehicleClass: RateVehicleClass, serviceType: RateServiceType, value: string) {
+    setValues(current => ({ ...current, [`${currency}:${vehicleClass}:${serviceType}`]: value }))
+    setError('')
+  }
+
+  async function save() {
+    if (!name.trim()) {
+      setError('Escribe el nombre del tarifario.')
+      return
+    }
+
+    const rates: Array<{
+      vehicleClass: Exclude<RateVehicleClass, 'suv_blindada'>
+      serviceType: RateServiceType
+      currency: 'MXN' | 'USD'
+      amount: number
+    }> = []
+    const currencies: Array<'MXN' | 'USD'> = captureUsd ? ['MXN', 'USD'] : ['MXN']
+    for (const currency of currencies) {
+      for (const row of TARIFF_VEHICLE_ROWS) {
+        for (const serviceType of serviceTypes) {
+          const raw = values[`${currency}:${row.vehicleClass}:${serviceType}`]?.trim() ?? ''
+          if (!raw) continue
+          const amount = Number(raw)
+          if (!Number.isFinite(amount) || amount < 0) {
+            setError(`Revisa el importe en ${currency} de ${row.unit} / ${SERVICE_TYPE_LABELS[serviceType]}.`)
+            return
+          }
+          rates.push({ vehicleClass: row.vehicleClass, serviceType, currency, amount })
+        }
+      }
+    }
+
+    if (rates.length === 0) {
+      setError('Captura al menos un importe para crear el CORP.')
+      return
+    }
+
+    setBusy(true)
+    setError('')
+    try {
+      const result = await api.rateGroups.create({
+        name: name.trim(),
+        notes: notes.trim() || undefined,
+        rates,
+      })
+      onCreated(result.group)
+      onClose()
+    } catch (caught) {
+      setError((caught as Error).message || 'No se pudo crear el tarifario.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function renderTariffTable(currency: 'MXN' | 'USD') {
+    return (
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-semibold text-divoc-ink">Importes en {currency}</h3>
+          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-content-secondary">{currency}</span>
+        </div>
+        <div className="overflow-x-auto rounded-xl border border-slate-200">
+          <table className="w-full min-w-[1800px] border-collapse text-xs">
+            <thead>
+              <tr className="bg-divoc-navy text-white">
+                <th className="border-r border-white/20 px-3 py-3 text-left uppercase">Tarifa</th>
+                <th className="border-r border-white/20 px-3 py-3 text-left uppercase">Unidad</th>
+                <th className="border-r border-white/20 px-3 py-3 text-left uppercase">Pasajeros</th>
+                {serviceTypes.map(serviceType => (
+                  <th key={serviceType} className="min-w-40 border-r border-white/20 px-3 py-3 text-center uppercase last:border-r-0">
+                    {SERVICE_TYPE_LABELS[serviceType]}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {TARIFF_VEHICLE_ROWS.map((row, rowIndex) => (
+                <tr key={row.vehicleClass} className="border-t border-slate-200 odd:bg-white even:bg-slate-50/70">
+                  {rowIndex === 0 && (
+                    <td rowSpan={TARIFF_VEHICLE_ROWS.length} className="w-36 border-r border-slate-200 p-3 align-middle">
+                      <input
+                        aria-label={`Nombre del tarifario ${currency}`}
+                        value={name}
+                        onChange={event => { setName(event.target.value.toUpperCase()); setError('') }}
+                        maxLength={100}
+                        className="w-32 rounded-lg border border-line-control px-2 py-2 text-sm font-semibold uppercase focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                      />
+                    </td>
+                  )}
+                  <td className="whitespace-nowrap border-r border-slate-200 px-3 py-3 font-semibold text-divoc-ink">{row.unit}</td>
+                  <td className="whitespace-nowrap border-r border-slate-200 px-3 py-3 text-content-secondary">{row.passengers}</td>
+                  {serviceTypes.map(serviceType => (
+                    <td key={serviceType} className="border-r border-slate-200 p-2 last:border-r-0">
+                      <div className="flex items-center rounded-lg border border-line-control bg-white px-2 focus-within:ring-2 focus-within:ring-focus">
+                        <span className="text-slate-500">$</span>
+                        <input
+                          aria-label={`${row.unit} · ${SERVICE_TYPE_LABELS[serviceType]} · ${currency}`}
+                          type="number"
+                          min="0"
+                          max="9999999999.99"
+                          step="0.01"
+                          value={values[`${currency}:${row.vehicleClass}:${serviceType}`] ?? ''}
+                          onChange={event => setCell(currency, row.vehicleClass, serviceType, event.target.value)}
+                          placeholder="N/A"
+                          className="w-full bg-transparent px-2 py-2 text-right tabular-nums text-divoc-ink outline-none"
+                        />
+                      </div>
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <Modal title="Crear CORP" onClose={onClose} size="full">
+      <div className="space-y-4">
+        <div>
+          <p className="text-sm text-content-secondary">
+            Captura los importes en MXN y, si aplica, habilita la tabla USD. Las celdas vacías se guardarán como servicios no disponibles y aparecerán como N/A.
+          </p>
+          <label className="mt-3 block text-xs font-medium text-slate-500" htmlFor="corp-notes">Notas del tarifario (opcional)</label>
+          <input
+            id="corp-notes"
+            value={notes}
+            onChange={event => setNotes(event.target.value)}
+            maxLength={1000}
+            placeholder="Clientes, vigencia o condiciones especiales"
+            className="mt-1 w-full rounded-xl border border-line-control px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
+          />
+        </div>
+
+        {renderTariffTable('MXN')}
+
+        {!captureUsd ? (
+          <button
+            type="button"
+            onClick={() => { setCaptureUsd(true); setError('') }}
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-divoc-gold bg-divoc-gold/5 px-4 py-3 text-sm font-semibold text-divoc-ink transition-colors hover:bg-divoc-gold/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
+          >
+            <Plus className="h-4 w-4" />
+            Capturar importes en USD
+          </button>
+        ) : renderTariffTable('USD')}
+
+        {error && (
+          <p role="alert" className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <AlertCircle className="h-4 w-4 shrink-0" /> {error}
+          </p>
+        )}
+
+        <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
+          <button type="button" onClick={onClose} disabled={busy} className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm text-slate-600">Cancelar</button>
+          <button type="button" onClick={() => void save()} disabled={busy} className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-divoc-gold to-divoc-gold-2 px-5 py-2.5 text-sm font-semibold text-divoc-navy disabled:opacity-50">
+            {busy && <Loader2 className="h-4 w-4 animate-spin" />}
+            Guardar CORP
+          </button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
 function TariffCell({
   rate, canEdit, onSaved,
 }: {
-  rate: import('@/types').TariffRate
+  rate: TariffRate
   canEdit: boolean
-  onSaved: (id: string, amount: string) => void
+  onSaved: (rate: TariffRate) => void
 }) {
   const [editing, setEditing] = useState(false)
   const [value, setValue] = useState(rate.amount)
@@ -600,7 +793,7 @@ function TariffCell({
     setError('')
     try {
       const result = await api.rateGroups.updateRate(rate.id, amount)
-      onSaved(rate.id, result.rate.amount)
+      onSaved(result.rate)
       setEditing(false)
     } catch (caught) {
       setError((caught as Error).message || 'No se pudo guardar.')
@@ -646,19 +839,115 @@ function TariffCell({
   )
 }
 
+function EditableNaTariffCell({
+  groupId,
+  vehicleClass,
+  serviceType,
+  currency,
+  canEdit,
+  onSaved,
+}: {
+  groupId: string
+  vehicleClass: Exclude<RateVehicleClass, 'suv_blindada'>
+  serviceType: RateServiceType
+  currency: string
+  canEdit: boolean
+  onSaved: (rate: TariffRate) => void
+}) {
+  const [editing, setEditing] = useState(false)
+  const [value, setValue] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  function cancel() {
+    setValue('')
+    setError('')
+    setEditing(false)
+  }
+
+  async function save() {
+    const amount = Number(value)
+    if (!value.trim() || !Number.isFinite(amount) || amount < 0) {
+      setError('Ingresa un importe válido.')
+      return
+    }
+    if (currency !== 'MXN' && currency !== 'USD') {
+      setError('Moneda no compatible.')
+      return
+    }
+
+    setBusy(true)
+    setError('')
+    try {
+      const result = await api.rateGroups.setRate(groupId, {
+        vehicleClass,
+        serviceType,
+        currency,
+        amount,
+      })
+      onSaved(result.rate)
+      setEditing(false)
+    } catch (caught) {
+      setError((caught as Error).message || 'No se pudo habilitar la tarifa.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!canEdit) {
+    return <span className="block px-1.5 py-0.5 text-right text-xs text-slate-500">N/A</span>
+  }
+
+  if (!editing) {
+    return (
+      <button
+        type="button"
+        title="Asignar importe a esta celda N/A"
+        onClick={() => setEditing(true)}
+        className="group flex w-full items-center justify-end gap-1 rounded-md px-1.5 py-0.5 text-xs text-slate-500 hover:bg-divoc-gold/10 hover:text-divoc-ink"
+      >
+        N/A
+        <Pencil className="h-3 w-3 opacity-0 group-hover:opacity-100" />
+      </button>
+    )
+  }
+
+  return (
+    <div className="flex flex-col items-end gap-0.5">
+      <div className="flex items-center gap-1">
+        <input
+          aria-label={`Nuevo importe ${VEHICLE_CLASS_LABELS[vehicleClass]} ${SERVICE_TYPE_LABELS[serviceType]} ${currency}`}
+          type="number"
+          min="0"
+          step="0.01"
+          autoFocus
+          value={value}
+          onChange={event => { setValue(event.target.value); setError('') }}
+          onKeyDown={event => { if (event.key === 'Enter') void save(); if (event.key === 'Escape') cancel() }}
+          className={`w-20 rounded-md border px-1.5 py-0.5 text-right text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 ${error ? 'border-red-400' : 'border-line-control'}`}
+        />
+        <button type="button" title="Guardar importe" onClick={() => void save()} disabled={busy} className="text-emerald-600 disabled:opacity-40">
+          {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+        </button>
+      </div>
+      {error && <p role="alert" className="max-w-28 text-right text-[10px] leading-tight text-red-600">{error}</p>}
+    </div>
+  )
+}
+
 function TariffMatrix({
   group, canEditTariffs, onSaved, showHeading = true,
 }: {
   group: RateGroupDetail
   canEditTariffs: boolean
-  onSaved: (id: string, amount: string) => void
+  onSaved: (rate: TariffRate) => void
   showHeading?: boolean
 }) {
-  const currencies = Array.from(new Set(group.rates.map(r => r.currency))).sort()
-  const vehicleClasses = (Object.keys(VEHICLE_CLASS_LABELS) as RateVehicleClass[])
-    .filter(vc => group.rates.some(r => r.vehicleClass === vc))
-  const serviceTypes = (Object.keys(SERVICE_TYPE_LABELS) as RateServiceType[])
-    .filter(st => group.rates.some(r => r.serviceType === st))
+  const currencies = Array.from(new Set(group.rates.map(r => r.currency)))
+  if (currencies.length === 0) currencies.push('MXN')
+  currencies.sort()
+  const vehicleClasses = [...RATE_VEHICLE_CLASSES]
+  const serviceTypes = Object.keys(SERVICE_TYPE_LABELS) as RateServiceType[]
 
   return (
     <div className="space-y-6">
@@ -685,7 +974,6 @@ function TariffMatrix({
             <tbody className="divide-y divide-slate-50">
               {vehicleClasses.map(vc => {
                 const rowRates = group.rates.filter(r => r.vehicleClass === vc && r.currency === currency)
-                if (rowRates.length === 0) return null
                 return (
                   <tr key={vc}>
                     <td className="px-3 py-2 font-medium text-divoc-ink whitespace-nowrap">{VEHICLE_CLASS_LABELS[vc]}</td>
@@ -693,7 +981,9 @@ function TariffMatrix({
                       const rate = rowRates.find(r => r.serviceType === st)
                       return (
                         <td key={st} className="px-1 py-1 text-right">
-                          {rate ? <TariffCell rate={rate} canEdit={canEditTariffs} onSaved={onSaved} /> : <span className="text-slate-500">—</span>}
+                          {rate
+                            ? <TariffCell rate={rate} canEdit={canEditTariffs} onSaved={onSaved} />
+                            : <EditableNaTariffCell groupId={group.id} vehicleClass={vc} serviceType={st} currency={currency} canEdit={canEditTariffs} onSaved={onSaved} />}
                         </td>
                       )
                     })}
@@ -771,12 +1061,12 @@ function CommercialAdministration() {
         <div><h2 className="font-semibold text-divoc-ink">Configuración comercial</h2><p className="text-xs text-content-secondary">Tarifario público y plantilla congelada en cada cotización.</p></div>
         <div className="flex gap-2">
           <button disabled={busy} onClick={loadPreview} className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold">Vista previa del tarifario</button>
-          <button disabled={busy || preview.length !== 48} onClick={recalculate} className="rounded-xl bg-divoc-navy px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">Regenerar tarifario estándar</button>
+          <button disabled={busy || preview.length !== RATE_VEHICLE_CLASSES.length * Object.keys(SERVICE_TYPE_LABELS).length} onClick={recalculate} className="rounded-xl bg-divoc-navy px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">Regenerar tarifario estándar</button>
         </div>
       </div>
       {message && <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-700">{message}</p>}
-      {preview.length === 48 && (
-        <details className="mt-3 text-xs"><summary className="cursor-pointer font-semibold text-divoc-ink">Ver las 48 celdas calculadas</summary>
+      {preview.length === RATE_VEHICLE_CLASSES.length * Object.keys(SERVICE_TYPE_LABELS).length && (
+        <details className="mt-3 text-xs"><summary className="cursor-pointer font-semibold text-divoc-ink">Ver las {preview.length} celdas calculadas</summary>
           <div className="mt-2 max-h-56 overflow-auto rounded-xl border border-slate-200">
             <table className="w-full"><thead><tr><th className="p-2 text-left">Unidad</th><th className="p-2 text-left">Concepto</th><th className="p-2 text-right">Fuentes</th><th className="p-2 text-right">Promedio MXN</th></tr></thead>
               <tbody>{preview.map(cell => <tr key={`${cell.vehicleClass}-${cell.serviceType}`} className="border-t border-slate-100"><td className="p-2">{VEHICLE_CLASS_LABELS[cell.vehicleClass]}</td><td className="p-2">{SERVICE_TYPE_LABELS[cell.serviceType]}</td><td className="p-2 text-right">{cell.sourceCount}</td><td className="p-2 text-right">{fmt.currencyDecimal(cell.calculatedAmount)}</td></tr>)}</tbody>
@@ -821,6 +1111,7 @@ function TariffsAdministration({
   const [loadingGroupId, setLoadingGroupId] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [detailErrors, setDetailErrors] = useState<Record<string, string>>({})
+  const [creatingCorp, setCreatingCorp] = useState(false)
 
   const loadGroups = useCallback(async () => {
     setError('')
@@ -869,7 +1160,7 @@ function TariffsAdministration({
     if (!details[id]) void loadGroup(id)
   }
 
-  function handleSaved(groupId: string, rateId: string, amount: string) {
+  function handleSaved(groupId: string, savedRate: TariffRate) {
     setDetails(current => {
       const group = current[groupId]
       if (!group) return current
@@ -877,13 +1168,21 @@ function TariffsAdministration({
         ...current,
         [groupId]: {
           ...group,
-          rates: group.rates.map(rate => rate.id === rateId ? { ...rate, amount } : rate),
+          rates: group.rates.some(rate => rate.id === savedRate.id)
+            ? group.rates.map(rate => rate.id === savedRate.id ? savedRate : rate)
+            : [...group.rates, savedRate],
         },
       }
     })
   }
 
+  const existingCorpNumbers = (groups ?? [])
+    .map(group => corporateRateGroupNumber(group.name))
+    .filter(number => Number.isSafeInteger(number) && number !== Number.MAX_SAFE_INTEGER)
+  const nextCorpNumber = Math.max(0, ...existingCorpNumbers) + 1
+
   return (
+    <>
     <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -897,9 +1196,18 @@ function TariffsAdministration({
           </div>
           <p className="text-xs text-content-secondary">
             Tarifas corporativas vigentes por unidad, servicio y moneda.
-            {canEditTariffs ? ' Selecciona un importe para editarlo.' : ''}
+            {canEditTariffs ? ' Selecciona un importe o una celda N/A para editarla.' : ''}
           </p>
         </div>
+        {canEditTariffs && (
+          <button
+            type="button"
+            onClick={() => setCreatingCorp(true)}
+            className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-divoc-gold to-divoc-gold-2 px-4 py-2 text-sm font-semibold text-divoc-navy shadow-gold transition hover:opacity-90"
+          >
+            <Plus className="h-4 w-4" /> Crear CORP
+          </button>
+        )}
       </div>
 
       {error && (
@@ -953,7 +1261,7 @@ function TariffsAdministration({
                       <TariffMatrix
                         group={detail}
                         canEditTariffs={canEditTariffs}
-                        onSaved={(rateId, amount) => handleSaved(group.id, rateId, amount)}
+                        onSaved={rate => handleSaved(group.id, rate)}
                         showHeading={false}
                       />
                     )}
@@ -965,6 +1273,18 @@ function TariffsAdministration({
         </div>
       )}
     </section>
+    {creatingCorp && (
+      <CreateCorpModal
+        suggestedName={`CORP ${nextCorpNumber}`}
+        onClose={() => setCreatingCorp(false)}
+        onCreated={group => {
+          setDetails(current => ({ ...current, [group.id]: group }))
+          setOpenGroupId(group.id)
+          void loadGroups()
+        }}
+      />
+    )}
+    </>
   )
 }
 

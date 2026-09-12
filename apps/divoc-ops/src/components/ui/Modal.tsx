@@ -5,11 +5,11 @@ interface ModalProps {
   title: string
   onClose: () => void
   children: ReactNode
-  size?: 'md' | 'lg' | 'xl'
+  size?: 'md' | 'lg' | 'xl' | 'full'
 }
 
 export default function Modal({ title, onClose, children, size = 'md' }: ModalProps) {
-  const widths = { md: 'max-w-xl', lg: 'max-w-2xl', xl: 'max-w-4xl' }
+  const widths = { md: 'max-w-xl', lg: 'max-w-2xl', xl: 'max-w-4xl', full: 'max-w-[96vw]' }
   const panelRef = useRef<HTMLDivElement>(null)
   const titleId = useId()
 

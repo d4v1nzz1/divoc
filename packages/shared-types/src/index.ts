@@ -503,7 +503,7 @@ export const createReservationSchema = publicBookingSchema.extend({
   passengerId: z.string().uuid().optional(),
   internalNotes: z.string().max(2000).optional(),
   category: z.enum(TRIP_CATEGORIES).optional(),
-  requestedVehicleClass: z.enum(['sedan', 'suv', 'suv_blindada', 'van_s', 'van_m', 'van_l']).optional(),
+  requestedVehicleClass: z.enum(['sedan', 'suv', 'van_s', 'van_m', 'van_l']).optional(),
   dispositionHours: z.union([z.literal(8), z.literal(12)]).nullable().optional(),
   waitingHours: z.number().min(0).max(48).nullable().optional(),
   paymentType: z.enum(PAYMENT_TYPES).default('cxc'),
@@ -1352,17 +1352,21 @@ export type ClientFilters = z.infer<typeof clientFiltersSchema>
 // ============================================================
 
 export const RATE_VEHICLE_CLASSES = [
-  'sedan', 'suv', 'suv_blindada', 'van_s', 'van_m', 'van_l',
+  'sedan', 'suv', 'van_s', 'van_m', 'van_l',
 ] as const
-export type RateVehicleClass = (typeof RATE_VEHICLE_CLASSES)[number]
+export type ActiveRateVehicleClass = (typeof RATE_VEHICLE_CLASSES)[number]
+// Kept in the read model for historical reservations and older CORP rows.
+// It is intentionally absent from RATE_VEHICLE_CLASSES, so it cannot be
+// selected for new segments or added to newly-created tariff grids.
+export type RateVehicleClass = ActiveRateVehicleClass | 'suv_blindada'
 
 export const RATE_VEHICLE_CLASS_LABELS: Record<RateVehicleClass, string> = {
-  sedan: 'Sedan',
-  suv: 'SUV',
-  suv_blindada: 'SUV Blindada',
-  van_s: 'Van (S)',
-  van_m: 'Van (M)',
-  van_l: 'Van (L)',
+  sedan: 'Sedan (1 a 3 pax)',
+  suv: 'SUV (3 a 6 pax)',
+  suv_blindada: 'SUV Blindada (histórico)',
+  van_s: 'Van(S) (1 a 11 pax)',
+  van_m: 'Van(M) (14 pax)',
+  van_l: 'Van(L) (14 & 20 pax)',
 }
 
 export const RATE_SERVICE_TYPES = [
@@ -1411,6 +1415,41 @@ export const updateTariffRateSchema = z.object({
   amount: z.number().min(0),
 }).strict()
 export type UpdateTariffRatePayload = z.infer<typeof updateTariffRateSchema>
+
+export const setTariffRateSchema = z.object({
+  vehicleClass: z.enum(RATE_VEHICLE_CLASSES),
+  serviceType: z.enum(RATE_SERVICE_TYPES),
+  currency: z.enum(['MXN', 'USD']),
+  amount: z.number().min(0).max(9999999999.99),
+}).strict()
+export type SetTariffRatePayload = z.infer<typeof setTariffRateSchema>
+
+const createCorporateRateSchema = z.object({
+  vehicleClass: z.enum(RATE_VEHICLE_CLASSES),
+  serviceType: z.enum(RATE_SERVICE_TYPES),
+  currency: z.enum(['MXN', 'USD']).default('MXN'),
+  amount: z.number().min(0).max(9999999999.99),
+}).strict()
+
+export const createCorporateRateGroupSchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  notes: z.string().trim().max(1000).optional(),
+  rates: z.array(createCorporateRateSchema).min(1).max(RATE_VEHICLE_CLASSES.length * RATE_SERVICE_TYPES.length * 2),
+}).strict().superRefine((data, ctx) => {
+  const seen = new Set<string>()
+  data.rates.forEach((rate, index) => {
+    const key = `${rate.currency}:${rate.vehicleClass}:${rate.serviceType}`
+    if (seen.has(key)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Cada celda del tarifario debe ser única',
+        path: ['rates', index],
+      })
+    }
+    seen.add(key)
+  })
+})
+export type CreateCorporateRateGroupPayload = z.infer<typeof createCorporateRateGroupSchema>
 
 export const quoteTermsTemplateSchema = z.object({
   inclusions: z.array(z.string().trim().min(1).max(300)).min(1).max(20),
