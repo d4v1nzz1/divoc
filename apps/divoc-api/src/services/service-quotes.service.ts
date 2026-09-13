@@ -26,7 +26,7 @@ import {
   reservationsTeamEmail,
   sendMicrosoftGraphEmail,
 } from './microsoft-graph-email.service'
-import { resolveQuotePricing } from './quote-pricing.service'
+import { resolveQuoteContractTerms, resolveQuotePricing } from './quote-pricing.service'
 
 const EXCLUDED_STATUSES = ['cancelled', 'no_show', 'merged'] as const
 const DEFAULT_EMAIL_FROM = 'divocte@outlook.com'
@@ -226,6 +226,8 @@ async function buildDraft(itineraryId: string, db: QuoteDraftDb = prisma) {
           category: true,
           passengers: true,
           budgetAmount: true,
+          vatRateSnapshot: true,
+          contractTypeSnapshot: true,
           waitingHours: true,
           pricingSnapshot: true,
           requestedVehicleClass: true,
@@ -308,7 +310,8 @@ async function buildDraft(itineraryId: string, db: QuoteDraftDb = prisma) {
     passengerAssignments: row.passengerAssignments ?? [],
   }))
   const baseTariffTotal = lines.reduce((sum, line) => sum.add(line.budgetAmount), new Prisma.Decimal(0))
-  const quotePricing = resolveQuotePricing(baseTariffTotal, itinerary.quotePricing)
+  const contractTerms = resolveQuoteContractTerms(active)
+  const quotePricing = resolveQuotePricing(baseTariffTotal, itinerary.quotePricing, contractTerms)
   const budgetTotal = quotePricing ? new Prisma.Decimal(quotePricing.invoiceTotal) : baseTariffTotal
   const termsTemplate = await getQuoteTermsForSnapshot()
   return {

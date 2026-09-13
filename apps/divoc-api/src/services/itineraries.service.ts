@@ -12,7 +12,7 @@ import { getLatestNoteForItinerary, listNotesForItinerary } from './service-note
 import { listItineraryBillingAllocations } from './passenger-billing.service'
 import { currentQuoteHasUnpublishedChanges, getLatestQuoteForItinerary } from './service-quotes.service'
 import { emitDashboardUpdate, emitToOps } from '../realtime/socket'
-import { resolveQuotePricing } from './quote-pricing.service'
+import { resolveQuoteContractTerms, resolveQuotePricing } from './quote-pricing.service'
 
 export async function generateItineraryFolio(): Promise<string> {
   const ymd = businessDateKey().replace(/-/g, '')
@@ -65,6 +65,8 @@ const itinerarySegmentSelect = {
   passengers: true,
   luggage: true,
   budgetAmount: true,
+  vatRateSnapshot: true,
+  contractTypeSnapshot: true,
   category: true,
   paymentType: true,
   client: { select: { id: true, rateGroupId: true } },
@@ -244,6 +246,7 @@ async function buildItineraryView(
 
   const closedSegmentCount = segments.filter(s => s.isClosed).length
   const executedSegments = segments.filter(s => s.isClosed)
+  const activeRows = rows.filter(row => !['cancelled', 'no_show', 'merged'].includes(row.status))
   const budgetSegments = segments.filter(s => !['cancelled', 'no_show', 'merged'].includes(s.status))
   const hasFullBudget = budgetSegments.length > 0
     && budgetSegments.every(s => s.budgetAmount != null)
@@ -335,6 +338,13 @@ async function buildItineraryView(
     : !eligibleForNote
       ? 'Todos los cargos ejecutados ya están documentados'
       : null
+  let quoteContractTerms: ItineraryView['quoteContractTerms'] = null
+  let quoteContractTermsIssue: string | null = null
+  try {
+    quoteContractTerms = resolveQuoteContractTerms(activeRows)
+  } catch (reason) {
+    quoteContractTermsIssue = (reason as Error).message
+  }
 
   return {
     id: itinerary.id,
@@ -361,7 +371,11 @@ async function buildItineraryView(
     notes,
     billingAllocations,
     quote,
-    quotePricing: budgetTotal == null ? null : resolveQuotePricing(budgetTotal, itinerary.quotePricing),
+    quoteContractTerms,
+    quoteContractTermsIssue,
+    quotePricing: budgetTotal == null || quoteContractTerms == null
+      ? null
+      : resolveQuotePricing(budgetTotal, itinerary.quotePricing, quoteContractTerms),
     quoteHasUnpublishedChanges,
     manifestLocked,
     manifestComplete: segments.every(segment => segment.manifestComplete),

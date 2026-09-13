@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Prisma } from '@divoc/db'
-import { calculateQuotePricing } from './quote-pricing.service'
+import { calculateQuotePricing, resolveQuoteContractTerms } from './quote-pricing.service'
 
 const stored = {
   servicePercent: 10,
@@ -15,6 +15,24 @@ const stored = {
 }
 
 describe('quote pricing structure', () => {
+  it('maps the frozen client contract to authoritative quote percentages', () => {
+    expect(resolveQuoteContractTerms([
+      { contractTypeSnapshot: 'service_included', vatRateSnapshot: 'reduced_8' },
+      { contractTypeSnapshot: 'service_included', vatRateSnapshot: 'reduced_8' },
+    ])).toMatchObject({
+      servicePercent: '10.00',
+      vatPercent: '8.00',
+      source: 'reservation_contract_snapshot',
+    })
+  })
+
+  it('rejects mixed contract snapshots across active segments', () => {
+    expect(() => resolveQuoteContractTerms([
+      { contractTypeSnapshot: 'without_service', vatRateSnapshot: 'standard_16' },
+      { contractTypeSnapshot: 'service_included', vatRateSnapshot: 'standard_16' },
+    ])).toThrow('términos contractuales distintos')
+  })
+
   it('calculates every subtotal in the mandated order', () => {
     const result = calculateQuotePricing(new Prisma.Decimal('1000.00'), stored)
 

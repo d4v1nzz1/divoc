@@ -86,6 +86,8 @@ function segment(overrides: Record<string, unknown> = {}) {
     passengers: 1,
     budgetAmount: new Prisma.Decimal(1000),
     clientId: 'client-1',
+    contractTypeSnapshot: 'without_service',
+    vatRateSnapshot: 'standard_16',
     vehicle: { plate: 'ABC123', capacity: 4 },
     ...overrides,
   }
@@ -195,9 +197,10 @@ describe('service-quotes.service', () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ name: 'Ops' } as never)
   })
 
-  it('sums active segment budgets without WT or final charges', async () => {
+  it('uses the active segment sum as the base before linked contract taxes', async () => {
     const preview = await previewServiceQuote('itin-1')
-    expect(preview.budgetTotal).toBe('1500.00')
+    expect(preview.pricingBreakdown?.baseTariffCost).toBe('1500.00')
+    expect(preview.budgetTotal).toBe('1740.00')
     expect(preview.lines).toHaveLength(2)
     expect(preview.lines[0]).toMatchObject({ reservationFolio: 'DIV-1', budgetAmount: '1000.00' })
   })
@@ -206,10 +209,10 @@ describe('service-quotes.service', () => {
     vi.mocked(prisma.itinerary.findUnique).mockResolvedValue({
       id: 'itin-1', folio: 'ITN-1', clientId: 'client-1', client: { name: 'Cliente' },
       quotePricing: {
-        ...quotePricing(), servicePercent: 10, tolls: 100, floorFee: 50,
-        pets: 25, additionalPurchases: 75, waitingTime: 250, vatPercent: 16,
+        ...quotePricing(), servicePercent: 99, tolls: 100, floorFee: 50,
+        pets: 25, additionalPurchases: 75, waitingTime: 250, vatPercent: 0,
       },
-      reservations: [segment()],
+      reservations: [segment({ contractTypeSnapshot: 'service_included' })],
     } as never)
 
     const preview = await previewServiceQuote('itin-1')

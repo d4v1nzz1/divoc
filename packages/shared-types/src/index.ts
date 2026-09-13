@@ -988,6 +988,10 @@ export interface ItineraryView {
   notes: ServiceNoteView[]
   billingAllocations: PassengerBillingAllocationView[]
   quote: ServiceQuoteView | null
+  /** Contract terms frozen on the active reservation segments when the service
+   * was scheduled. These percentages are authoritative for quote pricing. */
+  quoteContractTerms: QuoteContractTermsView | null
+  quoteContractTermsIssue: string | null
   quotePricing: QuotePricingBreakdownView | null
   quoteHasUnpublishedChanges: boolean
   manifestLocked: boolean
@@ -1015,15 +1019,25 @@ export interface ItineraryView {
 }
 
 export const updateQuotePricingSchema = z.object({
-  servicePercent: z.number().min(0).max(100),
+  // Transitional compatibility for already-open browser tabs. The server
+  // accepts these legacy fields but always overwrites them from the contract.
+  servicePercent: z.number().min(0).max(100).optional(),
   tolls: z.number().min(0).max(999999999.99),
   floorFee: z.number().min(0).max(999999999.99),
   pets: z.number().min(0).max(999999999.99),
   additionalPurchases: z.number().min(0).max(999999999.99),
   waitingTime: z.number().min(0).max(999999999.99),
-  vatPercent: z.number().min(0).max(100),
+  vatPercent: z.number().min(0).max(100).optional(),
 }).strict()
 export type UpdateQuotePricingPayload = z.infer<typeof updateQuotePricingSchema>
+
+export interface QuoteContractTermsView {
+  contractType: ClientContractType
+  vatRate: VatRate
+  servicePercent: string
+  vatPercent: string
+  source: 'reservation_contract_snapshot'
+}
 
 /** Server-calculated quotation structure. Amounts are strings so decimal money
  * never crosses the API boundary as imprecise floating-point data. */

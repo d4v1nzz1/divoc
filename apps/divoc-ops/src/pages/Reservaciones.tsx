@@ -485,23 +485,19 @@ function localDateTimeInput(date = new Date()): string {
 }
 
 type QuotePricingDraft = {
-  servicePercent: string
   tolls: string
   floorFee: string
   pets: string
   additionalPurchases: string
   waitingTime: string
-  vatPercent: string
 }
 
 const EMPTY_QUOTE_PRICING: QuotePricingDraft = {
-  servicePercent: '',
   tolls: '0.00',
   floorFee: '0.00',
   pets: '0.00',
   additionalPurchases: '0.00',
   waitingTime: '0.00',
-  vatPercent: '',
 }
 
 function truncateQuoteMoney(value: number): number {
@@ -520,40 +516,37 @@ function QuotePricingStructure({ itinerary, busy, setBusy, setError, onChanged }
   const [saved, setSaved] = useState(false)
   const locked = itinerary.quote?.status === 'accepted'
   const baseTariffCost = itinerary.totals.budgetTotal == null ? null : Number(itinerary.totals.budgetTotal)
+  const contractTerms = itinerary.quoteContractTerms
+  const servicePercent = contractTerms == null ? null : Number(contractTerms.servicePercent)
+  const vatPercent = contractTerms == null ? null : Number(contractTerms.vatPercent)
   const quotedSegmentCount = itinerary.segments.filter(segment => !['cancelled', 'no_show', 'merged'].includes(segment.status)).length
 
   useEffect(() => {
     const pricing = itinerary.quotePricing
     setDraft(pricing ? {
-      servicePercent: pricing.servicePercent,
       tolls: pricing.tolls,
       floorFee: pricing.floorFee,
       pets: pricing.pets,
       additionalPurchases: pricing.additionalPurchases,
       waitingTime: pricing.waitingTime,
-      vatPercent: pricing.vatPercent,
     } : EMPTY_QUOTE_PRICING)
     setSaved(false)
   }, [itinerary.id, itinerary.quotePricing])
 
   const calculation = useMemo(() => {
     const parsed = Object.fromEntries(Object.entries(draft).map(([key, value]) => [key, value === '' ? null : Number(value)])) as Record<keyof QuotePricingDraft, number | null>
-    const required = [parsed.servicePercent, parsed.vatPercent]
     const values = Object.values(parsed)
-    const valid = baseTariffCost != null
-      && required.every(value => value != null)
+    const valid = baseTariffCost != null && servicePercent != null && vatPercent != null
       && values.every(value => value == null || (Number.isFinite(value) && value >= 0))
-      && (parsed.servicePercent ?? 101) <= 100
-      && (parsed.vatPercent ?? 101) <= 100
     if (!valid || baseTariffCost == null) return null
-    const serviceAmount = truncateQuoteMoney(baseTariffCost * parsed.servicePercent! / 100)
+    const serviceAmount = truncateQuoteMoney(baseTariffCost * servicePercent / 100)
     const serviceSubtotal = baseTariffCost + serviceAmount
     const additionalCostsSubtotal = serviceSubtotal
       + parsed.tolls! + parsed.floorFee! + parsed.pets! + parsed.additionalPurchases!
     const preTaxSubtotal = additionalCostsSubtotal + parsed.waitingTime!
-    const vatAmount = truncateQuoteMoney(preTaxSubtotal * parsed.vatPercent! / 100)
+    const vatAmount = truncateQuoteMoney(preTaxSubtotal * vatPercent / 100)
     return { parsed, serviceAmount, serviceSubtotal, additionalCostsSubtotal, preTaxSubtotal, vatAmount, invoiceTotal: preTaxSubtotal + vatAmount }
-  }, [baseTariffCost, draft])
+  }, [baseTariffCost, draft, servicePercent, vatPercent])
 
   function setField(field: keyof QuotePricingDraft, value: string) {
     setSaved(false)
@@ -562,7 +555,7 @@ function QuotePricingStructure({ itinerary, busy, setBusy, setError, onChanged }
 
   async function savePricing() {
     if (!calculation) {
-      setError('Complete porcentajes y montos válidos antes de guardar la estructura de cotización.')
+      setError(itinerary.quoteContractTermsIssue ?? 'Complete montos válidos antes de guardar la estructura de cotización.')
       return
     }
     setBusy(true)
@@ -617,7 +610,7 @@ function QuotePricingStructure({ itinerary, busy, setBusy, setError, onChanged }
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-divoc-gold">Estructura de cotización</p>
               <h3 id={`${fieldId}-title`} className="mt-1 text-lg font-bold">Cálculo controlado del monto a emitir</h3>
-              <p className="mt-1 max-w-2xl text-xs leading-5 text-blue-100">Los subtotales, IVA y total neto son automáticos. Solo capture los porcentajes y cargos aplicables.</p>
+              <p className="mt-1 max-w-2xl text-xs leading-5 text-blue-100">Los porcentajes provienen del contrato del cliente. Solo capture los cargos adicionales aplicables.</p>
             </div>
           </div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold">
@@ -630,6 +623,11 @@ function QuotePricingStructure({ itinerary, busy, setBusy, setError, onChanged }
         <div className="m-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
           <p className="font-semibold">Falta el costo tarifario de uno o más tramos.</p>
           <p className="mt-1 text-xs">Complete todos los presupuestos para habilitar el cálculo. El sistema no asumirá importes faltantes.</p>
+        </div>
+      ) : contractTerms == null ? (
+        <div className="m-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          <p className="font-semibold">No fue posible vincular los términos del contrato.</p>
+          <p className="mt-1 text-xs">{itinerary.quoteContractTermsIssue ?? 'Revise el cliente y las condiciones contractuales de los tramos vigentes.'}</p>
         </div>
       ) : (
         <div className="grid lg:grid-cols-[minmax(0,1.15fr)_minmax(340px,.85fr)]">
@@ -645,18 +643,19 @@ function QuotePricingStructure({ itinerary, busy, setBusy, setError, onChanged }
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="rounded-xl border border-slate-200 p-3">
-                <label className="text-xs font-semibold text-divoc-ink" htmlFor={`${fieldId}-servicePercent`}>Porcentaje de servicio</label>
-                <div className="relative mt-2">
-                  <input id={`${fieldId}-servicePercent`} type="number" min="0" max="100" step="0.01" placeholder="Capture %"
-                    value={draft.servicePercent} disabled={locked || busy} onChange={event => setField('servicePercent', event.target.value)}
-                    className="w-full rounded-lg border border-line-control px-3 py-2 pr-9 text-right text-sm font-semibold tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:bg-slate-100" />
-                  <span className="pointer-events-none absolute right-3 top-2 text-sm text-slate-400">%</span>
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-semibold text-emerald-900">Porcentaje de servicio · vinculado</p>
+                    <p className="mt-1 text-[11px] leading-4 text-emerald-700">
+                      {contractTerms.contractType === 'service_included' ? 'Contrato con servicio incluido' : 'Contrato sin servicio incluido'}
+                    </p>
+                  </div>
+                  <span className="rounded-lg bg-white px-3 py-2 text-xl font-bold tabular-nums text-emerald-900 shadow-sm">{servicePercent}%</span>
                 </div>
-                <div className="mt-2 flex gap-1.5">
-                  {[0, 10].map(percent => <button key={percent} type="button" disabled={locked || busy} onClick={() => setField('servicePercent', String(percent))}
-                    className="rounded-md border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-600 disabled:opacity-40">{percent}%</button>)}
-                </div>
+                <p className="mt-3 flex items-center gap-1.5 text-[11px] font-medium text-emerald-700">
+                  <ShieldCheck className="h-3.5 w-3.5" /> Congelado al programar el servicio
+                </p>
               </div>
               <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-3">
                 <p className="text-xs font-semibold text-blue-800">Costo del servicio · automático</p>
@@ -672,25 +671,26 @@ function QuotePricingStructure({ itinerary, busy, setBusy, setError, onChanged }
 
             <MoneyInput field="waitingTime" label="Waiting Time" help="Tiempo de espera aplicable; se suma después de los costos adicionales y antes de IVA." />
 
-            <div className="rounded-xl border border-slate-200 p-3">
-              <label className="text-xs font-semibold text-divoc-ink" htmlFor={`${fieldId}-vatPercent`}>Porcentaje de IVA</label>
-              <div className="relative mt-2">
-                <input id={`${fieldId}-vatPercent`} type="number" min="0" max="100" step="0.01" placeholder="Capture %"
-                  value={draft.vatPercent} disabled={locked || busy} onChange={event => setField('vatPercent', event.target.value)}
-                  className="w-full rounded-lg border border-line-control px-3 py-2 pr-9 text-right text-sm font-semibold tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:bg-slate-100" />
-                <span className="pointer-events-none absolute right-3 top-2 text-sm text-slate-400">%</span>
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold text-emerald-900">Porcentaje de IVA · vinculado</p>
+                  <p className="mt-1 text-[11px] leading-4 text-emerald-700">
+                    {contractTerms.vatRate === 'reduced_8' ? 'IVA aplicable reducido' : 'IVA aplicable estándar'} · contrato de {itinerary.customer.company ?? itinerary.customer.name ?? 'cliente'}
+                  </p>
+                </div>
+                <span className="rounded-lg bg-white px-3 py-2 text-xl font-bold tabular-nums text-emerald-900 shadow-sm">{vatPercent}%</span>
               </div>
-              <div className="mt-2 flex gap-1.5">
-                {[0, 8, 16].map(percent => <button key={percent} type="button" disabled={locked || busy} onClick={() => setField('vatPercent', String(percent))}
-                  className="rounded-md border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-600 disabled:opacity-40">{percent}%</button>)}
-              </div>
+              <p className="mt-3 flex items-center gap-1.5 text-[11px] font-medium text-emerald-700">
+                <ShieldCheck className="h-3.5 w-3.5" /> Congelado al programar el servicio
+              </p>
             </div>
           </div>
 
           <div className="flex flex-col bg-slate-50 p-5">
             <div className="overflow-hidden rounded-xl border border-slate-200 shadow-sm">
               <ResultRow operator="" label="Costo base tarifario" value={baseTariffCost} />
-              <ResultRow operator="×" label="Porcentaje de servicio" value={null} displayValue={draft.servicePercent ? `${draft.servicePercent}%` : '—'} />
+              <ResultRow operator="×" label="Porcentaje de servicio" value={null} displayValue={`${servicePercent}%`} />
               <ResultRow operator="=" label="Costo del servicio" value={calculation?.serviceAmount ?? null} />
               <ResultRow operator="+" label="Costo base tarifario" value={baseTariffCost} />
               <ResultRow operator="=" label="Subtotal de servicio" value={calculation?.serviceSubtotal ?? null} />
@@ -701,12 +701,12 @@ function QuotePricingStructure({ itinerary, busy, setBusy, setError, onChanged }
               <ResultRow operator="=" label="Subtotal con costos adicionales" value={calculation?.additionalCostsSubtotal ?? null} />
               <ResultRow operator="+" label="Waiting Time" value={Number(draft.waitingTime || 0)} />
               <ResultRow operator="=" label="Subtotal antes de impuestos" value={calculation?.preTaxSubtotal ?? null} />
-              <ResultRow operator="×" label="Porcentaje de IVA" value={null} displayValue={draft.vatPercent ? `${draft.vatPercent}%` : '—'} />
+              <ResultRow operator="×" label="Porcentaje de IVA" value={null} displayValue={`${vatPercent}%`} />
               <ResultRow operator="=" label="IVA" value={calculation?.vatAmount ?? null} />
               <ResultRow operator="+" label="Subtotal antes de impuestos" value={calculation?.preTaxSubtotal ?? null} />
               <ResultRow operator="=" label="Total neto · Invoice" value={calculation?.invoiceTotal ?? null} strong />
             </div>
-            <p className="mt-3 text-[11px] leading-4 text-slate-500">Los importes porcentuales se truncan a centavos conforme a la regla financiera del sistema. El servidor vuelve a calcular todo al guardar.</p>
+            <p className="mt-3 text-[11px] leading-4 text-slate-500">Servicio e IVA provienen del contrato congelado al programar los tramos. Los importes porcentuales se truncan a centavos y el servidor vuelve a calcular todo al guardar.</p>
             <div className="mt-auto pt-5">
               {locked && <p className="mb-3 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">Estructura bloqueada porque la cotización ya fue aceptada.</p>}
               {itinerary.quotePricing && !locked && <p className="mb-3 text-xs text-slate-500">Último guardado por {itinerary.quotePricing.updatedByName} · {fmt.datetime(itinerary.quotePricing.updatedAt)}</p>}
