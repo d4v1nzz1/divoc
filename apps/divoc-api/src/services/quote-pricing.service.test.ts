@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Prisma } from '@divoc/db'
-import { calculateQuotePricing, resolveQuoteContractTerms } from './quote-pricing.service'
+import { updateQuotePricingSchema } from '@divoc/shared-types'
+import { calculateQuotePricing, resolveQuoteContractTerms, resolveQuotePricing } from './quote-pricing.service'
 
 const stored = {
   servicePercent: 10,
@@ -15,22 +16,37 @@ const stored = {
 }
 
 describe('quote pricing structure', () => {
-  it('maps the frozen client contract to authoritative quote percentages', () => {
-    expect(resolveQuoteContractTerms([
-      { contractTypeSnapshot: 'service_included', vatRateSnapshot: 'reduced_8' },
-      { contractTypeSnapshot: 'service_included', vatRateSnapshot: 'reduced_8' },
-    ])).toMatchObject({
+  it('maps the current client contract to suggested quote percentages', () => {
+    expect(resolveQuoteContractTerms({
+      contractType: 'service_included', vatRate: 'reduced_8',
+    })).toMatchObject({
       servicePercent: '10.00',
       vatPercent: '8.00',
-      source: 'reservation_contract_snapshot',
+      source: 'client_contract_live',
     })
   })
 
-  it('rejects mixed contract snapshots across active segments', () => {
-    expect(() => resolveQuoteContractTerms([
-      { contractTypeSnapshot: 'without_service', vatRateSnapshot: 'standard_16' },
-      { contractTypeSnapshot: 'service_included', vatRateSnapshot: 'standard_16' },
-    ])).toThrow('términos contractuales distintos')
+  it('uses safe system defaults for public services', () => {
+    expect(resolveQuoteContractTerms(null)).toMatchObject({
+      servicePercent: '0.00', vatPercent: '16.00', source: 'system_default',
+    })
+  })
+
+  it('accepts only the selectable percentage options', () => {
+    const valid = { servicePercent: 10, tolls: 0, floorFee: 0, pets: 0, additionalPurchases: 0, waitingTime: 0, vatPercent: 8 }
+    expect(updateQuotePricingSchema.safeParse(valid).success).toBe(true)
+    expect(updateQuotePricingSchema.safeParse({ ...valid, servicePercent: 12 }).success).toBe(false)
+    expect(updateQuotePricingSchema.safeParse({ ...valid, vatPercent: 0 }).success).toBe(false)
+  })
+
+  it('preserves valid saved exceptions and repairs unrestricted legacy values', () => {
+    const contract = resolveQuoteContractTerms({ contractType: 'without_service', vatRate: 'standard_16' })
+    expect(resolveQuotePricing(new Prisma.Decimal('100.00'), { ...stored, servicePercent: 10, vatPercent: 8 }, contract)).toMatchObject({
+      servicePercent: '10.00', vatPercent: '8.00', invoiceTotal: '766.53',
+    })
+    expect(resolveQuotePricing(new Prisma.Decimal('100.00'), { ...stored, servicePercent: 99, vatPercent: 0 }, contract)).toMatchObject({
+      servicePercent: '0.00', vatPercent: '16.00', invoiceTotal: '811.71',
+    })
   })
 
   it('calculates every subtotal in the mandated order', () => {

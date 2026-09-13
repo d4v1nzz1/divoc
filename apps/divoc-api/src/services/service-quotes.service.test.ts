@@ -86,8 +86,6 @@ function segment(overrides: Record<string, unknown> = {}) {
     passengers: 1,
     budgetAmount: new Prisma.Decimal(1000),
     clientId: 'client-1',
-    contractTypeSnapshot: 'without_service',
-    vatRateSnapshot: 'standard_16',
     vehicle: { plate: 'ABC123', capacity: 4 },
     ...overrides,
   }
@@ -96,7 +94,7 @@ function segment(overrides: Record<string, unknown> = {}) {
 function quotePricing() {
   return {
     servicePercent: 0, tolls: 0, floorFee: 0, pets: 0,
-    additionalPurchases: 0, waitingTime: 0, vatPercent: 0,
+    additionalPurchases: 0, waitingTime: 0, vatPercent: 16,
     updatedAt: '2026-09-13T18:00:00.000Z', updatedByName: 'Ops',
   }
 }
@@ -197,7 +195,7 @@ describe('service-quotes.service', () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ name: 'Ops' } as never)
   })
 
-  it('uses the active segment sum as the base before linked contract taxes', async () => {
+  it('uses the active segment sum as the base before saved quote taxes', async () => {
     const preview = await previewServiceQuote('itin-1')
     expect(preview.pricingBreakdown?.baseTariffCost).toBe('1500.00')
     expect(preview.budgetTotal).toBe('1740.00')
@@ -205,22 +203,22 @@ describe('service-quotes.service', () => {
     expect(preview.lines[0]).toMatchObject({ reservationFolio: 'DIV-1', budgetAmount: '1000.00' })
   })
 
-  it('uses the saved financial structure as the emitted quote total', async () => {
+  it('uses the saved percentage exceptions as the emitted quote total', async () => {
     vi.mocked(prisma.itinerary.findUnique).mockResolvedValue({
       id: 'itin-1', folio: 'ITN-1', clientId: 'client-1', client: { name: 'Cliente' },
       quotePricing: {
-        ...quotePricing(), servicePercent: 99, tolls: 100, floorFee: 50,
-        pets: 25, additionalPurchases: 75, waitingTime: 250, vatPercent: 0,
+        ...quotePricing(), servicePercent: 10, tolls: 100, floorFee: 50,
+        pets: 25, additionalPurchases: 75, waitingTime: 250, vatPercent: 8,
       },
-      reservations: [segment({ contractTypeSnapshot: 'service_included' })],
+      reservations: [segment()],
     } as never)
 
     const preview = await previewServiceQuote('itin-1')
     expect(preview.pricingBreakdown).toMatchObject({
       baseTariffCost: '1000.00', serviceAmount: '100.00',
-      additionalCostsSubtotal: '1350.00', preTaxSubtotal: '1600.00', vatAmount: '256.00',
+      additionalCostsSubtotal: '1350.00', preTaxSubtotal: '1600.00', vatAmount: '128.00',
     })
-    expect(preview.budgetTotal).toBe('1856.00')
+    expect(preview.budgetTotal).toBe('1728.00')
   })
 
   it('rejects a public itinerary header that contains a corporate tramo', async () => {

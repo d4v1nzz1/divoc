@@ -210,6 +210,8 @@ async function buildDraft(itineraryId: string, db: QuoteDraftDb = prisma) {
           contactName: true,
           contactRole: true,
           paymentTerms: true,
+          contractType: true,
+          vatRate: true,
         },
       },
       reservations: {
@@ -226,8 +228,6 @@ async function buildDraft(itineraryId: string, db: QuoteDraftDb = prisma) {
           category: true,
           passengers: true,
           budgetAmount: true,
-          vatRateSnapshot: true,
-          contractTypeSnapshot: true,
           waitingHours: true,
           pricingSnapshot: true,
           requestedVehicleClass: true,
@@ -310,7 +310,7 @@ async function buildDraft(itineraryId: string, db: QuoteDraftDb = prisma) {
     passengerAssignments: row.passengerAssignments ?? [],
   }))
   const baseTariffTotal = lines.reduce((sum, line) => sum.add(line.budgetAmount), new Prisma.Decimal(0))
-  const contractTerms = resolveQuoteContractTerms(active)
+  const contractTerms = resolveQuoteContractTerms(itinerary.client)
   const quotePricing = resolveQuotePricing(baseTariffTotal, itinerary.quotePricing, contractTerms)
   const budgetTotal = quotePricing ? new Prisma.Decimal(quotePricing.invoiceTotal) : baseTariffTotal
   const termsTemplate = await getQuoteTermsForSnapshot()

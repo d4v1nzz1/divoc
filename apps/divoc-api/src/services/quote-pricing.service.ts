@@ -8,33 +8,32 @@ import type {
 } from '@divoc/shared-types'
 import { emitDashboardUpdate, emitToOps } from '../realtime/socket'
 
-type StoredQuotePricing = UpdateQuotePricingPayload & {
+type StoredQuotePricing = {
   servicePercent: number
+  tolls: number
+  floorFee: number
+  pets: number
+  additionalPurchases: number
+  waitingTime: number
   vatPercent: number
   updatedAt: string
   updatedByName: string
 }
 
-type QuoteContractSnapshot = {
-  contractTypeSnapshot: ClientContractType
-  vatRateSnapshot: VatRate
+type QuoteContractClient = {
+  contractType: ClientContractType
+  vatRate: VatRate
 }
 
-export function resolveQuoteContractTerms(rows: QuoteContractSnapshot[]): QuoteContractTermsView {
-  if (rows.length === 0) {
-    throw Object.assign(new Error('El Servicio no tiene tramos vigentes para obtener sus términos contractuales'), { statusCode: 422 })
-  }
-  const combinations = new Set(rows.map(row => `${row.contractTypeSnapshot}:${row.vatRateSnapshot}`))
-  if (combinations.size !== 1) {
-    throw Object.assign(new Error('Los tramos vigentes tienen términos contractuales distintos; unifique el cliente antes de cotizar'), { statusCode: 422 })
-  }
-  const { contractTypeSnapshot: contractType, vatRateSnapshot: vatRate } = rows[0]!
+export function resolveQuoteContractTerms(client: QuoteContractClient | null): QuoteContractTermsView {
+  const contractType = client?.contractType ?? 'without_service'
+  const vatRate = client?.vatRate ?? 'standard_16'
   return {
     contractType,
     vatRate,
     servicePercent: contractType === 'service_included' ? '10.00' : '0.00',
     vatPercent: vatRate === 'reduced_8' ? '8.00' : '16.00',
-    source: 'reservation_contract_snapshot',
+    source: client ? 'client_contract_live' : 'system_default',
   }
 }
 
@@ -101,15 +100,19 @@ export function calculateQuotePricing(
 export function resolveQuotePricing(
   baseTariffCost: Prisma.Decimal,
   value: Prisma.JsonValue | null,
-  contractTerms?: QuoteContractTermsView,
+  contractTerms: QuoteContractTermsView,
 ): QuotePricingBreakdownView | null {
   const stored = storedPricing(value)
   if (!stored) return null
-  return calculateQuotePricing(baseTariffCost, contractTerms ? {
+  const validServicePercent = stored.servicePercent === 0 || stored.servicePercent === 10
+  const validVatPercent = stored.vatPercent === 8 || stored.vatPercent === 16
+  return calculateQuotePricing(baseTariffCost, {
     ...stored,
-    servicePercent: Number(contractTerms.servicePercent),
-    vatPercent: Number(contractTerms.vatPercent),
-  } : stored)
+    // Pricing saved by earlier releases could contain unrestricted values.
+    // Preserve valid explicit selections; safely repair legacy percentages.
+    servicePercent: validServicePercent ? stored.servicePercent : Number(contractTerms.servicePercent),
+    vatPercent: validVatPercent ? stored.vatPercent : Number(contractTerms.vatPercent),
+  })
 }
 
 export async function updateItineraryQuotePricing(
@@ -126,10 +129,11 @@ export async function updateItineraryQuotePricing(
       where: { id: itineraryId },
       select: {
         id: true,
+        client: { select: { contractType: true, vatRate: true } },
         serviceQuotes: { where: { status: 'accepted' }, take: 1, select: { id: true } },
         reservations: {
           where: { status: { notIn: ['cancelled', 'no_show', 'merged'] } },
-          select: { folio: true, budgetAmount: true, contractTypeSnapshot: true, vatRateSnapshot: true },
+          select: { folio: true, budgetAmount: true },
         },
       },
     })
@@ -141,11 +145,11 @@ export async function updateItineraryQuotePricing(
     if (missing) {
       throw Object.assign(new Error(`El tramo ${missing.folio} no tiene costo tarifario capturado`), { statusCode: 422 })
     }
-    const contractTerms = resolveQuoteContractTerms(itinerary.reservations)
+    const contractTerms = resolveQuoteContractTerms(itinerary.client)
     const stored: StoredQuotePricing = {
       ...data,
-      servicePercent: Number(contractTerms.servicePercent),
-      vatPercent: Number(contractTerms.vatPercent),
+      servicePercent: data.servicePercent ?? Number(contractTerms.servicePercent),
+      vatPercent: data.vatPercent ?? Number(contractTerms.vatPercent),
       updatedAt: updatedAt.toISOString(),
       updatedByName: actor?.name ?? 'DIVOC Operaciones',
     }
@@ -168,7 +172,15 @@ export async function updateItineraryQuotePricing(
         resourceId: itineraryId,
         userId,
         ip: ip ?? undefined,
-        payload: { ...stored, contractTerms, calculated } as unknown as Prisma.InputJsonObject,
+        payload: {
+          ...stored,
+          contractTerms,
+          contractComparison: {
+            serviceOverridden: stored.servicePercent !== Number(contractTerms.servicePercent),
+            vatOverridden: stored.vatPercent !== Number(contractTerms.vatPercent),
+          },
+          calculated,
+        } as unknown as Prisma.InputJsonObject,
       },
     })
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })

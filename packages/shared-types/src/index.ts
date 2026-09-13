@@ -988,8 +988,7 @@ export interface ItineraryView {
   notes: ServiceNoteView[]
   billingAllocations: PassengerBillingAllocationView[]
   quote: ServiceQuoteView | null
-  /** Contract terms frozen on the active reservation segments when the service
-   * was scheduled. These percentages are authoritative for quote pricing. */
+  /** Current client contract terms used as the suggested quote percentages. */
   quoteContractTerms: QuoteContractTermsView | null
   quoteContractTermsIssue: string | null
   quotePricing: QuotePricingBreakdownView | null
@@ -1019,15 +1018,15 @@ export interface ItineraryView {
 }
 
 export const updateQuotePricingSchema = z.object({
-  // Transitional compatibility for already-open browser tabs. The server
-  // accepts these legacy fields but always overwrites them from the contract.
-  servicePercent: z.number().min(0).max(100).optional(),
+  // Optional only for transitional compatibility with already-open tabs. When
+  // omitted, the server uses the client's current contract as the default.
+  servicePercent: z.union([z.literal(0), z.literal(10)]).optional(),
   tolls: z.number().min(0).max(999999999.99),
   floorFee: z.number().min(0).max(999999999.99),
   pets: z.number().min(0).max(999999999.99),
   additionalPurchases: z.number().min(0).max(999999999.99),
   waitingTime: z.number().min(0).max(999999999.99),
-  vatPercent: z.number().min(0).max(100).optional(),
+  vatPercent: z.union([z.literal(8), z.literal(16)]).optional(),
 }).strict()
 export type UpdateQuotePricingPayload = z.infer<typeof updateQuotePricingSchema>
 
@@ -1036,7 +1035,7 @@ export interface QuoteContractTermsView {
   vatRate: VatRate
   servicePercent: string
   vatPercent: string
-  source: 'reservation_contract_snapshot'
+  source: 'client_contract_live' | 'system_default'
 }
 
 /** Server-calculated quotation structure. Amounts are strings so decimal money
