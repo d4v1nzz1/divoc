@@ -505,6 +505,106 @@ const EMPTY_QUOTE_PRICING: QuotePricingDraft = {
   vatPercent: '',
 }
 
+type QuoteMoneyField = 'tolls' | 'floorFee' | 'pets' | 'additionalPurchases' | 'waitingTime'
+
+const QUOTE_AMOUNT_FIELDS: Array<{ key: QuoteMoneyField; label: string; help: string }> = [
+  { key: 'tolls', label: 'Peaje', help: 'Casetas y cruces aplicables' },
+  { key: 'floorFee', label: 'Derecho de piso', help: 'Accesos, terminales o recintos' },
+  { key: 'pets', label: 'Mascotas', help: 'Cargo por traslado de mascotas' },
+  { key: 'additionalPurchases', label: 'Compras adicionales', help: 'Gastos autorizados para el servicio' },
+]
+
+const QUOTE_INPUT_CLASS = 'w-full rounded-lg border border-line-control bg-white py-2 pl-7 pr-3 text-right text-sm font-semibold tabular-nums text-divoc-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:bg-slate-100 disabled:text-slate-500'
+
+function QuoteMoneyInput({ field, label, help, fieldId, value, disabled, onChange }: {
+  field: QuoteMoneyField
+  label: string
+  help: string
+  fieldId: string
+  value: string
+  disabled: boolean
+  onChange: (field: QuoteMoneyField, value: string) => void
+}) {
+  return (
+    <label className="block rounded-xl border border-slate-200 bg-slate-50/70 p-3" htmlFor={`${fieldId}-${field}`}>
+      <span className="flex items-center justify-between gap-2 text-xs font-semibold text-divoc-ink">
+        {label}<span className="font-normal text-slate-400">MXN</span>
+      </span>
+      <span className="relative mt-2 block">
+        <span className="pointer-events-none absolute left-3 top-2 text-sm text-slate-400">$</span>
+        <input id={`${fieldId}-${field}`} type="number" min="0" max="999999999.99" step="0.01"
+          value={value} disabled={disabled} onChange={event => onChange(field, event.target.value)} className={QUOTE_INPUT_CLASS} />
+      </span>
+      <span className="mt-1.5 block text-[11px] leading-4 text-slate-500">{help}</span>
+    </label>
+  )
+}
+
+function QuotePercentageSelector({ field, label, options, contractValue, contractDescription, value, disabled, onChange }: {
+  field: 'servicePercent' | 'vatPercent'
+  label: string
+  options: number[]
+  contractValue: number
+  contractDescription: string
+  value: string
+  disabled: boolean
+  onChange: (field: 'servicePercent' | 'vatPercent', value: string) => void
+}) {
+  const selectedValue = Number(value)
+  const matchesContract = selectedValue === contractValue
+  return (
+    <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <p className="text-xs font-semibold text-emerald-950">{label}</p>
+          <p className="mt-1 text-[11px] leading-4 text-emerald-700">{contractDescription}</p>
+        </div>
+        <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-[10px] font-bold text-emerald-800">Contrato: {contractValue}%</span>
+      </div>
+      <div className="mt-3 flex gap-2" role="group" aria-label={`${label}: seleccione un porcentaje`}>
+        {options.map(option => {
+          const selected = selectedValue === option
+          return (
+            <button key={option} type="button" aria-pressed={selected} disabled={disabled}
+              onClick={() => onChange(field, String(option))}
+              className={`min-w-16 rounded-full border px-4 py-2 text-sm font-bold tabular-nums transition focus:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50 ${selected ? 'border-divoc-gold bg-divoc-navy text-white shadow-sm' : 'border-slate-300 bg-white text-slate-600 hover:border-divoc-gold hover:text-divoc-navy'}`}>
+              {option}%
+            </button>
+          )
+        })}
+      </div>
+      <div className={`mt-3 flex flex-wrap items-center gap-2 text-[11px] font-medium ${matchesContract ? 'text-emerald-700' : 'text-amber-700'}`}>
+        <span className="inline-flex items-center gap-1.5">
+          <ShieldCheck className="h-3.5 w-3.5" />
+          {matchesContract ? 'Aplicando contrato vigente' : 'Excepción para esta cotización'}
+        </span>
+        {!matchesContract && (
+          <button type="button" disabled={disabled} onClick={() => onChange(field, String(contractValue))}
+            className="rounded-full border border-amber-300 bg-white px-2 py-1 font-semibold text-amber-800 hover:bg-amber-50 disabled:opacity-50">
+            Usar contrato
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function QuoteResultRow({ operator, label, value, displayValue, strong = false }: {
+  operator: string
+  label: string
+  value: number | null
+  displayValue?: string
+  strong?: boolean
+}) {
+  return (
+    <div className={`grid grid-cols-[24px_1fr_auto] items-center gap-2 border-t px-4 py-3 ${strong ? 'border-divoc-gold/40 bg-divoc-navy text-white' : 'border-slate-100 bg-white'}`}>
+      <span className={`text-center text-sm font-bold ${strong ? 'text-divoc-gold' : 'text-slate-400'}`}>{operator}</span>
+      <span className={`text-sm ${strong ? 'font-semibold' : 'font-medium text-slate-600'}`}>{label}</span>
+      <span className={`text-right tabular-nums ${strong ? 'text-xl font-bold' : 'font-semibold text-divoc-ink'}`}>{displayValue ?? (value == null ? '—' : fmt.currencyDecimal(value))}</span>
+    </div>
+  )
+}
+
 function truncateQuoteMoney(value: number): number {
   return Math.floor((value + Number.EPSILON) * 100) / 100
 }
@@ -582,83 +682,6 @@ function QuotePricingStructure({ itinerary, busy, setBusy, setError, onChanged }
     }
   }
 
-  const inputClass = 'w-full rounded-lg border border-line-control bg-white py-2 pl-7 pr-3 text-right text-sm font-semibold tabular-nums text-divoc-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:bg-slate-100 disabled:text-slate-500'
-  type MoneyField = 'tolls' | 'floorFee' | 'pets' | 'additionalPurchases' | 'waitingTime'
-  const amountFields: Array<{ key: MoneyField; label: string; help: string }> = [
-    { key: 'tolls', label: 'Peaje', help: 'Casetas y cruces aplicables' },
-    { key: 'floorFee', label: 'Derecho de piso', help: 'Accesos, terminales o recintos' },
-    { key: 'pets', label: 'Mascotas', help: 'Cargo por traslado de mascotas' },
-    { key: 'additionalPurchases', label: 'Compras adicionales', help: 'Gastos autorizados para el servicio' },
-  ]
-
-  const MoneyInput = ({ field, label, help }: { field: MoneyField; label: string; help: string }) => (
-    <label className="block rounded-xl border border-slate-200 bg-slate-50/70 p-3" htmlFor={`${fieldId}-${field}`}>
-      <span className="flex items-center justify-between gap-2 text-xs font-semibold text-divoc-ink">
-        {label}<span className="font-normal text-slate-400">MXN</span>
-      </span>
-      <span className="relative mt-2 block">
-        <span className="pointer-events-none absolute left-3 top-2 text-sm text-slate-400">$</span>
-        <input id={`${fieldId}-${field}`} type="number" min="0" max="999999999.99" step="0.01"
-          value={draft[field]} disabled={locked || busy} onChange={event => setField(field, event.target.value)} className={inputClass} />
-      </span>
-      <span className="mt-1.5 block text-[11px] leading-4 text-slate-500">{help}</span>
-    </label>
-  )
-
-  const PercentageSelector = ({ field, label, options, contractValue, contractDescription }: {
-    field: 'servicePercent' | 'vatPercent'
-    label: string
-    options: number[]
-    contractValue: number
-    contractDescription: string
-  }) => {
-    const selectedValue = Number(draft[field])
-    const matchesContract = selectedValue === contractValue
-    return (
-      <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <p className="text-xs font-semibold text-emerald-950">{label}</p>
-            <p className="mt-1 text-[11px] leading-4 text-emerald-700">{contractDescription}</p>
-          </div>
-          <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-[10px] font-bold text-emerald-800">Contrato: {contractValue}%</span>
-        </div>
-        <div className="mt-3 flex gap-2" role="group" aria-label={`${label}: seleccione un porcentaje`}>
-          {options.map(option => {
-            const selected = selectedValue === option
-            return (
-              <button key={option} type="button" aria-pressed={selected} disabled={locked || busy}
-                onClick={() => setField(field, String(option))}
-                className={`min-w-16 rounded-full border px-4 py-2 text-sm font-bold tabular-nums transition focus:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50 ${selected ? 'border-divoc-gold bg-divoc-navy text-white shadow-sm' : 'border-slate-300 bg-white text-slate-600 hover:border-divoc-gold hover:text-divoc-navy'}`}>
-                {option}%
-              </button>
-            )
-          })}
-        </div>
-        <div className={`mt-3 flex flex-wrap items-center gap-2 text-[11px] font-medium ${matchesContract ? 'text-emerald-700' : 'text-amber-700'}`}>
-          <span className="inline-flex items-center gap-1.5">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            {matchesContract ? 'Aplicando contrato vigente' : 'Excepción para esta cotización'}
-          </span>
-          {!matchesContract && (
-            <button type="button" disabled={locked || busy} onClick={() => setField(field, String(contractValue))}
-              className="rounded-full border border-amber-300 bg-white px-2 py-1 font-semibold text-amber-800 hover:bg-amber-50 disabled:opacity-50">
-              Usar contrato
-            </button>
-          )}
-        </div>
-      </div>
-    )
-  }
-
-  const ResultRow = ({ operator, label, value, displayValue, strong = false }: { operator: string; label: string; value: number | null; displayValue?: string; strong?: boolean }) => (
-    <div className={`grid grid-cols-[24px_1fr_auto] items-center gap-2 border-t px-4 py-3 ${strong ? 'border-divoc-gold/40 bg-divoc-navy text-white' : 'border-slate-100 bg-white'}`}>
-      <span className={`text-center text-sm font-bold ${strong ? 'text-divoc-gold' : 'text-slate-400'}`}>{operator}</span>
-      <span className={`text-sm ${strong ? 'font-semibold' : 'font-medium text-slate-600'}`}>{label}</span>
-      <span className={`text-right tabular-nums ${strong ? 'text-xl font-bold' : 'font-semibold text-divoc-ink'}`}>{displayValue ?? (value == null ? '—' : fmt.currencyDecimal(value))}</span>
-    </div>
-  )
-
   return (
     <section className="overflow-hidden rounded-2xl border-2 border-divoc-gold/40 bg-white shadow-sm" aria-labelledby={`${fieldId}-title`}>
       <div className="border-b border-divoc-gold/20 bg-gradient-to-r from-divoc-navy to-[#1c426b] px-5 py-4 text-white">
@@ -701,9 +724,10 @@ function QuotePricingStructure({ itinerary, busy, setBusy, setError, onChanged }
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
-              <PercentageSelector field="servicePercent" label="Porcentaje de servicio" options={[0, 10]}
+              <QuotePercentageSelector field="servicePercent" label="Porcentaje de servicio" options={[0, 10]}
                 contractValue={contractServicePercent!}
-                contractDescription={contractTerms.contractType === 'service_included' ? 'Contrato vigente con servicio incluido' : 'Contrato vigente sin servicio incluido'} />
+                contractDescription={contractTerms.contractType === 'service_included' ? 'Contrato vigente con servicio incluido' : 'Contrato vigente sin servicio incluido'}
+                value={draft.servicePercent} disabled={locked || busy} onChange={setField} />
               <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-3">
                 <p className="text-xs font-semibold text-blue-800">Costo del servicio · automático</p>
                 <p className="mt-3 text-right text-xl font-bold tabular-nums text-blue-900">{calculation ? fmt.currencyDecimal(calculation.serviceAmount) : '—'}</p>
@@ -713,34 +737,39 @@ function QuotePricingStructure({ itinerary, busy, setBusy, setError, onChanged }
 
             <div>
               <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Costos adicionales</p>
-              <div className="grid gap-3 sm:grid-cols-2">{amountFields.map(field => <MoneyInput key={field.key} field={field.key} label={field.label} help={field.help} />)}</div>
+              <div className="grid gap-3 sm:grid-cols-2">{QUOTE_AMOUNT_FIELDS.map(field => (
+                <QuoteMoneyInput key={field.key} field={field.key} label={field.label} help={field.help}
+                  fieldId={fieldId} value={draft[field.key]} disabled={locked || busy} onChange={setField} />
+              ))}</div>
             </div>
 
-            <MoneyInput field="waitingTime" label="Waiting Time" help="Tiempo de espera aplicable; se suma después de los costos adicionales y antes de IVA." />
+            <QuoteMoneyInput field="waitingTime" label="Waiting Time" help="Tiempo de espera aplicable; se suma después de los costos adicionales y antes de IVA."
+              fieldId={fieldId} value={draft.waitingTime} disabled={locked || busy} onChange={setField} />
 
-            <PercentageSelector field="vatPercent" label="IVA a seleccionar" options={[8, 16]}
+            <QuotePercentageSelector field="vatPercent" label="IVA a seleccionar" options={[8, 16]}
               contractValue={contractVatPercent!}
-              contractDescription={`${contractTerms.vatRate === 'reduced_8' ? 'IVA reducido' : 'IVA estándar'} · contrato vigente de ${itinerary.customer.company ?? itinerary.customer.name ?? 'cliente'}`} />
+              contractDescription={`${contractTerms.vatRate === 'reduced_8' ? 'IVA reducido' : 'IVA estándar'} · contrato vigente de ${itinerary.customer.company ?? itinerary.customer.name ?? 'cliente'}`}
+              value={draft.vatPercent} disabled={locked || busy} onChange={setField} />
           </div>
 
           <div className="flex flex-col bg-slate-50 p-5">
             <div className="overflow-hidden rounded-xl border border-slate-200 shadow-sm">
-              <ResultRow operator="" label="Costo base tarifario" value={baseTariffCost} />
-              <ResultRow operator="×" label="Porcentaje de servicio" value={null} displayValue={servicePercent == null ? '—' : `${servicePercent}%`} />
-              <ResultRow operator="=" label="Costo del servicio" value={calculation?.serviceAmount ?? null} />
-              <ResultRow operator="+" label="Costo base tarifario" value={baseTariffCost} />
-              <ResultRow operator="=" label="Subtotal de servicio" value={calculation?.serviceSubtotal ?? null} />
-              <ResultRow operator="+" label="Peaje" value={Number(draft.tolls || 0)} />
-              <ResultRow operator="+" label="Derecho de piso" value={Number(draft.floorFee || 0)} />
-              <ResultRow operator="+" label="Mascotas" value={Number(draft.pets || 0)} />
-              <ResultRow operator="+" label="Compras adicionales" value={Number(draft.additionalPurchases || 0)} />
-              <ResultRow operator="=" label="Subtotal con costos adicionales" value={calculation?.additionalCostsSubtotal ?? null} />
-              <ResultRow operator="+" label="Waiting Time" value={Number(draft.waitingTime || 0)} />
-              <ResultRow operator="=" label="Subtotal antes de impuestos" value={calculation?.preTaxSubtotal ?? null} />
-              <ResultRow operator="×" label="Porcentaje de IVA" value={null} displayValue={vatPercent == null ? '—' : `${vatPercent}%`} />
-              <ResultRow operator="=" label="IVA" value={calculation?.vatAmount ?? null} />
-              <ResultRow operator="+" label="Subtotal antes de impuestos" value={calculation?.preTaxSubtotal ?? null} />
-              <ResultRow operator="=" label="Total neto · Invoice" value={calculation?.invoiceTotal ?? null} strong />
+              <QuoteResultRow operator="" label="Costo base tarifario" value={baseTariffCost} />
+              <QuoteResultRow operator="×" label="Porcentaje de servicio" value={null} displayValue={servicePercent == null ? '—' : `${servicePercent}%`} />
+              <QuoteResultRow operator="=" label="Costo del servicio" value={calculation?.serviceAmount ?? null} />
+              <QuoteResultRow operator="+" label="Costo base tarifario" value={baseTariffCost} />
+              <QuoteResultRow operator="=" label="Subtotal de servicio" value={calculation?.serviceSubtotal ?? null} />
+              <QuoteResultRow operator="+" label="Peaje" value={Number(draft.tolls || 0)} />
+              <QuoteResultRow operator="+" label="Derecho de piso" value={Number(draft.floorFee || 0)} />
+              <QuoteResultRow operator="+" label="Mascotas" value={Number(draft.pets || 0)} />
+              <QuoteResultRow operator="+" label="Compras adicionales" value={Number(draft.additionalPurchases || 0)} />
+              <QuoteResultRow operator="=" label="Subtotal con costos adicionales" value={calculation?.additionalCostsSubtotal ?? null} />
+              <QuoteResultRow operator="+" label="Waiting Time" value={Number(draft.waitingTime || 0)} />
+              <QuoteResultRow operator="=" label="Subtotal antes de impuestos" value={calculation?.preTaxSubtotal ?? null} />
+              <QuoteResultRow operator="×" label="Porcentaje de IVA" value={null} displayValue={vatPercent == null ? '—' : `${vatPercent}%`} />
+              <QuoteResultRow operator="=" label="IVA" value={calculation?.vatAmount ?? null} />
+              <QuoteResultRow operator="+" label="Subtotal antes de impuestos" value={calculation?.preTaxSubtotal ?? null} />
+              <QuoteResultRow operator="=" label="Total neto · Invoice" value={calculation?.invoiceTotal ?? null} strong />
             </div>
             <p className="mt-3 text-[11px] leading-4 text-slate-500">El contrato vigente define la selección inicial; cualquier excepción elegida aquí se guarda y audita para esta cotización. Los importes porcentuales se truncan a centavos y el servidor vuelve a calcular todo.</p>
             <div className="mt-auto pt-5">
