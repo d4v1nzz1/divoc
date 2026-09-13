@@ -26,6 +26,7 @@ import {
   reservationsTeamEmail,
   sendMicrosoftGraphEmail,
 } from './microsoft-graph-email.service'
+import { resolveQuotePricing } from './quote-pricing.service'
 
 const EXCLUDED_STATUSES = ['cancelled', 'no_show', 'merged'] as const
 const DEFAULT_EMAIL_FROM = 'divocte@outlook.com'
@@ -197,6 +198,7 @@ async function buildDraft(itineraryId: string, db: QuoteDraftDb = prisma) {
       customerPhone: true,
       customerCompany: true,
       quoteTermsAddendum: true,
+      quotePricing: true,
       client: {
         select: {
           name: true,
@@ -305,13 +307,17 @@ async function buildDraft(itineraryId: string, db: QuoteDraftDb = prisma) {
     stops: row.stops ?? [],
     passengerAssignments: row.passengerAssignments ?? [],
   }))
-  const budgetTotal = lines.reduce((sum, line) => sum.add(line.budgetAmount), new Prisma.Decimal(0))
+  const baseTariffTotal = lines.reduce((sum, line) => sum.add(line.budgetAmount), new Prisma.Decimal(0))
+  const quotePricing = resolveQuotePricing(baseTariffTotal, itinerary.quotePricing)
+  const budgetTotal = quotePricing ? new Prisma.Decimal(quotePricing.invoiceTotal) : baseTariffTotal
   const termsTemplate = await getQuoteTermsForSnapshot()
   return {
     itinerary,
     clientId: effectiveClientId,
     client: itinerary.client ?? active.find(row => row.clientId === effectiveClientId)?.client ?? null,
     termsTemplate,
+    baseTariffTotal,
+    quotePricing,
     budgetTotal,
     lines,
   }
@@ -338,9 +344,23 @@ function fingerprintDesign(
   lines: FingerprintLine[],
   budgetTotal: Prisma.Decimal | string,
   includeDetails = true,
+  quotePricing?: Awaited<ReturnType<typeof buildDraft>>['quotePricing'],
 ): string {
   const normalized = {
     budgetTotal: new Prisma.Decimal(budgetTotal).toFixed(2),
+    quotePricing: quotePricing ? {
+      baseTariffCost: quotePricing.baseTariffCost,
+      servicePercent: quotePricing.servicePercent,
+      serviceAmount: quotePricing.serviceAmount,
+      tolls: quotePricing.tolls,
+      floorFee: quotePricing.floorFee,
+      pets: quotePricing.pets,
+      additionalPurchases: quotePricing.additionalPurchases,
+      waitingTime: quotePricing.waitingTime,
+      vatPercent: quotePricing.vatPercent,
+      vatAmount: quotePricing.vatAmount,
+      invoiceTotal: quotePricing.invoiceTotal,
+    } : null,
     lines: lines.map(line => ({
       sequence: line.sequence,
       reservationFolio: line.reservationFolio,
@@ -386,6 +406,7 @@ export async function previewServiceQuote(itineraryId: string) {
     clientId: draft.clientId,
     currency: 'MXN',
     budgetTotal: draft.budgetTotal.toFixed(2),
+    pricingBreakdown: draft.quotePricing,
     lines: draft.lines.map(line => ({
       ...line,
       scheduledAt: line.scheduledAt.toISOString(),
@@ -494,10 +515,30 @@ function buildDocumentSnapshot(
       pricingSnapshot: line.pricingSnapshot as Record<string, unknown> | null,
     })),
     totals: {
-      subtotal: draft.budgetTotal.toFixed(2),
+      subtotal: draft.quotePricing?.preTaxSubtotal ?? draft.budgetTotal.toFixed(2),
       discount: '0.00',
-      taxes: [],
+      taxes: draft.quotePricing ? [{
+        label: 'IVA',
+        rate: `${draft.quotePricing.vatPercent}%`,
+        amount: draft.quotePricing.vatAmount,
+      }] : [],
       total: draft.budgetTotal.toFixed(2),
+      financialBreakdown: draft.quotePricing ? {
+        baseTariffCost: draft.quotePricing.baseTariffCost,
+        servicePercent: draft.quotePricing.servicePercent,
+        serviceAmount: draft.quotePricing.serviceAmount,
+        serviceSubtotal: draft.quotePricing.serviceSubtotal,
+        tolls: draft.quotePricing.tolls,
+        floorFee: draft.quotePricing.floorFee,
+        pets: draft.quotePricing.pets,
+        additionalPurchases: draft.quotePricing.additionalPurchases,
+        additionalCostsSubtotal: draft.quotePricing.additionalCostsSubtotal,
+        waitingTime: draft.quotePricing.waitingTime,
+        preTaxSubtotal: draft.quotePricing.preTaxSubtotal,
+        vatPercent: draft.quotePricing.vatPercent,
+        vatAmount: draft.quotePricing.vatAmount,
+        invoiceTotal: draft.quotePricing.invoiceTotal,
+      } : null,
       taxDisclosure: process.env.QUOTE_TAX_DISCLOSURE
         ?? template.taxDisclosure
         ?? 'Impuestos no desglosados. El tratamiento aplicable se confirmará antes de la aceptación.',
@@ -548,6 +589,9 @@ export async function publishServiceQuote(
   ip: string | null,
 ): Promise<ServiceQuoteView> {
   const draft = await buildDraft(itineraryId)
+  if (!draft.quotePricing) {
+    throw Object.assign(new Error('Guarde la estructura financiera antes de publicar la cotización'), { statusCode: 422 })
+  }
   const publisher = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } })
   const previous = await prisma.serviceQuote.findFirst({
     where: { itineraryId },
@@ -572,7 +616,7 @@ export async function publishServiceQuote(
   })
   const publishedPdf = await renderQuoteDocument(snapshot)
   const publishedPdfSha256 = pdfHash(publishedPdf)
-  const designFingerprint = fingerprintDesign(draft.lines, draft.budgetTotal)
+  const designFingerprint = fingerprintDesign(draft.lines, draft.budgetTotal, true, draft.quotePricing)
   const quote = await prisma.$transaction(async tx => {
     await tx.quoteDelivery.updateMany({
       where: {
@@ -725,7 +769,7 @@ export async function currentQuoteHasUnpublishedChanges(itineraryId: string, quo
   if (stored?.designFingerprint) {
     try {
       const draft = await buildDraft(itineraryId)
-      return fingerprintDesign(draft.lines, draft.budgetTotal) !== stored.designFingerprint
+      return fingerprintDesign(draft.lines, draft.budgetTotal, true, draft.quotePricing) !== stored.designFingerprint
     } catch {
       return true
     }
@@ -854,6 +898,7 @@ async function acceptPublishedQuote(command: AcceptanceCommand): Promise<Service
       currentDraft.lines,
       currentDraft.budgetTotal,
       existing.designFingerprint != null,
+      currentDraft.quotePricing,
     )
     const publishedFingerprint = existing.designFingerprint
       ?? fingerprintDesign(existing.lines, existing.budgetTotal, false)

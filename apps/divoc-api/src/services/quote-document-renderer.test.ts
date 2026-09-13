@@ -202,6 +202,31 @@ describe('official quote document renderer', () => {
     expect(pdf.pageTexts[0]).toContain('Página 1 de 1')
   })
 
+  it('renders the complete saved financial structure in the immutable PDF', async () => {
+    const document = quoteDocument(1)
+    document.totals = {
+      subtotal: '1600.00', discount: '0.00',
+      taxes: [{ label: 'IVA', rate: '16.00%', amount: '256.00' }],
+      total: '1856.00', taxDisclosure: 'IVA desglosado.',
+      financialBreakdown: {
+        baseTariffCost: '1000.00', servicePercent: '10.00', serviceAmount: '100.00',
+        serviceSubtotal: '1100.00', tolls: '100.00', floorFee: '50.00', pets: '25.00',
+        additionalPurchases: '75.00', additionalCostsSubtotal: '1350.00', waitingTime: '250.00',
+        preTaxSubtotal: '1600.00', vatPercent: '16.00', vatAmount: '256.00', invoiceTotal: '1856.00',
+      },
+    }
+
+    const buffer = await renderQuoteDocument(document)
+    const text = inspectPdf(buffer).pageTexts.join(' ')
+
+    expect(text).toContain('Costo base tarifario')
+    expect(text).toContain('Subtotal con adicionales')
+    expect(text).toContain('Waiting Time')
+    expect(text).toContain('IVA (16.00%)')
+    expect(text).toContain('Total neto')
+    expect(text).toContain('$1,856.00 MXN')
+  })
+
   it('paginates long quotes with continuation context and a complete numbered footer', async () => {
     const document = quoteDocument(18)
     const buffer = await renderQuoteDocument(document)

@@ -53,6 +53,7 @@ import type {
   DashboardCalendarView,
   FiscalTreatment,
   PaymentMethod,
+  UpdateQuotePricingPayload,
 } from '@divoc/shared-types'
 import { completeServerMutation, fetchServerQuery } from '@divoc/realtime-client'
 
@@ -337,6 +338,11 @@ export const api = {
       req<{ preview: unknown }>(`/itineraries/${itineraryId}/quotes/preview`, { method: 'POST', body: '{}' }),
     publishQuote: (itineraryId: string) =>
       req<{ quote: ServiceQuoteView }>(`/itineraries/${itineraryId}/quotes`, { method: 'POST', body: '{}' }),
+    updateQuotePricing: (itineraryId: string, data: UpdateQuotePricingPayload) =>
+      req<{ itinerary: ItineraryView }>(`/itineraries/${itineraryId}/quote-pricing`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
     sendQuoteEmail: (quoteId: string, recipient?: string) =>
       req<{ quote: ServiceQuoteView }>(`/service-quotes/${quoteId}/send-email`, {
         method: 'POST',

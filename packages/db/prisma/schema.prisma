@@ -928,6 +928,9 @@ model Itinerary {
   rateGroupId        String?               @map("rate_group_id") @db.Uuid
   rateGroup          RateGroup?            @relation(fields: [rateGroupId], references: [id], onDelete: SetNull)
   quoteTermsAddendum Json?                 @map("quote_terms_addendum") @db.JsonB
+  // Inputs and server-calculated snapshot for the itinerary-level quotation.
+  // Reservation.budgetAmount remains the linked sum of tariff costs by segment.
+  quotePricing       Json?                 @map("quote_pricing") @db.JsonB
 
   createdById String? @map("created_by_id") @db.Uuid
   createdBy   User?   @relation("ItineraryCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)

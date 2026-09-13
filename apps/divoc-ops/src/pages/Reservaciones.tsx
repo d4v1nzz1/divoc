@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState, useCallback, useId } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Plus, RefreshCw, X, Loader2, UserCheck, Play, Flag, Ban, AlertCircle, Link2, Copy, Clock, Pencil, Save, ChevronDown, ChevronLeft, ChevronRight, CalendarDays, MapPin, Car, Mail } from 'lucide-react'
+import { Plus, RefreshCw, X, Loader2, UserCheck, Play, Flag, Ban, AlertCircle, Link2, Copy, Clock, Pencil, Save, ChevronDown, ChevronLeft, ChevronRight, CalendarDays, MapPin, Car, Mail, Calculator, ShieldCheck } from 'lucide-react'
 import TopBar from '@/components/layout/TopBar'
 import StatusBadge, { RESERVATION_STATUS_LABELS } from '@/components/ui/StatusBadge'
 import Spinner from '@/components/ui/Spinner'
@@ -484,6 +484,245 @@ function localDateTimeInput(date = new Date()): string {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
 }
 
+type QuotePricingDraft = {
+  servicePercent: string
+  tolls: string
+  floorFee: string
+  pets: string
+  additionalPurchases: string
+  waitingTime: string
+  vatPercent: string
+}
+
+const EMPTY_QUOTE_PRICING: QuotePricingDraft = {
+  servicePercent: '',
+  tolls: '0.00',
+  floorFee: '0.00',
+  pets: '0.00',
+  additionalPurchases: '0.00',
+  waitingTime: '0.00',
+  vatPercent: '',
+}
+
+function truncateQuoteMoney(value: number): number {
+  return Math.floor((value + Number.EPSILON) * 100) / 100
+}
+
+function QuotePricingStructure({ itinerary, busy, setBusy, setError, onChanged }: {
+  itinerary: ItineraryView
+  busy: boolean
+  setBusy: (value: boolean) => void
+  setError: (value: string) => void
+  onChanged: () => Promise<void>
+}) {
+  const fieldId = useId()
+  const [draft, setDraft] = useState<QuotePricingDraft>(EMPTY_QUOTE_PRICING)
+  const [saved, setSaved] = useState(false)
+  const locked = itinerary.quote?.status === 'accepted'
+  const baseTariffCost = itinerary.totals.budgetTotal == null ? null : Number(itinerary.totals.budgetTotal)
+  const quotedSegmentCount = itinerary.segments.filter(segment => !['cancelled', 'no_show', 'merged'].includes(segment.status)).length
+
+  useEffect(() => {
+    const pricing = itinerary.quotePricing
+    setDraft(pricing ? {
+      servicePercent: pricing.servicePercent,
+      tolls: pricing.tolls,
+      floorFee: pricing.floorFee,
+      pets: pricing.pets,
+      additionalPurchases: pricing.additionalPurchases,
+      waitingTime: pricing.waitingTime,
+      vatPercent: pricing.vatPercent,
+    } : EMPTY_QUOTE_PRICING)
+    setSaved(false)
+  }, [itinerary.id, itinerary.quotePricing])
+
+  const calculation = useMemo(() => {
+    const parsed = Object.fromEntries(Object.entries(draft).map(([key, value]) => [key, value === '' ? null : Number(value)])) as Record<keyof QuotePricingDraft, number | null>
+    const required = [parsed.servicePercent, parsed.vatPercent]
+    const values = Object.values(parsed)
+    const valid = baseTariffCost != null
+      && required.every(value => value != null)
+      && values.every(value => value == null || (Number.isFinite(value) && value >= 0))
+      && (parsed.servicePercent ?? 101) <= 100
+      && (parsed.vatPercent ?? 101) <= 100
+    if (!valid || baseTariffCost == null) return null
+    const serviceAmount = truncateQuoteMoney(baseTariffCost * parsed.servicePercent! / 100)
+    const serviceSubtotal = baseTariffCost + serviceAmount
+    const additionalCostsSubtotal = serviceSubtotal
+      + parsed.tolls! + parsed.floorFee! + parsed.pets! + parsed.additionalPurchases!
+    const preTaxSubtotal = additionalCostsSubtotal + parsed.waitingTime!
+    const vatAmount = truncateQuoteMoney(preTaxSubtotal * parsed.vatPercent! / 100)
+    return { parsed, serviceAmount, serviceSubtotal, additionalCostsSubtotal, preTaxSubtotal, vatAmount, invoiceTotal: preTaxSubtotal + vatAmount }
+  }, [baseTariffCost, draft])
+
+  function setField(field: keyof QuotePricingDraft, value: string) {
+    setSaved(false)
+    setDraft(current => ({ ...current, [field]: value }))
+  }
+
+  async function savePricing() {
+    if (!calculation) {
+      setError('Complete porcentajes y montos válidos antes de guardar la estructura de cotización.')
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      await api.reservations.updateQuotePricing(itinerary.id, calculation.parsed as Record<keyof QuotePricingDraft, number>)
+      await onChanged()
+      setSaved(true)
+    } catch (reason) {
+      setError((reason as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const inputClass = 'w-full rounded-lg border border-line-control bg-white py-2 pl-7 pr-3 text-right text-sm font-semibold tabular-nums text-divoc-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:bg-slate-100 disabled:text-slate-500'
+  const amountFields: Array<{ key: keyof QuotePricingDraft; label: string; help: string }> = [
+    { key: 'tolls', label: 'Peaje', help: 'Casetas y cruces aplicables' },
+    { key: 'floorFee', label: 'Derecho de piso', help: 'Accesos, terminales o recintos' },
+    { key: 'pets', label: 'Mascotas', help: 'Cargo por traslado de mascotas' },
+    { key: 'additionalPurchases', label: 'Compras adicionales', help: 'Gastos autorizados para el servicio' },
+  ]
+
+  const MoneyInput = ({ field, label, help }: { field: keyof QuotePricingDraft; label: string; help: string }) => (
+    <label className="block rounded-xl border border-slate-200 bg-slate-50/70 p-3" htmlFor={`${fieldId}-${field}`}>
+      <span className="flex items-center justify-between gap-2 text-xs font-semibold text-divoc-ink">
+        {label}<span className="font-normal text-slate-400">MXN</span>
+      </span>
+      <span className="relative mt-2 block">
+        <span className="pointer-events-none absolute left-3 top-2 text-sm text-slate-400">$</span>
+        <input id={`${fieldId}-${field}`} type="number" min="0" max="999999999.99" step="0.01"
+          value={draft[field]} disabled={locked || busy} onChange={event => setField(field, event.target.value)} className={inputClass} />
+      </span>
+      <span className="mt-1.5 block text-[11px] leading-4 text-slate-500">{help}</span>
+    </label>
+  )
+
+  const ResultRow = ({ operator, label, value, displayValue, strong = false }: { operator: string; label: string; value: number | null; displayValue?: string; strong?: boolean }) => (
+    <div className={`grid grid-cols-[24px_1fr_auto] items-center gap-2 border-t px-4 py-3 ${strong ? 'border-divoc-gold/40 bg-divoc-navy text-white' : 'border-slate-100 bg-white'}`}>
+      <span className={`text-center text-sm font-bold ${strong ? 'text-divoc-gold' : 'text-slate-400'}`}>{operator}</span>
+      <span className={`text-sm ${strong ? 'font-semibold' : 'font-medium text-slate-600'}`}>{label}</span>
+      <span className={`text-right tabular-nums ${strong ? 'text-xl font-bold' : 'font-semibold text-divoc-ink'}`}>{displayValue ?? (value == null ? '—' : fmt.currencyDecimal(value))}</span>
+    </div>
+  )
+
+  return (
+    <section className="overflow-hidden rounded-2xl border-2 border-divoc-gold/40 bg-white shadow-sm" aria-labelledby={`${fieldId}-title`}>
+      <div className="border-b border-divoc-gold/20 bg-gradient-to-r from-divoc-navy to-[#1c426b] px-5 py-4 text-white">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex gap-3">
+            <span className="mt-0.5 rounded-xl bg-white/10 p-2"><Calculator className="h-5 w-5 text-divoc-gold" /></span>
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-divoc-gold">Estructura de cotización</p>
+              <h3 id={`${fieldId}-title`} className="mt-1 text-lg font-bold">Cálculo controlado del monto a emitir</h3>
+              <p className="mt-1 max-w-2xl text-xs leading-5 text-blue-100">Los subtotales, IVA y total neto son automáticos. Solo capture los porcentajes y cargos aplicables.</p>
+            </div>
+          </div>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold">
+            <ShieldCheck className="h-3.5 w-3.5 text-emerald-300" /> Cálculo protegido
+          </span>
+        </div>
+      </div>
+
+      {baseTariffCost == null ? (
+        <div className="m-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <p className="font-semibold">Falta el costo tarifario de uno o más tramos.</p>
+          <p className="mt-1 text-xs">Complete todos los presupuestos para habilitar el cálculo. El sistema no asumirá importes faltantes.</p>
+        </div>
+      ) : (
+        <div className="grid lg:grid-cols-[minmax(0,1.15fr)_minmax(340px,.85fr)]">
+          <div className="space-y-5 p-5 lg:border-r lg:border-slate-200">
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Costo base tarifario · vinculado</p>
+                  <p className="mt-1 text-xs text-emerald-700">Suma automática de {quotedSegmentCount} tramo{quotedSegmentCount === 1 ? '' : 's'} vigente{quotedSegmentCount === 1 ? '' : 's'}.</p>
+                </div>
+                <p className="text-2xl font-bold tabular-nums text-emerald-800">{fmt.currencyDecimal(baseTariffCost)}</p>
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-xl border border-slate-200 p-3">
+                <label className="text-xs font-semibold text-divoc-ink" htmlFor={`${fieldId}-servicePercent`}>Porcentaje de servicio</label>
+                <div className="relative mt-2">
+                  <input id={`${fieldId}-servicePercent`} type="number" min="0" max="100" step="0.01" placeholder="Capture %"
+                    value={draft.servicePercent} disabled={locked || busy} onChange={event => setField('servicePercent', event.target.value)}
+                    className="w-full rounded-lg border border-line-control px-3 py-2 pr-9 text-right text-sm font-semibold tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:bg-slate-100" />
+                  <span className="pointer-events-none absolute right-3 top-2 text-sm text-slate-400">%</span>
+                </div>
+                <div className="mt-2 flex gap-1.5">
+                  {[0, 10].map(percent => <button key={percent} type="button" disabled={locked || busy} onClick={() => setField('servicePercent', String(percent))}
+                    className="rounded-md border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-600 disabled:opacity-40">{percent}%</button>)}
+                </div>
+              </div>
+              <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-3">
+                <p className="text-xs font-semibold text-blue-800">Costo del servicio · automático</p>
+                <p className="mt-3 text-right text-xl font-bold tabular-nums text-blue-900">{calculation ? fmt.currencyDecimal(calculation.serviceAmount) : '—'}</p>
+                <p className="mt-2 text-[11px] text-blue-700">Costo base × porcentaje de servicio</p>
+              </div>
+            </div>
+
+            <div>
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Costos adicionales</p>
+              <div className="grid gap-3 sm:grid-cols-2">{amountFields.map(field => <MoneyInput key={field.key} field={field.key} label={field.label} help={field.help} />)}</div>
+            </div>
+
+            <MoneyInput field="waitingTime" label="Waiting Time" help="Tiempo de espera aplicable; se suma después de los costos adicionales y antes de IVA." />
+
+            <div className="rounded-xl border border-slate-200 p-3">
+              <label className="text-xs font-semibold text-divoc-ink" htmlFor={`${fieldId}-vatPercent`}>Porcentaje de IVA</label>
+              <div className="relative mt-2">
+                <input id={`${fieldId}-vatPercent`} type="number" min="0" max="100" step="0.01" placeholder="Capture %"
+                  value={draft.vatPercent} disabled={locked || busy} onChange={event => setField('vatPercent', event.target.value)}
+                  className="w-full rounded-lg border border-line-control px-3 py-2 pr-9 text-right text-sm font-semibold tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:bg-slate-100" />
+                <span className="pointer-events-none absolute right-3 top-2 text-sm text-slate-400">%</span>
+              </div>
+              <div className="mt-2 flex gap-1.5">
+                {[0, 8, 16].map(percent => <button key={percent} type="button" disabled={locked || busy} onClick={() => setField('vatPercent', String(percent))}
+                  className="rounded-md border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-600 disabled:opacity-40">{percent}%</button>)}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-col bg-slate-50 p-5">
+            <div className="overflow-hidden rounded-xl border border-slate-200 shadow-sm">
+              <ResultRow operator="" label="Costo base tarifario" value={baseTariffCost} />
+              <ResultRow operator="×" label="Porcentaje de servicio" value={null} displayValue={draft.servicePercent ? `${draft.servicePercent}%` : '—'} />
+              <ResultRow operator="=" label="Costo del servicio" value={calculation?.serviceAmount ?? null} />
+              <ResultRow operator="+" label="Costo base tarifario" value={baseTariffCost} />
+              <ResultRow operator="=" label="Subtotal de servicio" value={calculation?.serviceSubtotal ?? null} />
+              <ResultRow operator="+" label="Peaje" value={Number(draft.tolls || 0)} />
+              <ResultRow operator="+" label="Derecho de piso" value={Number(draft.floorFee || 0)} />
+              <ResultRow operator="+" label="Mascotas" value={Number(draft.pets || 0)} />
+              <ResultRow operator="+" label="Compras adicionales" value={Number(draft.additionalPurchases || 0)} />
+              <ResultRow operator="=" label="Subtotal con costos adicionales" value={calculation?.additionalCostsSubtotal ?? null} />
+              <ResultRow operator="+" label="Waiting Time" value={Number(draft.waitingTime || 0)} />
+              <ResultRow operator="=" label="Subtotal antes de impuestos" value={calculation?.preTaxSubtotal ?? null} />
+              <ResultRow operator="×" label="Porcentaje de IVA" value={null} displayValue={draft.vatPercent ? `${draft.vatPercent}%` : '—'} />
+              <ResultRow operator="=" label="IVA" value={calculation?.vatAmount ?? null} />
+              <ResultRow operator="+" label="Subtotal antes de impuestos" value={calculation?.preTaxSubtotal ?? null} />
+              <ResultRow operator="=" label="Total neto · Invoice" value={calculation?.invoiceTotal ?? null} strong />
+            </div>
+            <p className="mt-3 text-[11px] leading-4 text-slate-500">Los importes porcentuales se truncan a centavos conforme a la regla financiera del sistema. El servidor vuelve a calcular todo al guardar.</p>
+            <div className="mt-auto pt-5">
+              {locked && <p className="mb-3 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">Estructura bloqueada porque la cotización ya fue aceptada.</p>}
+              {itinerary.quotePricing && !locked && <p className="mb-3 text-xs text-slate-500">Último guardado por {itinerary.quotePricing.updatedByName} · {fmt.datetime(itinerary.quotePricing.updatedAt)}</p>}
+              <button type="button" onClick={() => void savePricing()} disabled={busy || locked || !calculation}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-divoc-gold px-4 py-3 text-sm font-bold text-divoc-navy transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-40">
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                {saved ? 'Estructura guardada' : itinerary.quotePricing ? 'Guardar cambios de cálculo' : 'Guardar estructura de cotización'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
+
 function TramosTab({
   itinerary, loading, error, currentReservationId, onChanged, vehicles, drivers,
   isDigitalRequest = false, onGoToAssignment, onOpenSegment, onReviewFinancialClose, onGoToBilling,
@@ -527,6 +766,7 @@ function TramosTab({
   if (error) return <p className="text-red-500 text-sm">{error}</p>
   if (!itinerary) return null
   const quote = itinerary.quote
+  const pricingReady = Boolean(itinerary.quotePricing)
   const latestDelivery = quote?.deliveries[0] ?? null
   const quoteExpired = quote ? new Date(quote.validUntil).getTime() < Date.now() : false
   const canManageAssignments = canManageOperationalAssignments(user)
@@ -941,6 +1181,14 @@ function TramosTab({
         onGoToBilling={onGoToBilling}
       />
 
+      <QuotePricingStructure
+        itinerary={itinerary}
+        busy={busy}
+        setBusy={setBusy}
+        setError={setActionError}
+        onChanged={onChanged}
+      />
+
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 px-5 py-4">
           <div>
@@ -949,17 +1197,17 @@ function TramosTab({
               {quote ? `${quote.folio} · v${quote.version}` : 'Sin cotización publicada'}
             </h3>
             <p className="mt-1 text-sm text-slate-500">
-              Presupuesto aprobado: {fmt.currencyDecimal(quote?.budgetTotal ?? itinerary.totals.budgetTotal ?? 0)}. Los documentos financieros se administran arriba y no modifican esta versión.
+              Monto de cotización: {fmt.currencyDecimal(quote?.budgetTotal ?? itinerary.quotePricing?.invoiceTotal ?? itinerary.totals.budgetTotal ?? 0)}. Los documentos financieros se administran arriba y no modifican esta versión.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
             {!quote && (
-              <ActionButton onClick={() => openEmailModal(true)} disabled={busy}>
+              <ActionButton onClick={() => openEmailModal(true)} disabled={busy || !pricingReady}>
                 Publicar y enviar cotización
               </ActionButton>
             )}
             {quote && quote.status !== 'accepted' && (itinerary.quoteHasUnpublishedChanges || quoteExpired) && (
-              <ActionButton onClick={() => openEmailModal(true)} disabled={busy}>
+              <ActionButton onClick={() => openEmailModal(true)} disabled={busy || !pricingReady}>
                 {quoteExpired ? 'Publicar nueva versión y enviar' : 'Publicar cambios como nueva versión y enviar'}
               </ActionButton>
             )}
@@ -995,6 +1243,11 @@ function TramosTab({
         {itinerary.quoteHasUnpublishedChanges && (
           <div className="border-b border-amber-100 bg-amber-50 px-5 py-3 text-xs font-medium text-amber-800">
             Hay cambios posteriores que no están reflejados en la última cotización publicada. Los tramos ya ejecutados conservarán sus importes históricos.
+          </div>
+        )}
+        {!pricingReady && !quote && (
+          <div className="border-t border-amber-100 bg-amber-50 px-5 py-3 text-xs font-medium text-amber-800">
+            Guarde primero la estructura de cotización para habilitar su publicación y envío.
           </div>
         )}
       </section>

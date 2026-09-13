@@ -1,0 +1,138 @@
+import { prisma, Prisma } from '@divoc/db'
+import type { QuotePricingBreakdownView, UpdateQuotePricingPayload } from '@divoc/shared-types'
+import { emitDashboardUpdate, emitToOps } from '../realtime/socket'
+
+type StoredQuotePricing = UpdateQuotePricingPayload & {
+  updatedAt: string
+  updatedByName: string
+}
+
+function money(value: Prisma.Decimal): Prisma.Decimal {
+  return value.toDecimalPlaces(2, Prisma.Decimal.ROUND_DOWN)
+}
+
+function decimal(value: number): Prisma.Decimal {
+  return new Prisma.Decimal(value)
+}
+
+function storedPricing(value: Prisma.JsonValue | null): StoredQuotePricing | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const candidate = value as Record<string, unknown>
+  const numericKeys = [
+    'servicePercent', 'tolls', 'floorFee', 'pets', 'additionalPurchases', 'waitingTime', 'vatPercent',
+  ] as const
+  if (!numericKeys.every(key => typeof candidate[key] === 'number')) return null
+  if (typeof candidate.updatedAt !== 'string' || typeof candidate.updatedByName !== 'string') return null
+  return candidate as StoredQuotePricing
+}
+
+export function calculateQuotePricing(
+  baseTariffCost: Prisma.Decimal,
+  input: StoredQuotePricing,
+): QuotePricingBreakdownView {
+  const servicePercent = decimal(input.servicePercent)
+  const vatPercent = decimal(input.vatPercent)
+  const tolls = decimal(input.tolls)
+  const floorFee = decimal(input.floorFee)
+  const pets = decimal(input.pets)
+  const additionalPurchases = decimal(input.additionalPurchases)
+  const waitingTime = decimal(input.waitingTime)
+  const serviceAmount = money(baseTariffCost.mul(servicePercent).div(100))
+  const serviceSubtotal = baseTariffCost.add(serviceAmount)
+  const additionalCostsSubtotal = serviceSubtotal
+    .add(tolls)
+    .add(floorFee)
+    .add(pets)
+    .add(additionalPurchases)
+  const preTaxSubtotal = additionalCostsSubtotal.add(waitingTime)
+  const vatAmount = money(preTaxSubtotal.mul(vatPercent).div(100))
+
+  return {
+    baseTariffCost: baseTariffCost.toFixed(2),
+    servicePercent: servicePercent.toFixed(2),
+    serviceAmount: serviceAmount.toFixed(2),
+    serviceSubtotal: serviceSubtotal.toFixed(2),
+    tolls: tolls.toFixed(2),
+    floorFee: floorFee.toFixed(2),
+    pets: pets.toFixed(2),
+    additionalPurchases: additionalPurchases.toFixed(2),
+    additionalCostsSubtotal: additionalCostsSubtotal.toFixed(2),
+    waitingTime: waitingTime.toFixed(2),
+    preTaxSubtotal: preTaxSubtotal.toFixed(2),
+    vatPercent: vatPercent.toFixed(2),
+    vatAmount: vatAmount.toFixed(2),
+    invoiceTotal: preTaxSubtotal.add(vatAmount).toFixed(2),
+    updatedAt: input.updatedAt,
+    updatedByName: input.updatedByName,
+  }
+}
+
+export function resolveQuotePricing(
+  baseTariffCost: Prisma.Decimal,
+  value: Prisma.JsonValue | null,
+): QuotePricingBreakdownView | null {
+  const stored = storedPricing(value)
+  return stored ? calculateQuotePricing(baseTariffCost, stored) : null
+}
+
+export async function updateItineraryQuotePricing(
+  itineraryId: string,
+  data: UpdateQuotePricingPayload,
+  userId: string,
+  ip: string | null,
+) {
+  const actor = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } })
+  const updatedAt = new Date()
+  const stored: StoredQuotePricing = {
+    ...data,
+    updatedAt: updatedAt.toISOString(),
+    updatedByName: actor?.name ?? 'DIVOC Operaciones',
+  }
+
+  await prisma.$transaction(async tx => {
+    const itinerary = await tx.itinerary.findUnique({
+      where: { id: itineraryId },
+      select: {
+        id: true,
+        serviceQuotes: { where: { status: 'accepted' }, take: 1, select: { id: true } },
+        reservations: {
+          where: { status: { notIn: ['cancelled', 'no_show', 'merged'] } },
+          select: { folio: true, budgetAmount: true },
+        },
+      },
+    })
+    if (!itinerary) throw Object.assign(new Error('Servicio no encontrado'), { statusCode: 404 })
+    if (itinerary.serviceQuotes.length > 0) {
+      throw Object.assign(new Error('La cotización aceptada ya no permite modificar su estructura financiera'), { statusCode: 409 })
+    }
+    const missing = itinerary.reservations.find(row => row.budgetAmount == null)
+    if (missing) {
+      throw Object.assign(new Error(`El tramo ${missing.folio} no tiene costo tarifario capturado`), { statusCode: 422 })
+    }
+    const baseTariffCost = itinerary.reservations.reduce(
+      (sum, row) => sum.add(row.budgetAmount ?? 0),
+      new Prisma.Decimal(0),
+    )
+    const calculated = calculateQuotePricing(baseTariffCost, stored)
+    if (new Prisma.Decimal(calculated.invoiceTotal).greaterThan('9999999999.99')) {
+      throw Object.assign(new Error('El total neto excede el máximo permitido para una cotización'), { statusCode: 422 })
+    }
+    await tx.itinerary.update({
+      where: { id: itineraryId },
+      data: { quotePricing: stored as unknown as Prisma.InputJsonObject },
+    })
+    await tx.auditLog.create({
+      data: {
+        action: 'UPDATE',
+        resource: 'itinerary_quote_pricing',
+        resourceId: itineraryId,
+        userId,
+        ip: ip ?? undefined,
+        payload: { ...stored, calculated } as unknown as Prisma.InputJsonObject,
+      },
+    })
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
+
+  emitToOps('itinerary:quote_pricing_updated', { itineraryId, updatedAt: updatedAt.toISOString() })
+  emitDashboardUpdate('itinerary:quote_pricing_updated')
+}

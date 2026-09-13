@@ -12,6 +12,7 @@ import { getLatestNoteForItinerary, listNotesForItinerary } from './service-note
 import { listItineraryBillingAllocations } from './passenger-billing.service'
 import { currentQuoteHasUnpublishedChanges, getLatestQuoteForItinerary } from './service-quotes.service'
 import { emitDashboardUpdate, emitToOps } from '../realtime/socket'
+import { resolveQuotePricing } from './quote-pricing.service'
 
 export async function generateItineraryFolio(): Promise<string> {
   const ymd = businessDateKey().replace(/-/g, '')
@@ -109,6 +110,7 @@ async function buildItineraryView(
     customerPhone: string | null
     customerCompany: string | null
     quoteTermsAddendum: Prisma.JsonValue | null
+    quotePricing: Prisma.JsonValue | null
     rateGroup: { id: string; name: string } | null
     mergedInto?: { id: string; folio: string } | null
   },
@@ -359,6 +361,7 @@ async function buildItineraryView(
     notes,
     billingAllocations,
     quote,
+    quotePricing: budgetTotal == null ? null : resolveQuotePricing(budgetTotal, itinerary.quotePricing),
     quoteHasUnpublishedChanges,
     manifestLocked,
     manifestComplete: segments.every(segment => segment.manifestComplete),
@@ -409,6 +412,7 @@ export async function updateItineraryManifest(
       customerPhone: true,
       customerCompany: true,
       quoteTermsAddendum: true,
+      quotePricing: true,
       rateGroup: { select: { id: true, name: true } },
       mergedInto: { select: { id: true, folio: true } },
       reservations: {
@@ -496,7 +500,7 @@ export async function updateItineraryManifest(
 export async function getItinerary(itineraryId: string): Promise<ItineraryView> {
   const itinerary = await prisma.itinerary.findUnique({
     where: { id: itineraryId },
-    select: { id: true, folio: true, createdAt: true, designStatus: true, clientId: true, customerName: true, customerEmail: true, customerPhone: true, customerCompany: true, quoteTermsAddendum: true, rateGroup: { select: { id: true, name: true } }, mergedInto: { select: { id: true, folio: true } } },
+    select: { id: true, folio: true, createdAt: true, designStatus: true, clientId: true, customerName: true, customerEmail: true, customerPhone: true, customerCompany: true, quoteTermsAddendum: true, quotePricing: true, rateGroup: { select: { id: true, name: true } }, mergedInto: { select: { id: true, folio: true } } },
   })
   if (!itinerary) throw Object.assign(new Error('Itinerary not found'), { statusCode: 404 })
   return buildItineraryView(itinerary)
@@ -505,7 +509,7 @@ export async function getItinerary(itineraryId: string): Promise<ItineraryView> 
 export async function getItineraryForReservation(reservationId: string): Promise<ItineraryView> {
   const reservation = await prisma.reservation.findUnique({
     where: { id: reservationId },
-    select: { itinerary: { select: { id: true, folio: true, createdAt: true, designStatus: true, clientId: true, customerName: true, customerEmail: true, customerPhone: true, customerCompany: true, quoteTermsAddendum: true, rateGroup: { select: { id: true, name: true } }, mergedInto: { select: { id: true, folio: true } } } } },
+    select: { itinerary: { select: { id: true, folio: true, createdAt: true, designStatus: true, clientId: true, customerName: true, customerEmail: true, customerPhone: true, customerCompany: true, quoteTermsAddendum: true, quotePricing: true, rateGroup: { select: { id: true, name: true } }, mergedInto: { select: { id: true, folio: true } } } } },
   })
   if (!reservation) throw Object.assign(new Error('Reservation not found'), { statusCode: 404 })
   return buildItineraryView(reservation.itinerary)

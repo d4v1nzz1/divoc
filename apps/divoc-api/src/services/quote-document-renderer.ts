@@ -57,6 +57,22 @@ export interface QuoteDocumentV1 {
     taxes: Array<{ label: string; rate?: string | null; amount: string }>
     total: string
     taxDisclosure: string
+    financialBreakdown?: {
+      baseTariffCost: string
+      servicePercent: string
+      serviceAmount: string
+      serviceSubtotal: string
+      tolls: string
+      floorFee: string
+      pets: string
+      additionalPurchases: string
+      additionalCostsSubtotal: string
+      waitingTime: string
+      preTaxSubtotal: string
+      vatPercent: string
+      vatAmount: string
+      invoiceTotal: string
+    } | null
   }
   terms: {
     templateVersion?: number
@@ -296,9 +312,24 @@ export async function renderQuoteDocument(document: QuoteDocumentV1): Promise<Bu
     } as PDFKit.Mixins.TableOptionsWithData)
     doc.moveDown(0.8)
 
-    const totalsWidth = 230
+    const totalsWidth = document.totals.financialBreakdown ? 300 : 230
     const totalsX = PAGE.margin + contentWidth - totalsWidth
-    const totalRows: Array<[string, string, boolean?]> = [
+    const totalsLabelWidth = document.totals.financialBreakdown ? 160 : 92
+    const breakdown = document.totals.financialBreakdown
+    const totalRows: Array<[string, string, boolean?]> = breakdown ? [
+      ['Costo base tarifario', money(breakdown.baseTariffCost, document.quote.currency)],
+      [`Servicio (${breakdown.servicePercent}%)`, money(breakdown.serviceAmount, document.quote.currency)],
+      ['Subtotal de servicio', money(breakdown.serviceSubtotal, document.quote.currency)],
+      ['Peaje', money(breakdown.tolls, document.quote.currency)],
+      ['Derecho de piso', money(breakdown.floorFee, document.quote.currency)],
+      ['Mascotas', money(breakdown.pets, document.quote.currency)],
+      ['Compras adicionales', money(breakdown.additionalPurchases, document.quote.currency)],
+      ['Subtotal con adicionales', money(breakdown.additionalCostsSubtotal, document.quote.currency)],
+      ['Waiting Time', money(breakdown.waitingTime, document.quote.currency)],
+      ['Subtotal antes de IVA', money(breakdown.preTaxSubtotal, document.quote.currency)],
+      [`IVA (${breakdown.vatPercent}%)`, money(breakdown.vatAmount, document.quote.currency)],
+      ['Total neto', money(breakdown.invoiceTotal, document.quote.currency), true],
+    ] : [
       ['Subtotal', money(document.totals.subtotal, document.quote.currency)],
       ...(Number(document.totals.discount) !== 0
         ? [['Descuento', `-${money(document.totals.discount, document.quote.currency)}`] as [string, string]]
@@ -313,8 +344,8 @@ export async function renderQuoteDocument(document: QuoteDocumentV1): Promise<Bu
     let totalsY = doc.y
     for (const [label, value, strong] of totalRows) {
       doc.font(strong ? 'Helvetica-Bold' : 'Helvetica').fontSize(strong ? 11 : 9).fillColor(strong ? NAVY : INK)
-      text(label, totalsX, totalsY, { width: 92 })
-      text(value, totalsX + 92, totalsY, { width: totalsWidth - 92, align: 'right' })
+      text(label, totalsX, totalsY, { width: totalsLabelWidth })
+      text(value, totalsX + totalsLabelWidth, totalsY, { width: totalsWidth - totalsLabelWidth, align: 'right' })
       totalsY += strong ? 21 : 17
     }
     doc.y = totalsY + 3

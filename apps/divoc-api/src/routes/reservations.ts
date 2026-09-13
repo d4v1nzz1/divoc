@@ -17,6 +17,7 @@ import {
   reservationEmailDeliveryParamsSchema,
   manualQuoteAcceptanceSchema,
   publicQuoteAcceptanceSchema,
+  updateQuotePricingSchema,
   updatePassengerAllocationSchema,
   issueServiceNoteSchema,
 } from '@divoc/shared-types'
@@ -24,7 +25,8 @@ import { requireOperationalAssignmentManager, requireRole } from '../middleware/
 import * as svc from '../services/reservations.service'
 import { transitionOperationalStatus } from '../services/operational-flow.service'
 import { listReservationEvents } from '../services/reservation-events.service'
-import { confirmItineraryDesign, getItineraryForReservation, updateItineraryManifest } from '../services/itineraries.service'
+import { confirmItineraryDesign, getItinerary, getItineraryForReservation, updateItineraryManifest } from '../services/itineraries.service'
+import { updateItineraryQuotePricing } from '../services/quote-pricing.service'
 import {
   cancelServiceNote,
   getServiceNote,
@@ -206,6 +208,21 @@ export async function reservationRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/itineraries/:id/billing-allocations', { preHandler: opsAdmin }, async (request, reply) => {
     const { id } = request.params as { id: string }
     return reply.send({ allocations: await listItineraryBillingAllocations(id) })
+  })
+
+  app.put('/api/itineraries/:id/quote-pricing', { preHandler: opsAdmin }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const parsed = updateQuotePricingSchema.safeParse(request.body)
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Invalid request', details: parsed.error.flatten() })
+    }
+    try {
+      await updateItineraryQuotePricing(id, parsed.data, request.user.sub, request.ip ?? null)
+      return reply.send({ itinerary: await getItinerary(id) })
+    } catch (err) {
+      if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+      throw err
+    }
   })
 
   app.patch('/api/services/:id/passenger-allocations', { preHandler: opsAdmin }, async (request, reply) => {

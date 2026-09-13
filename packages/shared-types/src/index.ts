@@ -988,6 +988,7 @@ export interface ItineraryView {
   notes: ServiceNoteView[]
   billingAllocations: PassengerBillingAllocationView[]
   quote: ServiceQuoteView | null
+  quotePricing: QuotePricingBreakdownView | null
   quoteHasUnpublishedChanges: boolean
   manifestLocked: boolean
   manifestComplete: boolean
@@ -1011,6 +1012,38 @@ export interface ItineraryView {
     finalAmountAccumulated: string
   }
   segments: ItinerarySegmentView[]
+}
+
+export const updateQuotePricingSchema = z.object({
+  servicePercent: z.number().min(0).max(100),
+  tolls: z.number().min(0).max(999999999.99),
+  floorFee: z.number().min(0).max(999999999.99),
+  pets: z.number().min(0).max(999999999.99),
+  additionalPurchases: z.number().min(0).max(999999999.99),
+  waitingTime: z.number().min(0).max(999999999.99),
+  vatPercent: z.number().min(0).max(100),
+}).strict()
+export type UpdateQuotePricingPayload = z.infer<typeof updateQuotePricingSchema>
+
+/** Server-calculated quotation structure. Amounts are strings so decimal money
+ * never crosses the API boundary as imprecise floating-point data. */
+export interface QuotePricingBreakdownView {
+  baseTariffCost: string
+  servicePercent: string
+  serviceAmount: string
+  serviceSubtotal: string
+  tolls: string
+  floorFee: string
+  pets: string
+  additionalPurchases: string
+  additionalCostsSubtotal: string
+  waitingTime: string
+  preTaxSubtotal: string
+  vatPercent: string
+  vatAmount: string
+  invoiceTotal: string
+  updatedAt: string
+  updatedByName: string
 }
 
 export const ITINERARY_DESIGN_STATUSES = ['in_design', 'quote_sent', 'quote_approved', 'confirmed'] as const
