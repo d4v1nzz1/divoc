@@ -541,6 +541,10 @@ const bulkReservationSchema = createReservationSchema.and(z.object({
 export const createReservationsBulkSchema = z.object({
   passengers: z.array(itineraryPassengerInputSchema).min(1).max(20),
   reservations: z.array(bulkReservationSchema).min(1).max(20),
+  // Explicit tariff snapshot selected by OPS for the whole Servicio. Optional
+  // only for backwards compatibility with older internal callers.
+  rateGroupId: z.string().uuid().optional(),
+  customerCompany: z.string().trim().min(1).max(200).nullable().optional(),
 }).strict().superRefine((data, ctx) => {
   const keys = new Set(data.passengers.map(passenger => passenger.key))
   if (keys.size !== data.passengers.length) {
@@ -565,6 +569,7 @@ export type QuoteTermsAddendum = z.infer<typeof quoteTermsAddendumSchema>
 
 export const designReservationRequestSchema = z.object({
   clientId: z.string().uuid().nullable(),
+  rateGroupId: z.string().uuid(),
   customerName: z.string().trim().min(2).max(200),
   customerEmail: z.string().trim().email().max(254),
   customerPhone: z.string().trim().min(7).max(20),

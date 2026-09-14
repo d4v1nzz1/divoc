@@ -1031,9 +1031,16 @@ function TramosTab({
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary">Servicio</p>
           <p className="font-medium text-divoc-ink">{itinerary.folio}</p>
-          <span className="rounded-full bg-blue-50 px-2 py-1 text-[11px] font-semibold text-blue-700">
-            {itinerary.designStatus === 'in_design' ? 'En diseño' : itinerary.designStatus === 'quote_sent' ? 'Cotización enviada' : itinerary.designStatus === 'quote_approved' ? 'Cotización aprobada' : 'Confirmado'}
-          </span>
+          <div className="mt-1 flex flex-wrap gap-1.5">
+            <span className="rounded-full bg-blue-50 px-2 py-1 text-[11px] font-semibold text-blue-700">
+              {itinerary.designStatus === 'in_design' ? 'En diseño' : itinerary.designStatus === 'quote_sent' ? 'Cotización enviada' : itinerary.designStatus === 'quote_approved' ? 'Cotización aprobada' : 'Confirmado'}
+            </span>
+            {itinerary.customer.rateGroupName && (
+              <span className="rounded-full bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800">
+                CORP · {itinerary.customer.rateGroupName}
+              </span>
+            )}
+          </div>
         </div>
         <div className="flex items-center gap-2">
           {!itinerary.mergedInto && (
@@ -2313,6 +2320,10 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
           <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-0.5">Pasajeros / Equipaje</p>
           <p className="text-divoc-ink">{res.passengers} pax · {res.luggage} maletas</p>
         </div>
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-0.5">CORP del servicio</p>
+          <p className="font-medium text-divoc-ink">{res.itinerary.rateGroupName ?? 'Sin CORP asignado'}</p>
+        </div>
         {res.budgetAmount !== null && (
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-0.5">Presupuesto del tramo</p>
@@ -3232,6 +3243,11 @@ export default function Reservaciones() {
                       <span className="font-medium text-teal-700">{fmt.time(reservation.scheduledAt)}</span>
                       <span aria-hidden="true">·</span>
                       <span className="font-mono">{reservation.folio}</span>
+                      {reservation.itinerary.rateGroupName && (
+                        <span className="rounded bg-amber-100 px-1.5 py-0.5 font-semibold leading-none text-amber-800">
+                          {reservation.itinerary.rateGroupName}
+                        </span>
+                      )}
                       {reservation.sourceRequest && (
                         <span className="rounded bg-blue-100 px-1.5 py-0.5 font-bold leading-none text-blue-700">
                           {reservation.sourceRequest.origin === 'client_portal' ? 'DIVOC-CLIENT' : 'CDIVOC.COM'}

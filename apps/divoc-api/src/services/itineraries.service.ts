@@ -158,7 +158,7 @@ async function buildItineraryView(
       const marks = await getTotalWaitingMarksCount(row.id)
       waitingCost = await getEstimatedWaitingCost({
         category: row.category,
-        rateGroupId: row.client?.rateGroupId,
+        rateGroupId: itinerary.rateGroup?.id ?? row.client?.rateGroupId,
         vehicleCapacity: row.vehicle?.capacity,
         marksCount: marks,
       })

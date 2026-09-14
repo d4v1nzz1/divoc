@@ -19,6 +19,7 @@ const mergeReservationSelect = {
   folio: true,
   itineraryId: true,
   itinerarySequence: true,
+  itinerary: { select: { rateGroupId: true } },
   status: true,
   operationalStatus: true,
   clientId: true,
@@ -248,18 +249,14 @@ async function previewPair(pair: MergePreviewPayload['pairs'][number]): Promise<
   }
 
   let suggestedBudget: Prisma.Decimal | null = null
-  const client = await prisma.client.findUnique({
-    where: { id: target.clientId },
-    select: { rateGroupId: true },
-  })
   const vehicleClass = resolveVehicleClass(vehicle.capacity)
   const category = pair.category ?? target.category
   const serviceType = resolveServiceType(category, target.dispositionHours)
-  if (client?.rateGroupId && vehicleClass && serviceType) {
+  if (target.itinerary.rateGroupId && vehicleClass && serviceType) {
     const tariff = await prisma.tariffRate.findUnique({
       where: {
         rateGroupId_vehicleClass_serviceType_currency: {
-          rateGroupId: client.rateGroupId,
+          rateGroupId: target.itinerary.rateGroupId,
           vehicleClass,
           serviceType,
           currency: 'MXN',

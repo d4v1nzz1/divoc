@@ -234,28 +234,26 @@ export async function designReservationRequest(
     throw Object.assign(new Error('Solo quien tomó la solicitud puede diseñarla'), { statusCode: 409 })
   }
 
-  let rateGroup: { id: string; name: string }
+  let rateGroup: { id: string; name: string; systemKey: string | null }
   if (data.clientId) {
     const client = await prisma.client.findFirst({
       where: { id: data.clientId, active: true },
-      select: { id: true, rateGroup: { select: { id: true, name: true, systemKey: true } } },
+      select: { id: true },
     })
     if (!client) throw Object.assign(new Error('Cliente registrado no encontrado o inactivo'), { statusCode: 404 })
-    if (!client.rateGroup) throw Object.assign(new Error('El cliente registrado no tiene un tarifario personalizado'), { statusCode: 422 })
-    if (client.rateGroup.systemKey === STANDARD_RATE_GROUP_KEY) {
-      throw Object.assign(new Error('El cliente registrado debe usar un tarifario corporativo, no el estándar'), { statusCode: 422 })
-    }
-    rateGroup = client.rateGroup
-  } else {
-    const standard = await prisma.rateGroup.findUnique({
-      where: { systemKey: STANDARD_RATE_GROUP_KEY },
-      select: { id: true, name: true, _count: { select: { rates: { where: { currency: 'MXN' } } } } },
-    })
-    if (!standard || standard._count.rates !== 48) {
-      throw Object.assign(new Error('El tarifario estándar no existe o está incompleto; Administración debe regenerarlo'), { statusCode: 422 })
-    }
-    rateGroup = standard
   }
+  const selectedRateGroup = await prisma.rateGroup.findUnique({
+    where: { id: data.rateGroupId },
+    select: { id: true, name: true, systemKey: true, _count: { select: { rates: { where: { currency: 'MXN' } } } } },
+  })
+  if (!selectedRateGroup) throw Object.assign(new Error('El CORP seleccionado no existe'), { statusCode: 422 })
+  if (data.clientId && selectedRateGroup.systemKey === STANDARD_RATE_GROUP_KEY) {
+    throw Object.assign(new Error('Un cliente registrado debe usar un CORP, no el tarifario estándar'), { statusCode: 422 })
+  }
+  if (selectedRateGroup.systemKey === STANDARD_RATE_GROUP_KEY && selectedRateGroup._count.rates !== 48) {
+    throw Object.assign(new Error('El tarifario estándar está incompleto; Administración debe regenerarlo'), { statusCode: 422 })
+  }
+  rateGroup = selectedRateGroup
 
   const priced = []
   for (const reservation of data.reservations) {

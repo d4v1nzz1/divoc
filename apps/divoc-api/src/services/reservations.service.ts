@@ -255,7 +255,14 @@ const reservationSummarySelect = {
   pricingStatus: true,
   requestedVehicleClass: true,
   itinerarySequence: true,
-  itinerary: { select: { id: true, folio: true, _count: { select: { reservations: true } } } },
+  itinerary: {
+    select: {
+      id: true,
+      folio: true,
+      rateGroup: { select: { id: true, name: true } },
+      _count: { select: { reservations: true } },
+    },
+  },
   driver: {
     select: {
       id: true,
@@ -277,13 +284,19 @@ const reservationSummarySelect = {
 // the frontend can rely on `itinerary.segmentCount` being present consistently
 // (e.g. to decide whether the drawer's "Tramos" tab should appear) no matter
 // which endpoint produced the response.
-function withItinerary<T extends { itinerary: { id: string; folio: string; _count: { reservations: number } } }>(
+function withItinerary<T extends { itinerary: { id: string; folio: string; rateGroup: { id: string; name: string } | null; _count: { reservations: number } } }>(
   row: T,
-): Omit<T, 'itinerary'> & { itinerary: { id: string; folio: string; segmentCount: number } } {
+): Omit<T, 'itinerary'> & { itinerary: { id: string; folio: string; segmentCount: number; rateGroupId: string | null; rateGroupName: string | null } } {
   const { itinerary, ...rest } = row
   return {
     ...rest,
-    itinerary: { id: itinerary.id, folio: itinerary.folio, segmentCount: itinerary._count.reservations },
+    itinerary: {
+      id: itinerary.id,
+      folio: itinerary.folio,
+      segmentCount: itinerary._count.reservations,
+      rateGroupId: itinerary.rateGroup?.id ?? null,
+      rateGroupName: itinerary.rateGroup?.name ?? null,
+    },
   }
 }
 
@@ -554,6 +567,17 @@ export async function createReservationsBulk(
   const batchFinancialTerms = batchClientId
     ? financialTermsByClient.get(batchClientId)!
     : await resolveFinancialTerms(null)
+  const explicitRateGroupId = payload.designContext?.rateGroupId ?? payload.rateGroupId
+  const selectedRateGroupId = explicitRateGroupId ?? batchFinancialTerms.rateGroupId
+  const selectedRateGroup: { id: string; name: string | null } | null = explicitRateGroupId
+    ? await prisma.rateGroup.findUnique({
+        where: { id: explicitRateGroupId },
+        select: { id: true, name: true },
+      })
+    : selectedRateGroupId ? { id: selectedRateGroupId, name: null } : null
+  if (selectedRateGroupId && !selectedRateGroup) {
+    throw Object.assign(new Error('El CORP seleccionado no existe'), { statusCode: 422 })
+  }
   const primaryCustomer = roster[0]
 
   const created = await prisma.$transaction(async tx => {
@@ -581,8 +605,8 @@ export async function createReservationsBulk(
       customerName: primaryCustomer?.name ?? items[0]?.passengerName,
       customerEmail: primaryCustomer?.email ?? batchFinancialTerms.email,
       customerPhone: primaryCustomer?.phone ?? batchFinancialTerms.phone,
-      customerCompany: batchFinancialTerms.commercialName ?? batchFinancialTerms.name,
-      rateGroupId: batchFinancialTerms.rateGroupId,
+      customerCompany: payload.customerCompany ?? batchFinancialTerms.commercialName ?? batchFinancialTerms.name,
+      rateGroupId: selectedRateGroup?.id ?? null,
     })
     const requestDraft = Boolean(payload.designContext)
     const folios = requestDraft
@@ -656,7 +680,11 @@ export async function createReservationsBulk(
           itinerarySequence: i + 1,
           budgetAmount: data.budgetAmount != null ? new Prisma.Decimal(data.budgetAmount) : undefined,
           pricingStatus: data.pricingStatus ?? (data.budgetAmount != null ? 'manual_override' : 'requires_review'),
-          pricingSnapshot: data.pricingSnapshot,
+          pricingSnapshot: data.pricingSnapshot ?? (selectedRateGroup ? {
+            rateGroupId: selectedRateGroup.id,
+            rateGroupName: selectedRateGroup.name,
+            source: 'ops_reservation',
+          } : undefined),
           requestedVehicleClass: data.requestedVehicleClass,
           passengerId: primary.passengerId,
           passengerName: primary.name,
@@ -919,7 +947,7 @@ export async function getReservation(id: string) {
   const waitingTimeTotalMarksCount = await getTotalWaitingMarksCount(reservation.id)
   const estimatedWaitingCost = await getEstimatedWaitingCost({
     category: reservation.category,
-    rateGroupId: reservation.client?.rateGroupId,
+    rateGroupId: reservation.itinerary.rateGroupId ?? reservation.client?.rateGroupId,
     vehicleCapacity: reservation.vehicle?.capacity,
     marksCount: waitingTimeTotalMarksCount,
   })
@@ -1510,6 +1538,7 @@ export async function completeReservation(
       vatRateSnapshot: true, contractTypeSnapshot: true, tipAllowedSnapshot: true,
       service: { select: { id: true } },
       client: { select: { creditDays: true, rateGroupId: true } },
+      itinerary: { select: { rateGroupId: true } },
       vehicle: { select: { capacity: true } },
     },
   })
@@ -1553,7 +1582,7 @@ export async function completeReservation(
     reservationId: id,
     budgetAmount: existing.budgetAmount,
     category: existing.category,
-    rateGroupId: existing.client?.rateGroupId ?? null,
+    rateGroupId: existing.itinerary?.rateGroupId ?? existing.client?.rateGroupId ?? null,
     vehicleCapacity: existing.vehicle?.capacity ?? null,
   })
 

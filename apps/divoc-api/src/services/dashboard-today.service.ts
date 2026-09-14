@@ -27,6 +27,7 @@ interface TripRow {
   paymentType: string
   notes: string | null
   internalNotes: string | null
+  itinerary: { rateGroupId: string | null }
   client: { id: string; rateGroupId: string | null; name: string; commercialName: string | null } | null
   driver: { id: string; name: string } | null
   vehicle: { id: string; plate: string; brand: string; model: string; capacity: number } | null
@@ -60,17 +61,18 @@ function invoiceTreatment(row: TripRow): InvoiceTreatment {
 
 function computeFare(row: TripRow, tariffIndex: Map<string, Prisma.Decimal>): Prisma.Decimal | null {
   if (row.service) return row.service.total
-  if (!row.client?.rateGroupId || !row.vehicle) return null
+  const rateGroupId = row.itinerary?.rateGroupId ?? row.client?.rateGroupId
+  if (!rateGroupId || !row.vehicle) return null
   const vehicleClass = resolveVehicleClass(row.vehicle.capacity)
   const serviceType = resolveServiceType(row.category, row.dispositionHours)
   if (!vehicleClass || !serviceType) return null
-  const key = `${row.client.rateGroupId}:${vehicleClass}:${serviceType}:MXN`
+  const key = `${rateGroupId}:${vehicleClass}:${serviceType}:MXN`
   const base = tariffIndex.get(key)
   if (base === undefined) return null
   const waitingHours = row.waitingHours ? Number(row.waitingHours) : 0
   if (waitingHours <= 0) return base
   const waitingType = resolveWaitingServiceType(row.category)
-  const waitingKey = `${row.client.rateGroupId}:${vehicleClass}:${waitingType}:MXN`
+  const waitingKey = `${rateGroupId}:${vehicleClass}:${waitingType}:MXN`
   const waitingRate = tariffIndex.get(waitingKey)
   return waitingRate ? base.add(waitingRate.mul(waitingHours)) : base
 }
@@ -133,6 +135,7 @@ const TRIP_SELECT = {
   passengerName: true, passengers: true, pickup: true, dropoff: true,
   status: true, operationalStatus: true, driverConfirmedAt: true, paymentType: true,
   notes: true, internalNotes: true,
+  itinerary: { select: { rateGroupId: true } },
   client: { select: { id: true, rateGroupId: true, name: true, commercialName: true } },
   driver: { select: { id: true, name: true } },
   vehicle: { select: { id: true, plate: true, brand: true, model: true, capacity: true } },

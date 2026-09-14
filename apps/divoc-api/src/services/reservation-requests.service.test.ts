@@ -228,17 +228,18 @@ describe('reservation requests service', () => {
     expect(mocks.triggerEmail).toHaveBeenCalledOnce()
   })
 
-  it('converts an owned public request into one in-design itinerary using the complete standard tariff', async () => {
+  it('converts an owned request using the CORP explicitly selected by OPS', async () => {
     mocks.requestFindUnique.mockResolvedValue({
       id: 'request-1', folio: 'SOL-1', status: 'in_review', itineraryId: null,
       notifications: [{ id: 'notification-1', status: 'in_progress', claimedById: 'user-1' }],
     })
+    const selectedCorpId = '00000000-0000-4000-8000-000000000001'
     mocks.rateGroupFindUnique.mockResolvedValue({
-      id: 'standard-1', name: 'Tarifario estándar público general', _count: { rates: 48 },
+      id: selectedCorpId, name: 'CORP 7', systemKey: null, _count: { rates: 48 },
     })
     mocks.priceSegment.mockResolvedValue({
       category: 'local', budgetAmount: 1250,
-      metadata: { status: 'calculated', rateGroupId: 'standard-1', baseAmount: 1250 },
+      metadata: { status: 'calculated', rateGroupId: selectedCorpId, baseAmount: 1250 },
     })
     mocks.createBulk.mockResolvedValue([{ itinerary: { id: 'itinerary-1' } }])
     mocks.notificationFindUnique.mockResolvedValue({ id: 'notification-1', audience: 'reservations_team' })
@@ -246,6 +247,7 @@ describe('reservation requests service', () => {
 
     const result = await designReservationRequest('request-1', {
       clientId: null,
+      rateGroupId: selectedCorpId,
       customerName: 'Ana Pérez', customerEmail: 'ana@example.com', customerPhone: '6561234567',
       customerCompany: null,
       passengers: [{ key: passengerKey, name: 'Ana Pérez', phone: '6561234567', email: 'ana@example.com' }],
@@ -259,8 +261,9 @@ describe('reservation requests service', () => {
 
     expect(result).toMatchObject({ id: 'itinerary-1', designStatus: 'in_design' })
     expect(mocks.createBulk).toHaveBeenCalledWith(expect.objectContaining({
-      designContext: expect.objectContaining({ requestId: 'request-1', rateGroupId: 'standard-1' }),
+      designContext: expect.objectContaining({ requestId: 'request-1', rateGroupId: selectedCorpId }),
       reservations: [expect.objectContaining({ budgetAmount: 1250, pricingStatus: 'calculated' })],
     }), 'user-1', null, 'ops')
+    expect(mocks.priceSegment).toHaveBeenCalledWith(expect.objectContaining({ rateGroupId: selectedCorpId }))
   })
 })

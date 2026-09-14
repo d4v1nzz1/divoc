@@ -13,6 +13,7 @@ vi.mock('@divoc/db', () => ({
     reservationStop: { create: vi.fn() },
     passenger: { findMany: vi.fn() },
     client: { findUnique: vi.fn() },
+    rateGroup: { findUnique: vi.fn() },
     reservationEvent: { create: vi.fn() },
     notification: { create: vi.fn() },
     auditLog: { create: vi.fn() },
@@ -79,6 +80,7 @@ describe('reservations.service — createReservationsBulk', () => {
       name: 'Cliente Uno', commercialName: 'Cliente Uno Comercial',
       email: 'contacto@cliente.test', phone: '6560000000', rateGroupId: 'rate-group-1',
     } as never)
+    vi.mocked(prisma.rateGroup.findUnique).mockResolvedValue({ id: 'corp-7', name: 'CORP 7' } as never)
     vi.mocked(prisma.notification.create).mockResolvedValue({
       id: 'notification-1',
       type: 'client_service_request',
@@ -151,6 +153,28 @@ describe('reservations.service — createReservationsBulk', () => {
         customerPhone: '6560000000',
         customerCompany: 'Cliente Uno Comercial',
         rateGroupId: 'rate-group-1',
+      }),
+    }))
+  })
+
+  it('snapshots the CORP selected by OPS even for an unregistered company', async () => {
+    await createReservationsBulk({
+      ...payload([segment()]),
+      rateGroupId: 'corp-7',
+      customerCompany: 'Empresa nueva',
+    } as never, 'user-admin', null)
+
+    expect(prisma.rateGroup.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'corp-7' } }))
+    expect(prisma.itinerary.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        clientId: undefined,
+        customerCompany: 'Empresa nueva',
+        rateGroupId: 'corp-7',
+      }),
+    }))
+    expect(prisma.reservation.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        pricingSnapshot: expect.objectContaining({ rateGroupId: 'corp-7', rateGroupName: 'CORP 7' }),
       }),
     }))
   })

@@ -318,6 +318,7 @@ export async function registerDriverPayment(
       tipAllowedSnapshot: true,
       service: { select: { id: true } },
       client: { select: { tipAllowed: true, rateGroupId: true } },
+      itinerary: { select: { rateGroupId: true } },
       vehicle: { select: { capacity: true } },
     },
   })
@@ -356,7 +357,7 @@ export async function registerDriverPayment(
     reservationId,
     budgetAmount: trip.budgetAmount,
     category: trip.category,
-    rateGroupId: trip.client?.rateGroupId ?? null,
+    rateGroupId: trip.itinerary?.rateGroupId ?? trip.client?.rateGroupId ?? null,
     vehicleCapacity: trip.vehicle?.capacity ?? null,
   })
 

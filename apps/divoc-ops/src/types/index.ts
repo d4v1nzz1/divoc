@@ -147,7 +147,13 @@ export interface ReservationSummary {
   createdAt: string
   budgetAmount: string | null
   itinerarySequence: number
-  itinerary: { id: string; folio: string; segmentCount: number }
+  itinerary: {
+    id: string
+    folio: string
+    segmentCount: number
+    rateGroupId: string | null
+    rateGroupName: string | null
+  }
   driver: {
     id: string
     name: string

@@ -10,7 +10,7 @@ import {
 } from '@divoc/shared-types'
 import { InlineError } from '@/components/ui/ErrorState'
 import { api } from '@/lib/api'
-import type { PassengerSummary, ClientSummary } from '@/types'
+import type { PassengerSummary, ClientSummary, RateGroupSummary } from '@/types'
 
 const CHANNELS = ['whatsapp','phone','email','in_person'] as const
 // UX-086: the UI is in Spanish; never surface raw API identifiers to the operator.
@@ -70,9 +70,13 @@ export default function NuevaReservacion() {
   const [clientSuggestions, setClientSuggestions] = useState<ClientSummary[]>([])
   const [showClientSuggestions, setShowClientSuggestions] = useState(false)
   const [clientActiveIndex, setClientActiveIndex] = useState(-1)
+  const [rateGroups, setRateGroups] = useState<RateGroupSummary[]>([])
+  const [rateGroupsLoading, setRateGroupsLoading] = useState(true)
+  const [rateGroupsError, setRateGroupsError] = useState('')
+  const [contractRateGroupId, setContractRateGroupId] = useState<string | null>(null)
 
-  const [tariff, setTariff] = useState<{ rateGroupId: string | null; rates: TariffRateLike[] }>({
-    rateGroupId: null, rates: [],
+  const [tariff, setTariff] = useState<{ rateGroupId: string | null; rateGroupName: string | null; rates: TariffRateLike[] }>({
+    rateGroupId: null, rateGroupName: null, rates: [],
   })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -81,6 +85,22 @@ export default function NuevaReservacion() {
   const [passengerLookupError, setPassengerLookupError] = useState('')
   const [clientLookupError, setClientLookupError] = useState('')
   const passengerNameRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    setRateGroupsLoading(true)
+    api.rateGroups.list()
+      .then(({ data }) => {
+        if (cancelled) return
+        setRateGroups(data.filter(group => group.systemKey == null))
+        setRateGroupsError('')
+      })
+      .catch((e: Error) => {
+        if (!cancelled) setRateGroupsError(`No se pudo cargar el catálogo de CORP: ${e.message}`)
+      })
+      .finally(() => { if (!cancelled) setRateGroupsLoading(false) })
+    return () => { cancelled = true }
+  }, [])
 
   useEffect(() => {
     if (!requestId) return
@@ -149,10 +169,11 @@ export default function NuevaReservacion() {
       const standard = data.find(group => group.systemKey === 'STANDARD_PUBLIC')
       if (!standard) throw new Error('Administración aún no ha generado el tarifario estándar')
       const { group } = await api.rateGroups.get(standard.id)
-      setTariff({ rateGroupId: group.id, rates: group.rates })
+      setContractRateGroupId(null)
+      setTariff({ rateGroupId: group.id, rateGroupName: group.name, rates: group.rates })
       setError('')
     } catch (e) {
-      setTariff({ rateGroupId: null, rates: [] })
+      setTariff({ rateGroupId: null, rateGroupName: null, rates: [] })
       setError((e as Error).message)
     }
   }
@@ -271,13 +292,34 @@ export default function NuevaReservacion() {
       const { client } = await api.clients.get(id)
       if (client.rateGroupId) {
         const { group } = await api.rateGroups.get(client.rateGroupId)
-        setTariff({ rateGroupId: group.id, rates: group.rates })
+        setContractRateGroupId(group.id)
+        setTariff({ rateGroupId: group.id, rateGroupName: group.name, rates: group.rates })
         return
       }
     } catch {
       // Tariff lookup is informational only — a failure just means no fare estimate.
     }
-    setTariff({ rateGroupId: null, rates: [] })
+    setContractRateGroupId(null)
+    setTariff({ rateGroupId: null, rateGroupName: null, rates: [] })
+  }
+
+  async function selectRateGroup(rateGroupId: string) {
+    if (!rateGroupId) {
+      setTariff({ rateGroupId: null, rateGroupName: null, rates: [] })
+      if (requestId && !clientId) setCustomerDecision('pending')
+      return
+    }
+    try {
+      const { group } = await api.rateGroups.get(rateGroupId)
+      setTariff({ rateGroupId: group.id, rateGroupName: group.name, rates: group.rates })
+      if (requestId && !clientId) {
+        setCustomerDecision(group.systemKey === 'STANDARD_PUBLIC' ? 'public' : 'client')
+      }
+      setError('')
+    } catch (e) {
+      setTariff({ rateGroupId: null, rateGroupName: null, rates: [] })
+      setError((e as Error).message)
+    }
   }
 
   async function selectClient(c: ClientSummary) {
@@ -318,6 +360,10 @@ export default function NuevaReservacion() {
     }
     if (manifest.length === 0) {
       reportPassengerError('Agregue al menos un pasajero al servicio.')
+      return
+    }
+    if (!tariff.rateGroupId) {
+      setError('Seleccione el CORP que regirá este servicio antes de crear el itinerario.')
       return
     }
     const manifestKeys = new Set(manifest.map(passenger => passenger.key))
@@ -368,6 +414,7 @@ export default function NuevaReservacion() {
       if (requestId) {
         const { itinerary } = await api.reservationRequests.design(requestId, {
           clientId: clientId || null,
+          rateGroupId: tariff.rateGroupId,
           customerName,
           customerEmail,
           customerPhone,
@@ -383,7 +430,12 @@ export default function NuevaReservacion() {
         })
         navigate(itinerary.segments[0] ? `/reservaciones?open=${itinerary.segments[0].id}` : '/reservaciones')
       } else {
-        await api.reservations.createBulk({ passengers: manifest, reservations })
+        await api.reservations.createBulk({
+          passengers: manifest,
+          reservations,
+          rateGroupId: tariff.rateGroupId,
+          customerCompany: clientName.trim() || null,
+        })
         navigate('/reservaciones')
       }
     } catch (e) {
@@ -483,13 +535,22 @@ export default function NuevaReservacion() {
                   </div>
                 )}
               </div>
+              <div className="col-span-2 grid grid-cols-1 gap-4 md:grid-cols-3">
               <div className="relative">
                 <label className={labelClass} htmlFor="client-name">Empresa / cliente</label>
                 <input
                   id="client-name"
                   className={inputClass}
                   value={clientName}
-                  onChange={e => { setClientName(e.target.value); if (clientId) { setClientId(''); setCustomerDecision('pending'); setTariff({ rateGroupId: null, rates: [] }) } }}
+                  onChange={e => {
+                    setClientName(e.target.value)
+                    if (clientId) {
+                      setClientId('')
+                      setContractRateGroupId(null)
+                      setCustomerDecision('pending')
+                      setTariff({ rateGroupId: null, rateGroupName: null, rates: [] })
+                    }
+                  }}
                   onFocus={() => clientSuggestions.length > 0 && setShowClientSuggestions(true)}
                   onBlur={() => setTimeout(() => setShowClientSuggestions(false), 150)}
                   onKeyDown={handleClientKeyDown}
@@ -499,11 +560,6 @@ export default function NuevaReservacion() {
                   placeholder="Escribe para buscar clientes corporativos"
                 />
                 {clientLookupError && <InlineError className="mt-1" message={clientLookupError} />}
-                {clientId && (
-                  <span className="absolute right-3 top-8 text-[11px] font-medium text-emerald-600">
-                    {tariff.rateGroupId ? 'Con tarifario' : 'Sin tarifario'}
-                  </span>
-                )}
                 {showClientSuggestions && clientSuggestions.length > 0 && (
                   <div className="absolute z-10 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-lux overflow-hidden">
                     {clientSuggestions.map((c, idx) => (
@@ -518,8 +574,45 @@ export default function NuevaReservacion() {
                   </div>
                 )}
               </div>
+              <div>
+                <label className={labelClass} htmlFor="reservation-corp">CORP *</label>
+                <select
+                  id="reservation-corp"
+                  className={inputClass}
+                  value={tariff.rateGroupId ?? ''}
+                  onChange={e => { void selectRateGroup(e.target.value) }}
+                  disabled={rateGroupsLoading}
+                >
+                  <option value="">{rateGroupsLoading ? 'Cargando CORP…' : 'Selecciona un CORP'}</option>
+                  {tariff.rateGroupId && !rateGroups.some(group => group.id === tariff.rateGroupId) && (
+                    <option value={tariff.rateGroupId}>{tariff.rateGroupName ?? 'Tarifario vigente'}</option>
+                  )}
+                  {rateGroups.map(group => (
+                    <option key={group.id} value={group.id}>{group.name}</option>
+                  ))}
+                </select>
+                {tariff.rateGroupId && (
+                  <p className={`mt-1 text-[11px] font-medium ${tariff.rateGroupId === contractRateGroupId ? 'text-emerald-600' : 'text-amber-700'}`}>
+                    {tariff.rateGroupId === contractRateGroupId ? 'Vinculado al contrato del cliente' : 'Asignación definida para este servicio'}
+                  </p>
+                )}
+                {rateGroupsError && <InlineError className="mt-1" message={rateGroupsError} />}
+              </div>
+              <div>
+                <label className={labelClass} htmlFor="reservation-channel">{requestId ? 'Origen digital' : 'Canal de captura'}</label>
+                {requestId ? (
+                  <div id="reservation-channel" className={`${inputClass} bg-slate-50 font-semibold`}>
+                    {sourceOrigin === 'client_portal' ? 'DIVOC-CLIENT' : 'CDIVOC.COM'}
+                  </div>
+                ) : (
+                  <select id="reservation-channel" className={inputClass} value={channel} onChange={e => setChannel(e.target.value)}>
+                    {CHANNELS.map(c => <option key={c} value={c}>{CHANNEL_LABELS[c] ?? c}</option>)}
+                  </select>
+                )}
+              </div>
+              </div>
               {requestId && (
-                <div className="flex items-end">
+                <div className="col-span-2 flex items-end md:col-span-1">
                   <button type="button" onClick={selectPublicCustomer}
                     className={`w-full rounded-xl border px-4 py-2 text-sm font-semibold ${customerDecision === 'public' ? 'border-divoc-navy bg-divoc-navy text-white' : 'border-slate-300 text-divoc-ink'}`}>
                     Público general
@@ -546,18 +639,6 @@ export default function NuevaReservacion() {
                   </div>
                 </>
               )}
-              <div>
-                <label className={labelClass} htmlFor="reservation-channel">{requestId ? 'Origen digital' : 'Canal de captura'}</label>
-                {requestId ? (
-                  <div id="reservation-channel" className={`${inputClass} bg-slate-50 font-semibold`}>
-                    {sourceOrigin === 'client_portal' ? 'DIVOC-CLIENT' : 'CDIVOC.COM'}
-                  </div>
-                ) : (
-                  <select id="reservation-channel" className={inputClass} value={channel} onChange={e => setChannel(e.target.value)}>
-                    {CHANNELS.map(c => <option key={c} value={c}>{CHANNEL_LABELS[c] ?? c}</option>)}
-                  </select>
-                )}
-              </div>
               <div className="col-span-2">
                 <p className={labelClass} id="payment-type-label">Forma de pago</p>
                 <div role="group" aria-labelledby="payment-type-label" className="flex flex-wrap gap-2">
