@@ -1136,3 +1136,10 @@ Not blocking development, blocking demo/delivery.
 - [x] Validación local: 539 pruebas API aprobadas y 6 omitidas previstas;
   typecheck de Shared Types, API y Ops limpio; builds de producción de API y
   Ops completados (advertencia informativa existente por tamaño de chunks).
+- [x] Desplegado en Hetzner con la release
+  `release-20260914-1155-reservation-segment-fields`
+  (`f2dcb1fbb366ef7a2264d6a9bfba90ddef9b0664`): bundle SHA-256
+  `13a6b868749be4885748fa1de90df52a047acbbe6b2e4e06994900cd4b5881b5`,
+  respaldo previo `divoc_20260914_115608.sql.gz`, build 8/8, migrador con
+  salida 0, API/base sanas, dominios vigentes en HTTP 200 y asset de Ops
+  verificado con los nuevos campos del tramo.
