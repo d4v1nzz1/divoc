@@ -9,7 +9,7 @@ import Modal from '@/components/ui/Modal'
 import AuthorizedAmountEditor from '@/components/ui/AuthorizedAmountEditor'
 import ExportButtons from '@/components/ui/ExportButtons'
 import MergeWizard, { type MergeCandidate } from '@/components/reservations/MergeWizard'
-import { ActionButton, PdfButton } from '@divoc/ui'
+import { ActionButton, LocationAutocomplete, PdfButton } from '@divoc/ui'
 import {
   DISPOSITION_HOURS_OPTIONS,
   DIRECT_PAYMENT_METHODS,
@@ -17,14 +17,19 @@ import {
   PAYMENT_REQUEST_STATUS_LABELS,
   PAYMENT_TYPES,
   BOOKABLE_TRIP_CATEGORIES,
+  RATE_VEHICLE_CLASSES,
+  RATE_VEHICLE_CLASS_LABELS,
   TRIP_CATEGORY_LABELS,
   PAYMENT_METHODS, PAYMENT_METHOD_LABELS, PAYMENT_TYPE_LABELS,
   businessDateKey, businessDayRange, businessDateTimeToInstant, businessTimeValue, classifyServicePeriod,
   AVERAGE_SERVICE_DURATION_MIN,
   canManageOperationalAssignments,
   isPrepaidPaymentType,
+  inferGeographicTripCategory,
   updateReservationSchema,
+  type LocationCountryCode,
   type PaymentType,
+  type RateVehicleClass,
   type PaymentMethod,
   type PaymentRequestView,
   type FiscalTreatment,
@@ -1604,10 +1609,22 @@ interface ReservationEditValues {
   scheduledEndAt: string
   isMultiDay: boolean
   pickup: string
+  pickupLat: number | null
+  pickupLng: number | null
+  pickupCountryCode: LocationCountryCode | null
+  pickupPlaceId: string | null
+  pickupVerificationToken: string | null
   dropoff: string
+  dropoffLat: number | null
+  dropoffLng: number | null
+  dropoffCountryCode: LocationCountryCode | null
+  dropoffPlaceId: string | null
+  dropoffVerificationToken: string | null
+  itineraryPassengerIds: string[]
   passengers: string
   luggage: string
   category: string
+  requestedVehicleClass: RateVehicleClass | ''
   dispositionHours: string
   waitingHours: string
   paymentType: PaymentType
@@ -1629,6 +1646,9 @@ function fromDateTimeLocal(value: string): string {
 
 function ReservationEditForm({ reservation, clients, busy, onCancel, onSave }: ReservationEditFormProps) {
   const fieldId = useId()
+  const passengerManifest = reservation.itinerary.passengerManifest ?? []
+  const initialPassengerIds = reservation.passengerAssignments.map(assignment => assignment.itineraryPassenger.id)
+  const hasPassengerManifest = passengerManifest.length > 0
   const [values, setValues] = useState<ReservationEditValues>(() => ({
     passengerName: reservation.passengerName,
     passengerPhone: reservation.passengerPhone ?? '',
@@ -1638,10 +1658,22 @@ function ReservationEditForm({ reservation, clients, busy, onCancel, onSave }: R
     scheduledEndAt: toDateTimeLocal(reservation.scheduledEndAt),
     isMultiDay: reservation.isMultiDay,
     pickup: reservation.pickup,
+    pickupLat: reservation.pickupLat === null ? null : Number(reservation.pickupLat),
+    pickupLng: reservation.pickupLng === null ? null : Number(reservation.pickupLng),
+    pickupCountryCode: reservation.pickupCountryCode,
+    pickupPlaceId: reservation.pickupPlaceId,
+    pickupVerificationToken: null,
     dropoff: reservation.dropoff,
+    dropoffLat: reservation.dropoffLat === null ? null : Number(reservation.dropoffLat),
+    dropoffLng: reservation.dropoffLng === null ? null : Number(reservation.dropoffLng),
+    dropoffCountryCode: reservation.dropoffCountryCode,
+    dropoffPlaceId: reservation.dropoffPlaceId,
+    dropoffVerificationToken: null,
+    itineraryPassengerIds: initialPassengerIds,
     passengers: String(reservation.passengers),
     luggage: String(reservation.luggage),
     category: reservation.category ?? '',
+    requestedVehicleClass: reservation.requestedVehicleClass ?? '',
     dispositionHours: reservation.dispositionHours ? String(reservation.dispositionHours) : '',
     waitingHours: reservation.waitingHours ?? '',
     paymentType: reservation.paymentType,
@@ -1661,6 +1693,43 @@ function ReservationEditForm({ reservation, clients, busy, onCancel, onSave }: R
     })
   }
 
+  function setLocation(
+    prefix: 'pickup' | 'dropoff',
+    location: {
+      address: string
+      lat: number | null
+      lng: number | null
+      countryCode: LocationCountryCode | null
+      placeId: string | null
+      verificationToken: string | null
+    },
+  ) {
+    setValues(current => {
+      const nextCategory = current.category === 'disposicion' || current.category === 'cruce_express'
+        ? current.category
+        : inferGeographicTripCategory(
+            prefix === 'pickup' ? location.countryCode : current.pickupCountryCode,
+            prefix === 'dropoff' ? location.countryCode : current.dropoffCountryCode,
+          ) ?? current.category
+      return {
+        ...current,
+        [prefix]: location.address,
+        [`${prefix}Lat`]: location.lat,
+        [`${prefix}Lng`]: location.lng,
+        [`${prefix}CountryCode`]: location.countryCode,
+        [`${prefix}PlaceId`]: location.placeId,
+        [`${prefix}VerificationToken`]: location.verificationToken,
+        category: nextCategory,
+      }
+    })
+    setFieldErrors(current => {
+      if (!current[prefix]) return current
+      const next = { ...current }
+      delete next[prefix]
+      return next
+    })
+  }
+
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     let scheduledAt = ''
@@ -1674,19 +1743,43 @@ function ReservationEditForm({ reservation, clients, busy, onCancel, onSave }: R
       setFieldErrors({ scheduledAt: 'La fecha u hora no existe en la zona de Ciudad Juárez.' })
       return
     }
+    if (hasPassengerManifest && values.itineraryPassengerIds.length === 0) {
+      setFieldErrors({ itineraryPassengerIds: 'Seleccione al menos un pasajero para el tramo.' })
+      return
+    }
+    const passengerAssignmentChanged = initialPassengerIds.length !== values.itineraryPassengerIds.length
+      || initialPassengerIds.some(id => !values.itineraryPassengerIds.includes(id))
     const payload = {
-      passengerName: values.passengerName.trim(),
-      passengerPhone: values.passengerPhone.trim() || null,
-      passengerEmail: values.passengerEmail.trim() || null,
+      ...(hasPassengerManifest
+        ? (passengerAssignmentChanged ? { itineraryPassengerIds: values.itineraryPassengerIds } : {})
+        : {
+            passengerName: values.passengerName.trim(),
+            passengerPhone: values.passengerPhone.trim() || null,
+            passengerEmail: values.passengerEmail.trim() || null,
+            passengers: Number(values.passengers),
+          }),
       clientId: values.clientId || null,
       scheduledAt,
       scheduledEndAt,
       isMultiDay: values.isMultiDay,
       pickup: values.pickup.trim(),
+      pickupLat: values.pickupLat,
+      pickupLng: values.pickupLng,
+      pickupCountryCode: values.pickupCountryCode,
+      pickupPlaceId: values.pickupPlaceId,
+      pickupVerificationToken: values.pickupVerificationToken,
       dropoff: values.dropoff.trim(),
-      passengers: Number(values.passengers),
+      dropoffLat: values.dropoffLat,
+      dropoffLng: values.dropoffLng,
+      dropoffCountryCode: values.dropoffCountryCode,
+      dropoffPlaceId: values.dropoffPlaceId,
+      dropoffVerificationToken: values.dropoffVerificationToken,
       luggage: Number(values.luggage),
       category: values.category || null,
+      ...(values.requestedVehicleClass === 'suv_blindada'
+        && reservation.requestedVehicleClass === 'suv_blindada'
+        ? {}
+        : { requestedVehicleClass: values.requestedVehicleClass || null }),
       dispositionHours: values.category === 'disposicion' && values.dispositionHours
         ? Number(values.dispositionHours)
         : null,
@@ -1742,21 +1835,55 @@ function ReservationEditForm({ reservation, clients, busy, onCancel, onSave }: R
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <div className="md:col-span-2">
-          <label className={labelClass} htmlFor={`${fieldId}-passenger-name`}>Nombre del pasajero *</label>
-          <input id={`${fieldId}-passenger-name`} className={inputClass} value={values.passengerName} onChange={e => setField('passengerName', e.target.value)} />
-          {fieldErrors.passengerName && <p className={errorClass}>{fieldErrors.passengerName}</p>}
-        </div>
-        <div>
-          <label className={labelClass} htmlFor={`${fieldId}-telefono`}>Teléfono</label>
-          <input id={`${fieldId}-telefono`} className={inputClass} value={values.passengerPhone} onChange={e => setField('passengerPhone', e.target.value)} />
-          {fieldErrors.passengerPhone && <p className={errorClass}>{fieldErrors.passengerPhone}</p>}
-        </div>
-        <div>
-          <label className={labelClass} htmlFor={`${fieldId}-correo`}>Correo</label>
-          <input id={`${fieldId}-correo`} type="email" className={inputClass} value={values.passengerEmail} onChange={e => setField('passengerEmail', e.target.value)} />
-          {fieldErrors.passengerEmail && <p className={errorClass}>{fieldErrors.passengerEmail}</p>}
-        </div>
+        {hasPassengerManifest ? (
+          <div className="md:col-span-2">
+            <p className={labelClass}>Pasajeros del tramo *</p>
+            <div className="grid grid-cols-1 gap-2 rounded-lg border border-line-control bg-white p-3 md:grid-cols-2">
+              {passengerManifest.map(passenger => (
+                <label key={passenger.id} className="flex items-start gap-2 rounded-lg px-2 py-1.5 text-sm text-divoc-ink hover:bg-slate-50">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    checked={values.itineraryPassengerIds.includes(passenger.id)}
+                    onChange={event => setField(
+                      'itineraryPassengerIds',
+                      event.target.checked
+                        ? [...values.itineraryPassengerIds, passenger.id]
+                        : values.itineraryPassengerIds.filter(id => id !== passenger.id),
+                    )}
+                  />
+                  <span>
+                    <span className="block font-medium">{passenger.name}</span>
+                    {(passenger.phone || passenger.email) && (
+                      <span className="block text-xs text-content-secondary">
+                        {[passenger.phone, passenger.email].filter(Boolean).join(' · ')}
+                      </span>
+                    )}
+                  </span>
+                </label>
+              ))}
+            </div>
+            {fieldErrors.itineraryPassengerIds && <p className={errorClass}>{fieldErrors.itineraryPassengerIds}</p>}
+          </div>
+        ) : (
+          <>
+            <div className="md:col-span-2">
+              <label className={labelClass} htmlFor={`${fieldId}-passenger-name`}>Nombre del pasajero *</label>
+              <input id={`${fieldId}-passenger-name`} className={inputClass} value={values.passengerName} onChange={e => setField('passengerName', e.target.value)} />
+              {fieldErrors.passengerName && <p className={errorClass}>{fieldErrors.passengerName}</p>}
+            </div>
+            <div>
+              <label className={labelClass} htmlFor={`${fieldId}-telefono`}>Teléfono</label>
+              <input id={`${fieldId}-telefono`} className={inputClass} value={values.passengerPhone} onChange={e => setField('passengerPhone', e.target.value)} />
+              {fieldErrors.passengerPhone && <p className={errorClass}>{fieldErrors.passengerPhone}</p>}
+            </div>
+            <div>
+              <label className={labelClass} htmlFor={`${fieldId}-correo`}>Correo</label>
+              <input id={`${fieldId}-correo`} type="email" className={inputClass} value={values.passengerEmail} onChange={e => setField('passengerEmail', e.target.value)} />
+              {fieldErrors.passengerEmail && <p className={errorClass}>{fieldErrors.passengerEmail}</p>}
+            </div>
+          </>
+        )}
         <div className="md:col-span-2">
           <label className={labelClass} htmlFor={`${fieldId}-cliente`}>Cliente</label>
           <select id={`${fieldId}-cliente`} className={inputClass} value={values.clientId} onChange={e => setField('clientId', e.target.value)}>
@@ -1811,23 +1938,73 @@ function ReservationEditForm({ reservation, clients, busy, onCancel, onSave }: R
         )}
         <div className="md:col-span-2">
           <label className={labelClass} htmlFor={`${fieldId}-origen`}>Origen *</label>
-          <textarea id={`${fieldId}-origen`} rows={2} className={`${inputClass} resize-none`} value={values.pickup} onChange={e => setField('pickup', e.target.value)} />
+          <LocationAutocomplete
+            id={`${fieldId}-origen`}
+            className={inputClass}
+            value={values.pickup}
+            onChange={address => setLocation('pickup', {
+              address, lat: null, lng: null, countryCode: null, placeId: null, verificationToken: null,
+            })}
+            onSelect={suggestion => setLocation('pickup', {
+              address: suggestion.label,
+              lat: suggestion.lat,
+              lng: suggestion.lon,
+              countryCode: suggestion.countryCode,
+              placeId: suggestion.placeId,
+              verificationToken: suggestion.verificationToken,
+            })}
+          />
           {fieldErrors.pickup && <p className={errorClass}>{fieldErrors.pickup}</p>}
         </div>
         <div className="md:col-span-2">
           <label className={labelClass} htmlFor={`${fieldId}-destino`}>Destino *</label>
-          <textarea id={`${fieldId}-destino`} rows={2} className={`${inputClass} resize-none`} value={values.dropoff} onChange={e => setField('dropoff', e.target.value)} />
+          <LocationAutocomplete
+            id={`${fieldId}-destino`}
+            className={inputClass}
+            value={values.dropoff}
+            onChange={address => setLocation('dropoff', {
+              address, lat: null, lng: null, countryCode: null, placeId: null, verificationToken: null,
+            })}
+            onSelect={suggestion => setLocation('dropoff', {
+              address: suggestion.label,
+              lat: suggestion.lat,
+              lng: suggestion.lon,
+              countryCode: suggestion.countryCode,
+              placeId: suggestion.placeId,
+              verificationToken: suggestion.verificationToken,
+            })}
+          />
           {fieldErrors.dropoff && <p className={errorClass}>{fieldErrors.dropoff}</p>}
         </div>
-        <div>
-          <label className={labelClass} htmlFor={`${fieldId}-pasajeros`}>Pasajeros *</label>
-          <input id={`${fieldId}-pasajeros`} type="number" min="1" max="20" className={inputClass} value={values.passengers} onChange={e => setField('passengers', e.target.value)} />
-          {fieldErrors.passengers && <p className={errorClass}>{fieldErrors.passengers}</p>}
-        </div>
+        {!hasPassengerManifest && (
+          <div>
+            <label className={labelClass} htmlFor={`${fieldId}-pasajeros`}>Pasajeros *</label>
+            <input id={`${fieldId}-pasajeros`} type="number" min="1" max="20" className={inputClass} value={values.passengers} onChange={e => setField('passengers', e.target.value)} />
+            {fieldErrors.passengers && <p className={errorClass}>{fieldErrors.passengers}</p>}
+          </div>
+        )}
         <div>
           <label className={labelClass} htmlFor={`${fieldId}-equipaje`}>Equipaje</label>
           <input id={`${fieldId}-equipaje`} type="number" min="0" max="20" className={inputClass} value={values.luggage} onChange={e => setField('luggage', e.target.value)} />
           {fieldErrors.luggage && <p className={errorClass}>{fieldErrors.luggage}</p>}
+        </div>
+        <div>
+          <label className={labelClass} htmlFor={`${fieldId}-vehiculo-solicitado`}>Vehículo solicitado</label>
+          <select
+            id={`${fieldId}-vehiculo-solicitado`}
+            className={inputClass}
+            value={values.requestedVehicleClass}
+            onChange={e => setField('requestedVehicleClass', e.target.value as RateVehicleClass | '')}
+          >
+            <option value="">Sin preferencia</option>
+            {reservation.requestedVehicleClass === 'suv_blindada' && (
+              <option value="suv_blindada">{RATE_VEHICLE_CLASS_LABELS.suv_blindada}</option>
+            )}
+            {RATE_VEHICLE_CLASSES.map(vehicleClass => (
+              <option key={vehicleClass} value={vehicleClass}>{RATE_VEHICLE_CLASS_LABELS[vehicleClass]}</option>
+            ))}
+          </select>
+          {fieldErrors.requestedVehicleClass && <p className={errorClass}>{fieldErrors.requestedVehicleClass}</p>}
         </div>
         <div>
           <label className={labelClass} htmlFor={`${fieldId}-espera-cotizada-horas`}>Espera cotizada (horas)</label>
@@ -1985,13 +2162,13 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
   }, [id])
 
   useEffect(() => {
-    if (activeTab !== 'servicio' || itinerary || itineraryLoading) return
+    if (activeTab !== 'servicio' || itinerary || itineraryLoading || itineraryError) return
     setItineraryLoading(true)
     api.reservations.getItinerary(id)
       .then(r => setItinerary(r.itinerary))
       .catch(e => setItineraryError((e as Error).message))
       .finally(() => setItineraryLoading(false))
-  }, [activeTab, id, itinerary, itineraryLoading])
+  }, [activeTab, id, itinerary, itineraryError, itineraryLoading])
 
   async function refreshItinerary() {
     setItineraryLoading(true)
@@ -2179,6 +2356,7 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
   const reservationNotifications = notifications.filter(notification => (
     notification.reservation?.id === id && notification.status !== 'resolved'
   ))
+  const segmentPassengers = res.passengerAssignments.map(assignment => assignment.itineraryPassenger)
   const showTramosTab = res.itinerary.segmentCount > 1
   const tabs = [
     { key: 'detalles', label: 'Detalles y acciones' },
@@ -2299,10 +2477,25 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
       {/* Two-column info */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4 text-sm mb-6">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-0.5">Pasajero</p>
-          <p className="font-medium text-divoc-ink">{res.passengerName}</p>
-          {res.passengerPhone && <p className="text-slate-500">{res.passengerPhone}</p>}
-          {res.passengerEmail && <p className="text-slate-500">{res.passengerEmail}</p>}
+          <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-0.5">Pasajeros del tramo · {res.passengers} pax</p>
+          {segmentPassengers.length > 0 ? (
+            <div className="space-y-1.5">
+              {segmentPassengers.map(passenger => (
+                <div key={passenger.id}>
+                  <p className="font-medium text-divoc-ink">{passenger.name}</p>
+                  {(passenger.phone || passenger.email) && (
+                    <p className="text-slate-500">{[passenger.phone, passenger.email].filter(Boolean).join(' · ')}</p>
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <>
+              <p className="font-medium text-divoc-ink">{res.passengerName}</p>
+              {res.passengerPhone && <p className="text-slate-500">{res.passengerPhone}</p>}
+              {res.passengerEmail && <p className="text-slate-500">{res.passengerEmail}</p>}
+            </>
+          )}
         </div>
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-0.5">Fecha y hora</p>
@@ -2317,40 +2510,46 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
           <p className="text-divoc-ink">{res.dropoff}</p>
         </div>
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-0.5">Pasajeros / Equipaje</p>
-          <p className="text-divoc-ink">{res.passengers} pax · {res.luggage} maletas</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-0.5">Equipaje</p>
+          <p className="text-divoc-ink">{res.luggage} maleta{res.luggage === 1 ? '' : 's'}</p>
+        </div>
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-0.5">Vehículo solicitado</p>
+          <p className="text-divoc-ink">
+            {res.requestedVehicleClass ? RATE_VEHICLE_CLASS_LABELS[res.requestedVehicleClass] : 'Sin preferencia'}
+          </p>
         </div>
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-0.5">CORP del servicio</p>
           <p className="font-medium text-divoc-ink">{res.itinerary.rateGroupName ?? 'Sin CORP asignado'}</p>
         </div>
-        {res.budgetAmount !== null && (
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-0.5">Presupuesto del tramo</p>
-            <p className="text-divoc-ink">{fmt.currencyDecimal(res.budgetAmount)}</p>
-          </div>
-        )}
-        <div className="md:col-span-2 flex flex-wrap gap-2">
-          {res.category && (
-            <span className="text-xs px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-medium">
-              {TRIP_CATEGORY_LABELS[res.category]}
-              {res.dispositionHours ? ` · ${res.dispositionHours}h` : ''}
-            </span>
-          )}
-          <span className={`text-xs px-2.5 py-0.5 rounded-full font-medium ${PAYMENT_TYPE_CLASSES[res.paymentType]}`}>
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-0.5">Categoría</p>
+          <p className="text-divoc-ink">
+            {res.category ? TRIP_CATEGORY_LABELS[res.category] : 'Sin categoría'}
+            {res.dispositionHours ? ` · ${res.dispositionHours} horas` : ''}
+          </p>
+        </div>
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-0.5">Espera cotizada</p>
+          <p className="text-divoc-ink">{Number(res.waitingHours ?? 0)} horas</p>
+        </div>
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-0.5">Tipo de pago</p>
+          <span className={`inline-flex text-xs px-2.5 py-0.5 rounded-full font-medium ${PAYMENT_TYPE_CLASSES[res.paymentType]}`}>
             {PAYMENT_TYPE_LABELS[res.paymentType]}
           </span>
-          {res.waitingHours && Number(res.waitingHours) > 0 && (
-            <span className="text-xs px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-700 font-medium">
-              {res.waitingHours}h de espera cotizada
-            </span>
-          )}
-          {res.isMultiDay && (
-            <span className="text-xs px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 font-medium">
-              Multi-día{res.scheduledEndAt ? ` · hasta ${fmt.date(res.scheduledEndAt)}` : ''}
-            </span>
-          )}
         </div>
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-0.5">Presupuesto del tramo</p>
+          <p className="text-divoc-ink">{res.budgetAmount === null ? 'Sin presupuesto capturado' : fmt.currencyDecimal(res.budgetAmount)}</p>
+        </div>
+        {res.isMultiDay && (
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-0.5">Fin del servicio multidía</p>
+            <p className="text-divoc-ink">{res.scheduledEndAt ? fmt.datetime(res.scheduledEndAt) : 'Sin fecha final'}</p>
+          </div>
+        )}
         {res.paymentType === 'direct' && !res.service && (
           <div className="md:col-span-2">
             <AuthorizedAmountEditor
@@ -2494,12 +2693,10 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
             <p className="text-divoc-ink">{res.vehicle.plate} — {res.vehicle.brand} {res.vehicle.model}</p>
           </div>
         )}
-        {res.notes && (
-          <div className="md:col-span-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-0.5">Notas</p>
-            <p className="text-slate-600">{res.notes}</p>
-          </div>
-        )}
+        <div className="md:col-span-2">
+          <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-0.5">Notas del tramo</p>
+          <p className="whitespace-pre-wrap text-slate-600">{res.notes || 'Sin notas del tramo'}</p>
+        </div>
         {res.internalNotes && (
           <div className="md:col-span-2">
             <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-0.5">Notas internas</p>

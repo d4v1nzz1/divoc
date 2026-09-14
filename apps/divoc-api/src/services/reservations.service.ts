@@ -32,6 +32,7 @@ import {
   syncPaymentRequestForReservation,
 } from './advance-payments.service'
 import { isPrepaidPaymentType } from '@divoc/shared-types'
+import { verifyGeocodingSelection } from './geocoding-verification.service'
 
 async function resolveFinancialTerms(clientId: string | null | undefined) {
   if (!clientId) {
@@ -245,9 +246,13 @@ const reservationSummarySelect = {
   pickup: true,
   pickupLat: true,
   pickupLng: true,
+  pickupCountryCode: true,
+  pickupPlaceId: true,
   dropoff: true,
   dropoffLat: true,
   dropoffLng: true,
+  dropoffCountryCode: true,
+  dropoffPlaceId: true,
   passengers: true,
   luggage: true,
   createdAt: true,
@@ -284,9 +289,31 @@ const reservationSummarySelect = {
 // the frontend can rely on `itinerary.segmentCount` being present consistently
 // (e.g. to decide whether the drawer's "Tramos" tab should appear) no matter
 // which endpoint produced the response.
-function withItinerary<T extends { itinerary: { id: string; folio: string; rateGroup: { id: string; name: string } | null; _count: { reservations: number } } }>(
+type SelectedItineraryPassenger = {
+  id: string
+  passengerId: string | null
+  name: string
+  phone: string | null
+  email: string | null
+  sequence: number
+}
+
+function withItinerary<T extends { itinerary: {
+  id: string
+  folio: string
+  rateGroup: { id: string; name: string } | null
+  _count: { reservations: number }
+  passengers?: SelectedItineraryPassenger[]
+} }>(
   row: T,
-): Omit<T, 'itinerary'> & { itinerary: { id: string; folio: string; segmentCount: number; rateGroupId: string | null; rateGroupName: string | null } } {
+): Omit<T, 'itinerary'> & { itinerary: {
+  id: string
+  folio: string
+  segmentCount: number
+  rateGroupId: string | null
+  rateGroupName: string | null
+  passengerManifest?: SelectedItineraryPassenger[]
+} } {
   const { itinerary, ...rest } = row
   return {
     ...rest,
@@ -296,12 +323,35 @@ function withItinerary<T extends { itinerary: { id: string; folio: string; rateG
       segmentCount: itinerary._count.reservations,
       rateGroupId: itinerary.rateGroup?.id ?? null,
       rateGroupName: itinerary.rateGroup?.name ?? null,
+      ...(itinerary.passengers ? { passengerManifest: itinerary.passengers } : {}),
     },
   }
 }
 
 const reservationDetailSelect = {
   ...reservationSummarySelect,
+  itinerary: {
+    select: {
+      id: true,
+      folio: true,
+      rateGroup: { select: { id: true, name: true } },
+      passengers: {
+        orderBy: { sequence: 'asc' },
+        select: { id: true, passengerId: true, name: true, phone: true, email: true, sequence: true },
+      },
+      _count: { select: { reservations: true } },
+    },
+  },
+  passengerAssignments: {
+    orderBy: { itineraryPassenger: { sequence: 'asc' } },
+    select: {
+      pickupStopId: true,
+      dropoffStopId: true,
+      itineraryPassenger: {
+        select: { id: true, passengerId: true, name: true, phone: true, email: true, sequence: true },
+      },
+    },
+  },
   // Override the summary's narrower nested selects — needed for the WT
   // reference-cost estimate (rateGroupId + capacity resolve the tariff row).
   client: { select: { id: true, name: true, creditDays: true, rateGroupId: true } },
@@ -989,7 +1039,19 @@ export async function updateReservation(
       paymentType: true,
       clientId: true,
       itineraryId: true,
-      itinerary: { select: { _count: { select: { reservations: true } } } },
+      itinerary: {
+        select: {
+          _count: { select: { reservations: true } },
+          passengers: {
+            orderBy: { sequence: 'asc' },
+            select: { id: true, passengerId: true, name: true, phone: true, email: true },
+          },
+        },
+      },
+      stops: { orderBy: { sequence: 'asc' }, select: { id: true } },
+      passengerAssignments: {
+        select: { itineraryPassengerId: true, pickupStopId: true, dropoffStopId: true },
+      },
       passengerName: true,
       passengerEmail: true,
       passengerPhone: true,
@@ -1028,6 +1090,43 @@ export async function updateReservation(
     throw Object.assign(new Error('Las horas de disposición son requeridas para esta categoría'), { statusCode: 422 })
   }
 
+  const selectedPassengers = data.itineraryPassengerIds
+    ? existing.itinerary.passengers.filter(passenger => data.itineraryPassengerIds!.includes(passenger.id))
+    : null
+  if (data.itineraryPassengerIds && selectedPassengers?.length !== data.itineraryPassengerIds.length) {
+    throw Object.assign(new Error('Uno o más pasajeros no pertenecen a este servicio'), { statusCode: 422 })
+  }
+  const primaryPassenger = selectedPassengers?.[0]
+  const pickupStopId = selectedPassengers ? existing.stops?.[0]?.id : undefined
+  const dropoffStopId = selectedPassengers ? existing.stops?.at(-1)?.id : undefined
+  const existingAssignmentByPassenger = new Map(existing.passengerAssignments?.map(assignment => [
+    assignment.itineraryPassengerId,
+    assignment,
+  ]) ?? [])
+
+  const pickupChanged = data.pickup !== undefined && data.pickup !== existing.pickup
+  const dropoffChanged = data.dropoff !== undefined && data.dropoff !== existing.dropoff
+  const verifiedPickup = pickupChanged
+    ? verifyGeocodingSelection({
+        label: data.pickup!,
+        lat: data.pickupLat,
+        lng: data.pickupLng,
+        placeId: data.pickupPlaceId,
+        countryCode: data.pickupCountryCode,
+        verificationToken: data.pickupVerificationToken,
+      })
+    : null
+  const verifiedDropoff = dropoffChanged
+    ? verifyGeocodingSelection({
+        label: data.dropoff!,
+        lat: data.dropoffLat,
+        lng: data.dropoffLng,
+        placeId: data.dropoffPlaceId,
+        countryCode: data.dropoffCountryCode,
+        verificationToken: data.dropoffVerificationToken,
+      })
+    : null
+
   const updated = await prisma.$transaction(async tx => {
     const reservation = await tx.reservation.update({
       where: { id },
@@ -1035,15 +1134,19 @@ export async function updateReservation(
         ...(data.passengerName && { passengerName: data.passengerName }),
         ...(data.passengerPhone !== undefined && { passengerPhone: data.passengerPhone }),
         ...(data.passengerEmail !== undefined && { passengerEmail: data.passengerEmail }),
-        ...(data.pickup && data.pickup !== existing.pickup && {
-          pickup: data.pickup,
-          pickupLat: null,
-          pickupLng: null,
+        ...(pickupChanged && {
+          pickup: data.pickup!,
+          pickupLat: verifiedPickup ? data.pickupLat : null,
+          pickupLng: verifiedPickup ? data.pickupLng : null,
+          pickupPlaceId: verifiedPickup?.placeId ?? null,
+          pickupCountryCode: verifiedPickup?.countryCode ?? null,
         }),
-        ...(data.dropoff && data.dropoff !== existing.dropoff && {
-          dropoff: data.dropoff,
-          dropoffLat: null,
-          dropoffLng: null,
+        ...(dropoffChanged && {
+          dropoff: data.dropoff!,
+          dropoffLat: verifiedDropoff ? data.dropoffLat : null,
+          dropoffLng: verifiedDropoff ? data.dropoffLng : null,
+          dropoffPlaceId: verifiedDropoff?.placeId ?? null,
+          dropoffCountryCode: verifiedDropoff?.countryCode ?? null,
         }),
         ...(data.scheduledAt && { scheduledAt: new Date(data.scheduledAt) }),
         ...(data.passengers !== undefined && { passengers: data.passengers }),
@@ -1057,6 +1160,7 @@ export async function updateReservation(
           tipAllowedSnapshot: refreshedFinancialTerms.tipAllowed,
         }),
         ...(data.category !== undefined && { category: data.category as never }),
+        ...(data.requestedVehicleClass !== undefined && { requestedVehicleClass: data.requestedVehicleClass as never }),
         ...(data.dispositionHours !== undefined && { dispositionHours: data.dispositionHours }),
         ...(data.waitingHours !== undefined && { waitingHours: data.waitingHours }),
         ...(data.paymentType !== undefined && { paymentType: data.paymentType as never }),
@@ -1067,6 +1171,23 @@ export async function updateReservation(
           scheduledEndAt: data.scheduledEndAt ? new Date(data.scheduledEndAt) : null,
         }),
         ...(data.isMultiDay !== undefined && { isMultiDay: data.isMultiDay }),
+        ...(selectedPassengers && primaryPassenger && {
+          passengerId: primaryPassenger.passengerId,
+          passengerName: primaryPassenger.name,
+          passengerPhone: primaryPassenger.phone,
+          passengerEmail: primaryPassenger.email,
+          passengers: selectedPassengers.length,
+          passengerAssignments: {
+            deleteMany: {},
+            createMany: {
+              data: selectedPassengers.map(passenger => ({
+                itineraryPassengerId: passenger.id,
+                pickupStopId: existingAssignmentByPassenger.get(passenger.id)?.pickupStopId ?? pickupStopId,
+                dropoffStopId: existingAssignmentByPassenger.get(passenger.id)?.dropoffStopId ?? dropoffStopId,
+              })),
+            },
+          },
+        }),
         ...((data.paymentType !== undefined || data.budgetAmount !== undefined || data.scheduledAt !== undefined) && {
           advanceOverrideAt: null,
           advanceOverrideById: null,

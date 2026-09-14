@@ -1121,3 +1121,18 @@ Not blocking development, blocking demo/delivery.
   se convirtió una respuesta transitoria en fuente autoritativa.
 - [ ] Carga de evidencias permanece deshabilitada: no existe almacenamiento privado
   por movimiento con permisos; se preparó la interfaz sin crear un subsistema inseguro.
+
+## Campos completos del tramo en Reservaciones — 2026-09-14
+
+- [x] El drawer de detalle proyecta los pasajeros concretos asignados al tramo,
+  equipaje, vehículo solicitado, categoría/disposición, espera cotizada,
+  CORP, tipo de pago, presupuesto y notas, incluidos sus estados vacíos.
+- [x] El editor permite modificar la asignación de pasajeros y la clase de
+  vehículo solicitada; la actualización de pasajeros es atómica, valida que
+  pertenezcan al mismo servicio y conserva sus paradas personalizadas.
+- [x] Origen y destino reutilizan el autocomplete del diseñador de itinerarios,
+  conservan metadatos geográficos firmados y mantienen la inferencia automática
+  de categoría para trayectos MX/US.
+- [x] Validación local: 539 pruebas API aprobadas y 6 omitidas previstas;
+  typecheck de Shared Types, API y Ops limpio; builds de producción de API y
+  Ops completados (advertencia informativa existente por tamaño de chunks).

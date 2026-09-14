@@ -716,8 +716,19 @@ export const updateReservationSchema = z.object({
   passengerName: z.string().min(2).max(100).optional(),
   passengerPhone: z.string().min(7).max(20).nullable().optional(),
   passengerEmail: z.string().email().nullable().optional(),
+  itineraryPassengerIds: z.array(z.string().uuid()).min(1).max(20).optional(),
   pickup: z.string().min(3).max(500).optional(),
+  pickupLat: z.number().min(-90).max(90).nullable().optional(),
+  pickupLng: z.number().min(-180).max(180).nullable().optional(),
+  pickupCountryCode: z.enum(LOCATION_COUNTRY_CODES).nullable().optional(),
+  pickupPlaceId: z.string().min(1).max(255).nullable().optional(),
+  pickupVerificationToken: z.string().min(1).max(4000).nullable().optional(),
   dropoff: z.string().min(3).max(500).optional(),
+  dropoffLat: z.number().min(-90).max(90).nullable().optional(),
+  dropoffLng: z.number().min(-180).max(180).nullable().optional(),
+  dropoffCountryCode: z.enum(LOCATION_COUNTRY_CODES).nullable().optional(),
+  dropoffPlaceId: z.string().min(1).max(255).nullable().optional(),
+  dropoffVerificationToken: z.string().min(1).max(4000).nullable().optional(),
   scheduledAt: z.string().datetime().optional(),
   passengers: z.number().int().min(1).max(20).optional(),
   luggage: z.number().int().min(0).max(20).optional(),
@@ -725,13 +736,23 @@ export const updateReservationSchema = z.object({
   internalNotes: z.string().max(2000).nullable().optional(),
   clientId: z.string().uuid().nullable().optional(),
   category: z.enum(TRIP_CATEGORIES).nullable().optional(),
+  requestedVehicleClass: z.enum(['sedan', 'suv', 'van_s', 'van_m', 'van_l']).nullable().optional(),
   dispositionHours: z.union([z.literal(8), z.literal(12)]).nullable().optional(),
   waitingHours: z.number().min(0).max(48).nullable().optional(),
   paymentType: z.enum(PAYMENT_TYPES).optional(),
   budgetAmount: z.number().min(0).max(999999.99).nullable().optional(),
   scheduledEndAt: z.string().datetime().nullable().optional(),
   isMultiDay: z.boolean().optional(),
-}).strict()
+}).strict().superRefine((data, ctx) => {
+  if (data.itineraryPassengerIds
+    && new Set(data.itineraryPassengerIds).size !== data.itineraryPassengerIds.length) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['itineraryPassengerIds'],
+      message: 'La asignación contiene pasajeros duplicados',
+    })
+  }
+})
 export type UpdateReservationPayload = z.infer<typeof updateReservationSchema>
 
 // Assign driver + vehicle

@@ -32,6 +32,7 @@ import type {
   PassengerBillingAllocationView,
   SegmentBillingView,
   BillingScope,
+  LocationCountryCode,
 } from '@divoc/shared-types'
 
 export type {
@@ -139,13 +140,18 @@ export interface ReservationSummary {
   pickup: string
   pickupLat: string | null
   pickupLng: string | null
+  pickupCountryCode: LocationCountryCode | null
+  pickupPlaceId: string | null
   dropoff: string
   dropoffLat: string | null
   dropoffLng: string | null
+  dropoffCountryCode: LocationCountryCode | null
+  dropoffPlaceId: string | null
   passengers: number
   luggage: number
   createdAt: string
   budgetAmount: string | null
+  requestedVehicleClass: RateVehicleClass | null
   itinerarySequence: number
   itinerary: {
     id: string
@@ -153,6 +159,14 @@ export interface ReservationSummary {
     segmentCount: number
     rateGroupId: string | null
     rateGroupName: string | null
+    passengerManifest?: Array<{
+      id: string
+      passengerId: string | null
+      name: string
+      phone: string | null
+      email: string | null
+      sequence: number
+    }>
   }
   driver: {
     id: string
@@ -171,6 +185,18 @@ export interface ReservationSummary {
 }
 
 export interface ReservationDetail extends ReservationSummary {
+  passengerAssignments: Array<{
+    pickupStopId: string | null
+    dropoffStopId: string | null
+    itineraryPassenger: {
+      id: string
+      passengerId: string | null
+      name: string
+      phone: string | null
+      email: string | null
+      sequence: number
+    }
+  }>
   dispositionHours: 8 | 12 | null
   waitingHours: string | null
   estimatedWaitingCost: string | null

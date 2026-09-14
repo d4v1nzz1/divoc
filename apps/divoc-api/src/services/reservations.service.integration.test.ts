@@ -83,7 +83,7 @@ import {
 } from './reservations.service'
 import { isValidTransition } from '../lib/reservation-transitions'
 import { confirmItineraryDesign } from './itineraries.service'
-import type { ReservationStatus } from '@divoc/shared-types'
+import { updateReservationSchema, type ReservationStatus } from '@divoc/shared-types'
 
 describe('digital request conversion', () => {
   it('atomically assigns consecutive RSV folios to every approved segment', async () => {
@@ -344,7 +344,14 @@ describe('reservations.service — status transitions integration', () => {
     const editableReservation = {
       id: 'res-uuid-1',
       itineraryId: 'itinerary-1',
-      itinerary: { _count: { reservations: 1 } },
+      itinerary: {
+        _count: { reservations: 1 },
+        passengers: [
+          { id: '11111111-1111-4111-8111-111111111111', passengerId: null, name: 'Juan Garcia', phone: null, email: 'juan@empresa-demo.com' },
+          { id: '22222222-2222-4222-8222-222222222222', passengerId: null, name: 'Ana Garcia', phone: '6561234567', email: null },
+        ],
+      },
+      stops: [{ id: 'pickup-stop' }, { id: 'dropoff-stop' }],
       clientId: null,
       passengerName: 'Juan Garcia',
       passengerEmail: 'juan@empresa-demo.com',
@@ -356,8 +363,19 @@ describe('reservations.service — status transitions integration', () => {
       isMultiDay: false,
       category: 'local',
       dispositionHours: null,
+      pickup: 'Origen anterior',
       dropoff: 'Destino anterior',
     }
+
+    it('validates editable design fields and rejects duplicate passenger assignments', () => {
+      expect(updateReservationSchema.safeParse({
+        requestedVehicleClass: 'van_s',
+        itineraryPassengerIds: [
+          '11111111-1111-4111-8111-111111111111',
+          '11111111-1111-4111-8111-111111111111',
+        ],
+      }).success).toBe(false)
+    })
 
     it.each(['pending', 'confirmed'])('allows editing a %s reservation', async status => {
       vi.mocked(prisma.reservation.findUnique).mockResolvedValue({
@@ -431,6 +449,46 @@ describe('reservations.service — status transitions integration', () => {
           }),
         }),
       )
+    })
+
+    it('updates the requested vehicle class and the concrete passengers of the tramo', async () => {
+      vi.mocked(prisma.reservation.findUnique).mockResolvedValue(editableReservation as never)
+      vi.mocked(prisma.reservation.update).mockResolvedValue(mockReservation as never)
+
+      await updateReservation('res-uuid-1', {
+        requestedVehicleClass: 'van_s',
+        itineraryPassengerIds: [
+          '11111111-1111-4111-8111-111111111111',
+          '22222222-2222-4222-8222-222222222222',
+        ],
+      }, 'user-admin', null)
+
+      expect(prisma.reservation.update).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({
+          requestedVehicleClass: 'van_s',
+          passengerName: 'Juan Garcia',
+          passengers: 2,
+          passengerAssignments: {
+            deleteMany: {},
+            createMany: {
+              data: [
+                expect.objectContaining({ itineraryPassengerId: '11111111-1111-4111-8111-111111111111' }),
+                expect.objectContaining({ itineraryPassengerId: '22222222-2222-4222-8222-222222222222' }),
+              ],
+            },
+          },
+        }),
+      }))
+    })
+
+    it('rejects passengers that do not belong to the itinerary', async () => {
+      vi.mocked(prisma.reservation.findUnique).mockResolvedValue(editableReservation as never)
+
+      await expect(updateReservation('res-uuid-1', {
+        itineraryPassengerIds: ['33333333-3333-4333-8333-333333333333'],
+      }, 'user-admin', null)).rejects.toMatchObject({ statusCode: 422 })
+
+      expect(prisma.reservation.update).not.toHaveBeenCalled()
     })
 
     it('keeps a single-tramo itinerary header in sync when its client changes', async () => {
