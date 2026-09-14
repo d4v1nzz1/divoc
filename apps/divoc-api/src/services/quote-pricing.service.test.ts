@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { Prisma } from '@divoc/db'
 import { updateQuotePricingSchema } from '@divoc/shared-types'
-import { calculateQuotePricing, resolveQuoteContractTerms, resolveQuotePricing } from './quote-pricing.service'
+import {
+  calculateQuotePricing,
+  resolveQuoteContractTerms,
+  resolveQuotePricing,
+  resolveRegisteredWaitingTime,
+} from './quote-pricing.service'
 
 const stored = {
   servicePercent: 10,
@@ -35,6 +40,7 @@ describe('quote pricing structure', () => {
   it('accepts only the selectable percentage options', () => {
     const valid = { servicePercent: 10, tolls: 0, floorFee: 0, pets: 0, additionalPurchases: 0, waitingTime: 0, vatPercent: 8 }
     expect(updateQuotePricingSchema.safeParse(valid).success).toBe(true)
+    expect(updateQuotePricingSchema.safeParse({ ...valid, waitingTime: undefined }).success).toBe(true)
     expect(updateQuotePricingSchema.safeParse({ ...valid, servicePercent: 12 }).success).toBe(false)
     expect(updateQuotePricingSchema.safeParse({ ...valid, vatPercent: 0 }).success).toBe(false)
   })
@@ -61,6 +67,40 @@ describe('quote pricing structure', () => {
       vatAmount: '271.96',
       invoiceTotal: '1971.71',
     })
+  })
+
+  it('links only Waiting Time confirmed by each tramo financial close', () => {
+    const linked = resolveRegisteredWaitingTime([
+      {
+        id: 'closed-1', folio: 'RSV-1', service: { id: 'service-1' },
+        events: [{ metadata: { waitingCostAtClose: '125.50' } }],
+      },
+      {
+        id: 'open-2', folio: 'RSV-2', service: null,
+        events: [{ metadata: { waitingCostAtClose: '999.00' } }],
+      },
+      {
+        id: 'legacy-3', folio: 'RSV-3', service: { id: 'service-3' }, events: [],
+      },
+    ])
+
+    expect(linked.total.toFixed(2)).toBe('125.50')
+    expect(linked.segments).toEqual([
+      { reservationId: 'closed-1', folio: 'RSV-1', amount: '125.50' },
+      { reservationId: 'legacy-3', folio: 'RSV-3', amount: null },
+    ])
+  })
+
+  it('uses the linked Waiting Time instead of a stale saved amount', () => {
+    const contract = resolveQuoteContractTerms({ contractType: 'without_service', vatRate: 'standard_16' })
+    const result = resolveQuotePricing(
+      new Prisma.Decimal('1000.00'),
+      { ...stored, waitingTime: 999 },
+      contract,
+      new Prisma.Decimal('125.50'),
+    )
+
+    expect(result).toMatchObject({ waitingTime: '125.50', preTaxSubtotal: '1525.25' })
   })
 
   it('truncates percentage-derived amounts to centavos', () => {

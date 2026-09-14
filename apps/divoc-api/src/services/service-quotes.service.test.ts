@@ -86,6 +86,8 @@ function segment(overrides: Record<string, unknown> = {}) {
     passengers: 1,
     budgetAmount: new Prisma.Decimal(1000),
     clientId: 'client-1',
+    service: null,
+    events: [],
     vehicle: { plate: 'ABC123', capacity: 4 },
     ...overrides,
   }
@@ -210,7 +212,10 @@ describe('service-quotes.service', () => {
         ...quotePricing(), servicePercent: 10, tolls: 100, floorFee: 50,
         pets: 25, additionalPurchases: 75, waitingTime: 250, vatPercent: 8,
       },
-      reservations: [segment()],
+      reservations: [segment({
+        service: { id: 'service-1' },
+        events: [{ metadata: { waitingCostAtClose: '250.00' } }],
+      })],
     } as never)
 
     const preview = await previewServiceQuote('itin-1')

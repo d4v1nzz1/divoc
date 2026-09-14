@@ -368,7 +368,12 @@ async function buildItineraryView(
     quoteContractTermsIssue,
     quotePricing: budgetTotal == null
       ? null
-      : resolveQuotePricing(budgetTotal, itinerary.quotePricing, quoteContractTerms),
+      : resolveQuotePricing(
+          budgetTotal,
+          itinerary.quotePricing,
+          quoteContractTerms,
+          waitingCostTotal,
+        ),
     quoteHasUnpublishedChanges,
     manifestLocked,
     manifestComplete: segments.every(segment => segment.manifestComplete),

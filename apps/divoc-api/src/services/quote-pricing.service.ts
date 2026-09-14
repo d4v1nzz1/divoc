@@ -25,6 +25,58 @@ type QuoteContractClient = {
   vatRate: VatRate
 }
 
+type RegisteredWaitingReservation = {
+  id: string
+  folio: string
+  service?: { id: string } | null
+  events?: Array<{ metadata: Prisma.JsonValue | null }>
+}
+
+export type RegisteredWaitingTimeBreakdown = {
+  total: Prisma.Decimal
+  segments: Array<{
+    reservationId: string
+    folio: string
+    amount: string | null
+  }>
+}
+
+/**
+ * Returns only Waiting Time amounts frozen by a tramo's financial close.
+ * Open-tramo estimates must never become invoice income, and a legacy close
+ * without a snapshot is surfaced as `null` instead of being guessed.
+ */
+export function resolveRegisteredWaitingTime(
+  reservations: RegisteredWaitingReservation[],
+): RegisteredWaitingTimeBreakdown {
+  const segments = reservations
+    .filter(row => row.service != null)
+    .map(row => {
+      const metadata = row.events?.[0]?.metadata
+      const candidate = metadata && typeof metadata === 'object' && !Array.isArray(metadata)
+        ? (metadata as Record<string, unknown>).waitingCostAtClose
+        : null
+      if (typeof candidate !== 'string' && typeof candidate !== 'number') {
+        return { reservationId: row.id, folio: row.folio, amount: null }
+      }
+      try {
+        const amount = new Prisma.Decimal(candidate)
+        const numericAmount = Number(amount.toString())
+        if (!Number.isFinite(numericAmount) || numericAmount < 0) {
+          return { reservationId: row.id, folio: row.folio, amount: null }
+        }
+        return { reservationId: row.id, folio: row.folio, amount: amount.toFixed(2) }
+      } catch {
+        return { reservationId: row.id, folio: row.folio, amount: null }
+      }
+    })
+  const total = segments.reduce(
+    (sum, segment) => sum.add(segment.amount ?? 0),
+    new Prisma.Decimal(0),
+  )
+  return { total, segments }
+}
+
 export function resolveQuoteContractTerms(client: QuoteContractClient | null): QuoteContractTermsView {
   const contractType = client?.contractType ?? 'without_service'
   const vatRate = client?.vatRate ?? 'standard_16'
@@ -101,6 +153,7 @@ export function resolveQuotePricing(
   baseTariffCost: Prisma.Decimal,
   value: Prisma.JsonValue | null,
   contractTerms: QuoteContractTermsView,
+  registeredWaitingTime?: Prisma.Decimal,
 ): QuotePricingBreakdownView | null {
   const stored = storedPricing(value)
   if (!stored) return null
@@ -112,6 +165,10 @@ export function resolveQuotePricing(
     // Preserve valid explicit selections; safely repair legacy percentages.
     servicePercent: validServicePercent ? stored.servicePercent : Number(contractTerms.servicePercent),
     vatPercent: validVatPercent ? stored.vatPercent : Number(contractTerms.vatPercent),
+    // Waiting Time is operational data, not a free-form quote adjustment.
+    waitingTime: registeredWaitingTime == null
+      ? stored.waitingTime
+      : Number(registeredWaitingTime.toFixed(2)),
   })
 }
 
@@ -133,7 +190,18 @@ export async function updateItineraryQuotePricing(
         serviceQuotes: { where: { status: 'accepted' }, take: 1, select: { id: true } },
         reservations: {
           where: { status: { notIn: ['cancelled', 'no_show', 'merged'] } },
-          select: { folio: true, budgetAmount: true },
+          select: {
+            id: true,
+            folio: true,
+            budgetAmount: true,
+            service: { select: { id: true } },
+            events: {
+              where: { type: 'financial_closed' },
+              orderBy: { createdAt: 'desc' },
+              take: 1,
+              select: { metadata: true },
+            },
+          },
         },
       },
     })
@@ -146,9 +214,14 @@ export async function updateItineraryQuotePricing(
       throw Object.assign(new Error(`El tramo ${missing.folio} no tiene costo tarifario capturado`), { statusCode: 422 })
     }
     const contractTerms = resolveQuoteContractTerms(itinerary.client)
+    const registeredWaitingTime = resolveRegisteredWaitingTime(itinerary.reservations)
     const stored: StoredQuotePricing = {
-      ...data,
       servicePercent: data.servicePercent ?? Number(contractTerms.servicePercent),
+      tolls: data.tolls,
+      floorFee: data.floorFee,
+      pets: data.pets,
+      additionalPurchases: data.additionalPurchases,
+      waitingTime: Number(registeredWaitingTime.total.toFixed(2)),
       vatPercent: data.vatPercent ?? Number(contractTerms.vatPercent),
       updatedAt: updatedAt.toISOString(),
       updatedByName: actor?.name ?? 'DIVOC Operaciones',
@@ -178,6 +251,11 @@ export async function updateItineraryQuotePricing(
           contractComparison: {
             serviceOverridden: stored.servicePercent !== Number(contractTerms.servicePercent),
             vatOverridden: stored.vatPercent !== Number(contractTerms.vatPercent),
+          },
+          waitingTimeSource: 'financial_close_snapshots',
+          registeredWaitingTime: {
+            total: registeredWaitingTime.total.toFixed(2),
+            segments: registeredWaitingTime.segments,
           },
           calculated,
         } as unknown as Prisma.InputJsonObject,

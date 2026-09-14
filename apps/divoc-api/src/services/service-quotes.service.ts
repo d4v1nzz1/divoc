@@ -26,7 +26,11 @@ import {
   reservationsTeamEmail,
   sendMicrosoftGraphEmail,
 } from './microsoft-graph-email.service'
-import { resolveQuoteContractTerms, resolveQuotePricing } from './quote-pricing.service'
+import {
+  resolveQuoteContractTerms,
+  resolveQuotePricing,
+  resolveRegisteredWaitingTime,
+} from './quote-pricing.service'
 
 const EXCLUDED_STATUSES = ['cancelled', 'no_show', 'merged'] as const
 const DEFAULT_EMAIL_FROM = 'divocte@outlook.com'
@@ -231,6 +235,13 @@ async function buildDraft(itineraryId: string, db: QuoteDraftDb = prisma) {
           waitingHours: true,
           pricingSnapshot: true,
           requestedVehicleClass: true,
+          service: { select: { id: true } },
+          events: {
+            where: { type: 'financial_closed' },
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+            select: { metadata: true },
+          },
           sourceRequest: { select: { folio: true } },
           requestSegment: { select: { id: true, sequence: true } },
           stops: {
@@ -311,7 +322,13 @@ async function buildDraft(itineraryId: string, db: QuoteDraftDb = prisma) {
   }))
   const baseTariffTotal = lines.reduce((sum, line) => sum.add(line.budgetAmount), new Prisma.Decimal(0))
   const contractTerms = resolveQuoteContractTerms(itinerary.client)
-  const quotePricing = resolveQuotePricing(baseTariffTotal, itinerary.quotePricing, contractTerms)
+  const registeredWaitingTime = resolveRegisteredWaitingTime(active)
+  const quotePricing = resolveQuotePricing(
+    baseTariffTotal,
+    itinerary.quotePricing,
+    contractTerms,
+    registeredWaitingTime.total,
+  )
   const budgetTotal = quotePricing ? new Prisma.Decimal(quotePricing.invoiceTotal) : baseTariffTotal
   const termsTemplate = await getQuoteTermsForSnapshot()
   return {

@@ -1025,7 +1025,9 @@ export const updateQuotePricingSchema = z.object({
   floorFee: z.number().min(0).max(999999999.99),
   pets: z.number().min(0).max(999999999.99),
   additionalPurchases: z.number().min(0).max(999999999.99),
-  waitingTime: z.number().min(0).max(999999999.99),
+  // Transitional only: older browser tabs still submit this value. The API
+  // ignores it and links Waiting Time from each tramo's financial close.
+  waitingTime: z.number().min(0).max(999999999.99).optional(),
   vatPercent: z.union([z.literal(8), z.literal(16)]).optional(),
 }).strict()
 export type UpdateQuotePricingPayload = z.infer<typeof updateQuotePricingSchema>

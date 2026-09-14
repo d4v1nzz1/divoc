@@ -505,7 +505,7 @@ const EMPTY_QUOTE_PRICING: QuotePricingDraft = {
   vatPercent: '',
 }
 
-type QuoteMoneyField = 'tolls' | 'floorFee' | 'pets' | 'additionalPurchases' | 'waitingTime'
+type QuoteMoneyField = 'tolls' | 'floorFee' | 'pets' | 'additionalPurchases'
 
 const QUOTE_AMOUNT_FIELDS: Array<{ key: QuoteMoneyField; label: string; help: string }> = [
   { key: 'tolls', label: 'Peaje', help: 'Casetas y cruces aplicables' },
@@ -626,7 +626,11 @@ function QuotePricingStructure({ itinerary, busy, setBusy, setError, onChanged }
   const contractVatPercent = contractTerms == null ? null : Number(contractTerms.vatPercent)
   const servicePercent = draft.servicePercent === '' ? null : Number(draft.servicePercent)
   const vatPercent = draft.vatPercent === '' ? null : Number(draft.vatPercent)
-  const quotedSegmentCount = itinerary.segments.filter(segment => !['cancelled', 'no_show', 'merged'].includes(segment.status)).length
+  const quotedSegments = itinerary.segments.filter(segment => !['cancelled', 'no_show', 'merged'].includes(segment.status))
+  const quotedSegmentCount = quotedSegments.length
+  const registeredWaitingSegments = quotedSegments.filter(segment => segment.isClosed)
+  const pendingWaitingSegments = quotedSegments.filter(segment => !segment.isClosed)
+  const missingWaitingSnapshots = registeredWaitingSegments.filter(segment => segment.waitingCost == null)
 
   useEffect(() => {
     const pricing = itinerary.quotePricing
@@ -636,11 +640,11 @@ function QuotePricingStructure({ itinerary, busy, setBusy, setError, onChanged }
       floorFee: pricing?.floorFee ?? EMPTY_QUOTE_PRICING.floorFee,
       pets: pricing?.pets ?? EMPTY_QUOTE_PRICING.pets,
       additionalPurchases: pricing?.additionalPurchases ?? EMPTY_QUOTE_PRICING.additionalPurchases,
-      waitingTime: pricing?.waitingTime ?? EMPTY_QUOTE_PRICING.waitingTime,
+      waitingTime: pricing?.waitingTime ?? itinerary.totals.waitingCostTotal,
       vatPercent: pricing?.vatPercent ?? contractTerms?.vatPercent ?? '',
     })
     setSaved(false)
-  }, [itinerary.id, itinerary.quotePricing, contractTerms?.servicePercent, contractTerms?.vatPercent])
+  }, [itinerary.id, itinerary.quotePricing, itinerary.totals.waitingCostTotal, contractTerms?.servicePercent, contractTerms?.vatPercent])
 
   const calculation = useMemo(() => {
     const parsed = Object.fromEntries(Object.entries(draft).map(([key, value]) => [key, value === '' ? null : Number(value)])) as Record<keyof QuotePricingDraft, number | null>
@@ -672,7 +676,15 @@ function QuotePricingStructure({ itinerary, busy, setBusy, setError, onChanged }
     setBusy(true)
     setError('')
     try {
-      await api.reservations.updateQuotePricing(itinerary.id, calculation.parsed as UpdateQuotePricingPayload)
+      const payload: UpdateQuotePricingPayload = {
+        servicePercent: calculation.parsed.servicePercent as 0 | 10,
+        tolls: calculation.parsed.tolls!,
+        floorFee: calculation.parsed.floorFee!,
+        pets: calculation.parsed.pets!,
+        additionalPurchases: calculation.parsed.additionalPurchases!,
+        vatPercent: calculation.parsed.vatPercent as 8 | 16,
+      }
+      await api.reservations.updateQuotePricing(itinerary.id, payload)
       await onChanged()
       setSaved(true)
     } catch (reason) {
@@ -743,8 +755,45 @@ function QuotePricingStructure({ itinerary, busy, setBusy, setError, onChanged }
               ))}</div>
             </div>
 
-            <QuoteMoneyInput field="waitingTime" label="Waiting Time" help="Tiempo de espera aplicable; se suma después de los costos adicionales y antes de IVA."
-              fieldId={fieldId} value={draft.waitingTime} disabled={locked || busy} onChange={setField} />
+            <div className="overflow-hidden rounded-xl border border-emerald-200 bg-emerald-50/70">
+              <div className="flex flex-wrap items-start justify-between gap-3 p-4">
+                <div>
+                  <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-emerald-800">
+                    <Link2 className="h-3.5 w-3.5" /> Waiting Time · vinculado
+                  </p>
+                  <p className="mt-1 max-w-md text-[11px] leading-4 text-emerald-700">
+                    Suma automática de los importes confirmados al cierre financiero de cada tramo.
+                  </p>
+                </div>
+                <p className="text-2xl font-bold tabular-nums text-emerald-900">{fmt.currencyDecimal(Number(draft.waitingTime || 0))}</p>
+              </div>
+              <div className="border-t border-emerald-200 bg-white/80">
+                {quotedSegments.map(segment => (
+                  <div key={segment.id} className="grid grid-cols-[1fr_auto] items-center gap-3 border-b border-emerald-100 px-4 py-2.5 last:border-b-0">
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-semibold text-slate-700">Tramo {segment.sequence} · {segment.folio}</p>
+                      <p className={`mt-0.5 text-[10px] font-medium ${segment.isClosed ? (segment.waitingCost == null ? 'text-amber-700' : 'text-emerald-700') : 'text-slate-500'}`}>
+                        {segment.isClosed
+                          ? (segment.waitingCost == null ? 'Cierre sin importe WT registrado' : 'Importe confirmado al cierre')
+                          : 'Pendiente de cierre financiero'}
+                      </p>
+                    </div>
+                    <span className={`text-xs font-bold tabular-nums ${segment.isClosed && segment.waitingCost != null ? 'text-emerald-900' : 'text-slate-500'}`}>
+                      {segment.isClosed && segment.waitingCost != null ? fmt.currencyDecimal(Number(segment.waitingCost)) : '—'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <div className="border-t border-emerald-200 px-4 py-2.5 text-[11px] leading-4 text-emerald-800">
+                {registeredWaitingSegments.length} de {quotedSegmentCount} tramo{quotedSegmentCount === 1 ? '' : 's'} con cierre financiero.
+                {pendingWaitingSegments.length > 0 && ` Los ${pendingWaitingSegments.length} pendiente${pendingWaitingSegments.length === 1 ? '' : 's'} no se suman hasta quedar confirmados.`}
+                {missingWaitingSnapshots.length > 0 && (
+                  <span className="mt-1 block font-semibold text-amber-700">
+                    {missingWaitingSnapshots.length} cierre{missingWaitingSnapshots.length === 1 ? '' : 's'} histórico{missingWaitingSnapshots.length === 1 ? '' : 's'} sin desglose de Waiting Time; no se asumió ningún monto.
+                  </span>
+                )}
+              </div>
+            </div>
 
             <QuotePercentageSelector field="vatPercent" label="IVA a seleccionar" options={[8, 16]}
               contractValue={contractVatPercent!}
@@ -771,7 +820,7 @@ function QuotePricingStructure({ itinerary, busy, setBusy, setError, onChanged }
               <QuoteResultRow operator="+" label="Subtotal antes de impuestos" value={calculation?.preTaxSubtotal ?? null} />
               <QuoteResultRow operator="=" label="Total neto · Invoice" value={calculation?.invoiceTotal ?? null} strong />
             </div>
-            <p className="mt-3 text-[11px] leading-4 text-slate-500">El contrato vigente define la selección inicial; cualquier excepción elegida aquí se guarda y audita para esta cotización. Los importes porcentuales se truncan a centavos y el servidor vuelve a calcular todo.</p>
+            <p className="mt-3 text-[11px] leading-4 text-slate-500">El contrato vigente define la selección inicial; cualquier excepción elegida aquí se guarda y audita para esta cotización. Waiting Time proviene de los cierres financieros de los tramos. Los importes porcentuales se truncan a centavos y el servidor vuelve a calcular todo.</p>
             <div className="mt-auto pt-5">
               {locked && <p className="mb-3 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">Estructura bloqueada porque la cotización ya fue aceptada.</p>}
               {itinerary.quotePricing && !locked && <p className="mb-3 text-xs text-slate-500">Último guardado por {itinerary.quotePricing.updatedByName} · {fmt.datetime(itinerary.quotePricing.updatedAt)}</p>}
