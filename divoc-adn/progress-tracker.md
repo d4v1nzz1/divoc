@@ -1143,3 +1143,13 @@ Not blocking development, blocking demo/delivery.
   respaldo previo `divoc_20260914_115608.sql.gz`, build 8/8, migrador con
   salida 0, API/base sanas, dominios vigentes en HTTP 200 y asset de Ops
   verificado con los nuevos campos del tramo.
+
+## Edición del CORP desde Reservaciones — 2026-09-14
+
+- [x] El editor de la reservación incorpora el catálogo de CORP y proyecta la
+  asignación vigente del servicio, incluidos registros históricos sin CORP.
+- [x] La actualización se ejecuta de forma atómica sobre el itinerario, aplica
+  a todos sus tramos y rechaza tarifarios internos que no sean corporativos.
+- [x] Validación local: 541 pruebas API aprobadas y 6 omitidas previstas;
+  typecheck de Shared Types, API y Ops limpio; builds de producción de API y
+  Ops completados (advertencia informativa existente por tamaño de chunks).

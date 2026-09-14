@@ -61,6 +61,7 @@ import type {
   ItineraryView,
   PassengerBillingAllocationView,
   PatrimonialRecord,
+  RateGroupSummary,
 } from '@/types'
 import { useNotifications } from '@/contexts/NotificationsContext'
 import { NotificationCard } from '@/components/layout/NotificationCenter'
@@ -1595,6 +1596,9 @@ function TramosTab({
 interface ReservationEditFormProps {
   reservation: ReservationDetail
   clients: ClientSummary[]
+  rateGroups: RateGroupSummary[]
+  rateGroupsLoading: boolean
+  rateGroupsError: string
   busy: boolean
   onCancel: () => void
   onSave: (payload: UpdateReservationPayload) => Promise<void>
@@ -1605,6 +1609,7 @@ interface ReservationEditValues {
   passengerPhone: string
   passengerEmail: string
   clientId: string
+  rateGroupId: string
   scheduledAt: string
   scheduledEndAt: string
   isMultiDay: boolean
@@ -1644,7 +1649,16 @@ function fromDateTimeLocal(value: string): string {
   return businessDateTimeToInstant(date, time).toISOString()
 }
 
-function ReservationEditForm({ reservation, clients, busy, onCancel, onSave }: ReservationEditFormProps) {
+function ReservationEditForm({
+  reservation,
+  clients,
+  rateGroups,
+  rateGroupsLoading,
+  rateGroupsError,
+  busy,
+  onCancel,
+  onSave,
+}: ReservationEditFormProps) {
   const fieldId = useId()
   const passengerManifest = reservation.itinerary.passengerManifest ?? []
   const initialPassengerIds = reservation.passengerAssignments.map(assignment => assignment.itineraryPassenger.id)
@@ -1654,6 +1668,7 @@ function ReservationEditForm({ reservation, clients, busy, onCancel, onSave }: R
     passengerPhone: reservation.passengerPhone ?? '',
     passengerEmail: reservation.passengerEmail ?? '',
     clientId: reservation.client?.id ?? '',
+    rateGroupId: reservation.itinerary.rateGroupId ?? '',
     scheduledAt: toDateTimeLocal(reservation.scheduledAt),
     scheduledEndAt: toDateTimeLocal(reservation.scheduledEndAt),
     isMultiDay: reservation.isMultiDay,
@@ -1759,6 +1774,7 @@ function ReservationEditForm({ reservation, clients, busy, onCancel, onSave }: R
             passengers: Number(values.passengers),
           }),
       clientId: values.clientId || null,
+      rateGroupId: values.rateGroupId || null,
       scheduledAt,
       scheduledEndAt,
       isMultiDay: values.isMultiDay,
@@ -1896,6 +1912,32 @@ function ReservationEditForm({ reservation, clients, busy, onCancel, onSave }: R
             ))}
           </select>
           {fieldErrors.clientId && <p className={errorClass}>{fieldErrors.clientId}</p>}
+        </div>
+        <div className="md:col-span-2">
+          <label className={labelClass} htmlFor={`${fieldId}-corp`}>CORP del servicio</label>
+          <select
+            id={`${fieldId}-corp`}
+            className={inputClass}
+            value={values.rateGroupId}
+            onChange={e => setField('rateGroupId', e.target.value)}
+            disabled={rateGroupsLoading}
+          >
+            <option value="">{rateGroupsLoading ? 'Cargando CORP…' : 'Sin CORP asignado'}</option>
+            {reservation.itinerary.rateGroupId
+              && !rateGroups.some(group => group.id === reservation.itinerary.rateGroupId) && (
+                <option value={reservation.itinerary.rateGroupId}>
+                  {reservation.itinerary.rateGroupName ?? 'CORP vigente'}
+                </option>
+              )}
+            {rateGroups.map(group => (
+              <option key={group.id} value={group.id}>{group.name}</option>
+            ))}
+          </select>
+          <p className="mt-1 text-xs text-content-secondary">
+            El CORP define el tarifario del servicio y el cambio aplica a todos sus tramos.
+          </p>
+          {rateGroupsError && <p className={errorClass}>{rateGroupsError}</p>}
+          {fieldErrors.rateGroupId && <p className={errorClass}>{fieldErrors.rateGroupId}</p>}
         </div>
         <div>
           <label className={labelClass} htmlFor={`${fieldId}-fecha-y-hora-de`}>Fecha y hora de inicio * · Hora de Ciudad Juárez</label>
@@ -2080,6 +2122,9 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
   const [vehicles, setVehicles] = useState<VehicleSummary[]>([])
   const [patrimonialRecords, setPatrimonialRecords] = useState<PatrimonialRecord[]>([])
   const [clients, setClients] = useState<ClientSummary[]>([])
+  const [rateGroups, setRateGroups] = useState<RateGroupSummary[]>([])
+  const [rateGroupsLoading, setRateGroupsLoading] = useState(true)
+  const [rateGroupsError, setRateGroupsError] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [isEditing, setIsEditing] = useState(false)
@@ -2151,6 +2196,16 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
       setPatrimonialRecords([])
     }
     api.clients.list({ limit: 100 }).then(c => setClients(c.data)).catch(() => {})
+    setRateGroupsLoading(true)
+    api.rateGroups.list()
+      .then(({ data }) => {
+        setRateGroups(data.filter(group => group.systemKey == null))
+        setRateGroupsError('')
+      })
+      .catch((rateGroupsLoadError: Error) => {
+        setRateGroupsError(`No se pudo cargar el catálogo de CORP: ${rateGroupsLoadError.message}`)
+      })
+      .finally(() => setRateGroupsLoading(false))
   }, [canManageAssignments, id, refreshReservation])
 
   // Switching between reservations shouldn't leave the previous one's tab/tramos state showing
@@ -2465,6 +2520,9 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
           key={res.id}
           reservation={res}
           clients={clients}
+          rateGroups={rateGroups}
+          rateGroupsLoading={rateGroupsLoading}
+          rateGroupsError={rateGroupsError}
           busy={busy}
           onCancel={() => {
             setError('')

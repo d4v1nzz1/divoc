@@ -19,6 +19,7 @@ vi.mock('@divoc/db', () => ({
     reservationEmailDelivery: { create: vi.fn() },
     passenger: { findUnique: vi.fn() },
     client: { findUnique: vi.fn() },
+    rateGroup: { findUnique: vi.fn() },
     service: { create: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
     payment: { create: vi.fn() },
     passengerServiceAllocation: { create: vi.fn() },
@@ -345,6 +346,7 @@ describe('reservations.service — status transitions integration', () => {
       id: 'res-uuid-1',
       itineraryId: 'itinerary-1',
       itinerary: {
+        rateGroupId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
         _count: { reservations: 1 },
         passengers: [
           { id: '11111111-1111-4111-8111-111111111111', passengerId: null, name: 'Juan Garcia', phone: null, email: 'juan@empresa-demo.com' },
@@ -479,6 +481,37 @@ describe('reservations.service — status transitions integration', () => {
           },
         }),
       }))
+    })
+
+    it('updates the CORP for the whole itinerary', async () => {
+      const newRateGroupId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+      vi.mocked(prisma.reservation.findUnique).mockResolvedValue(editableReservation as never)
+      vi.mocked(prisma.rateGroup.findUnique).mockResolvedValue({ systemKey: null } as never)
+      vi.mocked(prisma.reservation.update).mockResolvedValue(mockReservation as never)
+      vi.mocked(prisma.itinerary.update).mockResolvedValue({} as never)
+
+      await updateReservation('res-uuid-1', { rateGroupId: newRateGroupId }, 'user-admin', null)
+
+      expect(prisma.rateGroup.findUnique).toHaveBeenCalledWith({
+        where: { id: newRateGroupId },
+        select: { systemKey: true },
+      })
+      expect(prisma.itinerary.update).toHaveBeenCalledWith({
+        where: { id: 'itinerary-1' },
+        data: { rateGroupId: newRateGroupId },
+      })
+    })
+
+    it('rejects a system tariff when editing the CORP', async () => {
+      vi.mocked(prisma.reservation.findUnique).mockResolvedValue(editableReservation as never)
+      vi.mocked(prisma.rateGroup.findUnique).mockResolvedValue({ systemKey: 'STANDARD_PUBLIC' } as never)
+
+      await expect(updateReservation('res-uuid-1', {
+        rateGroupId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      }, 'user-admin', null)).rejects.toMatchObject({ statusCode: 422 })
+
+      expect(prisma.reservation.update).not.toHaveBeenCalled()
+      expect(prisma.itinerary.update).not.toHaveBeenCalled()
     })
 
     it('rejects passengers that do not belong to the itinerary', async () => {

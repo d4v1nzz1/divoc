@@ -735,6 +735,7 @@ export const updateReservationSchema = z.object({
   notes: z.string().max(1000).nullable().optional(),
   internalNotes: z.string().max(2000).nullable().optional(),
   clientId: z.string().uuid().nullable().optional(),
+  rateGroupId: z.string().uuid().nullable().optional(),
   category: z.enum(TRIP_CATEGORIES).nullable().optional(),
   requestedVehicleClass: z.enum(['sedan', 'suv', 'van_s', 'van_m', 'van_l']).nullable().optional(),
   dispositionHours: z.union([z.literal(8), z.literal(12)]).nullable().optional(),

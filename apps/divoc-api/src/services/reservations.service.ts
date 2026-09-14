@@ -1041,6 +1041,7 @@ export async function updateReservation(
       itineraryId: true,
       itinerary: {
         select: {
+          rateGroupId: true,
           _count: { select: { reservations: true } },
           passengers: {
             orderBy: { sequence: 'asc' },
@@ -1096,6 +1097,20 @@ export async function updateReservation(
   if (data.itineraryPassengerIds && selectedPassengers?.length !== data.itineraryPassengerIds.length) {
     throw Object.assign(new Error('Uno o más pasajeros no pertenecen a este servicio'), { statusCode: 422 })
   }
+  if (data.rateGroupId) {
+    const selectedRateGroup = await prisma.rateGroup.findUnique({
+      where: { id: data.rateGroupId },
+      select: { systemKey: true },
+    })
+    if (!selectedRateGroup) {
+      throw Object.assign(new Error('El CORP seleccionado no existe'), { statusCode: 422 })
+    }
+    if (selectedRateGroup.systemKey !== null) {
+      throw Object.assign(new Error('El tarifario seleccionado no es un CORP'), { statusCode: 422 })
+    }
+  }
+  const rateGroupChanged = data.rateGroupId !== undefined
+    && data.rateGroupId !== existing.itinerary.rateGroupId
   const primaryPassenger = selectedPassengers?.[0]
   const pickupStopId = selectedPassengers ? existing.stops?.[0]?.id : undefined
   const dropoffStopId = selectedPassengers ? existing.stops?.at(-1)?.id : undefined
@@ -1128,6 +1143,28 @@ export async function updateReservation(
     : null
 
   const updated = await prisma.$transaction(async tx => {
+    if (clientChanged || rateGroupChanged) {
+      await tx.itinerary.update({
+        where: { id: existing.itineraryId },
+        data: {
+          ...(clientChanged && {
+            clientId: data.clientId,
+            customerName: data.passengerName ?? existing.passengerName,
+            customerEmail: data.passengerEmail === undefined
+              ? existing.passengerEmail ?? refreshedFinancialTerms?.email
+              : data.passengerEmail,
+            customerPhone: data.passengerPhone === undefined
+              ? existing.passengerPhone ?? refreshedFinancialTerms?.phone
+              : data.passengerPhone,
+            customerCompany: refreshedFinancialTerms?.commercialName ?? refreshedFinancialTerms?.name,
+          }),
+          rateGroupId: data.rateGroupId !== undefined
+            ? data.rateGroupId
+            : refreshedFinancialTerms?.rateGroupId ?? null,
+        },
+      })
+    }
+
     const reservation = await tx.reservation.update({
       where: { id },
       data: {
@@ -1196,24 +1233,6 @@ export async function updateReservation(
       },
       select: reservationDetailSelect,
     })
-
-    if (clientChanged) {
-      await tx.itinerary.update({
-        where: { id: existing.itineraryId },
-        data: {
-          clientId: data.clientId,
-          customerName: data.passengerName ?? existing.passengerName,
-          customerEmail: data.passengerEmail === undefined
-            ? existing.passengerEmail ?? refreshedFinancialTerms?.email
-            : data.passengerEmail,
-          customerPhone: data.passengerPhone === undefined
-            ? existing.passengerPhone ?? refreshedFinancialTerms?.phone
-            : data.passengerPhone,
-          customerCompany: refreshedFinancialTerms?.commercialName ?? refreshedFinancialTerms?.name,
-          rateGroupId: refreshedFinancialTerms?.rateGroupId ?? null,
-        },
-      })
-    }
 
     if (data.scheduledAt && new Date(data.scheduledAt).getTime() !== existing.scheduledAt.getTime()) {
       await createReservationEvent(tx, {
