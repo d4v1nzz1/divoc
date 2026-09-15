@@ -1160,3 +1160,31 @@ Not blocking development, blocking demo/delivery.
   respaldo previo `divoc_20260914_120955.sql.gz`, build 8/8, migrador con
   salida 0, API/base sanas, dominios vigentes en HTTP 200 y asset de Ops
   verificado con el editor de CORP.
+
+## Cobro directo automático desde cotización y Waiting Time — 2026-09-15
+
+- [x] Se eliminó el bloque de `SUBTOTAL AUTORIZADO` de Reservaciones y Centro
+  de Control; ningún cliente ni conductor captura ahora el importe base del cobro.
+- [x] La forma de pago se define por tramo directo en `Cierre y documentos` y
+  bloquea la publicación mientras falte; queda congelada en la línea inmutable
+  de la cotización y forma parte de su huella de diseño.
+- [x] `REGISTRAR COBRO` deriva en servidor el subtotal como importe de la línea
+  aceptada + costo del Waiting Time registrado. Si existen marcas sin tarifario,
+  falta cotización aceptada o falta forma de pago, el cierre se rechaza sin crear
+  registros financieros parciales.
+- [x] Migración aditiva `20260915080000_add_quote_line_payment_method`, con
+  backfill desde reservaciones y compatibilidad de huellas antiguas. Dos líneas
+  directas históricas aceptadas sin método quedaron habilitadas para una captura
+  única, auditada y posterior bloqueo; no se inventaron datos financieros.
+- [x] Validación local: migración aplicada, typecheck de 11 proyectos limpio,
+  546 pruebas API aprobadas y 6 omitidas previstas, build completo del monorepo
+  y configuración de Compose válidos.
+- [x] Desplegado en Hetzner con la release
+  `release-20260915-0021-auto-driver-collection`
+  (`1c718ffa45756b10bae74fb1b97be5a208dfe7ae`): bundle SHA-256
+  `fce6c94ab67858298f1e1bec92813c3a978a4705f86b6abb06c14e7e7237d924`,
+  respaldo previo `divoc_20260915_002148.sql.gz` verificado, build 8/8,
+  migrador con salida 0, API/base sanas, cinco portales principales en HTTP 200,
+  assets nuevos de Ops/Conductores verificados y sin errores críticos recientes.
+- [ ] El alias opcional `pasajeros.cdivoc.com` continúa sin resolución DNS; el
+  portal oficial `pasajero.cdivoc.com` está vigente en HTTP 200.
