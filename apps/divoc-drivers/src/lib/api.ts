@@ -170,7 +170,7 @@ export const api = {
     })
   },
 
-  async collectPayment(id: string, data: { tip: number; tipPercent?: 0 | 10 | 15 | 20; notes?: string }) {
+  async collectPayment(id: string, data: { tip: number; tipPercent?: 0 | 10 | 15 | 20; experience?: 'bad' | 'good' | 'excellent'; notes?: string }) {
     return request<{ trip: import('../types').Trip }>(`/driver/me/trips/${id}/collect-payment`, {
       method: 'POST',
       body: JSON.stringify(data),

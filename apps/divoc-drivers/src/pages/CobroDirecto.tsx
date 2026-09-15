@@ -25,7 +25,7 @@ export default function CobroDirecto() {
   const navigate = useNavigate()
   const [trip, setTrip] = useState<Trip | null>(null)
   const [loading, setLoading] = useState(true)
-  const [tip, setTip] = useState('0')
+  const [experience, setExperience] = useState<'bad' | 'good' | 'excellent' | undefined>()
   const [tipPercent, setTipPercent] = useState<0 | 10 | 15 | 20>(0)
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
@@ -53,7 +53,7 @@ export default function CobroDirecto() {
   const externalUpdate = useRealtimeRefresh(
     ['reservations', 'payments'],
     load,
-    { connectionState, entityId: id, dirty: tip !== '0' || tipPercent !== 0 || notes.length > 0 },
+    { connectionState, entityId: id, dirty: tipPercent !== 0 || notes.length > 0 || experience !== undefined },
   )
 
   if (externalUpdate.updateAvailable) {
@@ -105,18 +105,9 @@ export default function CobroDirecto() {
   const collection = trip.directCollection ?? null
   const collectionSubtotal = collection ? Number(collection.subtotal) : null
   const serviceIncluded = trip.contractTypeSnapshot === 'service_included'
-  const tipAllowed = trip.tipAllowedSnapshot
-  const usesTipButtons = !serviceIncluded && !tipAllowed
-  // `parseFloat(tip) || 0` used to swallow "abc" as 0 and let "-50" through,
-  // silently subtracting from the total. Both are now blocked before sending.
-  const tipRaw = tip.trim()
-  const tipParsed = tipRaw === '' ? 0 : Number(tipRaw)
-  const tipInvalid = !serviceIncluded && tipAllowed && (!Number.isFinite(tipParsed) || tipParsed < 0)
   const tipValue = collectionSubtotal === null || serviceIncluded
     ? 0
-    : usesTipButtons
-      ? truncateMoney(collectionSubtotal * tipPercent / 100)
-      : (tipInvalid ? 0 : tipParsed)
+    : truncateMoney(collectionSubtotal * tipPercent / 100)
   const baseAmount = collectionSubtotal !== null ? collectionSubtotal + tipValue : null
   const serviceAmount = baseAmount !== null && serviceIncluded ? truncateMoney(baseAmount * 0.10) : 0
   const subtotalWithService = baseAmount !== null ? baseAmount + serviceAmount : null
@@ -129,15 +120,12 @@ export default function CobroDirecto() {
 
   async function submit() {
     if (!trip || !collection) return
-    if (tipInvalid) {
-      setError('La propina debe ser un monto en pesos igual o mayor a cero.')
-      return
-    }
     setBusy(true); setError('')
     try {
       await api.collectPayment(trip.id, {
-        tip: !serviceIncluded && tipAllowed ? tipValue : 0,
-        ...(usesTipButtons ? { tipPercent } : {}),
+        tip: 0,
+        ...(!serviceIncluded ? { tipPercent } : {}),
+        experience,
         notes: notes.trim() || undefined,
       })
       navigate(-1)
@@ -173,51 +161,19 @@ export default function CobroDirecto() {
         </div>
       ) : (
         <>
-          <div className="rounded-2xl border border-dark-driver-line bg-divoc-surface px-4 py-4">
-            <p className="text-base text-dark-driver-content-secondary">Subtotal calculado automáticamente</p>
-            <p className="text-3xl font-bold tabular-nums text-divoc-gold">{currency(collectionSubtotal!)}</p>
-            <div className="mt-3 space-y-1 border-t border-dark-driver-line pt-3 text-base text-dark-driver-content-secondary">
-              <p className="flex justify-between gap-3"><span>Cotización {collection.quoteFolio}</span><span>{currency(Number(collection.quotedAmount))}</span></p>
-              <p className="flex justify-between gap-3"><span>Waiting Time ({collection.waitingMarks})</span><span>{currency(Number(collection.waitingAmount))}</span></p>
-            </div>
-          </div>
-
-          {serviceIncluded ? (
-            <div className="rounded-2xl border border-divoc-gold/30 bg-divoc-gold/10 px-4 py-4">
-              <p className="text-base font-semibold text-divoc-gold">Contrato con servicio incluido</p>
-              <p className="text-base text-dark-driver-content-secondary">Se agregará automáticamente 10% de servicio.</p>
-            </div>
-          ) : usesTipButtons ? (
-            <div className="space-y-3 rounded-2xl border border-dark-driver-line bg-divoc-surface px-4 py-4">
-              <p className="text-base font-semibold uppercase tracking-widest text-dark-driver-content-secondary">Propina</p>
-              <div className="grid grid-cols-2 gap-2">
+          {!serviceIncluded && (
+            <fieldset className="space-y-3 rounded-2xl border border-dark-driver-line bg-divoc-surface px-4 py-4">
+              <legend className="text-base font-semibold text-dark-driver-content-secondary">Propina (opcional)</legend>
+              <div className="grid grid-cols-4 gap-2">
                 {([0, 10, 15, 20] as const).map(percent => (
-                  <button key={percent} type="button" onClick={() => setTipPercent(percent)}
+                  <button key={percent} type="button" disabled={busy} aria-pressed={tipPercent === percent} onClick={() => setTipPercent(percent)}
                     className={`min-h-14 rounded-xl border text-base font-semibold ${tipPercent === percent ? 'border-divoc-gold bg-divoc-gold/15 text-divoc-gold' : 'border-dark-driver-line-control text-white'}`}>
-                    {percent === 0 ? 'Sin propina' : `${percent}% · ${currency(collectionSubtotal! * percent / 100)}`}
+                    {percent}%
                   </button>
                 ))}
               </div>
-            </div>
-          ) : tipAllowed ? (
-            <div className="space-y-2 rounded-2xl border border-dark-driver-line bg-divoc-surface px-4 py-4">
-              <label htmlFor="cobro-propina" className="block text-base font-semibold uppercase tracking-widest text-dark-driver-content-secondary">Propina (opcional)</label>
-              <input
-                id="cobro-propina"
-                type="number" min="0" step="0.01" inputMode="decimal" value={tip}
-                onChange={e => setTip(e.target.value)}
-                aria-invalid={tipInvalid}
-                aria-describedby={tipInvalid ? 'cobro-propina-error' : undefined}
-                className={`min-h-14 w-full rounded-xl border bg-black/20 px-3 text-base text-white focus:outline-none focus:ring-2 focus:ring-divoc-gold/40
-                  ${tipInvalid ? 'border-red-500/60' : 'border-dark-driver-line-control'}`}
-              />
-              {tipInvalid && (
-                <p id="cobro-propina-error" className="text-base text-red-300">
-                  Escribe un monto en pesos igual o mayor a cero. Déjalo en 0 si no hubo propina.
-                </p>
-              )}
-            </div>
-          ) : null}
+            </fieldset>
+          )}
 
           <div className="space-y-2 rounded-2xl border border-dark-driver-line bg-divoc-surface px-4 py-4">
             <p className="block text-base font-semibold uppercase tracking-widest text-dark-driver-content-secondary">Forma de pago</p>
@@ -237,18 +193,26 @@ export default function CobroDirecto() {
 
           {total !== null && (
             <div className="rounded-2xl border border-divoc-gold/30 bg-divoc-gold/10 px-4 py-4">
-              <div className="space-y-1 text-base text-dark-driver-content-secondary">
-                <p className="flex justify-between"><span>Propina</span><span>{currency(tipValue)}</span></p>
-                {serviceAmount > 0 && <p className="flex justify-between"><span>Servicio 10%</span><span>{currency(serviceAmount)}</span></p>}
-                {nightAmount > 0 && <p className="flex justify-between"><span>Recargo FdH 15%</span><span>{currency(nightAmount)}</span></p>}
-                <p className="flex justify-between"><span>IVA {vatRate * 100}%</span><span>{currency(vatAmount)}</span></p>
-              </div>
-              <div className="mt-3 flex items-center justify-between gap-3 border-t border-divoc-gold/20 pt-3">
+              <div className="flex items-center justify-between gap-3">
                 <span className="text-lg font-semibold text-divoc-gold">Total a cobrar</span>
                 <span className="text-2xl font-bold tabular-nums text-divoc-gold">{currency(total)}</span>
               </div>
             </div>
           )}
+
+          <fieldset className="space-y-3 rounded-2xl border border-dark-driver-line bg-divoc-surface px-4 py-4">
+            <legend className="text-base font-semibold text-dark-driver-content-secondary">Encuesta de satisfacción (opcional)</legend>
+            <p className="text-lg font-semibold text-white">¿Cómo fue su experiencia en este viaje?</p>
+            <div className="grid grid-cols-3 gap-2">
+              {([{ value: 'bad', label: 'Mala' }, { value: 'good', label: 'Buena' }, { value: 'excellent', label: 'Excelente' }] as const).map(option => (
+                <button key={option.value} type="button" disabled={busy} aria-pressed={experience === option.value}
+                  onClick={() => setExperience(current => current === option.value ? undefined : option.value)}
+                  className={`min-h-14 rounded-xl border text-base font-semibold ${experience === option.value ? 'border-divoc-gold bg-divoc-gold/15 text-divoc-gold' : 'border-dark-driver-line-control text-white'}`}>
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          </fieldset>
 
           {error && (
             <div role="alert" className="flex items-start gap-2 rounded-xl border border-red-500/40 bg-red-500/15 px-4 py-3">
@@ -263,7 +227,7 @@ export default function CobroDirecto() {
             disabled={busy}
             className="flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-green-700 text-base font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
           >
-            {busy ? <Loader2 className="h-6 w-6 animate-spin" /> : 'Confirmar cobro'}
+            {busy ? <Loader2 className="h-6 w-6 animate-spin" /> : 'Confirmar cobro y completar servicio'}
           </button>
         </>
       )}

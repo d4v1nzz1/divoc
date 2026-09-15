@@ -239,7 +239,7 @@ export async function transitionOperationalStatus(options: TransitionOptions) {
   return attachWaitingTimeState(updated)
 }
 
-async function synchronizeResources(
+export async function synchronizeResources(
   tx: Prisma.TransactionClient,
   driverId: string | null,
   vehicleId: string | null,

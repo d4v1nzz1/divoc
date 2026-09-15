@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('@divoc/db', () => ({
   prisma: {
     user: { findUnique: vi.fn() },
-    reservation: { findMany: vi.fn(), findFirst: vi.fn(), findUniqueOrThrow: vi.fn() },
+    reservation: { findMany: vi.fn(), findFirst: vi.fn(), findUniqueOrThrow: vi.fn(), findFirstOrThrow: vi.fn(), update: vi.fn() },
     serviceQuote: { findFirst: vi.fn() },
     driver: { update: vi.fn() },
     tripLocationPoint: { createMany: vi.fn() },
@@ -31,6 +31,7 @@ vi.mock('./reservation-events.service', () => ({
 
 vi.mock('../realtime/socket', () => ({
   emitToOps: vi.fn(),
+  emitToDriver: vi.fn(),
   emitToPassenger: vi.fn(),
   emitDashboardUpdate: vi.fn(),
 }))
@@ -44,6 +45,10 @@ vi.mock('./financial-close.service', () => ({
   }),
 }))
 
+vi.mock('./operational-flow.service', () => ({ synchronizeResources: vi.fn() }))
+
+import { synchronizeResources } from './operational-flow.service'
+import { createReservationEvent } from './reservation-events.service'
 import { Prisma, prisma } from '@divoc/db'
 import { emitToOps, emitToPassenger } from '../realtime/socket'
 import { createFinancialCloseRecords, getFinancialCloseSnapshot } from './financial-close.service'
@@ -287,7 +292,7 @@ describe('driver-portal.service', () => {
     expect(createFinancialCloseRecords).not.toHaveBeenCalled()
   })
 
-  it('uses the accepted quote amount plus Waiting Time and its payment method', async () => {
+  it.each([undefined, 'bad', 'good', 'excellent'] as const)('completes collection with optional experience %s', async experience => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ driverId: 'driver-1', email: 'x@x.com' } as never)
     vi.mocked(prisma.reservation.findFirst).mockResolvedValue({
       id: 'res-1',
@@ -316,8 +321,11 @@ describe('driver-portal.service', () => {
       waitingTimeSessions: [],
     } as never)
 
-    await registerDriverPayment('user-1', 'res-1', { tip: 50, notes: 'Cobrado' })
+    await registerDriverPayment('user-1', 'res-1', { tip: 50, notes: 'Cobrado', experience })
 
+    expect(prisma.reservation.update).toHaveBeenCalledWith({ where: { id: 'res-1' }, data: { status: 'completed', operationalStatus: 'completed', completedAt: expect.any(Date) } })
+    expect(synchronizeResources).toHaveBeenCalledWith(expect.anything(), undefined, undefined, 'completed')
+    expect(createReservationEvent).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ newValue: 'completed', metadata: { experience: experience ?? null } }))
     expect(createFinancialCloseRecords).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
@@ -332,4 +340,13 @@ describe('driver-portal.service', () => {
       }),
     )
   })
+  it('returns a completed collection on retry without charging again', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ driverId: 'driver-1', email: 'x@x.com' } as never)
+    vi.mocked(prisma.reservation.findFirst).mockResolvedValue({ id: 'res-1', paymentType: 'direct', operationalStatus: 'completed', service: { id: 'service-1' } } as never)
+    vi.mocked(prisma.reservation.findFirstOrThrow).mockResolvedValue({ id: 'res-1', operationalStatus: 'completed' } as never)
+    await registerDriverPayment('user-1', 'res-1', { tip: 0 })
+    expect(createFinancialCloseRecords).not.toHaveBeenCalled()
+    expect(prisma.reservation.update).not.toHaveBeenCalled()
+  })
+
 })

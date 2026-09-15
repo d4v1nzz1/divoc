@@ -797,6 +797,7 @@ export type DirectPaymentMethodPayload = z.infer<typeof directPaymentMethodSchem
 export const driverCollectPaymentSchema = z.object({
   tip: z.number().min(0).default(0),
   tipPercent: z.union([z.literal(0), z.literal(10), z.literal(15), z.literal(20)]).optional(),
+  experience: z.enum(['bad', 'good', 'excellent']).optional(),
   notes: z.string().max(1000).optional(),
 }).strict()
 export type DriverCollectPaymentPayload = z.infer<typeof driverCollectPaymentSchema>

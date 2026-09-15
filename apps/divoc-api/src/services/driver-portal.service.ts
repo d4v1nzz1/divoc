@@ -8,9 +8,10 @@ import {
 } from '@divoc/shared-types'
 import { createReservationEvent } from './reservation-events.service'
 import { attachWaitingTimeState, attachWaitingTimeStateToMany } from './waiting-time.service'
-import { emitDashboardUpdate, emitToOps, emitToPassenger } from '../realtime/socket'
+import { emitDashboardUpdate, emitToDriver, emitToOps, emitToPassenger } from '../realtime/socket'
 import { createFinancialCloseRecords, getFinancialCloseSnapshot } from './financial-close.service'
 import { DRIVER_TRIP_SELECT } from './driver-trip-select'
+import { synchronizeResources } from './operational-flow.service'
 import { resolveTipSelection } from './financial-calculation'
 
 interface DriverProfileResult {
@@ -385,7 +386,7 @@ export async function confirmTrip(userId: string, reservationId: string) {
 export async function registerDriverPayment(
   userId: string,
   reservationId: string,
-  data: { tip: number; tipPercent?: 0 | 10 | 15 | 20; notes?: string },
+  data: { tip: number; tipPercent?: 0 | 10 | 15 | 20; experience?: 'bad' | 'good' | 'excellent'; notes?: string },
 ) {
   const user = await getDriverContext(userId)
   if (!user?.driverId) throw statusError('Driver profile not found', 404)
@@ -394,6 +395,9 @@ export async function registerDriverPayment(
     where: { id: reservationId, driverId: user.driverId },
     select: {
       id: true,
+      driverId: true,
+      vehicleId: true,
+      folio: true,
       paymentType: true,
       operationalStatus: true,
       authorizedPaymentMethod: true,
@@ -413,7 +417,7 @@ export async function registerDriverPayment(
   if (trip.paymentType !== 'direct') {
     throw statusError('Este viaje no requiere registrar cobro', 422)
   }
-  if (trip.operationalStatus !== 'finishing') {
+  if (trip.operationalStatus !== 'finishing' && !(trip.operationalStatus === 'completed' && trip.service)) {
     throw statusError('El recorrido debe estar finalizado antes de registrar el cobro', 422)
   }
   if (trip.service) {
@@ -478,6 +482,27 @@ export async function registerDriverPayment(
         ip: null,
         snapshot,
       })
+      await tx.reservation.update({
+        where: { id: reservationId },
+        data: { status: 'completed', operationalStatus: 'completed', completedAt: now },
+      })
+      await synchronizeResources(tx, trip.driverId, trip.vehicleId, 'completed')
+      await createReservationEvent(tx, {
+        reservationId,
+        type: 'operational_status_changed',
+        source: 'driver',
+        actorUserId: userId,
+        previousValue: 'finishing',
+        newValue: 'completed',
+        metadata: { experience: data.experience ?? null },
+      })
+      await tx.auditLog.create({
+        data: {
+          action: 'UPDATE', resource: 'reservation', resourceId: reservationId,
+          userId, userEmail: user.email,
+          payload: { operationalStatus: 'completed', previousOperationalStatus: 'finishing', source: 'driver', experience: data.experience ?? null },
+        },
+      })
       return tx.reservation.findUniqueOrThrow({ where: { id: reservationId }, select: DRIVER_TRIP_SELECT })
     })
   } catch (error) {
@@ -493,6 +518,10 @@ export async function registerDriverPayment(
 
   emitToOps('reservation:financial_closed', { id: reservationId, total: Number(updated.service?.total ?? 0), timestamp: now.toISOString() })
   emitDashboardUpdate('reservation:financial_closed')
+  const statusPayload = { id: reservationId, folio: trip.folio, from: 'finishing', to: 'completed', administrativeStatus: 'completed', source: 'driver', timestamp: now.toISOString() }
+  emitToOps('reservation:operational_status_changed', statusPayload)
+  emitToDriver(userId, 'trip:operational_status_changed', statusPayload)
+  emitToPassenger(reservationId, 'trip:status_changed', { status: 'completed', timestamp: now.toISOString() })
 
   return attachWaitingTimeState(updated)
 }
