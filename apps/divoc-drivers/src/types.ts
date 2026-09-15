@@ -73,8 +73,16 @@ export interface Trip {
   startedAt: string | null
   completedAt: string | null
   paymentType: PaymentType
-  authorizedAmount: string | null
-  authorizedPaymentMethod: DirectPaymentMethod | null
+  directCollection?: {
+    quoteId: string
+    quoteFolio: string
+    quotedAmount: string
+    waitingAmount: string
+    waitingMarks: number
+    subtotal: string
+    paymentMethod: DirectPaymentMethod
+  } | null
+  directCollectionBlockReason?: string | null
   vatRateSnapshot: VatRate
   contractTypeSnapshot: ClientContractType
   tipAllowedSnapshot: boolean

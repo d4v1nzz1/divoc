@@ -91,6 +91,7 @@ enum ReservationEventType {
   waiting_time_registered
   driver_trip_confirmed
   authorized_amount_set
+  direct_payment_method_set
   advance_payment_recorded
   advance_requirement_overridden
   segment_merged
@@ -1918,6 +1919,7 @@ model ServiceQuoteLine {
   vehiclePlate     String?                    @map("vehicle_plate")
   terminalStatus   ReservationStatus          @map("terminal_status")
   budgetAmount     Decimal                    @map("budget_amount") @db.Decimal(12, 2)
+  paymentMethod    PaymentMethod?             @map("payment_method")
 
   createdAt DateTime @default(now()) @map("created_at")
 

@@ -22,7 +22,8 @@ export const DRIVER_TRIP_SELECT = {
   startedAt: true,
   completedAt: true,
   paymentType: true,
-  authorizedAmount: true,
+  budgetAmount: true,
+  category: true,
   authorizedPaymentMethod: true,
   vatRateSnapshot: true,
   contractTypeSnapshot: true,
@@ -52,7 +53,10 @@ export const DRIVER_TRIP_SELECT = {
     },
   },
   client: {
-    select: { id: true, name: true, commercialName: true, phone: true, tipAllowed: true, vatRate: true, contractType: true },
+    select: { id: true, name: true, commercialName: true, phone: true, tipAllowed: true, vatRate: true, contractType: true, rateGroupId: true },
+  },
+  itinerary: {
+    select: { rateGroupId: true },
   },
   service: {
     select: {

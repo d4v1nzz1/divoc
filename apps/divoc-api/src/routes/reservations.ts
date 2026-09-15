@@ -7,6 +7,7 @@ import {
   assignSchema,
   completeReservationSchema,
   authorizeAmountSchema,
+  directPaymentMethodSchema,
   cancelSchema,
   reservationFiltersSchema,
   operationalTransitionSchema,
@@ -582,9 +583,29 @@ export async function reservationRoutes(app: FastifyInstance): Promise<void> {
     }
 
     try {
-      const reservation = await svc.authorizeAmount(
+      const reservation = await svc.setDirectPaymentMethod(
         id,
-        parsed.data.amount,
+        parsed.data.paymentMethod,
+        request.user.sub,
+        request.ip ?? null,
+      )
+      return reply.send({ reservation })
+    } catch (err) {
+      if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+      throw err
+    }
+  })
+
+  app.patch('/api/reservations/:id/direct-payment-method', { preHandler: opsAdmin }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const parsed = directPaymentMethodSchema.safeParse(request.body)
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Invalid request', details: parsed.error.flatten() })
+    }
+
+    try {
+      const reservation = await svc.setDirectPaymentMethod(
+        id,
         parsed.data.paymentMethod,
         request.user.sub,
         request.ip ?? null,

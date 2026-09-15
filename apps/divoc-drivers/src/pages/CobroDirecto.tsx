@@ -102,7 +102,8 @@ export default function CobroDirecto() {
   }
   if (!trip) return null
 
-  const authorizedAmount = trip.authorizedAmount ? parseFloat(trip.authorizedAmount) : null
+  const collection = trip.directCollection ?? null
+  const collectionSubtotal = collection ? Number(collection.subtotal) : null
   const serviceIncluded = trip.contractTypeSnapshot === 'service_included'
   const tipAllowed = trip.tipAllowedSnapshot
   const usesTipButtons = !serviceIncluded && !tipAllowed
@@ -111,12 +112,12 @@ export default function CobroDirecto() {
   const tipRaw = tip.trim()
   const tipParsed = tipRaw === '' ? 0 : Number(tipRaw)
   const tipInvalid = !serviceIncluded && tipAllowed && (!Number.isFinite(tipParsed) || tipParsed < 0)
-  const tipValue = authorizedAmount === null || serviceIncluded
+  const tipValue = collectionSubtotal === null || serviceIncluded
     ? 0
     : usesTipButtons
-      ? truncateMoney(authorizedAmount * tipPercent / 100)
+      ? truncateMoney(collectionSubtotal * tipPercent / 100)
       : (tipInvalid ? 0 : tipParsed)
-  const baseAmount = authorizedAmount !== null ? authorizedAmount + tipValue : null
+  const baseAmount = collectionSubtotal !== null ? collectionSubtotal + tipValue : null
   const serviceAmount = baseAmount !== null && serviceIncluded ? truncateMoney(baseAmount * 0.10) : 0
   const subtotalWithService = baseAmount !== null ? baseAmount + serviceAmount : null
   const nightAmount = subtotalWithService !== null && isNightScheduled(trip.scheduledAt)
@@ -127,7 +128,7 @@ export default function CobroDirecto() {
   const total = taxBase !== null ? taxBase + vatAmount : null
 
   async function submit() {
-    if (!trip || authorizedAmount === null) return
+    if (!trip || !collection) return
     if (tipInvalid) {
       setError('La propina debe ser un monto en pesos igual o mayor a cero.')
       return
@@ -162,19 +163,23 @@ export default function CobroDirecto() {
         </div>
       </div>
 
-      {authorizedAmount === null || trip.authorizedPaymentMethod === null ? (
+      {!collection ? (
         <div className="flex items-start gap-3 rounded-2xl border border-amber-400/30 bg-amber-400/10 px-4 py-4">
           <AlertTriangle className="mt-0.5 h-6 w-6 shrink-0 text-amber-300" />
           <div>
-            <p className="text-lg font-semibold text-amber-200">Pendiente por definir por OPS</p>
-            <p className="text-base text-amber-300">Operaciones debe autorizar el monto y la forma de pago antes de continuar.</p>
+            <p className="text-lg font-semibold text-amber-200">Cobro pendiente de configuración</p>
+            <p className="text-base text-amber-300">{trip.directCollectionBlockReason ?? 'Operaciones debe revisar la cotización y la forma de pago antes de continuar.'}</p>
           </div>
         </div>
       ) : (
         <>
           <div className="rounded-2xl border border-dark-driver-line bg-divoc-surface px-4 py-4">
-            <p className="text-base text-dark-driver-content-secondary">Monto autorizado por operaciones</p>
-            <p className="text-3xl font-bold tabular-nums text-divoc-gold">{currency(authorizedAmount)}</p>
+            <p className="text-base text-dark-driver-content-secondary">Subtotal calculado automáticamente</p>
+            <p className="text-3xl font-bold tabular-nums text-divoc-gold">{currency(collectionSubtotal!)}</p>
+            <div className="mt-3 space-y-1 border-t border-dark-driver-line pt-3 text-base text-dark-driver-content-secondary">
+              <p className="flex justify-between gap-3"><span>Cotización {collection.quoteFolio}</span><span>{currency(Number(collection.quotedAmount))}</span></p>
+              <p className="flex justify-between gap-3"><span>Waiting Time ({collection.waitingMarks})</span><span>{currency(Number(collection.waitingAmount))}</span></p>
+            </div>
           </div>
 
           {serviceIncluded ? (
@@ -189,7 +194,7 @@ export default function CobroDirecto() {
                 {([0, 10, 15, 20] as const).map(percent => (
                   <button key={percent} type="button" onClick={() => setTipPercent(percent)}
                     className={`min-h-14 rounded-xl border text-base font-semibold ${tipPercent === percent ? 'border-divoc-gold bg-divoc-gold/15 text-divoc-gold' : 'border-dark-driver-line-control text-white'}`}>
-                    {percent === 0 ? 'Sin propina' : `${percent}% · ${currency(authorizedAmount * percent / 100)}`}
+                    {percent === 0 ? 'Sin propina' : `${percent}% · ${currency(collectionSubtotal! * percent / 100)}`}
                   </button>
                 ))}
               </div>
@@ -217,7 +222,7 @@ export default function CobroDirecto() {
           <div className="space-y-2 rounded-2xl border border-dark-driver-line bg-divoc-surface px-4 py-4">
             <p className="block text-base font-semibold uppercase tracking-widest text-dark-driver-content-secondary">Forma de pago</p>
             <p className="text-lg font-semibold text-white">
-              {PAYMENT_METHOD_LABELS[trip.authorizedPaymentMethod]}
+              {PAYMENT_METHOD_LABELS[collection.paymentMethod]}
             </p>
           </div>
 

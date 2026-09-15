@@ -52,6 +52,8 @@ export async function createFinancialCloseRecords(
       budgetAmountAtClose: string | null
       waitingCostAtClose: string | null
       waitingMarksAtClose: number
+      acceptedQuoteIdAtClose?: string
+      acceptedQuoteFolioAtClose?: string
     }
   },
 ) {

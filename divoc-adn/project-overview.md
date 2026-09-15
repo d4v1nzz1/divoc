@@ -43,17 +43,18 @@ client communication channels.
 2. Sees dashboard: today's trips, revenue, active drivers.
 3. Processes pending reservations (confirm → assign driver + vehicle → track).
 4. Tracks the granular operational journey and its immutable event timeline.
-5. Registers direct payment after completion or records a 50%/100% prepayment before the trip;
-   Jonathan reconciles every receipt against the final service and invoice.
+5. Selects the payment method for each direct-payment segment in **Cierre y documentos** before
+   publishing its quote, or records a 50%/100% prepayment before the trip; Jonathan reconciles
+   every receipt against the final service and invoice.
 6. Manages corporate client accounts: invoices, credit, aging.
 
 ### Driver Journey (drivoc.com)
 1. Receives an assigned trip and opens its details.
 2. Advances through: assigned, on the way to pickup, passenger on board and in transit.
 3. Can enter and leave waiting time repeatedly while the trip is in progress.
-4. Moves to finishing and completes the service without entering payment data.
-5. Ops later records fare, tip and payment method; until then the trip shows
-   **Completed · payment pending**.
+4. Moves to finishing and, for direct payment, registers the tip and confirms collection.
+5. The server derives the collectible fare from the accepted quote line plus registered Waiting
+   Time and uses the payment method frozen with that quote; the driver cannot enter the fare.
 
 ### Real-time Coordination
 - New reservation appears instantly in divochub.com via Socket.io (no page refresh).

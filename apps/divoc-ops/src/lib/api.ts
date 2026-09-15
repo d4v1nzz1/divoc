@@ -434,10 +434,10 @@ export const api = {
       }),
     markCollected: (id: string) =>
       req<{ reservation: ReservationDetail }>(`/reservations/${id}/mark-collected`, { method: 'POST', body: '{}' }),
-    authorizeAmount: (id: string, amount: number, paymentMethod: import('@divoc/shared-types').DirectPaymentMethod) =>
-      req<{ reservation: ReservationDetail }>(`/reservations/${id}/authorized-amount`, {
+    setDirectPaymentMethod: (id: string, paymentMethod: import('@divoc/shared-types').DirectPaymentMethod) =>
+      req<{ reservation: ReservationDetail }>(`/reservations/${id}/direct-payment-method`, {
         method: 'PATCH',
-        body: JSON.stringify({ amount, paymentMethod }),
+        body: JSON.stringify({ paymentMethod }),
       }),
     noShow: (id: string) =>
       req<{ reservation: ReservationDetail }>(`/reservations/${id}/no_show`, { method: 'POST', body: '{}' }),

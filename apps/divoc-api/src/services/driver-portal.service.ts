@@ -1,5 +1,11 @@
 import { prisma, Prisma } from '@divoc/db'
-import { addBusinessDateDays, businessDateKey, businessDateTimeToInstant } from '@divoc/shared-types'
+import {
+  addBusinessDateDays,
+  businessDateKey,
+  businessDateTimeToInstant,
+  DIRECT_PAYMENT_METHODS,
+  type DirectPaymentMethod,
+} from '@divoc/shared-types'
 import { createReservationEvent } from './reservation-events.service'
 import { attachWaitingTimeState, attachWaitingTimeStateToMany } from './waiting-time.service'
 import { emitDashboardUpdate, emitToOps, emitToPassenger } from '../realtime/socket'
@@ -25,6 +31,86 @@ function getDriverContext(userId: string) {
     where: { id: userId },
     select: { driverId: true, email: true },
   })
+}
+
+function asDirectPaymentMethod(value: string | null | undefined): DirectPaymentMethod | null {
+  return value && DIRECT_PAYMENT_METHODS.includes(value as DirectPaymentMethod)
+    ? value as DirectPaymentMethod
+    : null
+}
+
+async function getAcceptedQuoteLine(reservationId: string) {
+  const quote = await prisma.serviceQuote.findFirst({
+    where: {
+      status: 'accepted',
+      lines: { some: { reservationId } },
+    },
+    orderBy: { acceptedAt: 'desc' },
+    select: {
+      id: true,
+      folio: true,
+      lines: {
+        where: { reservationId },
+        take: 1,
+        select: { budgetAmount: true, paymentMethod: true },
+      },
+    },
+  })
+  const line = quote?.lines[0]
+  return quote && line ? { quoteId: quote.id, quoteFolio: quote.folio, ...line } : null
+}
+
+async function attachDirectCollectionPreview<T extends {
+  id: string
+  paymentType: string
+  operationalStatus: string | null
+  service: unknown | null
+  budgetAmount: Prisma.Decimal | null
+  category: string | null
+  authorizedPaymentMethod?: string | null
+  itinerary: { rateGroupId: string | null }
+  client: { rateGroupId?: string | null } | null
+  vehicle: { capacity: number } | null
+}>(trip: T) {
+  if (trip.paymentType !== 'direct' || trip.operationalStatus !== 'finishing' || trip.service) {
+    return { ...trip, directCollection: null, directCollectionBlockReason: null }
+  }
+
+  const [quoteLine, snapshot] = await Promise.all([
+    getAcceptedQuoteLine(trip.id),
+    getFinancialCloseSnapshot({
+      reservationId: trip.id,
+      budgetAmount: trip.budgetAmount,
+      category: trip.category,
+      rateGroupId: trip.itinerary.rateGroupId ?? trip.client?.rateGroupId ?? null,
+      vehicleCapacity: trip.vehicle?.capacity ?? null,
+    }),
+  ])
+  if (!quoteLine) {
+    return { ...trip, directCollection: null, directCollectionBlockReason: 'El tramo no tiene una cotización aceptada.' }
+  }
+  const paymentMethod = asDirectPaymentMethod(quoteLine.paymentMethod ?? trip.authorizedPaymentMethod)
+  if (!paymentMethod) {
+    return { ...trip, directCollection: null, directCollectionBlockReason: 'La cotización no tiene una forma de pago definida.' }
+  }
+  if (snapshot.waitingMarksAtClose > 0 && snapshot.waitingCostAtClose == null) {
+    return { ...trip, directCollection: null, directCollectionBlockReason: 'No hay una tarifa de Waiting Time configurada para este tramo.' }
+  }
+  const waitingAmount = new Prisma.Decimal(snapshot.waitingCostAtClose ?? 0)
+  const subtotal = quoteLine.budgetAmount.plus(waitingAmount)
+  return {
+    ...trip,
+    directCollection: {
+      quoteId: quoteLine.quoteId,
+      quoteFolio: quoteLine.quoteFolio,
+      quotedAmount: quoteLine.budgetAmount.toFixed(2),
+      waitingAmount: waitingAmount.toFixed(2),
+      waitingMarks: snapshot.waitingMarksAtClose,
+      subtotal: subtotal.toFixed(2),
+      paymentMethod,
+    },
+    directCollectionBlockReason: null,
+  }
 }
 
 export async function getMyTrips(userId: string) {
@@ -58,7 +144,9 @@ export async function getMyTrip(userId: string, reservationId: string) {
     where: { id: reservationId, driverId: user.driverId, requestDraft: false, archivedAt: null },
     select: DRIVER_TRIP_SELECT,
   })
-  return trip ? attachWaitingTimeState(trip) : null
+  if (!trip) return null
+  const withWaitingTime = await attachWaitingTimeState(trip)
+  return attachDirectCollectionPreview(withWaitingTime)
 }
 
 export async function updateMyTripStop(
@@ -288,9 +376,9 @@ export async function confirmTrip(userId: string, reservationId: string) {
 
 /**
  * Driver closes the financial record for a 'direct' payment trip on the spot —
- * fare is fixed to whatever ops authorized (Reservation.authorizedAmount), the
- * driver only supplies tip/notes. The payment method is also fixed by OPS on
- * the reservation. This creates the Service row
+ * fare is derived from the accepted quote line plus registered Waiting Time;
+ * the driver only supplies tip/notes. The payment method is frozen on the quote.
+ * This creates the Service row
  * directly, unlike CxC/courtesy trips whose financial close stays ops-only
  * (completeReservation, done later in back-office).
  */
@@ -308,7 +396,6 @@ export async function registerDriverPayment(
       id: true,
       paymentType: true,
       operationalStatus: true,
-      authorizedAmount: true,
       authorizedPaymentMethod: true,
       budgetAmount: true,
       category: true,
@@ -336,14 +423,24 @@ export async function registerDriverPayment(
     })
     return attachWaitingTimeState(existing)
   }
-  if (trip.authorizedAmount == null) {
-    throw statusError('Operaciones aún no ha autorizado el monto de este viaje', 422)
+  const [quoteLine, baseSnapshot] = await Promise.all([
+    getAcceptedQuoteLine(reservationId),
+    getFinancialCloseSnapshot({
+      reservationId,
+      budgetAmount: trip.budgetAmount,
+      category: trip.category,
+      rateGroupId: trip.itinerary?.rateGroupId ?? trip.client?.rateGroupId ?? null,
+      vehicleCapacity: trip.vehicle?.capacity ?? null,
+    }),
+  ])
+  if (!quoteLine) throw statusError('El tramo no tiene una cotización aceptada', 422)
+  const paymentMethod = asDirectPaymentMethod(quoteLine.paymentMethod ?? trip.authorizedPaymentMethod)
+  if (!paymentMethod) throw statusError('La cotización no tiene una forma de pago definida', 422)
+  if (baseSnapshot.waitingMarksAtClose > 0 && baseSnapshot.waitingCostAtClose == null) {
+    throw statusError('No hay una tarifa de Waiting Time configurada para este tramo', 422)
   }
-  if (trip.authorizedPaymentMethod == null) {
-    throw statusError('Operaciones aún no ha definido la forma de pago de este viaje', 422)
-  }
-  const fare = trip.authorizedAmount
-  const paymentMethod = trip.authorizedPaymentMethod
+  const waitingAmount = new Prisma.Decimal(baseSnapshot.waitingCostAtClose ?? 0)
+  const fare = quoteLine.budgetAmount.plus(waitingAmount)
   const tipSelection = resolveTipSelection({
     subtotal: fare,
     submittedTip: data.tip,
@@ -353,13 +450,12 @@ export async function registerDriverPayment(
     requiresPercent: false,
   })
   const now = new Date()
-  const snapshot = await getFinancialCloseSnapshot({
-    reservationId,
-    budgetAmount: trip.budgetAmount,
-    category: trip.category,
-    rateGroupId: trip.itinerary?.rateGroupId ?? trip.client?.rateGroupId ?? null,
-    vehicleCapacity: trip.vehicle?.capacity ?? null,
-  })
+  const snapshot = {
+    ...baseSnapshot,
+    budgetAmountAtClose: quoteLine.budgetAmount.toFixed(2),
+    acceptedQuoteIdAtClose: quoteLine.quoteId,
+    acceptedQuoteFolioAtClose: quoteLine.quoteFolio,
+  }
 
   let updated
   try {

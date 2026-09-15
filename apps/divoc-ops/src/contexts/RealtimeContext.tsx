@@ -22,6 +22,7 @@ const LEGACY_RESERVATION_EVENTS = [
   'reservation:driver_confirmed',
   'reservation:waiting_time_registered',
   'reservation:authorized_amount_set',
+  'reservation:direct_payment_method_set',
   'reservation:financial_closed',
   'reservation:payment_collected',
 ] as const

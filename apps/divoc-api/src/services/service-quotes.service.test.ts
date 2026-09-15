@@ -85,6 +85,8 @@ function segment(overrides: Record<string, unknown> = {}) {
     category: 'local',
     passengers: 1,
     budgetAmount: new Prisma.Decimal(1000),
+    paymentType: 'cxc',
+    authorizedPaymentMethod: null,
     clientId: 'client-1',
     service: null,
     events: [],
@@ -152,13 +154,13 @@ function acceptanceLines() {
       reservationId: 'res-1', sequence: 1, reservationFolio: 'DIV-1',
       scheduledAt: new Date('2026-08-01T15:00:00Z'), passengerName: 'Ana', pickup: 'A', dropoff: 'B',
       category: 'local', passengers: 1, vehicleClass: 'suv', vehiclePlate: 'ABC123',
-      terminalStatus: 'confirmed', budgetAmount: new Prisma.Decimal(1000),
+      terminalStatus: 'confirmed', budgetAmount: new Prisma.Decimal(1000), paymentMethod: null,
     },
     {
       reservationId: 'res-2', sequence: 2, reservationFolio: 'DIV-2',
       scheduledAt: new Date('2026-08-01T15:00:00Z'), passengerName: 'Ana', pickup: 'A', dropoff: 'B',
       category: 'local', passengers: 1, vehicleClass: 'suv', vehiclePlate: 'ABC123',
-      terminalStatus: 'confirmed', budgetAmount: new Prisma.Decimal(500),
+      terminalStatus: 'confirmed', budgetAmount: new Prisma.Decimal(500), paymentMethod: null,
     },
   ]
 }
@@ -265,6 +267,44 @@ describe('service-quotes.service', () => {
     await expect(previewServiceQuote('itin-1')).rejects.toMatchObject({ statusCode: 422 })
   })
 
+  it('blocks publishing a direct-payment segment until its method is defined', async () => {
+    vi.mocked(prisma.itinerary.findUnique).mockResolvedValue({
+      id: 'itin-1', folio: 'ITN-1', clientId: 'client-1', client: { name: 'Cliente' },
+      quotePricing: quotePricing(),
+      reservations: [segment({ paymentType: 'direct', authorizedPaymentMethod: null })],
+    } as never)
+
+    await expect(publishServiceQuote('itin-1', 'user-1', null)).rejects.toMatchObject({
+      statusCode: 422,
+      message: 'Defina la forma de pago del tramo DIV-1 antes de publicar la cotización',
+    })
+  })
+
+  it('freezes the direct-payment method in the published quote line', async () => {
+    vi.mocked(prisma.itinerary.findUnique).mockResolvedValue({
+      id: 'itin-1', folio: 'ITN-1', clientId: 'client-1', client: { name: 'Cliente' },
+      quotePricing: quotePricing(),
+      reservations: [segment({ paymentType: 'direct', authorizedPaymentMethod: 'transfer' })],
+    } as never)
+    vi.mocked(prisma.serviceQuote.findFirst).mockResolvedValue(null)
+    const create = vi.fn().mockResolvedValue(quoteRow())
+    vi.mocked(prisma.$transaction).mockImplementation(async (callback: unknown) => (
+      (callback as (tx: unknown) => Promise<unknown>)({
+        serviceQuote: { create },
+        quoteDelivery: { updateMany: vi.fn() },
+        reservationRequest: { updateMany: vi.fn() },
+        auditLog: { create: vi.fn() },
+      })
+    ))
+
+    await publishServiceQuote('itin-1', 'user-1', null)
+
+    expect(create.mock.calls[0]?.[0].data.lines.create[0]).toMatchObject({
+      reservationId: 'res-1',
+      paymentMethod: 'transfer',
+    })
+  })
+
   it('publishes immutable versions and records a portal delivery', async () => {
     vi.mocked(prisma.serviceQuote.findFirst).mockResolvedValue({ version: 1 } as never)
     const create = vi.fn().mockResolvedValue(quoteRow({ version: 2 }))
@@ -288,7 +328,10 @@ describe('service-quotes.service', () => {
     }))
     const publishedData = create.mock.calls[0]?.[0].data
     if (!publishedData?.designFingerprint) throw new Error('Expected design fingerprint')
-    vi.mocked(prisma.serviceQuote.findUnique).mockResolvedValue({ designFingerprint: publishedData.designFingerprint } as never)
+    vi.mocked(prisma.serviceQuote.findUnique).mockResolvedValue({
+      designFingerprint: publishedData.designFingerprint,
+      schemaVersion: 2,
+    } as never)
     expect(await currentQuoteHasUnpublishedChanges('itin-1', quote)).toBe(false)
     vi.mocked(prisma.itinerary.findUnique).mockResolvedValue({
       id: 'itin-1', folio: 'ITN-1',

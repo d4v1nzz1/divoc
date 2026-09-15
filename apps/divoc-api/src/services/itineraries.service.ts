@@ -67,6 +67,7 @@ const itinerarySegmentSelect = {
   budgetAmount: true,
   category: true,
   paymentType: true,
+  authorizedPaymentMethod: true,
   client: { select: { id: true, rateGroupId: true } },
   driver: { select: { id: true, name: true } },
   vehicle: { select: { id: true, plate: true, capacity: true } },
@@ -223,6 +224,10 @@ async function buildItineraryView(
       passengers: row.passengers,
       luggage: row.luggage,
       category: row.category,
+      paymentType: row.paymentType,
+      directPaymentMethod: row.paymentType === 'direct' && row.authorizedPaymentMethod !== 'credit'
+        ? row.authorizedPaymentMethod
+        : null,
       budgetAmount: row.budgetAmount?.toString() ?? null,
       waitingCost: waitingCost?.toString() ?? null,
       adjustment: adjustment?.toString() ?? null,

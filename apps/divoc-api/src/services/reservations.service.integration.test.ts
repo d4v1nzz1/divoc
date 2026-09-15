@@ -21,6 +21,7 @@ vi.mock('@divoc/db', () => ({
     client: { findUnique: vi.fn() },
     rateGroup: { findUnique: vi.fn() },
     service: { create: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
+    serviceQuoteLine: { update: vi.fn() },
     payment: { create: vi.fn() },
     passengerServiceAllocation: { create: vi.fn() },
     vehicle: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
@@ -71,7 +72,7 @@ import { Prisma, prisma } from '@divoc/db'
 import { emitToOps, emitDashboardUpdate, emitToPassenger } from '../realtime/socket'
 import {
   assignReservation,
-  authorizeAmount,
+  setDirectPaymentMethod,
   confirmReservation,
   cancelReservation,
   createReservation,
@@ -189,7 +190,7 @@ const mockReservation = {
   itinerary: { id: 'itin-uuid-1', folio: 'ITN-20260530-AAABBB', _count: { reservations: 1 } },
 }
 
-describe('reservations.service — direct payment authorization', () => {
+describe('reservations.service — direct payment method', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(prisma.$transaction).mockImplementation(async value => {
@@ -200,55 +201,101 @@ describe('reservations.service — direct payment authorization', () => {
     vi.mocked(prisma.auditLog.create).mockResolvedValue({} as never)
   })
 
-  it('stores amount and payment method as one OPS authorization', async () => {
+  it('stores the payment method without accepting a manually entered amount', async () => {
     vi.mocked(prisma.reservation.findUnique).mockResolvedValue({
-      authorizedAmount: new Prisma.Decimal(800),
       authorizedPaymentMethod: 'cash',
       paymentType: 'direct',
       service: null,
+      itinerary: { serviceQuotes: [] },
     } as never)
     vi.mocked(prisma.reservation.update).mockResolvedValue({
       ...mockReservation,
-      authorizedAmount: new Prisma.Decimal(900),
       authorizedPaymentMethod: 'card_zettle',
     } as never)
 
-    await authorizeAmount('res-uuid-1', 900, 'card_zettle', 'ops-user', null)
+    await setDirectPaymentMethod('res-uuid-1', 'card_zettle', 'ops-user', null)
 
     expect(prisma.reservation.update).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({
-        authorizedAmount: expect.objectContaining({ val: 900 }),
         authorizedPaymentMethod: 'card_zettle',
         authorizedById: 'ops-user',
       }),
     }))
     expect(prisma.reservationEvent.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({
-        type: 'authorized_amount_set',
-        metadata: {
-          previousPaymentMethod: 'cash',
-          paymentMethod: 'card_zettle',
-        },
+        type: 'direct_payment_method_set',
+        previousValue: 'cash',
+        newValue: 'card_zettle',
       }),
     }))
     expect(emitToOps).toHaveBeenCalledWith(
-      'reservation:authorized_amount_set',
-      expect.objectContaining({ id: 'res-uuid-1', amount: 900, paymentMethod: 'card_zettle' }),
+      'reservation:direct_payment_method_set',
+      expect.objectContaining({ id: 'res-uuid-1', paymentMethod: 'card_zettle' }),
     )
   })
 
-  it('rejects changing the authorization after the financial close', async () => {
+  it('rejects changing the payment method after the financial close', async () => {
     vi.mocked(prisma.reservation.findUnique).mockResolvedValue({
-      authorizedAmount: new Prisma.Decimal(900),
       authorizedPaymentMethod: 'card_zettle',
       paymentType: 'direct',
       service: { id: 'service-1' },
+      itinerary: { serviceQuotes: [] },
     } as never)
 
-    await expect(authorizeAmount('res-uuid-1', 950, 'cash', 'ops-user', null))
+    await expect(setDirectPaymentMethod('res-uuid-1', 'cash', 'ops-user', null))
       .rejects.toMatchObject({ statusCode: 409 })
 
     expect(prisma.reservation.update).not.toHaveBeenCalled()
+  })
+
+  it('rejects changing the payment method after quote acceptance', async () => {
+    vi.mocked(prisma.reservation.findUnique).mockResolvedValue({
+      authorizedPaymentMethod: 'card_zettle',
+      paymentType: 'direct',
+      service: null,
+      itinerary: {
+        serviceQuotes: [{
+          id: 'quote-1', schemaVersion: 2,
+          lines: [{ id: 'line-1', paymentMethod: 'card_zettle' }],
+        }],
+      },
+    } as never)
+
+    await expect(setDirectPaymentMethod('res-uuid-1', 'cash', 'ops-user', null))
+      .rejects.toMatchObject({ statusCode: 409 })
+
+    expect(prisma.reservation.update).not.toHaveBeenCalled()
+  })
+
+  it('allows a one-time audited payment-method completion for a legacy accepted quote', async () => {
+    vi.mocked(prisma.reservation.findUnique).mockResolvedValue({
+      authorizedPaymentMethod: null,
+      paymentType: 'direct',
+      service: null,
+      itinerary: {
+        serviceQuotes: [{
+          id: 'quote-legacy', schemaVersion: 1,
+          lines: [{ id: 'line-legacy', paymentMethod: null }],
+        }],
+      },
+    } as never)
+    vi.mocked(prisma.reservation.update).mockResolvedValue({
+      ...mockReservation,
+      authorizedPaymentMethod: 'cash',
+    } as never)
+    vi.mocked(prisma.serviceQuoteLine.update).mockResolvedValue({} as never)
+
+    await setDirectPaymentMethod('res-uuid-1', 'cash', 'ops-user', null)
+
+    expect(prisma.serviceQuoteLine.update).toHaveBeenCalledWith({
+      where: { id: 'line-legacy' },
+      data: { paymentMethod: 'cash' },
+    })
+    expect(prisma.auditLog.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        payload: expect.objectContaining({ legacyAcceptedQuoteId: 'quote-legacy' }),
+      }),
+    }))
   })
 })
 

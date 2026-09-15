@@ -212,7 +212,6 @@ export interface ReservationDetail extends ReservationSummary {
   cancellationReason: string | null
   passengerToken: string | null
   driverConfirmedAt: string | null
-  authorizedAmount: string | null
   authorizedPaymentMethod: DirectPaymentMethod | null
   authorizedAt: string | null
   authorizedBy: { id: string; name: string } | null

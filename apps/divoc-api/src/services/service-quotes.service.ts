@@ -1,6 +1,7 @@
 import crypto from 'crypto'
 import { prisma, Prisma } from '@divoc/db'
 import type {
+  DirectPaymentMethod,
   ManualQuoteAcceptancePayload,
   PublicQuoteAcceptanceState,
   PublicQuoteAcceptanceView,
@@ -9,7 +10,7 @@ import type {
   ServiceQuoteView,
   TripCategory,
 } from '@divoc/shared-types'
-import { businessDateKey, resolveVehicleClass } from '@divoc/shared-types'
+import { businessDateKey, DIRECT_PAYMENT_METHODS, resolveVehicleClass } from '@divoc/shared-types'
 import { emitDashboardUpdate, emitToOps } from '../realtime/socket'
 import { notificationSelect } from './notifications.service'
 import { getQuoteTermsForSnapshot } from './quote-terms.service'
@@ -34,9 +35,15 @@ import {
 
 const EXCLUDED_STATUSES = ['cancelled', 'no_show', 'merged'] as const
 const DEFAULT_EMAIL_FROM = 'divocte@outlook.com'
-const QUOTE_SCHEMA_VERSION = 1
+const QUOTE_SCHEMA_VERSION = 2
 const QUOTE_VALIDITY_DAYS = 15
 const DEFAULT_TIME_ZONE = 'America/Ciudad_Juarez'
+
+function asDirectPaymentMethod(value: string | null): DirectPaymentMethod | null {
+  return value && DIRECT_PAYMENT_METHODS.includes(value as DirectPaymentMethod)
+    ? value as DirectPaymentMethod
+    : null
+}
 
 const quoteSelect = {
   id: true,
@@ -77,6 +84,7 @@ const quoteSelect = {
       vehiclePlate: true,
       terminalStatus: true,
       budgetAmount: true,
+      paymentMethod: true,
     },
   },
   deliveries: {
@@ -137,6 +145,7 @@ export function serializeServiceQuote(quote: QuoteRow): ServiceQuoteView {
       vehiclePlate: line.vehiclePlate,
       terminalStatus: line.terminalStatus,
       budgetAmount: line.budgetAmount.toFixed(2),
+      paymentMethod: asDirectPaymentMethod(line.paymentMethod),
     })),
     deliveries: quote.deliveries.map(delivery => ({
       id: delivery.id,
@@ -169,6 +178,8 @@ type DraftLine = {
   vehiclePlate: string | null
   terminalStatus: ReservationStatus
   budgetAmount: Prisma.Decimal
+  paymentType: string
+  paymentMethod: DirectPaymentMethod | null
   waitingHours: Prisma.Decimal | null
   pricingSnapshot: Prisma.JsonValue
   stops: Array<{
@@ -232,6 +243,8 @@ async function buildDraft(itineraryId: string, db: QuoteDraftDb = prisma) {
           category: true,
           passengers: true,
           budgetAmount: true,
+          paymentType: true,
+          authorizedPaymentMethod: true,
           waitingHours: true,
           pricingSnapshot: true,
           requestedVehicleClass: true,
@@ -315,6 +328,10 @@ async function buildDraft(itineraryId: string, db: QuoteDraftDb = prisma) {
     vehiclePlate: row.vehicle?.plate ?? null,
     terminalStatus: row.status,
     budgetAmount: row.budgetAmount!,
+    paymentType: row.paymentType,
+    paymentMethod: row.paymentType === 'direct'
+      ? asDirectPaymentMethod(row.authorizedPaymentMethod)
+      : null,
     waitingHours: row.waitingHours,
     pricingSnapshot: row.pricingSnapshot,
     stops: row.stops ?? [],
@@ -356,6 +373,7 @@ type FingerprintLine = {
   vehiclePlate: string | null
   terminalStatus: ReservationStatus
   budgetAmount: Prisma.Decimal | string
+  paymentMethod: DirectPaymentMethod | null
   stops?: DraftLine['stops']
   passengerAssignments?: DraftLine['passengerAssignments']
 }
@@ -365,6 +383,7 @@ function fingerprintDesign(
   budgetTotal: Prisma.Decimal | string,
   includeDetails = true,
   quotePricing?: Awaited<ReturnType<typeof buildDraft>>['quotePricing'],
+  includePaymentMethod = true,
 ): string {
   const normalized = {
     budgetTotal: new Prisma.Decimal(budgetTotal).toFixed(2),
@@ -394,6 +413,7 @@ function fingerprintDesign(
       vehiclePlate: line.vehiclePlate,
       terminalStatus: line.terminalStatus,
       budgetAmount: new Prisma.Decimal(line.budgetAmount).toFixed(2),
+      ...(includePaymentMethod ? { paymentMethod: line.paymentMethod } : {}),
       ...(includeDetails ? {
         stops: (line.stops ?? []).map(stop => ({
           sequence: stop.sequence,
@@ -609,6 +629,13 @@ export async function publishServiceQuote(
   ip: string | null,
 ): Promise<ServiceQuoteView> {
   const draft = await buildDraft(itineraryId)
+  const missingPaymentMethod = draft.lines.find(line => line.paymentType === 'direct' && !line.paymentMethod)
+  if (missingPaymentMethod) {
+    throw Object.assign(
+      new Error(`Defina la forma de pago del tramo ${missingPaymentMethod.reservationFolio} antes de publicar la cotización`),
+      { statusCode: 422 },
+    )
+  }
   if (!draft.quotePricing) {
     throw Object.assign(new Error('Guarde la estructura financiera antes de publicar la cotización'), { statusCode: 422 })
   }
@@ -680,6 +707,7 @@ export async function publishServiceQuote(
             vehiclePlate: line.vehiclePlate,
             terminalStatus: line.terminalStatus,
             budgetAmount: line.budgetAmount,
+            paymentMethod: line.paymentMethod,
           })),
         },
         deliveries: draft.clientId ? {
@@ -784,12 +812,18 @@ export async function currentQuoteHasUnpublishedChanges(itineraryId: string, quo
   if (!quote || quote.status === 'cancelled') return false
   const stored = await prisma.serviceQuote.findUnique({
     where: { id: quote.id },
-    select: { designFingerprint: true },
+    select: { designFingerprint: true, schemaVersion: true },
   })
   if (stored?.designFingerprint) {
     try {
       const draft = await buildDraft(itineraryId)
-      return fingerprintDesign(draft.lines, draft.budgetTotal, true, draft.quotePricing) !== stored.designFingerprint
+      return fingerprintDesign(
+        draft.lines,
+        draft.budgetTotal,
+        true,
+        draft.quotePricing,
+        stored.schemaVersion >= QUOTE_SCHEMA_VERSION,
+      ) !== stored.designFingerprint
     } catch {
       return true
     }
@@ -800,7 +834,7 @@ export async function currentQuoteHasUnpublishedChanges(itineraryId: string, quo
   } catch {
     return true
   }
-  const normalize = (line: { reservationId?: string | null; sequence: number; reservationFolio: string; scheduledAt: string; passengerName: string; pickup: string; dropoff: string; category: unknown; passengers: number; vehicleClass: unknown; vehiclePlate?: string | null; terminalStatus: string; budgetAmount: string }) => ({
+  const normalize = (line: { reservationId?: string | null; sequence: number; reservationFolio: string; scheduledAt: string; passengerName: string; pickup: string; dropoff: string; category: unknown; passengers: number; vehicleClass: unknown; vehiclePlate?: string | null; terminalStatus: string; budgetAmount: string; paymentMethod?: DirectPaymentMethod | null }) => ({
     reservationId: line.reservationId ?? null,
     sequence: line.sequence,
     reservationFolio: line.reservationFolio,
@@ -814,6 +848,7 @@ export async function currentQuoteHasUnpublishedChanges(itineraryId: string, quo
     vehiclePlate: line.vehiclePlate ?? null,
     terminalStatus: line.terminalStatus,
     budgetAmount: Number(line.budgetAmount).toFixed(2),
+    paymentMethod: line.paymentMethod ?? null,
   })
   return JSON.stringify(preview.lines.map(normalize)) !== JSON.stringify(quote.lines.map(normalize))
     || Number(preview.budgetTotal).toFixed(2) !== Number(quote.budgetTotal).toFixed(2)
@@ -833,6 +868,7 @@ const acceptanceQuoteSelect = {
   validUntil: true,
   snapshot: true,
   designFingerprint: true,
+  schemaVersion: true,
   lines: {
     orderBy: { sequence: 'asc' as const },
     select: {
@@ -849,6 +885,7 @@ const acceptanceQuoteSelect = {
       vehiclePlate: true,
       terminalStatus: true,
       budgetAmount: true,
+      paymentMethod: true,
     },
   },
 } as const
@@ -998,9 +1035,13 @@ async function acceptPublishedQuote(command: AcceptanceCommand): Promise<Service
       currentDraft.budgetTotal,
       existing.designFingerprint != null,
       currentDraft.quotePricing,
+      existing.schemaVersion >= QUOTE_SCHEMA_VERSION,
     )
     const publishedFingerprint = existing.designFingerprint
-      ?? fingerprintDesign(existing.lines, existing.budgetTotal, false)
+      ?? fingerprintDesign(existing.lines.map(line => ({
+        ...line,
+        paymentMethod: asDirectPaymentMethod(line.paymentMethod),
+      })), existing.budgetTotal, false, undefined, existing.schemaVersion >= QUOTE_SCHEMA_VERSION)
     if (currentFingerprint !== publishedFingerprint) {
       throw Object.assign(new Error('El diseño cambió después de publicar; publique una nueva versión antes de aceptar'), { statusCode: 409 })
     }

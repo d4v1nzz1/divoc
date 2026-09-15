@@ -382,6 +382,7 @@ export async function getMyItinerary(userId: string, itineraryId: string) {
               vehiclePlate: true,
               terminalStatus: true,
               budgetAmount: true,
+              paymentMethod: true,
             },
           },
           deliveries: {

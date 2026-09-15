@@ -1289,12 +1289,10 @@ export async function confirmReservation(id: string, userId: string, ip: string 
   return getReservation(id)
 }
 
-// Ops authorizes the final amount a 'direct' trip's driver may collect — reviewed
-// against the pre-quote plus any surcharges incurred during the trip. Editable from
-// both the reservation detail and the live Centro de Control panel (same endpoint).
-export async function authorizeAmount(
+// Ops selects the direct-payment method before quote publication. The monetary
+// amount is immutable quote data and is never captured through this command.
+export async function setDirectPaymentMethod(
   id: string,
-  amount: number,
   paymentMethod: DirectPaymentMethod,
   userId: string,
   ip: string | null,
@@ -1302,51 +1300,84 @@ export async function authorizeAmount(
   const existing = await prisma.reservation.findUnique({
     where: { id },
     select: {
-      requestDraft: true,
-      authorizedAmount: true,
       authorizedPaymentMethod: true,
       paymentType: true,
       service: { select: { id: true } },
+      itinerary: {
+        select: {
+          serviceQuotes: {
+            where: { status: 'accepted', lines: { some: { reservationId: id } } },
+            take: 1,
+            select: {
+              id: true,
+              schemaVersion: true,
+              lines: {
+                where: { reservationId: id },
+                take: 1,
+                select: { id: true, paymentMethod: true },
+              },
+            },
+          },
+        },
+      },
     },
   })
   if (!existing) throw Object.assign(new Error('Reservation not found'), { statusCode: 404 })
-  if (existing.requestDraft) throw Object.assign(new Error('El borrador financiero pertenece a la SOL'), { statusCode: 409 })
   if (existing.paymentType !== 'direct') {
     throw Object.assign(
-      new Error('El monto y la forma de pago solo se autorizan para cobros directos'),
+      new Error('La forma de pago solo se define para cobros directos'),
       { statusCode: 422 },
     )
   }
   if (existing.service) {
     throw Object.assign(
-      new Error('No se puede modificar el monto autorizado: el cobro ya fue registrado'),
+      new Error('No se puede modificar la forma de pago: el cobro ya fue registrado'),
       { statusCode: 409 },
     )
   }
+  const acceptedQuote = existing.itinerary.serviceQuotes[0] ?? null
+  const acceptedQuoteLine = acceptedQuote?.lines[0] ?? null
+  const legacyLineCanBeCompleted = Boolean(
+    acceptedQuote
+    && acceptedQuote.schemaVersion < 2
+    && acceptedQuoteLine
+    && !acceptedQuoteLine.paymentMethod,
+  )
+  if (acceptedQuote && !legacyLineCanBeCompleted) {
+    throw Object.assign(
+      new Error('No se puede modificar la forma de pago de una cotización aceptada'),
+      { statusCode: 409 },
+    )
+  }
+  if (existing.authorizedPaymentMethod === paymentMethod && !legacyLineCanBeCompleted) return getReservation(id)
 
   const now = new Date()
   const updated = await prisma.$transaction(async tx => {
     const reservation = await tx.reservation.update({
       where: { id },
       data: {
-        authorizedAmount: new Prisma.Decimal(amount),
         authorizedPaymentMethod: paymentMethod,
         authorizedAt: now,
         authorizedById: userId,
       },
       select: reservationDetailSelect,
     })
+    if (legacyLineCanBeCompleted && acceptedQuoteLine) {
+      await tx.serviceQuoteLine.update({
+        where: { id: acceptedQuoteLine.id },
+        data: { paymentMethod },
+      })
+    }
     await createReservationEvent(tx, {
       reservationId: id,
-      type: 'authorized_amount_set',
+      type: 'direct_payment_method_set',
       source: 'ops',
       actorUserId: userId,
-      previousValue: existing.authorizedAmount?.toString() ?? null,
-      newValue: String(amount),
-      metadata: {
-        previousPaymentMethod: existing.authorizedPaymentMethod,
-        paymentMethod,
-      },
+      previousValue: existing.authorizedPaymentMethod,
+      newValue: paymentMethod,
+      metadata: acceptedQuote && legacyLineCanBeCompleted
+        ? { legacyAcceptedQuoteId: acceptedQuote.id }
+        : undefined,
     })
     await tx.auditLog.create({
       data: {
@@ -1356,19 +1387,17 @@ export async function authorizeAmount(
         userId,
         ip: ip ?? undefined,
         payload: {
-          authorizedAmount: amount,
           authorizedPaymentMethod: paymentMethod,
-          previousAuthorizedAmount: existing.authorizedAmount?.toString() ?? null,
           previousAuthorizedPaymentMethod: existing.authorizedPaymentMethod,
+          legacyAcceptedQuoteId: acceptedQuote && legacyLineCanBeCompleted ? acceptedQuote.id : null,
         },
       },
     })
     return withItinerary(reservation)
   })
 
-  emitToOps('reservation:authorized_amount_set', {
+  emitToOps('reservation:direct_payment_method_set', {
     id,
-    amount,
     paymentMethod,
     timestamp: now.toISOString(),
   })

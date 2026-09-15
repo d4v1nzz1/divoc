@@ -86,10 +86,11 @@ también verá un segundo indicador con el avance operativo:
 2. **Asignar** — Seleccione el chofer disponible y el vehículo. Presione *Asignar*.
 3. **Seguimiento** — El chofer avanza cada etapa desde drivoc.com; Operaciones puede verla en tiempo real.
 4. **Completar operación** — El chofer u Operaciones finalizan el servicio sin capturar el cobro.
-5. **Registrar cobro** — Operaciones captura tarifa, propina y método de pago posteriormente.
+5. **Definir forma de pago** — En **Cierre y documentos**, Operaciones selecciona la forma de pago de cada tramo directo antes de publicar la cotización.
+6. **Registrar cobro directo** — Al finalizar, el chofer registra la propina y confirma el cobro. El sistema toma automáticamente el monto del tramo en la cotización aceptada, suma el Waiting Time registrado y utiliza la forma de pago previamente definida.
 
 > Si el viaje ya terminó pero todavía no existe un cobro, aparecerá como
-> **Completado · cobro pendiente**. El sistema impide registrar un segundo cobro.
+> **Completado · cobro pendiente**. El sistema impide registrar un segundo cobro. Ya no se captura un subtotal autorizado manualmente.
 
 ### Correcciones, reasignaciones y bitácora
 

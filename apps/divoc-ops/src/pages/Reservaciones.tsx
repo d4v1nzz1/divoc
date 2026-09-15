@@ -6,7 +6,7 @@ import StatusBadge, { RESERVATION_STATUS_LABELS } from '@/components/ui/StatusBa
 import Spinner from '@/components/ui/Spinner'
 import Drawer from '@/components/ui/Drawer'
 import Modal from '@/components/ui/Modal'
-import AuthorizedAmountEditor from '@/components/ui/AuthorizedAmountEditor'
+import DirectPaymentMethodEditor from '@/components/ui/DirectPaymentMethodEditor'
 import ExportButtons from '@/components/ui/ExportButtons'
 import MergeWizard, { type MergeCandidate } from '@/components/reservations/MergeWizard'
 import { ActionButton, LocationAutocomplete, PdfButton } from '@divoc/ui'
@@ -135,6 +135,7 @@ const OPERATIONAL_EVENT_LABELS: Record<string, string> = {
   waiting_time_registered: 'Tiempo de espera registrado',
   driver_trip_confirmed: 'Viaje confirmado por el chofer',
   authorized_amount_set: 'Monto autorizado',
+  direct_payment_method_set: 'Forma de pago definida',
 }
 
 // ---------- Passenger Link ----------
@@ -890,6 +891,10 @@ function TramosTab({
   const latestDelivery = quote?.deliveries[0] ?? null
   const quoteExpired = quote ? new Date(quote.validUntil).getTime() < Date.now() : false
   const canManageAssignments = canManageOperationalAssignments(user)
+  const directPaymentSegments = itinerary.segments.filter(segment => (
+    segment.paymentType === 'direct' && !['cancelled', 'no_show', 'merged'].includes(segment.status)
+  ))
+  const paymentMethodsReady = directPaymentSegments.every(segment => segment.directPaymentMethod)
 
   function openEmailModal(willPublish: boolean) {
     setEmailWillPublish(willPublish)
@@ -1308,6 +1313,40 @@ function TramosTab({
         onGoToBilling={onGoToBilling}
       />
 
+      {directPaymentSegments.length > 0 && (
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="border-b border-slate-100 px-5 py-4">
+            <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary">Cobro directo</p>
+            <h3 className="mt-1 text-lg font-bold text-divoc-ink">Forma de pago por tramo</h3>
+            <p className="mt-1 text-sm text-slate-500">
+              Defina la forma de pago antes de publicar la cotización. El importe que cobrará el conductor se calculará automáticamente con la cotización aceptada y el Waiting Time registrado.
+            </p>
+          </div>
+          <div>
+            {directPaymentSegments.map(segment => (
+              <DirectPaymentMethodEditor
+                key={segment.id}
+                reservationId={segment.id}
+                folio={`Tramo ${segment.sequence} · ${segment.folio}`}
+                value={segment.directPaymentMethod}
+                disabled={busy || (quote?.status === 'accepted' && Boolean(segment.directPaymentMethod)) || segment.isClosed}
+                onSaved={onChanged}
+              />
+            ))}
+          </div>
+          {quote?.status === 'accepted' && paymentMethodsReady && (
+            <p className="border-t border-slate-100 bg-slate-50 px-4 py-3 text-xs text-slate-600">
+              La forma de pago quedó bloqueada con la cotización aceptada.
+            </p>
+          )}
+          {quote?.status === 'accepted' && !paymentMethodsReady && (
+            <p className="border-t border-amber-100 bg-amber-50 px-4 py-3 text-xs text-amber-800">
+              Esta cotización histórica no conservó la forma de pago. Defínala una vez para habilitar el cobro; quedará auditada y bloqueada.
+            </p>
+          )}
+        </section>
+      )}
+
       <QuotePricingStructure
         itinerary={itinerary}
         busy={busy}
@@ -1329,12 +1368,12 @@ function TramosTab({
           </div>
           <div className="flex flex-wrap gap-2">
             {!quote && (
-              <ActionButton onClick={() => openEmailModal(true)} disabled={busy || !pricingReady}>
+              <ActionButton onClick={() => openEmailModal(true)} disabled={busy || !pricingReady || !paymentMethodsReady}>
                 Publicar y enviar cotización
               </ActionButton>
             )}
             {quote && quote.status !== 'accepted' && (itinerary.quoteHasUnpublishedChanges || quoteExpired) && (
-              <ActionButton onClick={() => openEmailModal(true)} disabled={busy || !pricingReady}>
+              <ActionButton onClick={() => openEmailModal(true)} disabled={busy || !pricingReady || !paymentMethodsReady}>
                 {quoteExpired ? 'Publicar nueva versión y enviar' : 'Publicar cambios como nueva versión y enviar'}
               </ActionButton>
             )}
@@ -1375,6 +1414,11 @@ function TramosTab({
         {!pricingReady && !quote && (
           <div className="border-t border-amber-100 bg-amber-50 px-5 py-3 text-xs font-medium text-amber-800">
             Guarde primero la estructura de cotización para habilitar su publicación y envío.
+          </div>
+        )}
+        {!paymentMethodsReady && quote?.status !== 'accepted' && (
+          <div className="border-t border-amber-100 bg-amber-50 px-5 py-3 text-xs font-medium text-amber-800">
+            Defina la forma de pago de cada tramo con cobro directo antes de publicar la cotización.
           </div>
         )}
       </section>
@@ -2608,25 +2652,6 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
             <p className="text-divoc-ink">{res.scheduledEndAt ? fmt.datetime(res.scheduledEndAt) : 'Sin fecha final'}</p>
           </div>
         )}
-        {res.paymentType === 'direct' && !res.service && (
-          <div className="md:col-span-2">
-            <AuthorizedAmountEditor
-              reservationId={res.id}
-              authorizedAmount={res.authorizedAmount}
-              authorizedPaymentMethod={res.authorizedPaymentMethod}
-              authorizedAt={res.authorizedAt}
-              authorizedBy={res.authorizedBy}
-              hasService={!!res.service}
-              onAuthorized={(amount, method, at, by) => setRes(r => r ? {
-                ...r,
-                authorizedAmount: amount,
-                authorizedPaymentMethod: method,
-                authorizedAt: at,
-                authorizedBy: by,
-              } : r)}
-            />
-          </div>
-        )}
         {isPrepaidPaymentType(res.paymentType) && (
           <div className="md:col-span-2 rounded-xl border border-amber-200 bg-amber-50/60 p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -2817,6 +2842,11 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
                           ? PAYMENT_METHOD_LABELS[metadata.paymentMethod]
                           : 'Forma de pago no registrada'
                       })()}
+                    </p>
+                  )}
+                  {event.type === 'direct_payment_method_set' && event.newValue && (
+                    <p className="text-xs text-slate-500">
+                      {PAYMENT_METHOD_LABELS[event.newValue as keyof typeof PAYMENT_METHOD_LABELS] ?? event.newValue}
                     </p>
                   )}
                   {event.type === 'waiting_time_registered' && (

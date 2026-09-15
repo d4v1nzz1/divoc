@@ -7,7 +7,6 @@ import {
 import {
   computeSeverity,
   PAYMENT_METHOD_LABELS,
-  type DirectPaymentMethod,
   type OperationalStatus,
   type SeverityLevel,
 } from '@divoc/shared-types'
@@ -21,7 +20,6 @@ import {
   OPERATIONAL_STATUS_CLASSES,
   OPERATIONAL_STATUS_LABELS,
 } from '@/lib/operational'
-import AuthorizedAmountEditor from '@/components/ui/AuthorizedAmountEditor'
 import type { ReservationSummary, ReservationDetail, DriverDetail, DriverAvailability, ReservationEvent } from '@/types'
 
 const SEVERITY_CONFIG: Record<SeverityLevel, { badge: string; label: string }> = {
@@ -57,6 +55,7 @@ const ACTION_LABELS: Record<string, string> = {
   waiting_time_registered: 'Tiempo de espera registrado',
   driver_trip_confirmed: 'Viaje confirmado por el chofer',
   authorized_amount_set: 'Monto autorizado',
+  direct_payment_method_set: 'Forma de pago definida',
 }
 
 function daysUntil(dateStr: string | null): number | null {
@@ -155,10 +154,9 @@ function SectionError({ message, onRetry }: { message: string; onRetry: () => vo
 
 // ── tab: detalles del viaje ──────────────────────────────────────────────────
 
-function TripDetailsTab({ res, detail, onAuthorized }: {
+function TripDetailsTab({ res, detail }: {
   res: ReservationSummary
   detail: ReservationDetail | null
-  onAuthorized: (amount: string, method: DirectPaymentMethod, at: string, by: { id: string; name: string } | null) => void
 }) {
   const points = [
     { label: 'Punto de partida', address: res.pickup,  icon: <MapPin className="w-3.5 h-3.5 text-emerald-600" />, dot: 'bg-emerald-500' },
@@ -226,21 +224,6 @@ function TripDetailsTab({ res, detail, onAuthorized }: {
           </div>
         </dl>
       </section>
-
-      {res.paymentType === 'direct' && detail && !detail.service && (
-        <section aria-labelledby="trip-payment-heading" className="border-t border-slate-200 pt-4">
-          <h3 id="trip-payment-heading" className="mb-3 text-xs font-bold uppercase tracking-wider text-divoc-navy">Cobro directo</h3>
-          <AuthorizedAmountEditor
-            reservationId={res.id}
-            authorizedAmount={detail.authorizedAmount}
-            authorizedPaymentMethod={detail.authorizedPaymentMethod}
-            authorizedAt={detail.authorizedAt}
-            authorizedBy={detail.authorizedBy}
-            hasService={!!detail.service}
-            onAuthorized={onAuthorized}
-          />
-        </section>
-      )}
 
       {(detail?.notes || detail?.internalNotes) && (
         <section aria-labelledby="trip-notes-heading" className="space-y-3 border-t border-slate-200 pt-4">
@@ -520,6 +503,11 @@ function EventsTab({ res, detail, driver, availability, logs }: {
                         ? PAYMENT_METHOD_LABELS[metadata.paymentMethod]
                         : 'Forma de pago no registrada'
                     })()}
+                  </p>
+                )}
+                {log.type === 'direct_payment_method_set' && log.newValue && (
+                  <p className="text-xs text-slate-500">
+                    {PAYMENT_METHOD_LABELS[log.newValue as keyof typeof PAYMENT_METHOD_LABELS] ?? log.newValue}
                   </p>
                 )}
                 {log.type === 'waiting_time_registered' && (
@@ -836,13 +824,6 @@ function TripDetailPanelContent({ reservation, refreshToken, onUpdated, onClose 
               <TripDetailsTab
                 res={effectiveReservation}
                 detail={detail}
-                onAuthorized={(amount, method, at, by) => setDetail(d => d ? {
-                  ...d,
-                  authorizedAmount: amount,
-                  authorizedPaymentMethod: method,
-                  authorizedAt: at,
-                  authorizedBy: by,
-                } : d)}
               />
             )}
           </div>

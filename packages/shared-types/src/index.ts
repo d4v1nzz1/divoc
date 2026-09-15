@@ -209,6 +209,7 @@ export const RESERVATION_EVENT_TYPES = [
   'waiting_time_registered',
   'driver_trip_confirmed',
   'authorized_amount_set',
+  'direct_payment_method_set',
   'advance_payment_recorded',
   'advance_requirement_overridden',
   'segment_merged',
@@ -776,17 +777,23 @@ export const completeReservationSchema = z.object({
 })
 export type CompleteReservationPayload = z.infer<typeof completeReservationSchema>
 
-// Ops authorizes the final amount a direct-payment trip's driver is allowed to collect —
-// reviewed against the pre-quote + any surcharges incurred during the trip.
+// Legacy compatibility contract for older browser clients. New clients only send
+// the direct-payment method; the amount is derived server-side from quote + WT.
 export const authorizeAmountSchema = z.object({
   amount: z.number().min(0),
   paymentMethod: z.enum(DIRECT_PAYMENT_METHODS),
 }).strict()
 export type AuthorizeAmountPayload = z.infer<typeof authorizeAmountSchema>
 
-// Driver closes the financial record for a 'direct' trip — fare is NOT part of this
-// payload, it's fixed server-side to Reservation.authorizedAmount so the driver can't
-// invent a different number than what ops authorized.
+// The direct-payment method is selected by Ops before quote publication. The
+// quoted amount itself remains server-authoritative and is never entered here.
+export const directPaymentMethodSchema = z.object({
+  paymentMethod: z.enum(DIRECT_PAYMENT_METHODS),
+}).strict()
+export type DirectPaymentMethodPayload = z.infer<typeof directPaymentMethodSchema>
+
+// Driver closes the financial record for a direct-payment trip. Fare is not part of
+// this payload: the server derives it from the accepted quote line plus registered WT.
 export const driverCollectPaymentSchema = z.object({
   tip: z.number().min(0).default(0),
   tipPercent: z.union([z.literal(0), z.literal(10), z.literal(15), z.literal(20)]).optional(),
@@ -934,6 +941,8 @@ export interface ItinerarySegmentView {
   passengers: number
   luggage: number
   category: TripCategory | null
+  paymentType: PaymentType
+  directPaymentMethod: DirectPaymentMethod | null
   budgetAmount: string | null
   waitingCost: string | null
   adjustment: string | null
@@ -1130,6 +1139,7 @@ export interface ServiceQuoteLineView {
   vehiclePlate: string | null
   terminalStatus: ReservationStatus
   budgetAmount: string
+  paymentMethod: DirectPaymentMethod | null
 }
 
 export interface ServiceQuoteView {
