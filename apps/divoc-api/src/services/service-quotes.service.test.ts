@@ -393,18 +393,21 @@ describe('service-quotes.service', () => {
     expect(emitDashboardUpdate).not.toHaveBeenCalled()
   })
 
-  it('records guest approval without confirming reservation segments', async () => {
-    vi.mocked(prisma.serviceQuote.findFirst).mockResolvedValue(null)
-    vi.mocked(prisma.serviceQuote.findFirst).mockResolvedValue(acceptanceRow({
-      id: 'quote-guest', folio: 'COT-GUEST', clientId: null, itinerary: { folio: 'ITN-1', customerName: 'Ana' },
-    }) as never)
+  it('confirms guest reservation segments when the quote is accepted', async () => {
+    const guestAcceptance = acceptanceRow({
+      id: 'quote-guest', folio: 'COT-GUEST', clientId: null,
+      itinerary: { folio: 'ITN-1', customerName: 'Ana' },
+      lines: acceptanceLines().map(line => ({ ...line, terminalStatus: 'pending' })),
+    })
+    vi.mocked(prisma.serviceQuote.findFirst).mockResolvedValue(guestAcceptance as never)
     const updateMany = vi.fn().mockResolvedValue({ count: 1 })
     const updateItinerary = vi.fn()
+    const confirmReservations = vi.fn().mockResolvedValue({ count: 2 })
     vi.mocked(prisma.$transaction).mockImplementation(async (callback: unknown) => {
       const tx = {
         serviceQuote: {
           findFirst: vi.fn()
-            .mockResolvedValueOnce(acceptanceRow({ id: 'quote-guest', folio: 'COT-GUEST', clientId: null }))
+            .mockResolvedValueOnce(guestAcceptance)
             .mockResolvedValueOnce(null),
           updateMany,
           findUniqueOrThrow: vi.fn().mockResolvedValue(quoteRow({
@@ -417,10 +420,14 @@ describe('service-quotes.service', () => {
         itinerary: {
           findUnique: vi.fn().mockResolvedValue({
             id: 'itin-1', folio: 'ITN-1',
-            reservations: [segment(), segment({ id: 'res-2', folio: 'DIV-2', itinerarySequence: 2, budgetAmount: new Prisma.Decimal(500) })],
+            reservations: [
+              segment({ status: 'pending' }),
+              segment({ id: 'res-2', folio: 'DIV-2', status: 'pending', itinerarySequence: 2, budgetAmount: new Prisma.Decimal(500) }),
+            ],
           }),
           update: updateItinerary,
         },
+        reservation: { updateMany: confirmReservations },
         auditLog: { create: vi.fn() },
         notification: { create: vi.fn().mockResolvedValue({ id: 'notification-1' }) },
         reservationRequest: { updateMany: vi.fn() },
@@ -437,10 +444,11 @@ describe('service-quotes.service', () => {
     )
 
     expect(quote.status).toBe('accepted')
-    expect(updateItinerary).toHaveBeenCalledWith({ where: { id: 'itin-1' }, data: { designStatus: 'quote_approved' } })
-    expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.not.objectContaining({ status: 'confirmed' }),
+    expect(confirmReservations).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ itineraryId: 'itin-1', status: 'pending' }),
+      data: expect.objectContaining({ status: 'confirmed' }),
     }))
+    expect(updateItinerary).toHaveBeenCalledWith({ where: { id: 'itin-1' }, data: { designStatus: 'confirmed' } })
   })
 
   it('returns the exact stored artifact for subsequent downloads', async () => {
@@ -493,6 +501,9 @@ describe('service-quotes.service', () => {
   it('consumes the secure link and accepts all work in one transaction', async () => {
     const selector = 'selector123456789'
     const secret = 'secret12345678901234567890123456'
+    const pendingAcceptance = acceptanceRow({
+      lines: acceptanceLines().map(line => ({ ...line, terminalStatus: 'pending' })),
+    })
     const publicDelivery = (status: 'published' | 'accepted') => ({
       id: 'delivery-1', recipient: 'cliente@example.com', status: 'sent',
       acceptanceTokenExpiresAt: new Date('2099-08-16T10:00:00Z'),
@@ -515,13 +526,14 @@ describe('service-quotes.service', () => {
       .mockResolvedValueOnce(publicDelivery('accepted') as never)
     vi.mocked(prisma.serviceQuote.findFirst)
       .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(acceptanceRow() as never)
+      .mockResolvedValueOnce(pendingAcceptance as never)
     const quoteClaim = vi.fn().mockResolvedValue({ count: 1 })
     const tokenClaim = vi.fn().mockResolvedValue({ count: 1 })
+    const confirmReservations = vi.fn().mockResolvedValue({ count: 2 })
     vi.mocked(prisma.$transaction).mockImplementation(async (callback: unknown) => {
       const tx = {
         serviceQuote: {
-          findFirst: vi.fn().mockResolvedValueOnce(acceptanceRow()).mockResolvedValueOnce(null),
+          findFirst: vi.fn().mockResolvedValueOnce(pendingAcceptance).mockResolvedValueOnce(null),
           updateMany: quoteClaim,
           findUniqueOrThrow: vi.fn().mockResolvedValue(quoteRow({
             status: 'accepted', acceptedAt: new Date(), acceptedBy: null,
@@ -533,10 +545,14 @@ describe('service-quotes.service', () => {
         itinerary: {
           findUnique: vi.fn().mockResolvedValue({
             id: 'itin-1', folio: 'ITN-1',
-            reservations: [segment(), segment({ id: 'res-2', folio: 'DIV-2', itinerarySequence: 2, budgetAmount: new Prisma.Decimal(500) })],
+            reservations: [
+              segment({ status: 'pending' }),
+              segment({ id: 'res-2', folio: 'DIV-2', status: 'pending', itinerarySequence: 2, budgetAmount: new Prisma.Decimal(500) }),
+            ],
           }),
           update: vi.fn(),
         },
+        reservation: { updateMany: confirmReservations },
         reservationRequest: { updateMany: vi.fn() },
         auditLog: { create: vi.fn() },
         notification: { create: vi.fn().mockResolvedValue({ id: 'notification-1' }) },
@@ -552,6 +568,13 @@ describe('service-quotes.service', () => {
       data: expect.objectContaining({ acceptanceTokenUsedAt: expect.any(Date) }),
     }))
     expect(quoteClaim).toHaveBeenCalledTimes(1)
+    expect(confirmReservations).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ itineraryId: 'itin-1', status: 'pending' }),
+      data: expect.objectContaining({ status: 'confirmed', confirmedAt: expect.any(Date) }),
+    }))
+    expect(emitToOps).toHaveBeenCalledWith('reservation:status_changed', expect.objectContaining({
+      id: 'res-1', from: 'pending', to: 'confirmed', source: 'quote_acceptance:email_link',
+    }))
   })
 
   it('rejects a manual acceptance date before publication without opening a transaction', async () => {

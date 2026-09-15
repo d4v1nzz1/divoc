@@ -874,6 +874,85 @@ function validateAcceptanceTime(publishedAt: Date, acceptedAt: Date): void {
   }
 }
 
+async function confirmQuotedManualReservations(
+  tx: Prisma.TransactionClient,
+  quote: {
+    id: string
+    itineraryId: string
+    lines: Array<{
+      reservationId: string | null
+      reservationFolio: string
+      terminalStatus: ReservationStatus
+    }>
+  },
+  command: AcceptanceCommand,
+): Promise<Array<{ id: string; folio: string }>> {
+  const pendingReservations = quote.lines.flatMap(line => (
+    line.terminalStatus === 'pending' && line.reservationId
+      ? [{ id: line.reservationId, folio: line.reservationFolio }]
+      : []
+  ))
+
+  if (pendingReservations.length > 0) {
+    const claimed = await tx.reservation.updateMany({
+      where: {
+        id: { in: pendingReservations.map(reservation => reservation.id) },
+        itineraryId: quote.itineraryId,
+        requestDraft: false,
+        archivedAt: null,
+        status: 'pending',
+      },
+      data: { status: 'confirmed', confirmedAt: command.acceptedAt },
+    })
+    if (claimed.count !== pendingReservations.length) {
+      throw Object.assign(new Error('Los tramos cambiaron mientras se aceptaba la cotización'), { statusCode: 409 })
+    }
+
+    for (const reservation of pendingReservations) {
+      await tx.auditLog.create({
+        data: {
+          action: 'UPDATE',
+          resource: 'reservation',
+          resourceId: reservation.id,
+          userId: command.actorUserId,
+          ip: command.ip ?? undefined,
+          payload: {
+            status: 'confirmed',
+            previousStatus: 'pending',
+            folio: reservation.folio,
+            itineraryConfirmation: true,
+            itineraryId: quote.itineraryId,
+            quoteId: quote.id,
+            acceptanceSource: command.source,
+          } satisfies Prisma.InputJsonObject,
+        },
+      })
+    }
+  }
+
+  await tx.itinerary.update({
+    where: { id: quote.itineraryId },
+    data: { designStatus: 'confirmed' },
+  })
+  await tx.auditLog.create({
+    data: {
+      action: 'UPDATE',
+      resource: 'itinerary',
+      resourceId: quote.itineraryId,
+      userId: command.actorUserId,
+      ip: command.ip ?? undefined,
+      payload: {
+        operation: 'confirm_after_quote_acceptance',
+        quoteId: quote.id,
+        acceptanceSource: command.source,
+        confirmedSegmentCount: pendingReservations.length,
+      } satisfies Prisma.InputJsonObject,
+    },
+  })
+
+  return pendingReservations
+}
+
 async function acceptPublishedQuote(command: AcceptanceCommand): Promise<ServiceQuoteView> {
   const preliminary = await prisma.serviceQuote.findFirst({
     where: {
@@ -969,7 +1048,6 @@ async function acceptPublishedQuote(command: AcceptanceCommand): Promise<Service
       },
       data: { acceptanceTokenRevokedAt: command.acceptedAt },
     })
-    await tx.itinerary.update({ where: { id: existing.itineraryId }, data: { designStatus: 'quote_approved' } })
     await tx.reservationRequest.updateMany({
       where: { itineraryId: existing.itineraryId, status: { in: ['in_design', 'quote_sent'] } },
       data: { status: 'quote_approved' },
@@ -977,6 +1055,9 @@ async function acceptPublishedQuote(command: AcceptanceCommand): Promise<Service
     const convertedReservations = await convertApprovedRequestToReservations(
       tx, existing.itineraryId, command.actorUserId, command.ip, command.acceptedAt,
     )
+    const confirmedReservations = convertedReservations.length === 0
+      ? await confirmQuotedManualReservations(tx, existing, command)
+      : []
     await tx.auditLog.create({
       data: {
         action: 'UPDATE',
@@ -1020,12 +1101,29 @@ async function acceptPublishedQuote(command: AcceptanceCommand): Promise<Service
       select: notificationSelect,
     })
     const quote = await tx.serviceQuote.findUniqueOrThrow({ where: { id: existing.id }, select: quoteSelect })
-    return { quote, notification, convertedReservations }
+    return { quote, notification, convertedReservations, confirmedReservations }
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
 
   for (const reservation of result.convertedReservations) {
     await syncPaymentRequestForReservation(reservation.id, command.actorUserId, command.ip, false)
     emitToOps('reservation:created', { ...reservation, status: 'confirmed', source: 'request_conversion' })
+  }
+  for (const reservation of result.confirmedReservations) {
+    emitToOps('reservation:status_changed', {
+      ...reservation,
+      from: 'pending',
+      to: 'confirmed',
+      source: `quote_acceptance:${command.source}`,
+      timestamp: command.acceptedAt.toISOString(),
+    })
+  }
+  if (result.confirmedReservations.length > 0) {
+    emitToOps('itinerary:confirmed', {
+      id: result.quote.itineraryId,
+      folio: result.quote.itinerary.folio,
+      reservationFolios: result.confirmedReservations.map(reservation => reservation.folio),
+      source: `quote_acceptance:${command.source}`,
+    })
   }
   emitToOps('notification:created', result.notification)
   emitDashboardUpdate(`service_quote:accepted:${command.source}`)
