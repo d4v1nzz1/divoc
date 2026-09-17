@@ -1195,4 +1195,5 @@ Not blocking development, blocking demo/delivery.
 - Renderer anterior preservado para snapshots históricos y sus copias de aceptación.
 - Pruebas del renderer: 9 aprobadas, incluyendo una hoja, importes, documentos largos, datos opcionales, compatibilidad histórica y contenido extenso.
 - Revisión visual local de PDF; comparación de elementos en docs/QUOTE_DESIGN_COMPARISON.md.
+- Validación aislada del release: instalación frozen/offline, generación Prisma, typecheck y build de todo el workspace aprobados; 601 pruebas API aprobadas y 6 de integración omitidas según su configuración existente.
 - Despliegue pendiente: SSH a 5.161.226.173:22 agota el tiempo de conexión desde la computadora local. No se modificó producción.
