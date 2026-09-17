@@ -381,7 +381,7 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(data),
       }),
-    createBulk: (data: { passengers: unknown[]; reservations: unknown[]; rateGroupId: string; customerCompany?: string | null }) =>
+    createBulk: (data: { directCollectionMode?: 'per_segment' | 'at_end'; passengers: unknown[]; reservations: unknown[]; rateGroupId: string; customerCompany?: string | null }) =>
       req<{ reservations: ReservationDetail[] }>('/reservations/bulk', {
         method: 'POST',
         body: JSON.stringify(data),

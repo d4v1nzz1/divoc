@@ -156,6 +156,7 @@ export interface ReservationSummary {
   itinerary: {
     id: string
     folio: string
+    directCollectionMode?: 'per_segment' | 'at_end'
     segmentCount: number
     rateGroupId: string | null
     rateGroupName: string | null

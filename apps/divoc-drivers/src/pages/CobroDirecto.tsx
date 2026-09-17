@@ -104,7 +104,7 @@ export default function CobroDirecto() {
 
   const collection = trip.directCollection ?? null
   const collectionSubtotal = collection ? Number(collection.subtotal) : null
-  const serviceIncluded = trip.contractTypeSnapshot === 'service_included'
+  const serviceIncluded = collection?.allowsTip !== undefined ? !collection.allowsTip : trip.contractTypeSnapshot === 'service_included'
   const tipValue = collectionSubtotal === null || serviceIncluded
     ? 0
     : truncateMoney(collectionSubtotal * tipPercent / 100)
@@ -116,7 +116,7 @@ export default function CobroDirecto() {
   const taxBase = subtotalWithService !== null ? subtotalWithService + nightAmount : null
   const vatRate = trip.vatRateSnapshot === 'reduced_8' ? 0.08 : 0.16
   const vatAmount = taxBase !== null ? truncateMoney(taxBase * vatRate) : 0
-  const total = taxBase !== null ? taxBase + vatAmount : null
+  const total = collection?.totalsByTipPercent ? Number(collection.totalsByTipPercent[tipPercent]) : taxBase !== null ? taxBase + vatAmount : null
 
   async function submit() {
     if (!trip || !collection) return
@@ -161,6 +161,7 @@ export default function CobroDirecto() {
         </div>
       ) : (
         <>
+          {(collection.segmentCount ?? 0) > 1 && <p className="text-base text-dark-driver-content-secondary">Todo al Final · Cobro de {collection.segmentCount} tramos</p>}
           {!serviceIncluded && (
             <fieldset className="space-y-3 rounded-2xl border border-dark-driver-line bg-divoc-surface px-4 py-4">
               <legend className="text-base font-semibold text-dark-driver-content-secondary">Propina (opcional)</legend>
@@ -177,9 +178,13 @@ export default function CobroDirecto() {
 
           <div className="space-y-2 rounded-2xl border border-dark-driver-line bg-divoc-surface px-4 py-4">
             <p className="block text-base font-semibold uppercase tracking-widest text-dark-driver-content-secondary">Forma de pago</p>
-            <p className="text-lg font-semibold text-white">
+            {collection.paymentBreakdown ? collection.paymentBreakdown.map(item => (
+              <p key={item.paymentMethod} className="flex justify-between gap-3 text-lg font-semibold text-white">
+                <span>{PAYMENT_METHOD_LABELS[item.paymentMethod]}</span><span>{currency(Number(item.totalsByTipPercent[tipPercent]))}</span>
+              </p>
+            )) : <p className="text-lg font-semibold text-white">
               {PAYMENT_METHOD_LABELS[collection.paymentMethod]}
-            </p>
+            </p>}
           </div>
 
           <div className="space-y-2 rounded-2xl border border-dark-driver-line bg-divoc-surface px-4 py-4">

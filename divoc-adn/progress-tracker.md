@@ -2,6 +2,13 @@
 
 Update this file after every meaningful implementation change.
 
+## 2026-09-17 — Direct collection by segment or at the end
+
+- Added “Tramo x Tramo” / “Todo al Final” after Cobro Directo in reservation creation and the multi-segment reservation edit modal.
+- The driver completes initial/intermediate segments without payments when collection is deferred; the final segment collects every applicable segment, preserving per-segment financial records.
+- Verified the three-segment workflow against a dedicated migrated local PostgreSQL database, including concurrent final confirmations and retries without duplicate payments. Browser checks cover selection, modal persistence, intermediate completion and aggregate final collection.
+- Deployment and release evidence: `docs/RELEASE_20260917_DIRECT_COLLECTION.md`.
+
 ---
 
 ## Current Phase

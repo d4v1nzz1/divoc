@@ -1,3 +1,4 @@
+import { DirectCollectionModeSelector } from '@/components/ui/DirectCollectionModeSelector'
 import { Fragment, useEffect, useMemo, useRef, useState, useCallback, useId } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Plus, RefreshCw, X, Loader2, UserCheck, Play, Flag, Ban, AlertCircle, Link2, Copy, Clock, Pencil, Save, ChevronDown, ChevronLeft, ChevronRight, CalendarDays, MapPin, Car, Mail, Calculator, ShieldCheck } from 'lucide-react'
@@ -1209,7 +1210,7 @@ function TramosTab({
                 </td>
                 <td className="px-2 py-2">
                   <BillingStateBadge
-                    label={seg.isClosed ? 'Cerrado' : seg.status === 'completed' ? 'Pendiente de revisión' : ['cancelled', 'no_show', 'merged'].includes(seg.status) ? 'No aplica' : 'No disponible'}
+                    label={seg.isClosed ? 'Cerrado' : seg.status === 'completed' ? (itinerary.directCollectionMode === 'at_end' ? 'Cobro al final' : 'Pendiente de revisión') : ['cancelled', 'no_show', 'merged'].includes(seg.status) ? 'No aplica' : 'No disponible'}
                     tone={seg.isClosed ? 'success' : seg.status === 'completed' ? 'warning' : 'neutral'} />
                 </td>
                 <td className="px-2 py-2"><BillingStateBadge label={noteLabel} tone={noteLabel === 'Completa' ? 'success' : noteLabel === 'Parcial' ? 'info' : noteLabel === 'Pendiente' ? 'warning' : 'neutral'} /></td>
@@ -1226,7 +1227,7 @@ function TramosTab({
                 <td className="px-2 py-2 text-right text-divoc-ink whitespace-nowrap">{seg.service ? fmt.currencyDecimal(seg.service.tip) : '—'}</td>
                 <td className="px-2 py-2 text-right font-semibold text-divoc-ink whitespace-nowrap">{seg.service ? fmt.currencyDecimal(seg.service.total) : '—'}</td>
                 <td className="px-2 py-2">
-                  {seg.status === 'completed' && !seg.isClosed && (
+                  {seg.status === 'completed' && !seg.isClosed && itinerary.directCollectionMode !== 'at_end' && (
                     <button type="button" onClick={() => seg.id === currentReservationId ? onReviewFinancialClose?.() : onOpenSegment?.(seg.id)}
                       className="rounded-lg bg-divoc-gold px-2 py-1 text-[11px] font-semibold text-divoc-navy whitespace-nowrap">
                       Revisar cierre
@@ -1678,6 +1679,7 @@ interface ReservationEditValues {
   dispositionHours: string
   waitingHours: string
   paymentType: PaymentType
+  directCollectionMode: 'per_segment' | 'at_end'
   budgetAmount: string
   notes: string
   internalNotes: string
@@ -1737,6 +1739,7 @@ function ReservationEditForm({
     dispositionHours: reservation.dispositionHours ? String(reservation.dispositionHours) : '',
     waitingHours: reservation.waitingHours ?? '',
     paymentType: reservation.paymentType,
+    directCollectionMode: reservation.itinerary.directCollectionMode ?? 'per_segment',
     budgetAmount: reservation.budgetAmount ?? '',
     notes: reservation.notes ?? '',
     internalNotes: reservation.internalNotes ?? '',
@@ -1846,6 +1849,7 @@ function ReservationEditForm({
         : null,
       waitingHours: values.waitingHours === '' ? null : Number(values.waitingHours),
       paymentType: values.paymentType,
+      ...(values.directCollectionMode !== (reservation.itinerary.directCollectionMode ?? 'per_segment') ? { directCollectionMode: values.directCollectionMode } : {}),
       budgetAmount: values.budgetAmount === '' ? null : Number(values.budgetAmount),
       notes: values.notes.trim() || null,
       internalNotes: values.internalNotes.trim() || null,
@@ -2104,6 +2108,9 @@ function ReservationEditForm({
             {PAYMENT_TYPES.map(type => <option key={type} value={type}>{PAYMENT_TYPE_LABELS[type]}</option>)}
           </select>
           {fieldErrors.paymentType && <p className={errorClass}>{fieldErrors.paymentType}</p>}
+          {values.paymentType === 'direct' && reservation.itinerary.segmentCount > 1 && (
+            <DirectCollectionModeSelector value={values.directCollectionMode} onChange={value => setField('directCollectionMode', value)} />
+          )}
         </div>
         <div className="md:col-span-2">
           <label className={labelClass} htmlFor={`${fieldId}-presupuesto-del-tramo-mxn`}>Presupuesto del tramo (MXN)</label>
@@ -2640,7 +2647,7 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-0.5">Tipo de pago</p>
           <span className={`inline-flex text-xs px-2.5 py-0.5 rounded-full font-medium ${PAYMENT_TYPE_CLASSES[res.paymentType]}`}>
-            {PAYMENT_TYPE_LABELS[res.paymentType]}
+            {PAYMENT_TYPE_LABELS[res.paymentType]}{res.paymentType === 'direct' && res.itinerary.directCollectionMode === 'at_end' ? ' · Todo al Final' : ''}
           </span>
         </div>
         <div>
@@ -2943,7 +2950,7 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
       )}
 
       {/* Complete panel */}
-      {showComplete && s === 'completed' && !res.service && (
+      {showComplete && s === 'completed' && !res.service && res.itinerary.directCollectionMode !== 'at_end' && (
         <div className="bg-slate-50 rounded-xl p-4 mb-4 space-y-3">
           <p className="text-sm font-semibold text-divoc-ink">Revisar cierre financiero del tramo</p>
           {res.budgetAmount ? (
@@ -3090,7 +3097,7 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
             </button>
           ))
         )}
-        {s === 'completed' && !res.service && (
+        {s === 'completed' && !res.service && res.itinerary.directCollectionMode !== 'at_end' && (
           <button
             onClick={() => {
               if (showComplete) setShowComplete(false)
@@ -3100,6 +3107,9 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
             className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-divoc-gold text-divoc-navy text-sm font-semibold hover:opacity-90 transition">
             <Flag className="w-4 h-4" /> Revisar cierre financiero
           </button>
+        )}
+        {s === 'completed' && !res.service && res.itinerary.directCollectionMode === 'at_end' && (
+          <p className="text-sm text-content-secondary">Tramo completado · Cobro pendiente al finalizar el último tramo del servicio.</p>
         )}
         {res.service?.paidAt && (
           <span className="inline-flex items-center rounded-xl bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700">
@@ -3571,7 +3581,7 @@ export default function Reservaciones() {
                         {OPERATIONAL_STATUS_LABELS[reservation.operationalStatus]}
                       </span>
                     )}
-                    {reservation.status === 'completed' && !reservation.service && (
+                    {reservation.status === 'completed' && !reservation.service && reservation.itinerary.directCollectionMode !== 'at_end' && (
                       <span className="block text-[11px] font-medium text-amber-600">Cierre financiero pendiente</span>
                     )}
                     <WaitingTimeBadge

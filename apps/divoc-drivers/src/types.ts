@@ -73,7 +73,12 @@ export interface Trip {
   startedAt: string | null
   completedAt: string | null
   paymentType: PaymentType
+  directCollectionDeferred?: boolean
   directCollection?: {
+    segmentCount?: number
+    totalsByTipPercent?: Record<number, string>
+    paymentBreakdown?: Array<{ paymentMethod: DirectPaymentMethod; totalsByTipPercent: Record<number, string> }>
+    allowsTip?: boolean
     quoteId: string
     quoteFolio: string
     quotedAmount: string

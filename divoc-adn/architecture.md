@@ -79,6 +79,8 @@ divoc/
 
 ## Storage Model
 
+- `Itinerary.directCollectionMode` selects `per_segment` (default, including historical services) or `at_end` for direct-payment itineraries. Deferred intermediate segments complete operationally without a financial close. The last active segment collects all applicable segments in one transaction, retaining each segment's quote, waiting time, tax terms and payment record. An itinerary row lock makes concurrent final confirmations idempotent. The scheme may change only before assignment; mixed payment types and merges between different collection schemes are rejected.
+
 - **PostgreSQL (primary)**: All operational data — users, reservations, clients, drivers,
   vehicles, invoices, payments, audit logs, service catalog, refresh tokens.
 - **File storage (future)**: Driver document uploads, dashboard photo evidence from trips.

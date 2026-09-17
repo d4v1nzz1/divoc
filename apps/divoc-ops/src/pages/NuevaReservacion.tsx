@@ -1,3 +1,4 @@
+import { DirectCollectionModeSelector } from '@/components/ui/DirectCollectionModeSelector'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import TopBar from '@/components/layout/TopBar'
@@ -48,6 +49,7 @@ export default function NuevaReservacion() {
   const [clientId, setClientId] = useState('')
   const [clientName, setClientName] = useState('')
   const [channel, setChannel] = useState('phone')
+  const [directCollectionMode, setDirectCollectionMode] = useState<'per_segment' | 'at_end'>('per_segment')
   const [paymentType, setPaymentType] = useState<PaymentType>('cxc')
   const [internalNotes, setInternalNotes] = useState('')
   const [manifest, setManifest] = useState<ManifestPassengerDraft[]>([])
@@ -421,6 +423,7 @@ export default function NuevaReservacion() {
           customerCompany: customerCompany.trim() || null,
           passengers: manifest,
           reservations,
+          directCollectionMode: paymentType === 'direct' ? directCollectionMode : 'per_segment',
           quoteTermsAddendum: {
             inclusions: particularInclusions.split('\n').map(value => value.trim()).filter(Boolean),
             exclusions: particularExclusions.split('\n').map(value => value.trim()).filter(Boolean),
@@ -433,6 +436,7 @@ export default function NuevaReservacion() {
         await api.reservations.createBulk({
           passengers: manifest,
           reservations,
+          directCollectionMode: paymentType === 'direct' ? directCollectionMode : 'per_segment',
           rateGroupId: tariff.rateGroupId,
           customerCompany: clientName.trim() || null,
         })
@@ -652,6 +656,7 @@ export default function NuevaReservacion() {
                     </button>
                   ))}
                 </div>
+                {paymentType === 'direct' && <DirectCollectionModeSelector value={directCollectionMode} onChange={setDirectCollectionMode} />}
               </div>
               <div className="col-span-2">
                 <label className={labelClass} htmlFor="internal-notes">Notas internas (aplican a todos los tramos, no visibles al cliente)</label>
