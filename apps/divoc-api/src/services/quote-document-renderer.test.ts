@@ -223,7 +223,7 @@ describe('official quote document renderer', () => {
     expect(text).toContain('Subtotal con adicionales')
     expect(text).toContain('Waiting Time')
     expect(text).toContain('IVA (16.00%)')
-    expect(text).toContain('Total neto')
+    expect(text).toContain('TOTAL A PAGAR')
     expect(text).toContain('$1,856.00 MXN')
   })
 
@@ -267,5 +267,35 @@ describe('official quote document renderer', () => {
     const second = await renderQuoteDocument(structuredClone(document))
 
     expect(second.equals(first)).toBe(true)
+  })
+
+  it('keeps legacy snapshots on the original template', async () => {
+    const document = quoteDocument(1)
+    document.templateVersion = '2026.08.1'
+    const { renderLegacyQuoteDocument } = await import('./quote-document-renderer-legacy')
+    const buffer = await renderQuoteDocument(document)
+    expect(buffer.equals(await renderLegacyQuoteDocument(document))).toBe(true)
+    expect(inspectPdf(buffer).pageTexts.join(' ')).toContain('Emisor y cliente')
+  })
+
+  it('shows the reference layout with saved values and no invented contact or policies', async () => {
+    const document = quoteDocument(1)
+    document.customer = { legalName: 'Cliente sin contacto' }
+    document.terms = { inclusions: [], exclusions: [] }
+    const text = inspectPdf(await renderQuoteDocument(document)).pageTexts.join(' ')
+    for (const label of ['CLIENTE', 'INFORMACIÓN DEL SERVICIO', 'DETALLE DE SERVICIOS', 'INVERSIÓN DEL SERVICIO', 'TOTAL A PAGAR']) expect(text).toContain(label)
+    for (const missing of ['CONTACTO', 'CONDICIONES PRINCIPALES', 'OBSERVACIONES', '15 minutos', '20 USD', '656 611 4296']) expect(text).not.toContain(missing)
+  })
+
+  it('preserves oversized routes, customer fields, conditions and verification across pages', async () => {
+    const document = quoteDocument(1)
+    document.lines[0]!.pickup = 'Ruta extensa con dirección completa. '.repeat(160) + 'FIN-RUTA'
+    document.customer.address = 'Dirección corporativa extensa. '.repeat(70) + 'FIN-CLIENTE'
+    document.terms.additionalCharges = 'Condición comercial guardada. '.repeat(200) + 'FIN-CONDICIONES'
+    document.verification!.url = 'https://portal.divoc.test/' + 'a'.repeat(300) + 'FIN-URL'
+    const pdf = inspectPdf(await renderQuoteDocument(document))
+    const text = pdf.pageTexts.join(' ')
+    for (const marker of ['FIN-RUTA', 'FIN-CLIENTE', 'FIN-CONDICIONES', 'FIN-URL', 'Destino corporativo 1']) expect(text).toContain(marker)
+    pdf.pageTexts.forEach((page, index) => expect(page).toContain(`Página ${index + 1} de ${pdf.pages.length}`))
   })
 })

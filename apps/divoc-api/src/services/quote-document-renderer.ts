@@ -1,7 +1,8 @@
 import PDFDocument from 'pdfkit'
+import { renderLegacyQuoteDocument } from './quote-document-renderer-legacy'
 
 export const QUOTE_DOCUMENT_SCHEMA_VERSION = 'quote-document.v1' as const
-export const QUOTE_DOCUMENT_TEMPLATE_VERSION = '2026.08.1' as const
+export const QUOTE_DOCUMENT_TEMPLATE_VERSION = '2026.09.1' as const
 
 export interface QuotePartySnapshot {
   legalName: string
@@ -94,88 +95,32 @@ export interface QuoteDocumentV1 {
   } | null
 }
 
-const NAVY = '#12233F'
-const GOLD = '#A87419'
-const INK = '#172033'
-const MUTED = '#5B6473'
-const BORDER = '#D8DEE8'
-const SURFACE = '#F5F7FA'
-const SUCCESS = '#176B4D'
-const PAGE = { width: 612, height: 792, margin: 42, footerTop: 750 }
-
+const NAVY = '#102A46'
+const INK = '#17283D'
+const MUTED = '#526477'
+const BORDER = '#DCE3EA'
+const SURFACE = '#EDF2F6'
+const BLUE = '#DEECF8'
+const LEFT = 32
+const WIDTH = 548
+const BOTTOM = 714
+const vehicleLabels: Record<string, string> = { sedan: 'Sedán', suv: 'SUV', van: 'Van', sprinter: 'Sprinter', bus: 'Autobús' }
 const statusLabels: Record<string, string> = {
-  published: 'Pendiente de aceptación',
-  accepted: 'Aceptada',
-  expired: 'Vencida',
-  superseded: 'Sustituida',
-  cancelled: 'Cancelada',
-}
-
-const categoryLabels: Record<string, string> = {
-  local: 'Servicio local',
-  cruce: 'Cruce fronterizo',
-  local_el_paso: 'Servicio local en El Paso',
-  disposicion: 'Servicio por disposición',
-  patrimonial: 'Servicio patrimonial',
-  cruce_express: 'Cruce exprés',
-  especial_multidia: 'Servicio especial de varios días',
-}
-
-const vehicleLabels: Record<string, string> = {
-  sedan: 'Sedán',
-  suv: 'SUV',
-  van: 'Van',
-  sprinter: 'Sprinter',
-  bus: 'Autobús',
-}
-
-function money(value: string, currency: string): string {
-  const amount = Number(value)
-  return `${new Intl.NumberFormat('es-MX', {
-    style: 'currency',
-    currency,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(Number.isFinite(amount) ? amount : 0)} ${currency}`
-}
-
-function dateTime(value: string, timeZone: string): string {
-  return new Intl.DateTimeFormat('es-MX', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    hour12: false,
-    timeZone,
-  }).format(new Date(value))
-}
-
-function optionalLines(party: QuotePartySnapshot): string[] {
-  return [
-    party.commercialName && party.commercialName !== party.legalName ? party.commercialName : null,
-    party.rfc ? `RFC ${party.rfc}` : null,
-    party.address,
-    party.contactName ? `${party.contactName}${party.contactRole ? ` · ${party.contactRole}` : ''}` : null,
-    [party.email, party.phone].filter(Boolean).join(' · ') || null,
-  ].filter((line): line is string => Boolean(line))
+  published: 'Pendiente de aceptación', accepted: 'Aceptada', expired: 'Vencida', superseded: 'Sustituida', cancelled: 'Cancelada',
 }
 
 export async function renderQuoteDocument(document: QuoteDocumentV1): Promise<Buffer> {
+  // Previously issued snapshots keep their original versioned presentation, including acceptance copies.
+  if (document.templateVersion !== QUOTE_DOCUMENT_TEMPLATE_VERSION) return renderLegacyQuoteDocument(document)
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
-      size: 'LETTER',
-      layout: 'portrait',
-      margins: { top: PAGE.margin, right: PAGE.margin, bottom: PAGE.margin + 14, left: PAGE.margin },
-      bufferPages: true,
-      tagged: true,
-      lang: document.quote.locale,
-      displayTitle: true,
-      pdfVersion: '1.7',
+      size: 'LETTER', margins: { top: LEFT, left: LEFT, right: LEFT, bottom: 78 },
+      bufferPages: true, tagged: true, lang: document.quote.locale, displayTitle: true, pdfVersion: '1.7',
       info: {
-        Title: `Cotización ${document.quote.folio}`,
-        Author: document.issuer.legalName,
+        Title: `Cotización ${document.quote.folio}`, Author: document.issuer.legalName,
         Subject: `Cotización del servicio ${document.quote.itineraryFolio}`,
         Keywords: `DIVOC, cotización, ${document.quote.folio}, ${document.quote.itineraryFolio}`,
-        Creator: `DIVOC · plantilla ${document.templateVersion}`,
-        Producer: 'DIVOC',
+        Creator: `DIVOC · plantilla ${document.templateVersion}`, Producer: 'DIVOC',
         CreationDate: new Date(document.quote.issuedAt),
       },
     })
@@ -183,267 +128,251 @@ export async function renderQuoteDocument(document: QuoteDocumentV1): Promise<Bu
     doc.on('data', chunk => chunks.push(Buffer.from(chunk)))
     doc.on('error', reject)
     doc.on('end', () => resolve(Buffer.concat(chunks)))
-
     const root = doc.struct('Document', { lang: document.quote.locale })
     doc.addStructure(root)
-    const contentWidth = doc.page.width - PAGE.margin * 2
-
-    const text = (
-      value: string,
-      x: number,
-      y: number,
-      options: PDFKit.Mixins.TextOptions & { tag?: string } = {},
-    ) => {
-      const { tag = 'P', ...textOptions } = options
-      doc.text(value, x, y, { ...textOptions, structParent: root, structType: tag })
+    const font = (size = 9, bold = false, color = INK) => doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(size).fillColor(color)
+    const measure = (value: string, width: number, size = 9, bold = false) => {
+      font(size, bold)
+      return doc.heightOfString(value, { width, lineGap: 2 })
     }
-
-    const ensureSpace = (height: number) => {
-      if (doc.y + height <= PAGE.footerTop - 4) return
+    const text = (value: string, x: number, y: number, width: number, size = 9, bold = false, color = INK, align: 'left' | 'right' = 'left') => {
+      font(size, bold, color)
+      doc.text(value, x, y, { width, lineGap: 2, align, structParent: root, structType: 'P' })
+    }
+    const rule = (y: number, x = LEFT, width = WIDTH, color = BORDER) => doc.moveTo(x, y).lineTo(x + width, y).lineWidth(0.6).strokeColor(color).stroke()
+    const amount = (value: string, currency = false) => `${new Intl.NumberFormat('es-MX', { style: 'currency', currency: document.quote.currency }).format(Number(value))}${currency ? ` ${document.quote.currency}` : ''}`
+    const date = (value: string, withTime = false) => new Intl.DateTimeFormat('es-MX', {
+      dateStyle: 'medium', ...(withTime ? { timeStyle: 'short' as const, hour12: false } : {}), timeZone: document.quote.timeZone,
+    }).format(new Date(value))
+    let cursor = LEFT
+    const nextPage = () => {
       doc.addPage()
+      text('DIVOC', LEFT, LEFT, 100, 19, true, NAVY)
+      text(`Cotización ${document.quote.folio} · continuación`, LEFT + 110, LEFT + 5, WIDTH - 110, 8, false, MUTED, 'right')
+      rule(LEFT + 28, LEFT, WIDTH, NAVY)
+      cursor = LEFT + 40
+    }
+    const ensure = (height: number) => { if (cursor + height > BOTTOM) nextPage() }
+    const title = (label: string, x: number, y: number, width: number) => {
+      doc.rect(x, y, width, 25).fill(SURFACE)
+      doc.rect(x, y + 6, 3, 13).fill(NAVY)
+      text(label.toUpperCase(), x + 12, y + 8, width - 24, 9, true, NAVY)
+    }
+    // Each block is measured before drawing. Oversized free text is split without truncation.
+    const wrap = (value: string, width: number, size = 9, bold = false): string[] => {
+      font(size, bold)
+      const result: string[] = []
+      for (const paragraph of value.split('\n')) {
+        let line = ''
+        for (const word of paragraph.split(/\s+/)) {
+          if (line && doc.widthOfString(`${line} ${word}`) > width) { result.push(line); line = '' }
+          for (const char of word) {
+            if (doc.widthOfString(line + char) > width) { result.push(line); line = '' }
+            line += char
+          }
+          line += ' '
+        }
+        result.push(line.trimEnd())
+      }
+      return result
+    }
+    const fullPanel = (label: string, paragraphs: string[]) => {
+      let rows = paragraphs.flatMap(value => [...wrap(value, WIDTH - 24), ''])
+      while (rows.length) {
+        ensure(65)
+        const count = Math.max(1, Math.floor((BOTTOM - cursor - 37) / 13))
+        const part = rows.splice(0, count)
+        const height = 37 + part.length * 13
+        doc.rect(LEFT, cursor, WIDTH, height).lineWidth(0.6).strokeColor(BORDER).stroke()
+        title(label, LEFT, cursor, WIDTH)
+        part.forEach((row, index) => text(row, LEFT + 12, cursor + 33 + index * 13, WIDTH - 24))
+        cursor += height + 10
+        if (rows.length) nextPage()
+      }
     }
 
-    const sectionTitle = (label: string) => {
-      ensureSpace(30)
-      const y = doc.y
-      doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(11)
-      text(label, PAGE.margin, y, { width: contentWidth, tag: 'H2' })
-      doc.moveTo(PAGE.margin, y + 14).lineTo(PAGE.margin + contentWidth, y + 14).strokeColor(BORDER).lineWidth(0.7).stroke()
-      doc.y = y + 19
+    const issuerDetails = [document.issuer.legalName,
+      document.issuer.commercialName !== document.issuer.legalName ? document.issuer.commercialName : null,
+      document.issuer.rfc ? `RFC ${document.issuer.rfc}` : null, document.issuer.address,
+      document.issuer.contactName, document.issuer.contactRole, document.issuer.phone, document.issuer.email,
+    ].filter((value): value is string => Boolean(value))
+    text('DIVOC', LEFT, cursor, 205, 40, true, NAVY)
+    text('Movilidad corporativa', LEFT + 2, cursor + 44, 200, 10, false, NAVY)
+    const issuerText = issuerDetails.join('\n')
+    const headerHeight = Math.max(67, measure(issuerText, 280, 8) + 12)
+    text(issuerText, LEFT + 268, cursor + 2, 280, 8, false, MUTED, 'right')
+    cursor += headerHeight
+    rule(cursor, LEFT, WIDTH, NAVY)
+    cursor += 15
+    text('COTIZACIÓN DE SERVICIO', LEFT, cursor, 345, 21, true, NAVY)
+    text(`Servicio: ${document.quote.itineraryFolio}`, LEFT + 1, cursor + 29, 340, 9, false, MUTED)
+    text(statusLabels[document.quote.status] ?? document.quote.status, LEFT + 1, cursor + 44, 340, 8, true, NAVY)
+    const metadata = `Folio: ${document.quote.folio}\nVersión: V${document.quote.version}\nFecha de emisión: ${date(document.quote.issuedAt, true)}\nVálida hasta: ${date(document.quote.validUntil, true)}`
+    text(metadata, LEFT + 357, cursor, 191, 8, false, INK)
+    cursor += Math.max(65, measure(metadata, 191, 8) + 12)
+
+    const customer = [document.customer.legalName,
+      document.customer.commercialName !== document.customer.legalName ? document.customer.commercialName : null,
+      document.customer.rfc ? `RFC ${document.customer.rfc}` : null, document.customer.address,
+    ].filter((value): value is string => Boolean(value))
+    const contact = [document.customer.contactName, document.customer.contactRole, document.customer.phone, document.customer.email]
+      .filter((value): value is string => Boolean(value))
+    const half = (WIDTH - 12) / 2
+    const customerHeight = Math.max(measure(customer.join('\n'), half - 24), measure(contact.join('\n'), half - 24)) + 47
+    if (customerHeight > 270) {
+      fullPanel('Cliente', customer)
+      if (contact.length) fullPanel('Contacto', contact)
+    } else {
+      ensure(customerHeight)
+      for (const [index, label, values] of [[0, 'Cliente', customer], [1, 'Contacto', contact]] as const) {
+        if (!values.length) continue
+        const x = LEFT + index * (half + 12)
+        doc.rect(x, cursor, half, customerHeight).lineWidth(0.6).strokeColor(BORDER).stroke()
+        title(label, x, cursor, half)
+        text(values.join('\n'), x + 12, cursor + 34, half - 24)
+      }
+      cursor += customerHeight + 10
     }
-
-    const drawContinuationHeader = () => {
-      const y = PAGE.margin
-      doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(13)
-      text('DIVOC', PAGE.margin, y, { width: 80, tag: 'H1' })
-      doc.fillColor(MUTED).font('Helvetica').fontSize(8.5)
-      text(`Cotización ${document.quote.folio} · continuación`, PAGE.margin + 90, y + 2, {
-        width: contentWidth - 90,
-        align: 'right',
-      })
-      doc.moveTo(PAGE.margin, y + 22).lineTo(PAGE.margin + contentWidth, y + 22).strokeColor(BORDER).lineWidth(0.7).stroke()
-      doc.y = y + 34
+    const dates = document.lines.map(line => line.scheduledAt).sort()
+    const serviceDates = dates.length ? [...new Set([date(dates[0]!), date(dates[dates.length - 1]!)])].join(' – ') : ''
+    const passengerCounts = [...new Set(document.lines.map(line => line.passengers))]
+    const units = [...new Set(document.lines.map(line => line.vehicleClass).filter((v): v is string => Boolean(v)))].map(v => vehicleLabels[v] ?? v)
+    const info = [
+      ['FECHA(S) DE SERVICIO', serviceDates, 244],
+      [passengerCounts.length > 1 ? 'PASAJEROS POR TRAMO' : 'PASAJEROS', passengerCounts.length > 1 ? `${Math.min(...passengerCounts)} – ${Math.max(...passengerCounts)}` : passengerCounts.join(''), 140],
+      ['TIPO DE UNIDAD', units.join(', '), 164],
+    ] as const
+    const infoHeight = 52 + Math.max(...info.map(([, value, width]) => measure(value, width - 24)))
+    ensure(infoHeight)
+    doc.rect(LEFT, cursor, WIDTH, infoHeight).lineWidth(0.6).strokeColor(BORDER).stroke()
+    title('Información del servicio', LEFT, cursor, WIDTH)
+    let infoX = LEFT
+    for (const [label, value, width] of info) {
+      text(label, infoX + 12, cursor + 34, width - 24, 7, true, NAVY)
+      text(value, infoX + 12, cursor + 46, width - 24, 9)
+      infoX += width
     }
+    cursor += infoHeight + 10
 
-    const drawHeader = () => {
-      const y = PAGE.margin
-      doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(20)
-      text('DIVOC', PAGE.margin, y, { width: 100, tag: 'H1' })
-      doc.fillColor(MUTED).font('Helvetica').fontSize(8.5)
-      text('Movilidad corporativa', PAGE.margin, y + 24, { width: 180 })
-
-      doc.fillColor(INK).font('Helvetica-Bold').fontSize(13)
-      text('COTIZACIÓN DE SERVICIO', 300, y, { width: 270, align: 'right', tag: 'H1' })
-      doc.fillColor(MUTED).font('Helvetica').fontSize(8.5)
-      text(`${document.quote.folio} · Versión ${document.quote.version}`, 300, y + 22, { width: 270, align: 'right' })
-      doc.moveTo(PAGE.margin, y + 48).lineTo(PAGE.margin + contentWidth, y + 48).strokeColor(GOLD).lineWidth(1.6).stroke()
-      doc.y = y + 62
+    const widths = [24, 83, 222, 43, 88, 88]
+    const tableHeader = () => {
+      ensure(85)
+      title('Detalle de servicios', LEFT, cursor, WIDTH)
+      cursor += 25
+      doc.rect(LEFT, cursor, WIDTH, 29).fill(NAVY)
+      let x = LEFT
+      const labels = ['#', 'FECHA', 'SERVICIO / RUTA', 'CANT.', `PRECIO UNIT. (${document.quote.currency})`, `IMPORTE (${document.quote.currency})`]
+      labels.forEach((label, index) => { text(label, x + 6, cursor + 8, widths[index]! - 12, 7, true, '#FFFFFF'); x += widths[index]! })
+      cursor += 29
     }
-
-    doc.on('pageAdded', drawContinuationHeader)
-    drawHeader()
-
-    const summaryY = doc.y
-    const summaryHeight = 80
-    doc.roundedRect(PAGE.margin, summaryY, contentWidth, summaryHeight, 4).fillAndStroke(SURFACE, BORDER)
-    doc.fillColor(MUTED).font('Helvetica-Bold').fontSize(8)
-    text('TOTAL DE LA COTIZACIÓN', PAGE.margin + 16, summaryY + 14, { width: 220 })
-    doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(22)
-    text(money(document.totals.total, document.quote.currency), PAGE.margin + 16, summaryY + 31, { width: 285 })
-
-    const status = statusLabels[document.quote.status] ?? document.quote.status
-    doc.fillColor(document.quote.status === 'accepted' ? SUCCESS : GOLD).font('Helvetica-Bold').fontSize(9)
-    text(status, 370, summaryY + 15, { width: 184, align: 'right' })
-    doc.fillColor(MUTED).font('Helvetica').fontSize(8.5)
-    text(`Emitida: ${dateTime(document.quote.issuedAt, document.quote.timeZone)}`, 315, summaryY + 34, { width: 239, align: 'right' })
-    text(`Válida hasta: ${dateTime(document.quote.validUntil, document.quote.timeZone)}`, 315, summaryY + 48, { width: 239, align: 'right' })
-    text(`Servicio: ${document.quote.itineraryFolio}`, 315, summaryY + 62, { width: 239, align: 'right' })
-    doc.y = summaryY + summaryHeight + 10
-
-    sectionTitle('Emisor y cliente')
-    const partiesY = doc.y
-    const partyWidth = (contentWidth - 18) / 2
-    const issuerLines = optionalLines(document.issuer)
-    const customerLines = optionalLines(document.customer)
-    const partyHeight = Math.max(54, 27 + Math.max(issuerLines.length, customerLines.length) * 12)
-
-    const drawParty = (label: string, party: QuotePartySnapshot, x: number) => {
-      doc.fillColor(MUTED).font('Helvetica-Bold').fontSize(8)
-      text(label.toUpperCase(), x, partiesY, { width: partyWidth })
-      doc.fillColor(INK).font('Helvetica-Bold').fontSize(10)
-      text(party.legalName, x, partiesY + 15, { width: partyWidth })
-      doc.fillColor(MUTED).font('Helvetica').fontSize(8.5)
-      text(optionalLines(party).join('\n'), x, partiesY + 31, { width: partyWidth, lineGap: 2 })
-    }
-    drawParty('Emitido por', document.issuer, PAGE.margin)
-    drawParty('Cliente', document.customer, PAGE.margin + partyWidth + 18)
-    doc.y = partiesY + partyHeight
-
-    sectionTitle('Desglose económico')
-    doc.font('Helvetica').fontSize(9).fillColor(INK)
-    doc.table({
-      structParent: root,
-      position: { x: PAGE.margin, y: doc.y },
-      maxWidth: contentWidth,
-      columnStyles: [236, 42, 58, 86, 86],
-      rowStyles: row => ({
-        minHeight: row === 0 ? 28 : 34,
-        backgroundColor: row === 0 ? NAVY : row % 2 === 0 ? SURFACE : '#FFFFFF',
-        borderColor: BORDER,
-        border: { bottom: 0.7 },
-        padding: { top: 7, right: 6, bottom: 7, left: 6 },
-      }),
-      data: [
-        [
-          { text: 'Concepto', type: 'TH', textColor: '#FFFFFF', font: { src: 'Helvetica-Bold', size: 8 } },
-          { text: 'Cant.', type: 'TH', textColor: '#FFFFFF', font: { src: 'Helvetica-Bold', size: 8 }, align: { x: 'right' } },
-          { text: 'Unidad', type: 'TH', textColor: '#FFFFFF', font: { src: 'Helvetica-Bold', size: 8 } },
-          { text: 'Precio unitario', type: 'TH', textColor: '#FFFFFF', font: { src: 'Helvetica-Bold', size: 8 }, align: { x: 'right' } },
-          { text: 'Importe', type: 'TH', textColor: '#FFFFFF', font: { src: 'Helvetica-Bold', size: 8 }, align: { x: 'right' } },
-        ],
-        ...document.lines.map((line): Array<string | PDFKit.Mixins.CellOptions> => [
-          { text: `${line.description}\n${line.reservationFolio}`, font: { src: 'Helvetica', size: 8.5 } },
-          { text: line.quantity, font: { src: 'Helvetica', size: 8.5 }, align: { x: 'right' } },
-          { text: line.unit, font: { src: 'Helvetica', size: 8.5 } },
-          { text: money(line.unitPrice, document.quote.currency), font: { src: 'Helvetica', size: 8.5 }, align: { x: 'right' } },
-          { text: money(line.amount, document.quote.currency), font: { src: 'Helvetica-Bold', size: 8.5 }, align: { x: 'right' } },
-        ]),
-      ],
-    } as PDFKit.Mixins.TableOptionsWithData)
-    doc.moveDown(0.8)
-
-    const totalsWidth = document.totals.financialBreakdown ? 300 : 230
-    const totalsX = PAGE.margin + contentWidth - totalsWidth
-    const totalsLabelWidth = document.totals.financialBreakdown ? 160 : 92
-    const breakdown = document.totals.financialBreakdown
-    const totalRows: Array<[string, string, boolean?]> = breakdown ? [
-      ['Costo base tarifario', money(breakdown.baseTariffCost, document.quote.currency)],
-      [`Servicio (${breakdown.servicePercent}%)`, money(breakdown.serviceAmount, document.quote.currency)],
-      ['Subtotal de servicio', money(breakdown.serviceSubtotal, document.quote.currency)],
-      ['Peaje', money(breakdown.tolls, document.quote.currency)],
-      ['Derecho de piso', money(breakdown.floorFee, document.quote.currency)],
-      ['Mascotas', money(breakdown.pets, document.quote.currency)],
-      ['Compras adicionales', money(breakdown.additionalPurchases, document.quote.currency)],
-      ['Subtotal con adicionales', money(breakdown.additionalCostsSubtotal, document.quote.currency)],
-      ['Waiting Time', money(breakdown.waitingTime, document.quote.currency)],
-      ['Subtotal antes de IVA', money(breakdown.preTaxSubtotal, document.quote.currency)],
-      [`IVA (${breakdown.vatPercent}%)`, money(breakdown.vatAmount, document.quote.currency)],
-      ['Total neto', money(breakdown.invoiceTotal, document.quote.currency), true],
+    tableHeader()
+    document.lines.forEach(line => {
+      const description = `${line.description}${line.vehicleClass ? ` · ${vehicleLabels[line.vehicleClass] ?? line.vehicleClass}` : ''}\nOrigen: ${line.pickup}\nDestino: ${line.dropoff}\n${line.passengerName} · ${line.passengers} pasajero${line.passengers === 1 ? '' : 's'}\n${line.reservationFolio}`
+      const cells = [String(line.sequence), date(line.scheduledAt, true), description, `${line.quantity}\n${line.unit}`, amount(line.unitPrice), amount(line.amount)]
+        .map((value, index) => wrap(value, widths[index]! - 12, 8, index === 5))
+      let remaining = Math.max(...cells.map(cell => cell.length))
+      let offset = 0
+      while (remaining > 0) {
+        const desired = remaining * 12 + 14
+        if (cursor + Math.min(desired, 120) > BOTTOM) { nextPage(); tableHeader() }
+        const count = Math.min(remaining, Math.floor((BOTTOM - cursor - 14) / 12))
+        const height = count * 12 + 14
+        let x = LEFT
+        cells.forEach((cell, index) => {
+          doc.rect(x, cursor, widths[index]!, height).lineWidth(0.5).fillAndStroke(line.sequence % 2 === 0 ? '#F8FAFC' : '#FFFFFF', BORDER)
+          cell.slice(offset, offset + count).forEach((row, rowIndex) => text(row, x + 6, cursor + 7 + rowIndex * 12, widths[index]! - 12, 8, index === 5, INK, index >= 4 ? 'right' : 'left'))
+          x += widths[index]!
+        })
+        cursor += height
+        offset += count
+        remaining -= count
+        if (remaining > 0) { nextPage(); tableHeader() }
+      }
+    })
+    cursor += 12
+    const b = document.totals.financialBreakdown
+    const totals: Array<[string, string]> = b ? [
+      ['Costo base tarifario', b.baseTariffCost], [`Servicio (${b.servicePercent}%)`, b.serviceAmount], ['Subtotal de servicio', b.serviceSubtotal],
+      ...([['Peaje', b.tolls], ['Derecho de piso', b.floorFee], ['Mascotas', b.pets], ['Compras adicionales', b.additionalPurchases]] as Array<[string, string]>).filter(([, value]) => Number(value) !== 0),
+      ['Subtotal con adicionales', b.additionalCostsSubtotal], ...(Number(b.waitingTime) ? [['Waiting Time', b.waitingTime] as [string, string]] : []),
+      ['Subtotal antes de IVA', b.preTaxSubtotal], [`IVA (${b.vatPercent}%)`, b.vatAmount],
     ] : [
-      ['Subtotal', money(document.totals.subtotal, document.quote.currency)],
-      ...(Number(document.totals.discount) !== 0
-        ? [['Descuento', `-${money(document.totals.discount, document.quote.currency)}`] as [string, string]]
-        : []),
-      ...document.totals.taxes.map(tax => [
-        `${tax.label}${tax.rate ? ` (${tax.rate})` : ''}`,
-        money(tax.amount, document.quote.currency),
-      ] as [string, string]),
-      ['Total', money(document.totals.total, document.quote.currency), true],
+      ['Subtotal', document.totals.subtotal], ...(Number(document.totals.discount) ? [['Descuento', `-${document.totals.discount}`] as [string, string]] : []),
+      ...document.totals.taxes.map(tax => [`${tax.label}${tax.rate ? ` (${tax.rate})` : ''}`, tax.amount] as [string, string]),
     ]
-    ensureSpace(totalsRowsHeight(totalRows.length))
-    let totalsY = doc.y
-    for (const [label, value, strong] of totalRows) {
-      doc.font(strong ? 'Helvetica-Bold' : 'Helvetica').fontSize(strong ? 11 : 9).fillColor(strong ? NAVY : INK)
-      text(label, totalsX, totalsY, { width: totalsLabelWidth })
-      text(value, totalsX + totalsLabelWidth, totalsY, { width: totalsWidth - totalsLabelWidth, align: 'right' })
-      totalsY += strong ? 21 : 17
-    }
-    doc.y = totalsY + 3
-    doc.fillColor(MUTED).font('Helvetica').fontSize(8)
-    text(document.totals.taxDisclosure, totalsX, doc.y, { width: totalsWidth, align: 'right' })
-    doc.y += doc.heightOfString(document.totals.taxDisclosure, { width: totalsWidth }) + 13
-
-    sectionTitle('Detalle del servicio')
-    for (const line of document.lines) {
-      const routeWidth = contentWidth - 28
-      doc.font('Helvetica').fontSize(9)
-      const routeHeight = doc.heightOfString(`Origen: ${line.pickup}\nDestino: ${line.dropoff}`, { width: routeWidth, lineGap: 2 })
-      const blockHeight = Math.max(92, 62 + routeHeight)
-      ensureSpace(blockHeight + 10)
-      const y = doc.y
-      doc.roundedRect(PAGE.margin, y, contentWidth, blockHeight, 4).strokeColor(BORDER).lineWidth(0.7).stroke()
-      doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(10)
-      text(`Tramo ${line.sequence} · ${line.reservationFolio}`, PAGE.margin + 14, y + 12, { width: 310, tag: 'H3' })
-      doc.fillColor(MUTED).font('Helvetica').fontSize(8.5)
-      text(money(line.amount, document.quote.currency), PAGE.margin + 360, y + 12, { width: 140, align: 'right' })
-      text(dateTime(line.scheduledAt, document.quote.timeZone), PAGE.margin + 14, y + 29, { width: 250 })
-      text(`${categoryLabels[line.category ?? ''] ?? line.category ?? 'Servicio'} · ${line.passengers} pasajero${line.passengers === 1 ? '' : 's'}${line.vehicleClass ? ` · ${vehicleLabels[line.vehicleClass] ?? line.vehicleClass}` : ''}`, PAGE.margin + 270, y + 29, { width: 230, align: 'right' })
-      doc.fillColor(INK).font('Helvetica').fontSize(9)
-      text(`Pasajero: ${line.passengerName}`, PAGE.margin + 14, y + 45, { width: routeWidth })
-      text(`Origen: ${line.pickup}\nDestino: ${line.dropoff}`, PAGE.margin + 14, y + 61, { width: routeWidth, lineGap: 2 })
-      doc.y = y + blockHeight + 6
-    }
-
-    sectionTitle('Condiciones comerciales')
-    const conditionGroups = [
-      document.terms.paymentTerms ? `Forma y condiciones de pago: ${document.terms.paymentTerms}` : null,
+    const conditions = [
+      document.terms.cancellationPolicy ? `Cancelación: ${document.terms.cancellationPolicy}` : null,
       document.terms.inclusions.length ? `Incluye: ${document.terms.inclusions.join('; ')}.` : null,
       document.terms.exclusions.length ? `No incluye: ${document.terms.exclusions.join('; ')}.` : null,
       document.terms.additionalCharges ? `Cargos adicionales: ${document.terms.additionalCharges}` : null,
-      document.terms.cancellationPolicy ? `Cancelación: ${document.terms.cancellationPolicy}` : null,
-    ].filter((line): line is string => Boolean(line))
-    doc.fillColor(INK).font('Helvetica').fontSize(9)
-    for (const condition of conditionGroups) {
-      const conditionHeight = doc.heightOfString(condition, { width: contentWidth - 14, lineGap: 2 })
-      ensureSpace(conditionHeight + 5)
-      const conditionY = doc.y
-      text('•', PAGE.margin, conditionY, { width: 10 })
-      text(condition, PAGE.margin + 14, conditionY, { width: contentWidth - 14, lineGap: 2 })
-      doc.y = conditionY + conditionHeight + 4
+      document.terms.paymentTerms ? `Forma y condiciones de pago: ${document.terms.paymentTerms}` : null,
+    ].filter((value): value is string => Boolean(value))
+    const conditionHeight = 38 + conditions.reduce((height, value) => height + measure(value, half - 24, 8) + 9, 0)
+    const totalsHeight = 38 + totals.length * 20 + 44
+    const sideBySide = conditionHeight <= 340 && totalsHeight <= 340
+    const blockHeight = Math.max(totalsHeight, sideBySide ? conditionHeight : 0)
+    ensure(blockHeight)
+    const top = cursor
+    doc.rect(LEFT, top, half, totalsHeight).lineWidth(0.6).strokeColor(BORDER).stroke()
+    title('Inversión del servicio', LEFT, top, half)
+    let totalY = top + 35
+    for (const [label, value] of totals) {
+      text(label, LEFT + 12, totalY, half - 112, 8)
+      text(amount(value), LEFT + half - 96, totalY, 84, 8, false, INK, 'right')
+      rule(totalY + 14, LEFT + 12, half - 24)
+      totalY += 20
     }
+    doc.rect(LEFT, totalY + 2, half, 45).fill(BLUE)
+    text('TOTAL A PAGAR', LEFT + 12, totalY + 9, 90, 9, true, NAVY)
+    const totalValue = amount(document.totals.total, true)
+    let totalSize = 16
+    while (totalSize > 9 && font(totalSize, true).widthOfString(totalValue) > half - 24) totalSize -= 1
+    text(totalValue, LEFT + 12, totalY + 23, half - 24, totalSize, true, NAVY, 'right')
+    if (sideBySide && conditions.length) {
+      const x = LEFT + half + 12
+      doc.rect(x, top, half, blockHeight).lineWidth(0.6).strokeColor(BORDER).stroke()
+      title('Condiciones principales', x, top, half)
+      let y = top + 35
+      for (const condition of conditions) {
+        text(condition, x + 12, y, half - 24, 8)
+        y += measure(condition, half - 24, 8) + 9
+      }
+    }
+    cursor = top + blockHeight + 12
+    if (!sideBySide && conditions.length) fullPanel('Condiciones principales', conditions)
+    const compactNotes = (values: string[]) => {
+      for (const value of values) {
+        for (const row of wrap(value, WIDTH, 7.5)) {
+          ensure(11)
+          text(row, LEFT, cursor, WIDTH, 7.5, false, MUTED)
+          cursor += 11
+        }
+      }
+    }
+    compactNotes(document.totals.taxDisclosure ? [document.totals.taxDisclosure] : [])
+    cursor += 5
+    ensure(67)
+    rule(cursor)
+    text('Trazabilidad y aceptación', LEFT, cursor + 7, WIDTH, 8, true, NAVY)
+    cursor += 23
+    compactNotes([
+      `Publicada por ${document.publishedBy.name} · ${date(document.quote.issuedAt, true)}`,
+      document.acceptance ? `Cotización aceptada: ${document.acceptance.acceptedByName} · ${date(document.acceptance.acceptedAt, true)} · ${document.acceptance.channel}` : 'Pendiente de aceptación en el Portal DIVOC.',
+      ...(document.verification ? [`Código de verificación: ${document.verification.code}${document.verification.url ? ` · ${document.verification.url}` : ''}`] : []),
+      'Propuesta comercial; no acredita por sí sola el pago ni la prestación del servicio.',
+    ])
 
-    ensureSpace(62)
-    const auditY = doc.y + 2
-    doc.moveTo(PAGE.margin, auditY).lineTo(PAGE.margin + contentWidth, auditY).strokeColor(BORDER).lineWidth(0.7).stroke()
-    doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(9)
-    text('Trazabilidad y aceptación', PAGE.margin, auditY + 8, { width: 180, tag: 'H2' })
-    doc.fillColor(MUTED).font('Helvetica').fontSize(7.8)
-    text(`Publicada por ${document.publishedBy.name} · ${dateTime(document.quote.issuedAt, document.quote.timeZone)}`, PAGE.margin + 180, auditY + 9, { width: contentWidth - 180, align: 'right' })
-    if (document.acceptance) {
-      doc.fillColor(SUCCESS).font('Helvetica-Bold').fontSize(9)
-      text('Cotización aceptada', PAGE.margin, auditY + 25, { width: 150 })
-      doc.fillColor(INK).font('Helvetica').fontSize(8.5)
-      text(`${document.acceptance.acceptedByName} · ${dateTime(document.acceptance.acceptedAt, document.quote.timeZone)} · ${document.acceptance.channel}`, PAGE.margin + 150, auditY + 25, { width: contentWidth - 150, align: 'right' })
-    } else {
-      doc.fillColor(MUTED).font('Helvetica').fontSize(8.5)
-      text('Pendiente de aceptación en el Portal DIVOC.', PAGE.margin, auditY + 25, { width: contentWidth })
-    }
-    if (document.verification) {
-      doc.fillColor(MUTED).font('Helvetica').fontSize(8)
-      const verification = `Código de verificación: ${document.verification.code}${document.verification.url ? ` · ${document.verification.url}` : ''}`
-      text(verification, PAGE.margin, auditY + 41, { width: contentWidth })
-    }
-    doc.fillColor(MUTED).font('Helvetica').fontSize(7.5)
-    text('Propuesta comercial; no acredita por sí sola el pago ni la prestación del servicio.', PAGE.margin, auditY + 54, { width: contentWidth })
-
-    const range = doc.bufferedPageRange()
-    for (let index = 0; index < range.count; index += 1) {
-      doc.switchToPage(range.start + index)
-      const footerY = doc.page.height - 29
-      doc.save()
+    const pages = doc.bufferedPageRange()
+    for (let index = 0; index < pages.count; index += 1) {
+      doc.switchToPage(pages.start + index)
       doc.page.margins.bottom = 0
-      doc.moveTo(PAGE.margin, footerY - 8).lineTo(PAGE.margin + contentWidth, footerY - 8).strokeColor(BORDER).lineWidth(0.5).stroke()
-      doc.fillColor(MUTED).font('Helvetica').fontSize(7.5)
-      doc.text(`${document.quote.folio} · Versión ${document.quote.version} · Plantilla ${document.templateVersion}`, PAGE.margin, footerY, {
-        width: contentWidth / 2,
-        lineBreak: false,
-        structParent: root,
-        structType: 'P',
-      })
-      doc.text(`Página ${index + 1} de ${range.count}`, PAGE.margin + contentWidth / 2, footerY, {
-        width: contentWidth / 2,
-        align: 'right',
-        lineBreak: false,
-        structParent: root,
-        structType: 'P',
-      })
-      doc.restore()
+      rule(737, LEFT, WIDTH, NAVY)
+      text('DIVOC', LEFT, 746, 92, 18, true, NAVY)
+      const contacts = [document.issuer.phone, document.issuer.email].filter(Boolean).join('  ·  ')
+      text(contacts, LEFT + 105, 746, WIDTH - 105, 7, false, MUTED, 'right')
+      text(`${document.quote.folio} · V${document.quote.version} · Plantilla ${document.templateVersion}`, LEFT + 105, 760, WIDTH - 180, 6.5, false, MUTED)
+      text(`Página ${index + 1} de ${pages.count}`, LEFT + WIDTH - 75, 760, 75, 7, false, MUTED, 'right')
     }
-
     doc.end()
   })
-}
-
-function totalsRowsHeight(rows: number): number {
-  return rows * 19 + 32
 }
