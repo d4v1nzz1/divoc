@@ -1189,10 +1189,10 @@ Not blocking development, blocking demo/delivery.
 - [ ] El alias opcional `pasajeros.cdivoc.com` continúa sin resolución DNS; el
   portal oficial `pasajero.cdivoc.com` está vigente en HTTP 200.
 
-## Sesi?n 2026-09-17 ? dise?o de cotizaci?n
+## Sesión 2026-09-17 — diseño de cotización
 
 - Plantilla PDF 2026.09.1 implementada siguiendo la referencia del usuario y los datos existentes.
-- Renderer anterior preservado para snapshots hist?ricos y sus copias de aceptaci?n.
-- Pruebas del renderer: 9 aprobadas, incluyendo una hoja, importes, documentos largos, datos opcionales, compatibilidad hist?rica y contenido extenso.
-- Revisi?n visual local de PDF; comparaci?n de elementos en docs/QUOTE_DESIGN_COMPARISON.md.
-- Despliegue pendiente: SSH a 5.161.226.173:22 agota el tiempo de conexi?n desde la computadora local. No se modific? producci?n.
+- Renderer anterior preservado para snapshots históricos y sus copias de aceptación.
+- Pruebas del renderer: 9 aprobadas, incluyendo una hoja, importes, documentos largos, datos opcionales, compatibilidad histórica y contenido extenso.
+- Revisión visual local de PDF; comparación de elementos en docs/QUOTE_DESIGN_COMPARISON.md.
+- Despliegue pendiente: SSH a 5.161.226.173:22 agota el tiempo de conexión desde la computadora local. No se modificó producción.

@@ -205,6 +205,6 @@ Español mexicano informal y directo. El chofer es parte del equipo, no un clien
 Ejemplos: "Tu viaje de hoy" — "Iniciar viaje" — "Viaje completado" — "Sin viajes por ahora".
 No usar "usted" aquí — usar "tú" o forma directa sin pronombre.
 
-## Cotizaci?n PDF ? plantilla 2026.09.1
+## Cotización PDF — plantilla 2026.09.1
 
-Referencia visual proporcionada el 2026-09-17: azul marino, bandas gris claro, tarjetas de cliente/contacto, resumen del servicio, tabla unificada de fechas/rutas/importes y total azul claro junto a condiciones. Se conservan exclusivamente los datos del snapshot actual, sus importes y condiciones. El documento mantiene informaci?n fiscal, aceptaci?n, verificaci?n y paginaci?n. Los snapshots anteriores conservan el renderer 2026.08.1. No se agregan campos, pol?ticas, logotipos ni datos de contacto de la referencia.
+Referencia visual proporcionada el 2026-09-17: azul marino, bandas gris claro, tarjetas de cliente/contacto, resumen del servicio, tabla unificada de fechas/rutas/importes y total azul claro junto a condiciones. Se conservan exclusivamente los datos del snapshot actual, sus importes y condiciones. El documento mantiene información fiscal, aceptación, verificación y paginación. Los snapshots anteriores conservan el renderer 2026.08.1. No se agregan campos, políticas, logotipos ni datos de contacto de la referencia.
