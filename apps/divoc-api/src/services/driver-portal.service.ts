@@ -505,7 +505,15 @@ export async function registerDriverPayment(
       collectedIds = lines.map(line => line.segment.id)
       return tx.reservation.findUniqueOrThrow({ where: { id: reservationId }, select: DRIVER_TRIP_SELECT })
     }, { timeout: 30000 })
-    emitToOps('reservation:financial_closed', { id: reservationId, timestamp: now.toISOString() })
+    for (const id of collectedIds) emitToOps('reservation:financial_closed', { id, timestamp: now.toISOString() })
+    for (const segment of cancelledSegments) {
+      emitToOps('reservation:status_changed', { id: segment.id, folio: segment.folio, from: segment.status, to: 'cancelled', timestamp: now.toISOString() })
+      emitToPassenger(segment.id, 'trip:status_changed', { status: 'cancelled', reason: earlyClosureReason, timestamp: now.toISOString() })
+      if (segment.driverId) {
+        const driverUser = await prisma.user.findFirst({ where: { driverId: segment.driverId }, select: { id: true } })
+        if (driverUser) emitToDriver(driverUser.id, 'trip:cancelled', { id: segment.id, folio: segment.folio })
+      }
+    }
     emitDashboardUpdate('reservation:financial_closed')
     const statusPayload = { id: reservationId, folio: trip.folio, from: 'finishing', to: 'completed', administrativeStatus: 'completed', source: 'driver', timestamp: now.toISOString() }
     emitToOps('reservation:operational_status_changed', statusPayload)
