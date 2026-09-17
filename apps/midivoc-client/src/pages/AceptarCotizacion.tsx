@@ -83,7 +83,7 @@ export default function AceptarCotizacion() {
       <div className="mx-auto max-w-3xl">
         <header className="mb-6 flex items-center justify-between">
           <div>
-            <p className="font-display text-2xl font-bold text-divoc-navy">DIVOC</p>
+            <img src="/divoc-wordmark.svg" alt="DIVOC" width={347} height={88} className="mb-2 h-auto w-36" />
             <p className="text-xs uppercase tracking-[0.18em] text-slate-500">Transporte ejecutivo</p>
           </div>
           <div className="flex items-center gap-2 text-xs font-medium text-emerald-700">

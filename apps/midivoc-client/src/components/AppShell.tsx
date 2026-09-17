@@ -50,7 +50,7 @@ export default function AppShell() {
       {/* Desktop sidebar */}
       <aside className="hidden lg:flex w-64 bg-white border-r border-gray-100 flex-col">
         <div className="px-6 py-6 border-b border-gray-100">
-          <h1 className="text-divoc-navy font-display font-bold text-xl">DIVOC</h1>
+          <h1><img src="/divoc-wordmark.svg" alt="DIVOC" width={347} height={88} className="mb-2 h-auto w-32" /></h1>
           <p className="text-content-secondary text-xs mt-0.5">Portal Corporativo</p>
           <div className="mt-2 flex items-center gap-1.5 text-xs text-content-secondary">
             <ConnectionIcon className="h-3.5 w-3.5" />
@@ -81,7 +81,7 @@ export default function AppShell() {
           <div className="absolute inset-0 bg-black/40" onClick={() => setMobileOpen(false)} />
           <aside id="divoc-mobile-nav" className="absolute left-0 top-0 bottom-0 w-72 max-w-[85%] bg-white flex flex-col">
             <div className="px-6 py-6 flex items-center justify-between border-b border-gray-100">
-              <h1 className="text-divoc-navy font-display font-bold text-xl">DIVOC</h1>
+              <h1><img src="/divoc-wordmark.svg" alt="DIVOC" width={347} height={88} className="h-auto w-32" /></h1>
               <button
                 type="button"
                 onClick={() => setMobileOpen(false)}
@@ -115,7 +115,7 @@ export default function AppShell() {
           >
             <Menu className="w-5 h-5" />
           </button>
-          <h1 className="text-divoc-navy font-display font-bold text-lg">DIVOC</h1>
+          <h1><img src="/divoc-wordmark.svg" alt="DIVOC" width={347} height={88} className="h-auto w-28" /></h1>
           <div className="w-11" />
         </header>
         <main className="flex-1 overflow-y-auto p-6 max-w-5xl w-full mx-auto">

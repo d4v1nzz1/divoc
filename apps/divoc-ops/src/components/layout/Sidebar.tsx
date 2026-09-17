@@ -6,7 +6,6 @@ import {
   PanelLeftClose, PanelLeftOpen,
   UserRoundCog,
   ClipboardList,
-  Hexagon,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { canAccessOpsModule } from '@divoc/shared-types'
@@ -70,7 +69,8 @@ export default function Sidebar() {
     <aside className={`${collapsed ? 'w-[68px]' : 'w-[220px]'} sticky top-0 flex h-screen shrink-0 flex-col overflow-hidden border-r border-slate-200 bg-white transition-[width] duration-200 ease-in-out`}>
 
       {/* Logo + toggle */}
-      <div className={`flex min-h-[70px] items-center border-b border-slate-100 ${collapsed ? 'justify-center px-2' : 'px-4'}`}>
+      <div className={`flex min-h-[70px] items-center border-b border-slate-100 ${collapsed ? 'flex-col gap-1 px-2 py-3' : 'px-4'}`}>
+        {collapsed && <img src="/divoc-icon.svg" alt="DIVOC" width={88} height={88} className="h-9 w-9 shrink-0" />}
         <button
           onClick={toggleCollapsed}
           title={collapsed ? 'Expandir menú' : 'Colapsar menú'}
@@ -79,15 +79,9 @@ export default function Sidebar() {
           {collapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
         </button>
         {!collapsed && (
-          <div className="order-1 flex min-w-0 items-center gap-2.5">
-            <span className="relative flex h-9 w-9 shrink-0 items-center justify-center text-divoc-gold" aria-hidden="true">
-              <Hexagon className="h-8 w-8 fill-divoc-gold/15 stroke-[2.5]" />
-              <span className="absolute h-2.5 w-2.5 rotate-45 rounded-[2px] border-2 border-divoc-gold" />
-            </span>
-            <div className="min-w-0">
-              <p className="font-display truncate text-xl font-bold tracking-wide text-divoc-navy">DIVOC</p>
-              <p className="mt-0.5 truncate text-[11px] font-normal text-content-secondary">Panel Operativo</p>
-            </div>
+          <div className="order-1 min-w-0">
+            <img src="/divoc-wordmark.svg" alt="DIVOC" width={347} height={88} className="h-auto w-28" />
+            <p className="mt-0.5 truncate text-[11px] font-normal text-content-secondary">Panel Operativo</p>
           </div>
         )}
       </div>

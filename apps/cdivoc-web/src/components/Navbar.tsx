@@ -55,12 +55,7 @@ export default function Navbar() {
 
         {/* Logo */}
         <a href="#inicio" className={`flex items-center gap-3 shrink-0 rounded-cdivoc-btn ${focusOutline}`}>
-          <div className="w-8 h-8 rounded-cdivoc-btn bg-divoc-gold flex items-center justify-center">
-            <span className="font-bold text-content text-sm">D</span>
-          </div>
-          <span className={`font-semibold text-cdivoc-body-sm hidden sm:block transition-colors duration-300 ${scrolled || open ? 'text-content' : 'text-white'}`}>
-            DIVOC <span className="font-normal opacity-60">{t('Transporte Ejecutivo')}</span>
-          </span>
+          <img src="/divoc-wordmark.svg" alt="DIVOC" width={347} height={88} className={`h-auto w-28 ${scrolled || open ? '' : 'brightness-0 invert'}`} />
         </a>
 
         {/* Desktop nav */}

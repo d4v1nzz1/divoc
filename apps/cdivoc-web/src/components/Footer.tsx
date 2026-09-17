@@ -26,15 +26,10 @@ export default function Footer() {
 
           {/* Brand */}
           <div>
-            <div className="flex items-center gap-3 mb-5">
-              <div className="w-9 h-9 rounded-cdivoc-btn bg-divoc-gold flex items-center justify-center">
-                <span className="font-bold text-content">D</span>
-              </div>
-              <div>
-                <p className="font-semibold text-white">DIVOC</p>
-                {/* white/40 rendered 3.80:1 on ink and failed AA; /70 gives 9.13:1. */}
-                <p className="text-cdivoc-caption text-white/70">{t('Transporte Ejecutivo')}</p>
-              </div>
+            <div className="mb-5">
+              <img src="/divoc-wordmark.svg" alt="DIVOC" width={347} height={88} className="mb-3 h-auto w-36 brightness-0 invert" />
+              {/* white/40 rendered 3.80:1 on ink and failed AA; /70 gives 9.13:1. */}
+              <p className="text-cdivoc-caption text-white/70">{t('Transporte Ejecutivo')}</p>
             </div>
             <p className="text-cdivoc-body-sm text-white/70 leading-relaxed">
               {t('Empresa 100% juarense dedicada a brindar soluciones de traslados profesionales en Ciudad Juárez y la región fronteriza.')}

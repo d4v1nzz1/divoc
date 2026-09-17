@@ -36,7 +36,7 @@ export default function Login() {
       {/* Left panel */}
       <div className="hidden lg:flex lg:w-1/2 flex-col justify-between p-12 bg-divoc-navy-2">
         <div>
-          <h1 className="text-white font-display text-3xl font-bold">DIVOC</h1>
+          <h1><img src="/divoc-wordmark.svg" alt="DIVOC" width={347} height={88} className="mb-3 h-auto w-44 brightness-0 invert" /></h1>
           <p className="text-white/40 text-sm mt-1">Transporte Ejecutivo</p>
         </div>
         <div>
@@ -51,6 +51,7 @@ export default function Login() {
       {/* Right panel */}
       <div className="flex-1 flex items-center justify-center px-8 bg-white">
         <div className="w-full max-w-sm">
+          <img src="/divoc-wordmark.svg" alt="DIVOC" width={347} height={88} className="mb-8 h-auto w-40 lg:hidden" />
           <div className="mb-8">
             <h2 className="text-2xl font-bold text-divoc-navy">Bienvenido</h2>
             <p className="text-gray-500 text-sm mt-1">Ingrese sus credenciales para continuar</p>

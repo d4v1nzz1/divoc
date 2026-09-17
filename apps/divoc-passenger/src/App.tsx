@@ -186,7 +186,7 @@ export default function App() {
       <header className="relative z-[1000] border-b border-white/[0.07] bg-divoc-night/65 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-5 sm:px-6 lg:px-8">
           <div className="flex items-center gap-4">
-            <span className="font-serif text-xl tracking-[0.12em] text-white">DIVOC</span>
+            <img src="/divoc-wordmark.svg" alt="DIVOC" width={347} height={88} className="h-auto w-20 shrink-0 brightness-0 invert sm:w-28" />
             <span className="hidden h-5 w-px bg-white/10 sm:block" />
             <span className="hidden text-xs text-dark-passenger-content-secondary sm:block">{t('executiveService')}</span>
           </div>
@@ -275,7 +275,7 @@ function NoticeScreen({ icon: Icon, iconClass, frameClass, title, description, c
     <div className="cockpit-bg relative flex min-h-dvh items-center justify-center px-5 py-10">
       <div className="absolute right-5 top-5"><LanguageSwitcher /></div>
       <main className="glass-card w-full max-w-md rounded-3xl p-7 text-center sm:p-9">
-        <div className="font-serif text-2xl tracking-[0.12em] text-white">DIVOC</div>
+        <img src="/divoc-wordmark.svg" alt="DIVOC" width={347} height={88} className="mx-auto h-auto w-36 brightness-0 invert" />
         <div className={`mx-auto my-6 flex h-14 w-14 items-center justify-center rounded-2xl ${frameClass}`}>
           <Icon className={`h-6 w-6 ${iconClass}`} aria-hidden="true" />
         </div>

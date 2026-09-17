@@ -45,10 +45,10 @@ export default function Login() {
 
         {/* Logo area */}
         <div className="text-center mb-10">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-divoc-gold/10 border border-divoc-gold/20 mb-4">
-            <span className="text-divoc-gold font-bold text-2xl">D</span>
-          </div>
-          <h1 className="text-2xl font-bold text-white">DIVOC Drivers</h1>
+          <h1 className="text-2xl font-bold text-white">
+            <img src="/divoc-wordmark.svg" alt="DIVOC" width={347} height={88} className="mx-auto mb-4 h-auto w-48 brightness-0 invert" />
+            <span>Drivers</span>
+          </h1>
           <p className="text-dark-driver-content-secondary text-base mt-1">Accede a tu plataforma de trabajo</p>
         </div>
 

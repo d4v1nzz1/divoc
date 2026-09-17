@@ -11,7 +11,7 @@ export default function LoadingScreen() {
       <span className="sr-only">{t('loading')}</span>
       <div className="mx-auto max-w-7xl" aria-hidden="true">
         <div className="mb-8 flex items-center justify-between">
-          <div className="h-7 w-24 animate-pulse rounded-lg bg-white/10" />
+          <img src="/divoc-wordmark.svg" alt="" width={347} height={88} className="h-auto w-28 brightness-0 invert" />
           <div className="h-7 w-32 animate-pulse rounded-full bg-white/5" />
         </div>
         <div className="grid gap-4 lg:grid-cols-12 lg:gap-5">

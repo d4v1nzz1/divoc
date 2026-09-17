@@ -1205,3 +1205,10 @@ Not blocking development, blocking demo/delivery.
 - Tabla unificada de tramos, tarjetas de receptor/servicio, conciliación y composición del cobro, total destacado y trazabilidad. Los importes guardados, permisos, rutas, dataset XLSX y registros de cierre permanecen intactos.
 - Plantilla `2026.09.2`; 22 pruebas de notas/exportaciones aprobadas, typecheck y build API aprobados. Revisión visual de una nota sencilla y continuaciones; verificación de márgenes en ejemplos de 1, 3 y 15 tramos y textos extensos.
 - Vista previa: `deliverables/nota-de-servicio-diseno.pdf`. Release: `release-20260917-service-note-design`. Despliegue pendiente porque SSH a Hetzner sigue agotando el tiempo de conexión.
+
+## Sesión 2026-09-17 — identidad visual del ecosistema
+
+- Logo vectorial a color de la portada integrado en Ops (barra expandida/contraída y acceso), web pública, portal corporativo (incluida aceptación de cotizaciones), Drivers y Pasajeros. Favicons en las cinco aplicaciones; variantes blancas por CSS en fondos oscuros. Inventario en `docs/integracion-logo-divoc.md` y sincronización mediante `scripts/sync-brand-assets.mjs`.
+- Compilación de los cinco frontends aprobada. Revisión en navegador a 1440 y 375 px: imágenes cargadas, sin desbordamiento en las vistas verificadas, navegación móvil corporativa, estados de Pasajeros y menú de Ops contraído a 68 px.
+- El usuario solicitó publicar todos los cambios pendientes de las aplicaciones en Hetzner, incluida la portada actual y los PDFs de cotización/nota de servicio ya versionados.
+- Intento de publicación: HTTPS de Ops responde 200, DNS apunta a `5.161.226.173`, pero dos conexiones SSH al puerto 22 agotaron el tiempo de espera. Aún no se transfirieron archivos ni se modificó producción; falta restablecer el acceso SSH.

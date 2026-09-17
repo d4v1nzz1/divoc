@@ -6,6 +6,7 @@ export const localeNames: Record<Locale, string> = { 'es-MX': 'Español (MX)', '
 
 const en: Record<string, string> = {
   Idioma: 'Language', Inicio: 'Home', 'Acerca de nosotros': 'About us', 'Por qué elegirnos': 'Why choose us', 'Nuestra flotilla': 'Our fleet', Contacto: 'Contact', 'Reservar Servicio': 'Book a ride', 'Reservar servicio': 'Book a ride', 'Transporte Ejecutivo': 'Executive Transportation', 'DIVOC · Transporte Ejecutivo en Ciudad Juárez': 'DIVOC · Executive Transportation in Ciudad Juárez',
+  'Movilidad ejecutiva, orquestada': 'Executive mobility, orchestrated', 'Mover personas.': 'Moving people.', 'Proteger agendas.': 'Protecting schedules.', 'Traslados ejecutivos, aeroportuarios y fronterizos coordinados de principio a fin.': 'Executive, airport, and cross-border transportation coordinated from start to finish.', 'Ver cómo operamos': 'See how we operate', 'PRECISIÓN · PRESENCIA · CONTINUIDAD': 'PRECISION · PRESENCE · CONTINUITY',
   'Chofer Personal': 'Personal Driver', 'Contrate a su nuevo': 'Hire your new', 'Conductores certificados en inglés y español, altamente capacitados a su disposición.': 'Highly trained, English- and Spanish-speaking certified drivers at your service.',
   'Valores DIVOC': 'DIVOC Values', 'Seguridad, puntualidad': 'Safety, punctuality', 'y confianza': 'and trust', 'Los valores que nos distinguen en cada servicio que brindamos a nuestros clientes.': 'The values that set apart every service we provide.',
   'Nuestra promesa': 'Our promise', 'Garantizamos la': 'We guarantee', 'Satisfacción Total': 'Total Satisfaction', 'Su experiencia de viaje es nuestra prioridad número uno, sin excepciones.': 'Your travel experience is our number one priority, without exception.',
@@ -40,6 +41,39 @@ const fr: Record<string, string> = { ...en, Idioma: 'Langue', Inicio: 'Accueil',
 const de: Record<string, string> = { ...en, Idioma: 'Sprache', Inicio: 'Startseite', 'Acerca de nosotros': 'Über uns', 'Por qué elegirnos': 'Warum wir', 'Nuestra flotilla': 'Unsere Flotte', Contacto: 'Kontakt', 'Reservar Servicio': 'Fahrt buchen', 'Reservar servicio': 'Fahrt buchen', 'Transporte Ejecutivo': 'Executive Fahrdienst', 'Conocer Más': 'Mehr erfahren', 'Quiénes somos': 'Über uns', 'Nuestras ventajas': 'Unsere Vorteile', 'Por qué elegir': 'Warum', 'Vehículos para': 'Fahrzeuge für', 'cada ocasión': 'jeden Anlass', Reservaciones: 'Reservierungen', 'Reserve su': 'Buchen Sie Ihren', servicio: 'Fahrdienst', 'Sus datos': 'Ihre Daten', 'Origen y destino': 'Abholung und Ziel', 'Fecha y hora': 'Datum und Uhrzeit', 'Pasajeros y equipaje': 'Fahrgäste und Gepäck', 'Información adicional': 'Weitere Informationen', 'Nombre completo': 'Vollständiger Name', Teléfono: 'Telefon', 'Correo electrónico': 'E-Mail', 'Punto de recogida': 'Abholort', Destino: 'Ziel', 'Fecha del servicio': 'Servicedatum', 'Hora de recogida': 'Abholzeit', 'Número de pasajeros': 'Anzahl Fahrgäste', 'Solicitar Reservación': 'Reservierung anfragen', Contáctenos: 'Kontakt', 'Estamos para': 'Wir sind für Sie', servirle: 'da', 'Envíenos un mensaje': 'Nachricht senden', Nombre: 'Name', Mensaje: 'Nachricht', 'Enviar mensaje': 'Nachricht senden', Navegación: 'Navigation', pasajeros: 'Fahrgäste' }
 const zhTW: Record<string, string> = { ...en, Idioma: '語言', Inicio: '首頁', 'Acerca de nosotros': '關於我們', 'Por qué elegirnos': '選擇我們的理由', 'Nuestra flotilla': '我們的車隊', Contacto: '聯絡我們', 'Reservar Servicio': '預約服務', 'Reservar servicio': '預約服務', 'Transporte Ejecutivo': '尊榮接送', 'Conocer Más': '了解更多', 'Quiénes somos': '關於我們', 'Nuestras ventajas': '我們的優勢', 'Por qué elegir': '為何選擇', 'Vehículos para': '適合', 'cada ocasión': '各種場合的車輛', Reservaciones: '預約', 'Reserve su': '預約您的', servicio: '服務', 'Sus datos': '您的資料', 'Origen y destino': '上車地點與目的地', 'Fecha y hora': '日期與時間', 'Pasajeros y equipaje': '乘客與行李', 'Información adicional': '其他資訊', 'Nombre completo': '姓名', Teléfono: '電話', 'Correo electrónico': '電子郵件', 'Punto de recogida': '上車地點', Destino: '目的地', 'Fecha del servicio': '服務日期', 'Hora de recogida': '上車時間', 'Número de pasajeros': '乘客人數', 'Solicitar Reservación': '送出預約申請', Contáctenos: '聯絡我們', 'Estamos para': '我們隨時', servirle: '為您服務', 'Envíenos un mensaje': '傳送訊息給我們', Nombre: '姓名', Mensaje: '訊息', 'Enviar mensaje': '傳送訊息', Navegación: '導覽', pasajeros: '乘客' }
 const zhCN: Record<string, string> = Object.fromEntries(Object.entries(zhTW).map(([key, value]) => [key, [['語', '语'], ['務', '务'], ['約', '约'], ['車', '车'], ['隊', '队'], ['為', '为'], ['資', '资'], ['訊', '讯'], ['與', '与'], ['電', '电'], ['郵', '邮'], ['間', '间'], ['數', '数'], ['傳', '发'], ['導覽', '导航']].reduce((text, [from, to]) => text.split(from).join(to), value)]))
+Object.assign(fr, {
+  'Movilidad ejecutiva, orquestada': 'Mobilité exécutive, orchestrée',
+  'Mover personas.': 'Déplacer des personnes.',
+  'Proteger agendas.': 'Préserver les agendas.',
+  'Traslados ejecutivos, aeroportuarios y fronterizos coordinados de principio a fin.': 'Transferts exécutifs, aéroportuaires et transfrontaliers coordonnés de bout en bout.',
+  'Ver cómo operamos': 'Voir comment nous opérons',
+  'PRECISIÓN · PRESENCIA · CONTINUIDAD': 'PRÉCISION · PRÉSENCE · CONTINUITÉ',
+})
+Object.assign(de, {
+  'Movilidad ejecutiva, orquestada': 'Orchestrierte Executive-Mobilität',
+  'Mover personas.': 'Menschen bewegen.',
+  'Proteger agendas.': 'Termine schützen.',
+  'Traslados ejecutivos, aeroportuarios y fronterizos coordinados de principio a fin.': 'Fahrten für Führungskräfte, Flughafentransfers und grenzüberschreitende Mobilität – von Anfang bis Ende koordiniert.',
+  'Ver cómo operamos': 'So arbeiten wir',
+  'PRECISIÓN · PRESENCIA · CONTINUIDAD': 'PRÄZISION · PRÄSENZ · KONTINUITÄT',
+})
+Object.assign(zhTW, {
+  'Movilidad ejecutiva, orquestada': '禮賓商務移動，周密協調',
+  'Mover personas.': '載送人員。',
+  'Proteger agendas.': '守護行程。',
+  'Traslados ejecutivos, aeroportuarios y fronterizos coordinados de principio a fin.': '高階商務、機場與跨境接送，全程統籌。',
+  'Ver cómo operamos': '了解我們的服務方式',
+  'PRECISIÓN · PRESENCIA · CONTINUIDAD': '精準 · 專業 · 連貫',
+})
+Object.assign(zhCN, {
+  'Movilidad ejecutiva, orquestada': '礼宾商务出行，周密协调',
+  'Mover personas.': '载送人员。',
+  'Proteger agendas.': '守护行程。',
+  'Traslados ejecutivos, aeroportuarios y fronterizos coordinados de principio a fin.': '高端商务、机场与跨境接送，全程统筹。',
+  'Ver cómo operamos': '了解我们的服务方式',
+  'PRECISIÓN · PRESENCIA · CONTINUIDAD': '精准 · 专业 · 连贯',
+})
+
 const catalogs: Record<Locale, Record<string, string>> = { 'es-MX': {}, 'en-US': en, 'fr-FR': fr, 'de-DE': de, 'zh-TW': zhTW, 'zh-CN': zhCN }
 const STORAGE_KEY = 'divoc.locale'
 
