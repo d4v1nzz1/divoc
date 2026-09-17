@@ -208,3 +208,5 @@ No usar "usted" aquí — usar "tú" o forma directa sin pronombre.
 ## Cotización PDF — plantilla 2026.09.1
 
 Referencia visual proporcionada el 2026-09-17: azul marino, bandas gris claro, tarjetas de cliente/contacto, resumen del servicio, tabla unificada de fechas/rutas/importes y total azul claro junto a condiciones. Se conservan exclusivamente los datos del snapshot actual, sus importes y condiciones. El documento mantiene información fiscal, aceptación, verificación y paginación. Los snapshots anteriores conservan el renderer 2026.08.1. No se agregan campos, políticas, logotipos ni datos de contacto de la referencia.
+
+Actualización `2026.09.2`: el usuario proporcionó `LOGOS-14.svg`. Se conserva el archivo original en `apps/divoc-api/src/assets/divoc-logo.svg` y se dibujan sus trazos negros como vectores PDFKit en encabezado, continuaciones y pie, sin dependencias ni lectura de archivos en producción. `scripts/generate-quote-logo.py` regenera el módulo compilable desde el SVG. La plantilla `2026.09.1` mantiene su marca tipográfica anterior.

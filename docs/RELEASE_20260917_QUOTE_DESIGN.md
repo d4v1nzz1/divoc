@@ -2,6 +2,8 @@
 
 Status: prepared locally; not deployed. SSH to `divoc@5.161.226.173:22` timed out on three attempts. Production was not changed or queried successfully during this task.
 
+Logo follow-up: the user supplied `LOGOS-14.svg`. Template `2026.09.2` includes the original black vector artwork in the header, continuation headers and footer. The supplied SVG is retained unchanged in `apps/divoc-api/src/assets/divoc-logo.svg`; a generated TypeScript asset embeds its paths in the compiled API, so Docker needs no extra asset-copy step or dependency. The prior `2026.09.1` renderer output was compared byte-for-byte against the pre-logo source and is unchanged. The release with the logo is tagged `release-20260917-quote-logo`.
+
 ## Scope
 
 - New document template `2026.09.1`: navy header, client/contact cards, service summary, unified route/date/price table, investment beside saved terms and a highlighted total.
@@ -21,6 +23,7 @@ The release source was checked in an isolated Git worktree, excluding unrelated 
 - Nine PDF tests cover content, totals, single-sheet documents, pagination, metadata, deterministic output, historical compatibility, missing fields and oversized text.
 - PDFs with 1, 3 and 18 services and a deliberately oversized document were rendered locally. Extracted text bounds stayed inside the page; normal and continuation layouts were visually reviewed.
 - The example PDF in `deliverables/cotizacion-diseno-vista-previa.pdf` uses fictional test data.
+- Logo follow-up: 28 quote renderer/service tests passed; API typecheck and build passed. The supplied and stored SVG hashes match. The preview with the official logo is `deliverables/cotizacion-con-logotipo.pdf` (fictional data). SSH was retried and still timed out.
 
 ## Deployment when SSH access is restored
 

@@ -1,8 +1,9 @@
 import PDFDocument from 'pdfkit'
 import { renderLegacyQuoteDocument } from './quote-document-renderer-legacy'
+import { drawDivocLogo } from '../assets/divoc-logo'
 
 export const QUOTE_DOCUMENT_SCHEMA_VERSION = 'quote-document.v1' as const
-export const QUOTE_DOCUMENT_TEMPLATE_VERSION = '2026.09.1' as const
+export const QUOTE_DOCUMENT_TEMPLATE_VERSION = '2026.09.2' as const
 
 export interface QuotePartySnapshot {
   legalName: string
@@ -111,7 +112,8 @@ const statusLabels: Record<string, string> = {
 
 export async function renderQuoteDocument(document: QuoteDocumentV1): Promise<Buffer> {
   // Previously issued snapshots keep their original versioned presentation, including acceptance copies.
-  if (document.templateVersion !== QUOTE_DOCUMENT_TEMPLATE_VERSION) return renderLegacyQuoteDocument(document)
+  if (document.templateVersion !== QUOTE_DOCUMENT_TEMPLATE_VERSION && document.templateVersion !== '2026.09.1') return renderLegacyQuoteDocument(document)
+  const useOfficialLogo = document.templateVersion === QUOTE_DOCUMENT_TEMPLATE_VERSION
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
       size: 'LETTER', margins: { top: LEFT, left: LEFT, right: LEFT, bottom: 78 },
@@ -147,7 +149,8 @@ export async function renderQuoteDocument(document: QuoteDocumentV1): Promise<Bu
     let cursor = LEFT
     const nextPage = () => {
       doc.addPage()
-      text('DIVOC', LEFT, LEFT, 100, 19, true, NAVY)
+      if (useOfficialLogo) drawDivocLogo(doc, LEFT, LEFT, 58)
+      else text('DIVOC', LEFT, LEFT, 100, 19, true, NAVY)
       text(`Cotización ${document.quote.folio} · continuación`, LEFT + 110, LEFT + 5, WIDTH - 110, 8, false, MUTED, 'right')
       rule(LEFT + 28, LEFT, WIDTH, NAVY)
       cursor = LEFT + 40
@@ -196,8 +199,11 @@ export async function renderQuoteDocument(document: QuoteDocumentV1): Promise<Bu
       document.issuer.rfc ? `RFC ${document.issuer.rfc}` : null, document.issuer.address,
       document.issuer.contactName, document.issuer.contactRole, document.issuer.phone, document.issuer.email,
     ].filter((value): value is string => Boolean(value))
-    text('DIVOC', LEFT, cursor, 205, 40, true, NAVY)
-    text('Movilidad corporativa', LEFT + 2, cursor + 44, 200, 10, false, NAVY)
+    if (useOfficialLogo) drawDivocLogo(doc, LEFT, cursor, 150)
+    else {
+      text('DIVOC', LEFT, cursor, 205, 40, true, NAVY)
+      text('Movilidad corporativa', LEFT + 2, cursor + 44, 200, 10, false, NAVY)
+    }
     const issuerText = issuerDetails.join('\n')
     const headerHeight = Math.max(67, measure(issuerText, 280, 8) + 12)
     text(issuerText, LEFT + 268, cursor + 2, 280, 8, false, MUTED, 'right')
@@ -367,7 +373,8 @@ export async function renderQuoteDocument(document: QuoteDocumentV1): Promise<Bu
       doc.switchToPage(pages.start + index)
       doc.page.margins.bottom = 0
       rule(737, LEFT, WIDTH, NAVY)
-      text('DIVOC', LEFT, 746, 92, 18, true, NAVY)
+      if (useOfficialLogo) drawDivocLogo(doc, LEFT, 744, 66)
+      else text('DIVOC', LEFT, 746, 92, 18, true, NAVY)
       const contacts = [document.issuer.phone, document.issuer.email].filter(Boolean).join('  ·  ')
       text(contacts, LEFT + 105, 746, WIDTH - 105, 7, false, MUTED, 'right')
       text(`${document.quote.folio} · V${document.quote.version} · Plantilla ${document.templateVersion}`, LEFT + 105, 760, WIDTH - 180, 6.5, false, MUTED)

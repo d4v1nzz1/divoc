@@ -18,7 +18,7 @@ La plantilla no cambia cálculos, tasas ni condiciones comerciales. Omite cargos
 
 | Elemento de la referencia | Situación en el sistema | Tratamiento |
 |---|---|---|
-| Logotipo gráfico completo con símbolo, «Transporte ejecutivo» y «Juárez – El Paso TX» | El PDF usa la marca tipográfica DIVOC; no tiene ese recurso gráfico integrado. | Se conserva la identidad del PDF existente. |
+| Logotipo gráfico completo con símbolo, «Transporte ejecutivo» y «Juárez – El Paso TX» | Resuelto: el usuario proporcionó `LOGOS-14.svg` después de la comparación inicial. | Se integra el SVG negro original como vectores en encabezado, continuaciones y pie desde la plantilla `2026.09.2`. |
 | «Seguro · Profesional · Confiable» y «Tu destino, nuestra prioridad» | No forman parte del snapshot ni de la plantilla PDF anterior. | No se agregan. |
 | Sitio web del emisor en encabezado y pie | No existe un campo de sitio web en el snapshot del emisor. | No se agrega una URL fija. |
 | Referencia externa del cliente, como `#EST68` | El snapshot tiene folio de itinerario y folios de reservación, pero no referencia externa. | Se conservan los folios reales sin presentarlos como referencia externa. |
@@ -41,4 +41,4 @@ El cargo de servicio y el IVA **sí existen** como porcentajes e importes guarda
 
 ## Versionado
 
-Las nuevas cotizaciones usan `2026.09.1`. Los PDF ya publicados permanecen intactos y los snapshots con versión anterior conservan su renderer original, incluso al generar su copia de aceptación. Para usar el diseño nuevo en un servicio ya cotizado, se debe publicar una nueva versión mediante el flujo existente.
+Las nuevas cotizaciones usan `2026.09.2`, que incorpora el logotipo proporcionado. La plantilla `2026.09.1` conserva su identidad tipográfica y `2026.08.1` su renderer original. Los PDF ya publicados permanecen intactos, incluso al generar su copia de aceptación. Para usar el diseño nuevo en un servicio ya cotizado, se debe publicar una nueva versión mediante el flujo existente.
