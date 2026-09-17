@@ -916,7 +916,13 @@ model FuelLogService {
 // a lone single-tramo booking (it just gets an Itinerary of its own). This is
 // what lets the ops UI answer "what's the next tramo / total budget / is the
 // whole Servicio ready for its final receipt" without guessing from dates.
+enum DirectCollectionMode {
+  per_segment
+  at_end
+}
+
 model Itinerary {
+  directCollectionMode DirectCollectionMode @default(per_segment) @map("direct_collection_mode")
   id    String @id @default(uuid()) @db.Uuid
   folio String @unique
 

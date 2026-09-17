@@ -7,6 +7,7 @@
  */
 export const DRIVER_TRIP_SELECT = {
   id: true,
+  itineraryId: true,
   folio: true,
   passengerName: true,
   passengerPhone: true,
@@ -56,7 +57,7 @@ export const DRIVER_TRIP_SELECT = {
     select: { id: true, name: true, commercialName: true, phone: true, tipAllowed: true, vatRate: true, contractType: true, rateGroupId: true },
   },
   itinerary: {
-    select: { rateGroupId: true },
+    select: { rateGroupId: true, directCollectionMode: true },
   },
   service: {
     select: {

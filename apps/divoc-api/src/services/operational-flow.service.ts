@@ -1,3 +1,4 @@
+import { getDeferredCollectionPosition } from './deferred-direct-collection.service'
 import { prisma, Prisma } from '@divoc/db'
 import {
   isPrepaidPaymentType,
@@ -24,19 +25,19 @@ const operationalTripSelect = {
   ...DRIVER_TRIP_SELECT,
   budgetAmount: true,
   itinerarySequence: true,
-  itinerary: { select: { id: true, folio: true, _count: { select: { reservations: true } } } },
+  itinerary: { select: { id: true, folio: true, directCollectionMode: true, _count: { select: { reservations: true } } } },
 } as const
 
 // Same flattening as reservations.service.ts::withItinerary — kept as a local
 // copy rather than a shared import since this file uses its own narrower
 // select shape, not reservationDetailSelect.
-function withItinerary<T extends { itinerary: { id: string; folio: string; _count: { reservations: number } } }>(
+function withItinerary<T extends { itinerary: { id: string; folio: string; directCollectionMode?: 'per_segment' | 'at_end'; _count: { reservations: number } } }>(
   row: T,
-): Omit<T, 'itinerary'> & { itinerary: { id: string; folio: string; segmentCount: number } } {
+): Omit<T, 'itinerary'> & { itinerary: { id: string; folio: string; segmentCount: number; directCollectionMode: 'per_segment' | 'at_end' } } {
   const { itinerary, ...rest } = row
   return {
     ...rest,
-    itinerary: { id: itinerary.id, folio: itinerary.folio, segmentCount: itinerary._count.reservations },
+    itinerary: { id: itinerary.id, folio: itinerary.folio, segmentCount: itinerary._count.reservations, directCollectionMode: itinerary.directCollectionMode ?? 'per_segment' },
   }
 }
 
@@ -70,6 +71,8 @@ export async function transitionOperationalStatus(options: TransitionOptions) {
       vehicleId: true,
       startedAt: true,
       paymentType: true,
+      itineraryId: true,
+      itinerary: { select: { directCollectionMode: true } },
       advanceOverrideAt: true,
       paymentRequests: {
         where: { status: { in: ['pending', 'partially_paid', 'paid'] } },
@@ -99,7 +102,9 @@ export async function transitionOperationalStatus(options: TransitionOptions) {
     throw statusError('Cancellation is only available through the operations cancellation flow', 403)
   }
   if (options.nextStatus === 'completed' && existing.paymentType === 'direct' && !existing.service) {
-    throw statusError('Debe registrar el cobro antes de completar el servicio (cobro directo)', 422)
+    const deferred = existing.itinerary?.directCollectionMode === 'at_end'
+      && (await getDeferredCollectionPosition(existing.itineraryId, existing.id)).deferred
+    if (!deferred) throw statusError('Debe registrar el cobro antes de completar el servicio (cobro directo)', 422)
   }
   if (
     options.nextStatus === 'en_route_pickup'
@@ -236,7 +241,12 @@ export async function transitionOperationalStatus(options: TransitionOptions) {
     })
   }
 
-  return attachWaitingTimeState(updated)
+  const withWaitingTime = await attachWaitingTimeState(updated)
+  if (existing.paymentType === 'direct' && existing.itinerary?.directCollectionMode === 'at_end') {
+    const { deferred } = await getDeferredCollectionPosition(existing.itineraryId, existing.id)
+    return { ...withWaitingTime, directCollectionDeferred: deferred }
+  }
+  return withWaitingTime
 }
 
 export async function synchronizeResources(

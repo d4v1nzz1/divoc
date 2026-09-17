@@ -1,3 +1,4 @@
+import { closeDeferredCollection, deferredCollectionPreview, getDeferredCollectionPosition, prepareDeferredCollection } from './deferred-direct-collection.service'
 import { prisma, Prisma } from '@divoc/db'
 import {
   addBusinessDateDays,
@@ -69,10 +70,24 @@ async function attachDirectCollectionPreview<T extends {
   budgetAmount: Prisma.Decimal | null
   category: string | null
   authorizedPaymentMethod?: string | null
-  itinerary: { rateGroupId: string | null }
+  itineraryId?: string
+  itinerary: { rateGroupId: string | null; directCollectionMode?: string }
   client: { rateGroupId?: string | null } | null
   vehicle: { capacity: number } | null
 }>(trip: T) {
+  if (trip.paymentType === 'direct' && trip.itinerary?.directCollectionMode === 'at_end' && trip.itineraryId) {
+    const { deferred } = await getDeferredCollectionPosition(trip.itineraryId, trip.id)
+    if (deferred || !['finishing', 'completed'].includes(trip.operationalStatus ?? '') || trip.service) {
+      return { ...trip, directCollectionDeferred: deferred, directCollection: null, directCollectionBlockReason: null }
+    }
+    try {
+      const lines = await prepareDeferredCollection(trip.itineraryId, trip.id)
+      return { ...trip, directCollectionDeferred: false, directCollection: deferredCollectionPreview(lines), directCollectionBlockReason: null }
+    } catch (error) {
+      if ((error as { statusCode?: number }).statusCode !== 422) throw error
+      return { ...trip, directCollectionDeferred: false, directCollection: null, directCollectionBlockReason: (error as Error).message }
+    }
+  }
   if (trip.paymentType !== 'direct' || trip.operationalStatus !== 'finishing' || trip.service) {
     return { ...trip, directCollection: null, directCollectionBlockReason: null }
   }
@@ -395,6 +410,7 @@ export async function registerDriverPayment(
     where: { id: reservationId, driverId: user.driverId },
     select: {
       id: true,
+      itineraryId: true,
       driverId: true,
       vehicleId: true,
       folio: true,
@@ -409,7 +425,7 @@ export async function registerDriverPayment(
       tipAllowedSnapshot: true,
       service: { select: { id: true } },
       client: { select: { tipAllowed: true, rateGroupId: true } },
-      itinerary: { select: { rateGroupId: true } },
+      itinerary: { select: { rateGroupId: true, directCollectionMode: true } },
       vehicle: { select: { capacity: true } },
     },
   })
@@ -417,7 +433,7 @@ export async function registerDriverPayment(
   if (trip.paymentType !== 'direct') {
     throw statusError('Este viaje no requiere registrar cobro', 422)
   }
-  if (trip.operationalStatus !== 'finishing' && !(trip.operationalStatus === 'completed' && trip.service)) {
+  if (trip.operationalStatus !== 'finishing' && !(trip.operationalStatus === 'completed' && (trip.service || trip.itinerary?.directCollectionMode === 'at_end'))) {
     throw statusError('El recorrido debe estar finalizado antes de registrar el cobro', 422)
   }
   if (trip.service) {
@@ -426,6 +442,32 @@ export async function registerDriverPayment(
       select: DRIVER_TRIP_SELECT,
     })
     return attachWaitingTimeState(existing)
+  }
+  if (trip.itinerary?.directCollectionMode === 'at_end') {
+    if (data.tip !== 0) throw statusError('Seleccione un porcentaje de propina para el cobro de todos los tramos.', 422)
+    const now = new Date()
+    const updated = await prisma.$transaction(async tx => {
+      await tx.itinerary.update({ where: { id: trip.itineraryId }, data: { updatedAt: now } })
+      const current = await tx.reservation.findFirstOrThrow({ where: { id: reservationId, driverId: user.driverId }, select: DRIVER_TRIP_SELECT })
+      if (current.service) return current
+      if (!['finishing', 'completed'].includes(current.operationalStatus ?? '')) throw statusError('El recorrido debe estar finalizado antes de registrar el cobro', 422)
+      const lines = await prepareDeferredCollection(trip.itineraryId, reservationId, tx)
+      await closeDeferredCollection(tx, lines, { userId, ip: null, source: 'driver', tipPercent: data.tipPercent, notes: data.notes, paidAt: now })
+      await tx.reservation.update({ where: { id: reservationId }, data: { status: 'completed', operationalStatus: 'completed', completedAt: now } })
+      await synchronizeResources(tx, trip.driverId, trip.vehicleId, 'completed')
+      await createReservationEvent(tx, { reservationId, type: 'operational_status_changed', source: 'driver', actorUserId: userId,
+        previousValue: 'finishing', newValue: 'completed', metadata: { experience: data.experience ?? null } })
+      await tx.auditLog.create({ data: { action: 'UPDATE', resource: 'reservation', resourceId: reservationId, userId,
+        payload: { operationalStatus: 'completed', directCollectionMode: 'at_end', experience: data.experience ?? null } } })
+      return tx.reservation.findUniqueOrThrow({ where: { id: reservationId }, select: DRIVER_TRIP_SELECT })
+    }, { timeout: 30000 })
+    emitToOps('reservation:financial_closed', { id: reservationId, timestamp: now.toISOString() })
+    emitDashboardUpdate('reservation:financial_closed')
+    const statusPayload = { id: reservationId, folio: trip.folio, from: 'finishing', to: 'completed', administrativeStatus: 'completed', source: 'driver', timestamp: now.toISOString() }
+    emitToOps('reservation:operational_status_changed', statusPayload)
+    emitToDriver(userId, 'trip:operational_status_changed', statusPayload)
+    emitToPassenger(reservationId, 'trip:status_changed', { status: 'completed', timestamp: now.toISOString() })
+    return attachWaitingTimeState(updated)
   }
   const [quoteLine, baseSnapshot] = await Promise.all([
     getAcceptedQuoteLine(reservationId),

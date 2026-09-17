@@ -296,6 +296,7 @@ export async function designReservationRequest(
   }
 
   const reservations = await createReservationsBulk({
+    directCollectionMode: data.directCollectionMode,
     passengers: data.passengers,
     reservations: priced,
     designContext: {

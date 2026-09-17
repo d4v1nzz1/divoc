@@ -25,6 +25,7 @@ export async function createItinerary(
   folio: string,
   createdById: string | null,
   design?: {
+    directCollectionMode?: 'per_segment' | 'at_end'
     clientId?: string | null
     customerName?: string | null
     customerEmail?: string | null
@@ -37,6 +38,7 @@ export async function createItinerary(
   return tx.itinerary.create({
     data: {
       folio,
+      directCollectionMode: design?.directCollectionMode,
       createdById: createdById ?? undefined,
       designStatus: 'in_design',
       clientId: design?.clientId ?? undefined,
@@ -104,6 +106,7 @@ async function buildItineraryView(
     id: string
     folio: string
     createdAt: Date
+    directCollectionMode?: 'per_segment' | 'at_end'
     designStatus: 'in_design' | 'quote_sent' | 'quote_approved' | 'confirmed'
     clientId: string | null
     customerName: string | null
@@ -348,6 +351,7 @@ async function buildItineraryView(
     id: itinerary.id,
     folio: itinerary.folio,
     designStatus: itinerary.designStatus,
+    directCollectionMode: itinerary.directCollectionMode ?? 'per_segment',
     customer: {
       clientId: itinerary.clientId,
       name: itinerary.customerName,
@@ -422,7 +426,7 @@ export async function updateItineraryManifest(
       id: true,
       folio: true,
       createdAt: true,
-      designStatus: true,
+      directCollectionMode: true, designStatus: true,
       clientId: true,
       customerName: true,
       customerEmail: true,
@@ -518,7 +522,7 @@ export async function updateItineraryManifest(
 export async function getItinerary(itineraryId: string): Promise<ItineraryView> {
   const itinerary = await prisma.itinerary.findUnique({
     where: { id: itineraryId },
-    select: { id: true, folio: true, createdAt: true, designStatus: true, clientId: true, customerName: true, customerEmail: true, customerPhone: true, customerCompany: true, quoteTermsAddendum: true, quotePricing: true, client: { select: { contractType: true, vatRate: true } }, rateGroup: { select: { id: true, name: true } }, mergedInto: { select: { id: true, folio: true } } },
+    select: { id: true, folio: true, createdAt: true, directCollectionMode: true, designStatus: true, clientId: true, customerName: true, customerEmail: true, customerPhone: true, customerCompany: true, quoteTermsAddendum: true, quotePricing: true, client: { select: { contractType: true, vatRate: true } }, rateGroup: { select: { id: true, name: true } }, mergedInto: { select: { id: true, folio: true } } },
   })
   if (!itinerary) throw Object.assign(new Error('Itinerary not found'), { statusCode: 404 })
   return buildItineraryView(itinerary)
@@ -527,7 +531,7 @@ export async function getItinerary(itineraryId: string): Promise<ItineraryView> 
 export async function getItineraryForReservation(reservationId: string): Promise<ItineraryView> {
   const reservation = await prisma.reservation.findUnique({
     where: { id: reservationId },
-    select: { itinerary: { select: { id: true, folio: true, createdAt: true, designStatus: true, clientId: true, customerName: true, customerEmail: true, customerPhone: true, customerCompany: true, quoteTermsAddendum: true, quotePricing: true, client: { select: { contractType: true, vatRate: true } }, rateGroup: { select: { id: true, name: true } }, mergedInto: { select: { id: true, folio: true } } } } },
+    select: { itinerary: { select: { id: true, folio: true, createdAt: true, directCollectionMode: true, designStatus: true, clientId: true, customerName: true, customerEmail: true, customerPhone: true, customerCompany: true, quoteTermsAddendum: true, quotePricing: true, client: { select: { contractType: true, vatRate: true } }, rateGroup: { select: { id: true, name: true } }, mergedInto: { select: { id: true, folio: true } } } } },
   })
   if (!reservation) throw Object.assign(new Error('Reservation not found'), { statusCode: 404 })
   return buildItineraryView(reservation.itinerary)
@@ -539,7 +543,7 @@ export async function confirmItineraryDesign(itineraryId: string, userId: string
     select: {
       id: true,
       folio: true,
-      designStatus: true,
+      directCollectionMode: true, designStatus: true,
       reservationRequest: { select: { id: true, folio: true, status: true } },
       reservations: {
         where: { requestDraft: false, archivedAt: null, status: { notIn: ['cancelled', 'no_show', 'merged'] } },

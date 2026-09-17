@@ -264,6 +264,7 @@ const reservationSummarySelect = {
     select: {
       id: true,
       folio: true,
+      directCollectionMode: true,
       rateGroup: { select: { id: true, name: true } },
       _count: { select: { reservations: true } },
     },
@@ -301,6 +302,7 @@ type SelectedItineraryPassenger = {
 function withItinerary<T extends { itinerary: {
   id: string
   folio: string
+  directCollectionMode?: 'per_segment' | 'at_end'
   rateGroup: { id: string; name: string } | null
   _count: { reservations: number }
   passengers?: SelectedItineraryPassenger[]
@@ -310,6 +312,7 @@ function withItinerary<T extends { itinerary: {
   id: string
   folio: string
   segmentCount: number
+  directCollectionMode: 'per_segment' | 'at_end'
   rateGroupId: string | null
   rateGroupName: string | null
   passengerManifest?: SelectedItineraryPassenger[]
@@ -321,6 +324,7 @@ function withItinerary<T extends { itinerary: {
       id: itinerary.id,
       folio: itinerary.folio,
       segmentCount: itinerary._count.reservations,
+      directCollectionMode: itinerary.directCollectionMode ?? 'per_segment',
       rateGroupId: itinerary.rateGroup?.id ?? null,
       rateGroupName: itinerary.rateGroup?.name ?? null,
       ...(itinerary.passengers ? { passengerManifest: itinerary.passengers } : {}),
@@ -334,6 +338,7 @@ const reservationDetailSelect = {
     select: {
       id: true,
       folio: true,
+      directCollectionMode: true,
       rateGroup: { select: { id: true, name: true } },
       passengers: {
         orderBy: { sequence: 'asc' },
@@ -590,6 +595,9 @@ export async function createReservationsBulk(
   source: ReservationEventSource = createdById ? 'ops' : 'public',
 ) {
   const { passengers: roster, reservations: items } = payload
+  if (payload.directCollectionMode === 'at_end' && items.some(item => item.paymentType !== 'direct')) {
+    throw Object.assign(new Error('Todo al Final requiere Cobro Directo en todos los tramos'), { statusCode: 422 })
+  }
   const clientIds = [...new Set(items.map(item => item.clientId ?? null))]
   if (clientIds.length !== 1) {
     throw Object.assign(new Error('Todos los tramos del servicio deben pertenecer al mismo cliente o ser de público general'), { statusCode: 422 })
@@ -643,6 +651,7 @@ export async function createReservationsBulk(
     // One Itinerary for the whole batch — every tramo of this itinerary
     // confirmation belongs to the same Servicio, in submission order.
     const itinerary = await createItinerary(tx, itineraryFolio, createdById, payload.designContext ? {
+      directCollectionMode: payload.directCollectionMode,
       clientId: payload.designContext.clientId,
       customerName: payload.designContext.customerName,
       customerEmail: payload.designContext.customerEmail,
@@ -651,6 +660,7 @@ export async function createReservationsBulk(
       rateGroupId: payload.designContext.rateGroupId,
       quoteTermsAddendum: payload.designContext.quoteTermsAddendum,
     } : {
+      directCollectionMode: payload.directCollectionMode,
       clientId: batchClientId,
       customerName: primaryCustomer?.name ?? items[0]?.passengerName,
       customerEmail: primaryCustomer?.email ?? batchFinancialTerms.email,
@@ -1041,6 +1051,7 @@ export async function updateReservation(
       itineraryId: true,
       itinerary: {
         select: {
+          directCollectionMode: true,
           rateGroupId: true,
           _count: { select: { reservations: true } },
           passengers: {
@@ -1163,6 +1174,29 @@ export async function updateReservation(
             : refreshedFinancialTerms?.rateGroupId ?? null,
         },
       })
+    }
+
+    const requestedMode = data.directCollectionMode ?? existing.itinerary.directCollectionMode
+    if (data.directCollectionMode !== undefined || (requestedMode === 'at_end' && data.paymentType !== undefined)) {
+      // Serialize scheme edits with final collection for the same itinerary.
+      await tx.itinerary.update({ where: { id: existing.itineraryId }, data: { updatedAt: new Date() } })
+      const siblings = await tx.reservation.findMany({
+        where: { itineraryId: existing.itineraryId, archivedAt: null, status: { notIn: ['cancelled', 'no_show', 'merged'] } },
+        select: { id: true, status: true, paymentType: true, service: { select: { id: true } } },
+      })
+      if (requestedMode !== existing.itinerary.directCollectionMode && siblings.some(row => !['pending', 'confirmed'].includes(row.status) || row.service)) {
+        throw Object.assign(new Error('El esquema de cobro solo puede cambiar antes de asignar los tramos'), { statusCode: 409 })
+      }
+      if (requestedMode === 'at_end' && siblings.some(row => (row.id === id ? data.paymentType ?? row.paymentType : row.paymentType) !== 'direct')) {
+        throw Object.assign(new Error('Todo al Final requiere Cobro Directo en todos los tramos'), { statusCode: 422 })
+      }
+      await tx.itinerary.update({ where: { id: existing.itineraryId }, data: { directCollectionMode: requestedMode } })
+      if (requestedMode !== existing.itinerary.directCollectionMode) {
+        await tx.auditLog.create({ data: {
+          action: 'UPDATE', resource: 'itinerary', resourceId: existing.itineraryId, userId, ip: ip ?? undefined,
+          payload: { previousDirectCollectionMode: existing.itinerary.directCollectionMode, directCollectionMode: requestedMode },
+        } })
+      }
     }
 
     const reservation = await tx.reservation.update({
@@ -1707,12 +1741,15 @@ export async function completeReservation(
       vatRateSnapshot: true, contractTypeSnapshot: true, tipAllowedSnapshot: true,
       service: { select: { id: true } },
       client: { select: { creditDays: true, rateGroupId: true } },
-      itinerary: { select: { rateGroupId: true } },
+      itinerary: { select: { rateGroupId: true, directCollectionMode: true } },
       vehicle: { select: { capacity: true } },
     },
   })
   if (!existing) throw Object.assign(new Error('Reservation not found'), { statusCode: 404 })
   if (existing.requestDraft) throw Object.assign(new Error('La SOL no admite estados operativos de reservación'), { statusCode: 409 })
+  if (existing.paymentType === 'direct' && existing.itinerary?.directCollectionMode === 'at_end') {
+    throw Object.assign(new Error('Todo al Final: registre el cobro conjunto desde el último tramo en la app del conductor.'), { statusCode: 422 })
+  }
   if (existing.status !== 'completed' || existing.operationalStatus !== 'completed') {
     throw Object.assign(new Error('Service must be operationally completed before financial close'), {
       statusCode: 422,

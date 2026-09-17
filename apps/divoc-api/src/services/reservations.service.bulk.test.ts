@@ -68,6 +68,11 @@ function payload(items: ReturnType<typeof segment>[], passengers: Array<{
 }
 
 describe('reservations.service — createReservationsBulk', () => {
+  it('rejects Todo al Final when any segment is not direct', async () => {
+    await expect(createReservationsBulk({ ...payload([segment({ paymentType: 'cxc' })]), directCollectionMode: 'at_end' } as never, null, null))
+      .rejects.toMatchObject({ statusCode: 422 })
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(prisma.$transaction).mockImplementation(async (value: unknown) => {

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('@divoc/db', () => ({
   prisma: {
     user: { findUnique: vi.fn(), findFirst: vi.fn() },
-    reservation: { findUnique: vi.fn(), update: vi.fn() },
+    reservation: { findUnique: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
     reservationEvent: { count: vi.fn() },
     driver: { update: vi.fn() },
     vehicle: { update: vi.fn() },
@@ -110,6 +110,23 @@ describe('operational-flow.service', () => {
     vi.mocked(prisma.reservationEvent.count).mockResolvedValue(0)
     vi.mocked(createReservationEvent).mockResolvedValue({} as never)
     vi.mocked(prisma.user.findFirst).mockResolvedValue({ id: 'user-1' } as never)
+  })
+
+  it.each([true, false])('only completes an unpaid direct segment when a later segment exists: %s', async hasLater => {
+    vi.mocked(prisma.reservation.findUnique).mockResolvedValue({
+      ...reservation, itineraryId: 'itin-1', paymentType: 'direct', operationalStatus: 'finishing',
+      itinerary: { ...reservation.itinerary, directCollectionMode: 'at_end' },
+    } as never)
+    vi.mocked(prisma.reservation.findFirst).mockResolvedValue({ id: hasLater ? 'last' : reservation.id } as never)
+    const completion = transitionOperationalStatus({ reservationId: reservation.id, nextStatus: 'completed', userId: 'user-1',
+      source: 'driver', allowBackward: false, driverOwnedOnly: true })
+    if (hasLater) {
+      expect(await completion).toMatchObject({ directCollectionDeferred: true })
+      expect(prisma.reservation.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'completed' }) }))
+    } else {
+      await expect(completion).rejects.toMatchObject({ statusCode: 422 })
+      expect(prisma.reservation.update).not.toHaveBeenCalled()
+    }
   })
 
   it('allows the assigned driver to enter and leave waiting', async () => {

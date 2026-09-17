@@ -98,6 +98,7 @@ async function loadItineraryHeader(id: string) {
       id: true,
       folio: true,
       mergedIntoId: true,
+      directCollectionMode: true,
       reservations: { where: { requestDraft: false, archivedAt: null }, select: { id: true, clientId: true, paymentType: true } },
       serviceNotes: { where: { status: BLOCKING_NOTE_STATUS }, select: { id: true }, take: 1 },
     },
@@ -300,6 +301,9 @@ export async function previewMerge(payload: MergePreviewPayload): Promise<MergeP
     loadItineraryHeader(payload.primaryItineraryId),
     loadItineraryHeader(payload.secondaryItineraryId),
   ])
+  if ((primary.directCollectionMode ?? 'per_segment') !== (secondary.directCollectionMode ?? 'per_segment')) {
+    throw statusError('Los servicios deben tener el mismo esquema de cobro directo para fusionarse', 409)
+  }
   const targetIds = payload.pairs.map(pair => pair.targetReservationId)
   const sourceIds = payload.pairs.map(pair => pair.sourceReservationId)
   if (new Set(targetIds).size !== targetIds.length || new Set(sourceIds).size !== sourceIds.length) {

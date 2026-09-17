@@ -550,7 +550,15 @@ const bulkReservationSchema = createReservationSchema.and(z.object({
   passengerKeys: z.array(z.string().min(1).max(100)).min(1).max(20),
 }))
 
+export const DIRECT_COLLECTION_MODES = ['per_segment', 'at_end'] as const
+export type DirectCollectionMode = (typeof DIRECT_COLLECTION_MODES)[number]
+export const DIRECT_COLLECTION_MODE_LABELS: Record<DirectCollectionMode, string> = {
+  per_segment: 'Tramo x Tramo',
+  at_end: 'Todo al Final',
+}
+
 export const createReservationsBulkSchema = z.object({
+  directCollectionMode: z.enum(DIRECT_COLLECTION_MODES).optional(),
   passengers: z.array(itineraryPassengerInputSchema).min(1).max(20),
   reservations: z.array(bulkReservationSchema).min(1).max(20),
   // Explicit tariff snapshot selected by OPS for the whole Servicio. Optional
@@ -580,6 +588,7 @@ export const quoteTermsAddendumSchema = z.object({
 export type QuoteTermsAddendum = z.infer<typeof quoteTermsAddendumSchema>
 
 export const designReservationRequestSchema = z.object({
+  directCollectionMode: z.enum(DIRECT_COLLECTION_MODES).optional(),
   clientId: z.string().uuid().nullable(),
   rateGroupId: z.string().uuid(),
   customerName: z.string().trim().min(2).max(200),
@@ -725,6 +734,7 @@ export interface MergePreviewView {
 
 // General data update (no status changes)
 export const updateReservationSchema = z.object({
+  directCollectionMode: z.enum(DIRECT_COLLECTION_MODES).optional(),
   passengerName: z.string().min(2).max(100).optional(),
   passengerPhone: z.string().min(7).max(20).nullable().optional(),
   passengerEmail: z.string().email().nullable().optional(),
@@ -1011,6 +1021,7 @@ export interface PassengerServiceTotalView {
 }
 
 export interface ItineraryView {
+  directCollectionMode?: DirectCollectionMode
   id: string
   folio: string
   designStatus: ItineraryDesignStatus
