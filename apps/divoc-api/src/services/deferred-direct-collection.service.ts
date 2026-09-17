@@ -2,6 +2,7 @@ import { prisma, Prisma } from '@divoc/db'
 import { DIRECT_PAYMENT_METHODS, type DirectPaymentMethod } from '@divoc/shared-types'
 import { createFinancialCloseRecords, getFinancialCloseSnapshot } from './financial-close.service'
 import { calculateServiceFinancials, resolveTipSelection } from './financial-calculation'
+import { createReservationEvent } from './reservation-events.service'
 
 const activeSegments = {
   archivedAt: null,
@@ -21,12 +22,57 @@ function conflict(message: string) {
   return Object.assign(new Error(message), { statusCode: 422 })
 }
 
+export async function getEarlyClosureSegments(itineraryId: string, reservationId: string, db: Prisma.TransactionClient = prisma) {
+  const current = await db.reservation.findFirst({
+    where: { id: reservationId, itineraryId, ...activeSegments },
+    select: { itinerarySequence: true, operationalStatus: true },
+  })
+  if (!current || !['finishing', 'completed'].includes(current.operationalStatus ?? '')) {
+    throw conflict('Finalice el recorrido del tramo actual antes de cerrar el servicio.')
+  }
+  const remaining = await db.reservation.findMany({
+    where: { itineraryId, itinerarySequence: { gt: current.itinerarySequence }, ...activeSegments },
+    orderBy: { itinerarySequence: 'asc' },
+    select: { id: true, folio: true, itinerarySequence: true, status: true, operationalStatus: true,
+      driverId: true, vehicleId: true, startedAt: true, service: { select: { id: true } } },
+  })
+  if (remaining.some(row => row.service || row.startedAt || !['pending', 'confirmed', 'assigned'].includes(row.status)
+    || (row.operationalStatus !== null && row.operationalStatus !== 'assigned'))) {
+    throw conflict('Un tramo posterior ya inició o tiene cierre financiero. Contacte a Operaciones para revisar el servicio.')
+  }
+  return remaining
+}
+
+export async function cancelEarlyClosureSegments(
+  tx: Prisma.TransactionClient, segments: Awaited<ReturnType<typeof getEarlyClosureSegments>>,
+  input: { reservationId: string; userId: string; reason: string; now: Date },
+) {
+  for (const segment of segments) {
+    const changed = await tx.reservation.updateMany({
+      where: { id: segment.id, status: segment.status, operationalStatus: segment.operationalStatus,
+        driverId: segment.driverId, vehicleId: segment.vehicleId, startedAt: null, service: null },
+      data: { status: 'cancelled', operationalStatus: 'cancelled', cancelledAt: input.now, cancellationReason: input.reason },
+    })
+    if (changed.count !== 1) throw conflict('Cambió un tramo posterior. Recargue el servicio antes de confirmar el cierre.')
+    await createReservationEvent(tx, {
+      reservationId: segment.id, type: 'service_cancelled', source: 'driver', actorUserId: input.userId,
+      previousValue: segment.operationalStatus ?? segment.status, newValue: 'cancelled', reason: input.reason,
+      metadata: { earlyClosureReservationId: input.reservationId },
+    })
+    await tx.auditLog.create({ data: {
+      action: 'UPDATE', resource: 'reservation', resourceId: segment.id, userId: input.userId,
+      payload: { status: 'cancelled', source: 'driver', reason: input.reason, earlyClosureReservationId: input.reservationId },
+    } })
+  }
+}
+
 export async function prepareDeferredCollection(
   itineraryId: string,
   reservationId: string,
   db: Prisma.TransactionClient = prisma,
+  throughCurrentSegment = false,
 ) {
-  const segments = await db.reservation.findMany({
+  const allSegments = await db.reservation.findMany({
     where: { itineraryId, ...activeSegments },
     orderBy: { itinerarySequence: 'asc' },
     include: {
@@ -36,6 +82,10 @@ export async function prepareDeferredCollection(
       vehicle: { select: { capacity: true } },
     },
   })
+  const current = allSegments.find(segment => segment.id === reservationId)
+  const segments = throughCurrentSegment && current
+    ? allSegments.filter(segment => segment.itinerarySequence <= current.itinerarySequence)
+    : allSegments
   if (segments.at(-1)?.id !== reservationId) throw conflict('El cobro se realiza en el último tramo del servicio.')
   if (segments.some((segment) => segment.paymentType !== 'direct'))
     throw conflict('Todo al Final requiere Cobro Directo en todos los tramos.')
@@ -139,6 +189,10 @@ export function deferredCollectionPreview(lines: CollectionLines) {
       totalsByTipPercent: collectionTotals(lines.filter((line) => line.paymentMethod === paymentMethod)),
     })),
     allowsTip: lines.some((line) => line.segment.contractTypeSnapshot !== 'service_included'),
+    segments: lines.map(line => ({
+      id: line.segment.id, folio: line.segment.folio, sequence: line.segment.itinerarySequence,
+      quotedAmount: line.quotedAmount.toFixed(2), waitingAmount: line.waitingAmount.toFixed(2), subtotal: line.fare.toFixed(2),
+    })),
   }
 }
 

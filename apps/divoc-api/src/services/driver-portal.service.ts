@@ -1,4 +1,4 @@
-import { closeDeferredCollection, deferredCollectionPreview, getDeferredCollectionPosition, prepareDeferredCollection } from './deferred-direct-collection.service'
+import { cancelEarlyClosureSegments, closeDeferredCollection, deferredCollectionPreview, getDeferredCollectionPosition, getEarlyClosureSegments, prepareDeferredCollection } from './deferred-direct-collection.service'
 import { prisma, Prisma } from '@divoc/db'
 import {
   addBusinessDateDays,
@@ -163,6 +163,23 @@ export async function getMyTrip(userId: string, reservationId: string) {
   if (!trip) return null
   const withWaitingTime = await attachWaitingTimeState(trip)
   return attachDirectCollectionPreview(withWaitingTime)
+}
+
+export async function getEarlyCollectionPreview(userId: string, reservationId: string) {
+  const trip = await getMyTrip(userId, reservationId)
+  if (!trip) throw statusError('Trip not found or not yours', 404)
+  try {
+    if (trip.paymentType !== 'direct' || trip.itinerary.directCollectionMode !== 'at_end') {
+      throw statusError('El cierre anticipado solo está disponible para servicios Todo al Final.', 422)
+    }
+    const remaining = await getEarlyClosureSegments(trip.itineraryId, reservationId)
+    const lines = await prepareDeferredCollection(trip.itineraryId, reservationId, prisma, true)
+    return { ...trip, directCollection: deferredCollectionPreview(lines), directCollectionBlockReason: null,
+      earlyClosure: { remainingSegments: remaining.map(row => ({ id: row.id, folio: row.folio, sequence: row.itinerarySequence })) } }
+  } catch (error) {
+    if ((error as { statusCode?: number }).statusCode !== 422) throw error
+    return { ...trip, directCollection: null, directCollectionBlockReason: (error as Error).message }
+  }
 }
 
 export async function updateMyTripStop(
@@ -401,7 +418,7 @@ export async function confirmTrip(userId: string, reservationId: string) {
 export async function registerDriverPayment(
   userId: string,
   reservationId: string,
-  data: { tip: number; tipPercent?: 0 | 10 | 15 | 20; experience?: 'bad' | 'good' | 'excellent'; notes?: string },
+  data: { tip: number; tipPercent?: 0 | 10 | 15 | 20; experience?: 'bad' | 'good' | 'excellent'; notes?: string; earlyClosureReason?: string },
 ) {
   const user = await getDriverContext(userId)
   if (!user?.driverId) throw statusError('Driver profile not found', 404)
@@ -433,6 +450,13 @@ export async function registerDriverPayment(
   if (trip.paymentType !== 'direct') {
     throw statusError('Este viaje no requiere registrar cobro', 422)
   }
+  const earlyClosureReason = data.earlyClosureReason?.trim()
+  if (data.earlyClosureReason !== undefined && (!earlyClosureReason || earlyClosureReason.length < 3 || earlyClosureReason.length > 500)) {
+    throw statusError('Indique el motivo del cierre anticipado (3 a 500 caracteres).', 422)
+  }
+  if (earlyClosureReason && trip.itinerary?.directCollectionMode !== 'at_end') {
+    throw statusError('El cierre anticipado solo está disponible para servicios Todo al Final.', 422)
+  }
   if (trip.operationalStatus !== 'finishing' && !(trip.operationalStatus === 'completed' && (trip.service || trip.itinerary?.directCollectionMode === 'at_end'))) {
     throw statusError('El recorrido debe estar finalizado antes de registrar el cobro', 422)
   }
@@ -446,19 +470,39 @@ export async function registerDriverPayment(
   if (trip.itinerary?.directCollectionMode === 'at_end') {
     if (data.tip !== 0) throw statusError('Seleccione un porcentaje de propina para el cobro de todos los tramos.', 422)
     const now = new Date()
+    let cancelledSegments: Awaited<ReturnType<typeof getEarlyClosureSegments>> = []
+    let collectedIds: string[] = []
     const updated = await prisma.$transaction(async tx => {
       await tx.itinerary.update({ where: { id: trip.itineraryId }, data: { updatedAt: now } })
       const current = await tx.reservation.findFirstOrThrow({ where: { id: reservationId, driverId: user.driverId }, select: DRIVER_TRIP_SELECT })
       if (current.service) return current
       if (!['finishing', 'completed'].includes(current.operationalStatus ?? '')) throw statusError('El recorrido debe estar finalizado antes de registrar el cobro', 422)
-      const lines = await prepareDeferredCollection(trip.itineraryId, reservationId, tx)
+      const remaining = earlyClosureReason ? await getEarlyClosureSegments(trip.itineraryId, reservationId, tx) : []
+      const lines = await prepareDeferredCollection(trip.itineraryId, reservationId, tx, Boolean(earlyClosureReason))
+      if (earlyClosureReason) {
+        await cancelEarlyClosureSegments(tx, remaining, { reservationId, userId, reason: earlyClosureReason, now })
+      }
       await closeDeferredCollection(tx, lines, { userId, ip: null, source: 'driver', tipPercent: data.tipPercent, notes: data.notes, paidAt: now })
-      await tx.reservation.update({ where: { id: reservationId }, data: { status: 'completed', operationalStatus: 'completed', completedAt: now } })
+      await tx.reservation.update({ where: { id: reservationId, operationalStatus: current.operationalStatus },
+        data: { status: 'completed', operationalStatus: 'completed', completedAt: current.completedAt ?? now } })
       await synchronizeResources(tx, trip.driverId, trip.vehicleId, 'completed')
+      // Cancelling a future assignment must not release a resource serving another trip.
+      for (const driverId of new Set(remaining.map(row => row.driverId).filter((value): value is string => Boolean(value)))) {
+        const active = await tx.reservation.findFirst({ where: { driverId, status: 'in_progress' }, select: { id: true } })
+        await synchronizeResources(tx, driverId, null, active ? 'in_transit' : 'cancelled')
+      }
+      for (const vehicleId of new Set(remaining.map(row => row.vehicleId).filter((value): value is string => Boolean(value)))) {
+        const active = await tx.reservation.findFirst({ where: { vehicleId, status: 'in_progress' }, select: { id: true } })
+        await synchronizeResources(tx, null, vehicleId, active ? 'in_transit' : 'cancelled')
+      }
       await createReservationEvent(tx, { reservationId, type: 'operational_status_changed', source: 'driver', actorUserId: userId,
-        previousValue: 'finishing', newValue: 'completed', metadata: { experience: data.experience ?? null } })
+        previousValue: current.operationalStatus, newValue: 'completed', reason: earlyClosureReason,
+        metadata: { experience: data.experience ?? null, earlyClosure: Boolean(earlyClosureReason), cancelledReservationIds: remaining.map(row => row.id) } })
       await tx.auditLog.create({ data: { action: 'UPDATE', resource: 'reservation', resourceId: reservationId, userId,
-        payload: { operationalStatus: 'completed', directCollectionMode: 'at_end', experience: data.experience ?? null } } })
+        payload: { operationalStatus: 'completed', directCollectionMode: 'at_end', experience: data.experience ?? null,
+          earlyClosureReason: earlyClosureReason ?? null, collectedReservationIds: lines.map(line => line.segment.id), cancelledReservationIds: remaining.map(row => row.id) } } })
+      cancelledSegments = remaining
+      collectedIds = lines.map(line => line.segment.id)
       return tx.reservation.findUniqueOrThrow({ where: { id: reservationId }, select: DRIVER_TRIP_SELECT })
     }, { timeout: 30000 })
     emitToOps('reservation:financial_closed', { id: reservationId, timestamp: now.toISOString() })

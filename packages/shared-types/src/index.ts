@@ -816,6 +816,7 @@ export type DirectPaymentMethodPayload = z.infer<typeof directPaymentMethodSchem
 // Driver closes the financial record for a direct-payment trip. Fare is not part of
 // this payload: the server derives it from the accepted quote line plus registered WT.
 export const driverCollectPaymentSchema = z.object({
+  earlyClosureReason: z.string().trim().min(3).max(500).optional(),
   tip: z.number().min(0).default(0),
   tipPercent: z.union([z.literal(0), z.literal(10), z.literal(15), z.literal(20)]).optional(),
   experience: z.enum(['bad', 'good', 'excellent']).optional(),

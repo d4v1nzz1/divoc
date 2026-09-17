@@ -122,6 +122,18 @@ export async function driverPortalRoutes(app: FastifyInstance): Promise<void> {
     },
   )
 
+  // Read-only preview: no cancellations or receipts until collection is confirmed.
+  app.get('/api/driver/me/trips/:id/early-collection', { preHandler: requireDriver }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    try {
+      const trip = await svc.getEarlyCollectionPreview(request.user.sub, id)
+      return reply.send({ trip })
+    } catch (err) {
+      if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+      throw err
+    }
+  })
+
   // ---- Register a direct-payment collection (closes the financial record) ----
   app.post(
     '/api/driver/me/trips/:id/collect-payment',

@@ -145,7 +145,8 @@ export async function transitionOperationalStatus(options: TransitionOptions) {
 
   const updated = await prisma.$transaction(async tx => {
     const reservation = await tx.reservation.update({
-      where: { id: options.reservationId },
+      where: { id: options.reservationId, ...(existing.itinerary?.directCollectionMode === 'at_end'
+        ? { status: existing.status, operationalStatus: existing.operationalStatus } : {}) },
       data: {
         operationalStatus: options.nextStatus as never,
         status: nextAdministrativeStatus as never,
@@ -155,6 +156,9 @@ export async function transitionOperationalStatus(options: TransitionOptions) {
         ...(options.nextStatus === 'completed' ? { completedAt: now } : {}),
       },
       select: operationalTripSelect,
+    }).catch(error => {
+      if ((error as { code?: string }).code === 'P2025') throw statusError('El tramo cambió o fue cancelado. Recargue el servicio.', 409)
+      throw error
     })
 
     await synchronizeResources(

@@ -1449,6 +1449,7 @@ export async function assignReservation(
     where: { id },
     select: {
       requestDraft: true,
+      itinerary: { select: { directCollectionMode: true } },
       status: true,
       operationalStatus: true,
       scheduledAt: true,
@@ -1554,7 +1555,8 @@ export async function assignReservation(
 
   const updated = await prisma.$transaction(async tx => {
     const reservation = await tx.reservation.update({
-      where: { id },
+      where: { id, ...(existing.itinerary?.directCollectionMode === 'at_end'
+        ? { status: existing.status, operationalStatus: existing.operationalStatus } : {}) },
       data: {
         status: resourcesActive ? 'in_progress' : 'assigned',
         operationalStatus: nextOperationalStatus,
@@ -1565,6 +1567,9 @@ export async function assignReservation(
         passengerTokenExpiresAt,
       },
       select: reservationDetailSelect,
+    }).catch(error => {
+      if ((error as { code?: string }).code === 'P2025') throw Object.assign(new Error('El tramo cambió o fue cancelado. Recargue el servicio.'), { statusCode: 409 })
+      throw error
     })
 
     if (existing.driverId && existing.driverId !== data.driverId) {

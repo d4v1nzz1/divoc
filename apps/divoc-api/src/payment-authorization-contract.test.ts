@@ -6,6 +6,11 @@ import {
 } from '@divoc/shared-types'
 
 describe('direct payment authorization contracts', () => {
+  it('requires a meaningful bounded reason when requesting early collection', () => {
+    expect(driverCollectPaymentSchema.safeParse({ tip: 0, earlyClosureReason: '   ' }).success).toBe(false)
+    expect(driverCollectPaymentSchema.safeParse({ tip: 0, earlyClosureReason: 'x'.repeat(501) }).success).toBe(false)
+    expect(driverCollectPaymentSchema.parse({ tip: 0, earlyClosureReason: ' Cambio de planes ' }).earlyClosureReason).toBe('Cambio de planes')
+  })
   it('exposes only the four OPS methods in the requested order', () => {
     expect(DIRECT_PAYMENT_METHODS).toEqual([
       'card_zettle',
