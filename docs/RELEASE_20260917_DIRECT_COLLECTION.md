@@ -1,6 +1,14 @@
 # Direct collection timing
 
-Release: `release-20260917-direct-collection`. Status: validated locally; deployment pending.
+Release: `release-20260917-direct-collection`. Status: deployed and verified on Hetzner, 2026-09-17 at 22:25 UTC.
+
+- Deployed commit: `fe3dad7e621ad990dc7b254dcc7589f1dde267e5`.
+- Bundle SHA-256: `00312e50197182a0b2f6f5b71aec1e0a45f10797042d255d28eed65a85822891`.
+- API, Ops and Drivers rebuilt and activated. Migration completed with exit 0; PostgreSQL is healthy.
+- API health returned `status: ok`, `db: ok`; all five canonical public portals returned HTTP 200. No API error-level log lines after activation.
+- Production Prisma query confirmed all 63 existing itineraries retain `per_segment`.
+- Browser verification against production assets passed for new-reservation selection, modal save/reload, intermediate completion and final aggregate collection, using intercepted synthetic API fixtures; no customer reservations or payments were created for verification.
+- The optional plural passenger alias `pasajeros.cdivoc.com` still has no DNS resolution; the canonical `pasajero.cdivoc.com` responds 200. No DNS changes were part of this release.
 
 Ops can choose **Tramo x Tramo** or **Todo al Final** after selecting Cobro Directo. The choice belongs to the whole itinerary and appears in the multi-segment reservation edit modal. Existing services default to collection per segment. Scheme changes are audited and allowed before assignment only.
 
@@ -18,6 +26,7 @@ Deployment:
 
 - Additive migration `20260918010000_direct_collection_mode` adds the enum and itinerary column with `per_segment` default. No existing row changes its behavior.
 - Rebuild/activate `divoc-api`, `divoc-migrate`, `divoc-ops` and `divoc-drivers` from the verified release bundle. Back up the database first and require migration exit 0.
+- Previous application images were retained under `divoc-rollback-api`, `divoc-rollback-ops` and `divoc-rollback-drivers`, tagged with the previous SHA.
 - Previous deployed SHA observed before deployment: `2868046fa17929cd4440a987f8baafbac6e71b53`.
 - Pre-deployment backup completed: `/backups/divoc_20260917_162018.sql.gz` (2.4 MB, server-local). The mounted script requires `sh /scripts/backup.sh` because it is not executable directly.
 - Verify API/database health, the running image revision and public portal HTTP responses. Browser verification uses synthetic API fixtures and does not mutate customer services.

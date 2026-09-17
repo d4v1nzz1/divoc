@@ -8,6 +8,7 @@ Update this file after every meaningful implementation change.
 - The driver completes initial/intermediate segments without payments when collection is deferred; the final segment collects every applicable segment, preserving per-segment financial records.
 - Verified the three-segment workflow against a dedicated migrated local PostgreSQL database, including concurrent final confirmations and retries without duplicate payments. Browser checks cover selection, modal persistence, intermediate completion and aggregate final collection.
 - Deployment and release evidence: `docs/RELEASE_20260917_DIRECT_COLLECTION.md`.
+- Deployed to Hetzner as `fe3dad7` on 2026-09-17: migration exit 0, API/database healthy, five canonical portals HTTP 200 and production browser checks passed. The 63 existing itineraries retained `per_segment`.
 
 ---
 
