@@ -7,7 +7,7 @@ Update this file after every meaningful implementation change.
 - Drivers can use **Finalizar servicio y cobrar** from a finishing/completed deferred segment. The preview shows performed segments with individual WT and the future cancellation list; confirmation requires a reason and acknowledgement.
 - One transaction closes performed segments and cancels the unstarted remainder with audit/events. Later started segments and incomplete earlier segments block closure; concurrent confirmation/retries cannot duplicate payments, and stale starts/assignments cannot restore cancelled segments.
 - Six-segment PostgreSQL scenario verified: collect 1–3 with WT, cancel 4–6; preview without writes, driver ownership, double confirmation, retry and complete rollback on financial failure. Five database integration tests and 614 default API tests passed; full workspace typecheck passed.
-- Full workspace build and mobile browser checks passed, including normal final collection regression. Release and deployment record: `docs/RELEASE_20260917_EARLY_DIRECT_COLLECTION.md`. Ready for deployment.
+- Full workspace build and mobile browser checks passed, including normal final collection regression. Deployed to Hetzner as `97fe4f8` at 22:51 UTC: verified backup, exact API revision, healthy API/database, five canonical portals HTTP 200 and no API error-level logs. Mobile tests against production assets passed with synthetic intercepted APIs. Release and rollback record: `docs/RELEASE_20260917_EARLY_DIRECT_COLLECTION.md`.
 
 ## 2026-09-17 — Direct collection by segment or at the end
 
