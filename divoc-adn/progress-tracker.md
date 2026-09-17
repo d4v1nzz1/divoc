@@ -1198,3 +1198,10 @@ Not blocking development, blocking demo/delivery.
 - Validación aislada del release: instalación frozen/offline, generación Prisma, typecheck y build de todo el workspace aprobados; 601 pruebas API aprobadas y 6 de integración omitidas según su configuración existente.
 - Despliegue pendiente: SSH a 5.161.226.173:22 agota el tiempo de conexión desde la computadora local. No se modificó producción.
 - Logotipo recibido del usuario (`LOGOS-14.svg`) e integrado como vectores negros en la plantilla `2026.09.2`: encabezado, continuaciones y pie. No requiere dependencias ni cambios Docker. Las versiones `2026.09.1` y `2026.08.1` conservan su apariencia; se verificó igualdad binaria de la plantilla anterior. Pasaron 28 pruebas de cotización, typecheck y build del API. SSH continúa sin responder; release `release-20260917-quote-logo` preparado para despliegue.
+
+## Sesión 2026-09-17 — diseño de nota de servicio
+
+- El usuario confirmó que «invoice» se refiere a la nota de servicio. Su PDF adopta el diseño de cotización y el logotipo vectorial, usando exclusivamente los campos existentes.
+- Tabla unificada de tramos, tarjetas de receptor/servicio, conciliación y composición del cobro, total destacado y trazabilidad. Los importes guardados, permisos, rutas, dataset XLSX y registros de cierre permanecen intactos.
+- Plantilla `2026.09.2`; 22 pruebas de notas/exportaciones aprobadas, typecheck y build API aprobados. Revisión visual de una nota sencilla y continuaciones; verificación de márgenes en ejemplos de 1, 3 y 15 tramos y textos extensos.
+- Vista previa: `deliverables/nota-de-servicio-diseno.pdf`. Release: `release-20260917-service-note-design`. Despliegue pendiente porque SSH a Hetzner sigue agotando el tiempo de conexión.

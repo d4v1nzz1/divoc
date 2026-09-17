@@ -169,4 +169,37 @@ describe('official service-note document renderer', () => {
     })
     expect(pdf.pageTexts.join(' ')).toContain('DIV-015')
   })
+
+  it('preserves saved negative adjustments, cancellation and passenger-specific routes', async () => {
+    const dataset = noteDataset(2)
+    dataset.summary.Estado = 'cancelled'
+    dataset.summary.Ajuste = -75
+    dataset.summary.Alcance = 'Por pasajero'
+    dataset.sheets[0]!.rows[1]!.Folio = 'DIV-001'
+    dataset.sheets[0]!.rows[1]!.Tramo = 1
+    dataset.sheets[0]!.rows[1]!.Ajuste = -75
+    dataset.sheets[1]!.rows[1]!.Folio = 'DIV-001'
+    dataset.sheets[1]!.rows[1]!.Tramo = 1
+    const text = inspectPdf(await renderServiceNotePdf(dataset)).pageTexts.join(' ')
+    expect(text).toContain('Estado documental: Cancelada')
+    expect(text).toContain('-$75.00')
+    expect(text).toContain('Origen corporativo 1')
+    expect(text).toContain('Origen corporativo 2')
+    expect(text).toContain('$3,190.00 MXN')
+    expect(text).not.toContain('Válida hasta')
+    expect(text).not.toContain('CONDICIONES PRINCIPALES')
+  })
+
+  it('preserves oversized recipient names and routes through continuation pages', async () => {
+    const dataset = noteDataset()
+    dataset.summary.Receptor = 'Cliente con razón social extensa. '.repeat(80) + 'FIN-RECEPTOR'
+    dataset.sheets[1]!.rows[0]!.Origen = 'Dirección completa del servicio. '.repeat(200) + 'FIN-ORIGEN'
+    const pdf = inspectPdf(await renderServiceNotePdf(dataset))
+    const text = pdf.pageTexts.join(' ')
+    expect(text).toContain('FIN-RECEPTOR')
+    expect(text).toContain('FIN-ORIGEN')
+    expect(text).toContain('Destino corporativo 1')
+    expect(text).toContain('$1,595.00 MXN')
+    pdf.pageTexts.forEach((page, index) => expect(page).toContain(`Página ${index + 1} de ${pdf.pages.length}`))
+  })
 })
