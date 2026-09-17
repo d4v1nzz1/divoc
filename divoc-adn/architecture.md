@@ -245,7 +245,8 @@ Full schema in `packages/db/prisma/schema.prisma`.
   portal and existing billing flows.
 - `Reservation.operational_status` is nullable until assignment and follows:
   `assigned → en_route_pickup → passenger_on_board → in_transit ↔ waiting → finishing → completed`.
-- `cancelled` is terminal and can only be applied by Ops with a reason.
+- `cancelled` is terminal. Ops must provide a reason. Drivers may also cancel the unstarted later segments of their own Todo al Final itinerary when confirming early financial closure from a finishing/completed segment, with a recorded reason.
+- Early closure previews are read-only. Confirmation locks the itinerary and atomically closes all completed earlier segments plus the current segment, including each segment's WT, while cancelling later unstarted segments. A started or financially closed later segment blocks early closure. Conditional writes prevent concurrent starts or assignments from restoring a cancelled segment. Cancellation events, audits and financial records commit together; realtime notifications follow the commit.
 - Drivers can only advance their own assigned trip. Ops can advance normally or move back one
   step with a mandatory correction reason; terminal states cannot be corrected.
 - Driver/vehicle reassignment is allowed only in `assigned` and `en_route_pickup`.

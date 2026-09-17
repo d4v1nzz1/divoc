@@ -197,6 +197,9 @@ Oscuro. Sin modo claro. Similar a `divochub.com` pero más espacioso, con tipogr
 ### Navigation
 Bottom tab bar (móvil): Hoy · Próximos · Perfil. Sin sidebar. Sin hamburger.
 
+### Cierre anticipado de Todo al Final
+Al finalizar un tramo con cobro diferido, Drivers ofrece **Completar tramo y continuar** y **Finalizar servicio y cobrar**. La segunda opción abre una vista previa con tarifa y WT por tramo realizado, total según las condiciones financieras existentes y lista de tramos posteriores que se cancelarán sin cobro. Requiere motivo y confirmación del cliente antes de **Confirmar cierre y cobro**. Volver sin confirmar no cambia el servicio. La opción también permite recuperar el cierre desde un tramo ya completado, todavía pendiente de cobro.
+
 ### Icons
 Lucide React. `h-6 w-6` mínimo en elementos táctiles. Stroke-based.
 

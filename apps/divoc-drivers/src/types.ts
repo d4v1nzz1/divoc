@@ -74,7 +74,9 @@ export interface Trip {
   completedAt: string | null
   paymentType: PaymentType
   directCollectionDeferred?: boolean
+  earlyClosure?: { remainingSegments: Array<{ id: string; folio: string; sequence: number }> }
   directCollection?: {
+    segments?: Array<{ id: string; folio: string; sequence: number; quotedAmount: string; waitingAmount: string; subtotal: string }>
     segmentCount?: number
     totalsByTipPercent?: Record<number, string>
     paymentBreakdown?: Array<{ paymentMethod: DirectPaymentMethod; totalsByTipPercent: Record<number, string> }>

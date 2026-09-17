@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
-import { isAfterHoursScheduled, PAYMENT_METHOD_LABELS } from '@divoc/shared-types'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { driverCollectPaymentSchema, isAfterHoursScheduled, PAYMENT_METHOD_LABELS } from '@divoc/shared-types'
 import { ArrowLeft, Loader2, AlertTriangle, WifiOff } from 'lucide-react'
 import { api, isRetryableError } from '@/lib/api'
 import type { Trip } from '@/types'
@@ -23,6 +23,10 @@ export default function CobroDirecto() {
   const connectionState = useDriverConnectionState()
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const earlyClosure = searchParams.get('cierre') === 'anticipado'
+  const [earlyClosureReason, setEarlyClosureReason] = useState('')
+  const [closureConfirmed, setClosureConfirmed] = useState(false)
   const [trip, setTrip] = useState<Trip | null>(null)
   const [loading, setLoading] = useState(true)
   const [experience, setExperience] = useState<'bad' | 'good' | 'excellent' | undefined>()
@@ -38,7 +42,7 @@ export default function CobroDirecto() {
     if (!id) return
     setLoading(true)
     try {
-      const { trip: value } = await api.getMyTrip(id)
+      const { trip: value } = await (earlyClosure ? api.getEarlyCollectionPreview(id) : api.getMyTrip(id))
       setTrip(value)
       setLoadFailed(false)
     } catch (e) {
@@ -47,13 +51,14 @@ export default function CobroDirecto() {
     } finally {
       setLoading(false)
     }
-  }, [id, navigate])
+  }, [id, navigate, earlyClosure])
 
   useEffect(() => { void load() }, [load])
   const externalUpdate = useRealtimeRefresh(
     ['reservations', 'payments'],
     load,
-    { connectionState, entityId: id, dirty: tipPercent !== 0 || notes.length > 0 || experience !== undefined },
+    { connectionState, entityId: earlyClosure ? undefined : id,
+      dirty: tipPercent !== 0 || notes.length > 0 || experience !== undefined || earlyClosureReason.length > 0 || closureConfirmed },
   )
 
   if (externalUpdate.updateAvailable) {
@@ -120,19 +125,21 @@ export default function CobroDirecto() {
 
   async function submit() {
     if (!trip || !collection) return
+    if (earlyClosure && (!closureConfirmed || earlyClosureReason.trim().length < 3)) return
     setBusy(true); setError('')
     try {
-      await api.collectPayment(trip.id, {
+      await api.collectPayment(trip.id, driverCollectPaymentSchema.parse({
         tip: 0,
         ...(!serviceIncluded ? { tipPercent } : {}),
         experience,
         notes: notes.trim() || undefined,
-      })
+        ...(earlyClosure ? { earlyClosureReason: earlyClosureReason.trim() } : {}),
+      }))
       navigate(-1)
     } catch (e) {
       setError(isRetryableError(e)
         ? 'No pudimos comprobar la respuesta. Puedes confirmar de nuevo: el sistema verificará el cobro existente sin duplicarlo.'
-        : 'Operaciones rechazó el cobro. Revisa la propina o habla con Control.')
+        : earlyClosure && e instanceof Error ? e.message : 'Operaciones rechazó el cobro. Revisa la propina o habla con Control.')
     } finally {
       setBusy(false)
     }
@@ -147,7 +154,7 @@ export default function CobroDirecto() {
         </button>
         <div className="min-w-0 flex-1">
           <p className="font-mono text-base text-dark-driver-content-secondary">{trip.folio}</p>
-          <h1 className="truncate text-xl font-bold leading-tight text-white">Registrar Cobro</h1>
+          <h1 className="truncate text-xl font-bold leading-tight text-white">{earlyClosure ? 'Finalizar servicio' : 'Registrar Cobro'}</h1>
         </div>
       </div>
 
@@ -155,12 +162,37 @@ export default function CobroDirecto() {
         <div className="flex items-start gap-3 rounded-2xl border border-amber-400/30 bg-amber-400/10 px-4 py-4">
           <AlertTriangle className="mt-0.5 h-6 w-6 shrink-0 text-amber-300" />
           <div>
-            <p className="text-lg font-semibold text-amber-200">Cobro pendiente de configuración</p>
+            <p className="text-lg font-semibold text-amber-200">{earlyClosure ? 'No se puede cerrar todavía' : 'Cobro pendiente de configuración'}</p>
             <p className="text-base text-amber-300">{trip.directCollectionBlockReason ?? 'Operaciones debe revisar la cotización y la forma de pago antes de continuar.'}</p>
           </div>
         </div>
       ) : (
         <>
+          {earlyClosure && trip.earlyClosure && (
+            <div className="space-y-3 rounded-2xl border border-amber-400/30 bg-amber-400/10 p-4 text-white">
+              <h2 className="text-lg font-semibold">Cierre anticipado del servicio</h2>
+              <p>Se cobrarán los tramos realizados hasta este punto, con el Waiting Time de cada uno.</p>
+              <ul className="space-y-2">
+                {collection.segments?.map(segment => (
+                  <li key={segment.id}>
+                    <p className="font-semibold">Tramo {segment.sequence} · {segment.folio}</p>
+                    <p className="text-sm">Tarifa: {currency(Number(segment.quotedAmount))} · WT: {currency(Number(segment.waitingAmount))}</p>
+                  </li>
+                ))}
+              </ul>
+              <p className="font-semibold">{trip.earlyClosure.remainingSegments.length > 0
+                ? `Se cancelarán sin cobro los tramos ${trip.earlyClosure.remainingSegments.map(segment => segment.sequence).join(', ')}.`
+                : 'No quedan tramos posteriores pendientes.'}</p>
+              <label htmlFor="early-closure-reason" className="block font-semibold">Motivo del cierre anticipado</label>
+              <textarea id="early-closure-reason" value={earlyClosureReason} onChange={e => setEarlyClosureReason(e.target.value)}
+                minLength={3} maxLength={500} rows={2} required disabled={busy}
+                className="w-full rounded-xl border border-dark-driver-line-control bg-black/20 px-3 py-3 text-base text-white" />
+              <label className="flex min-h-14 items-start gap-3">
+                <input type="checkbox" checked={closureConfirmed} onChange={e => setClosureConfirmed(e.target.checked)} disabled={busy} className="mt-1 h-5 w-5 shrink-0" />
+                <span>Confirmo que el cliente desea finalizar el servicio y no requiere los tramos restantes.</span>
+              </label>
+            </div>
+          )}
           {(collection.segmentCount ?? 0) > 1 && <p className="text-base text-dark-driver-content-secondary">Todo al Final · Cobro de {collection.segmentCount} tramos</p>}
           {!serviceIncluded && (
             <fieldset className="space-y-3 rounded-2xl border border-dark-driver-line bg-divoc-surface px-4 py-4">
@@ -229,10 +261,10 @@ export default function CobroDirecto() {
           <button
             type="button"
             onClick={submit}
-            disabled={busy}
+            disabled={busy || (earlyClosure && (!trip.earlyClosure || !closureConfirmed || earlyClosureReason.trim().length < 3))}
             className="flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-green-700 text-base font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
           >
-            {busy ? <Loader2 className="h-6 w-6 animate-spin" /> : 'Confirmar cobro y completar servicio'}
+            {busy ? <Loader2 className="h-6 w-6 animate-spin" /> : earlyClosure ? 'Confirmar cierre y cobro' : 'Confirmar cobro y completar servicio'}
           </button>
         </>
       )}

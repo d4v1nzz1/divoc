@@ -628,6 +628,11 @@ export default function TripDetail() {
       {operationalStatus === 'completed' && trip.paymentType === 'direct' && !trip.service && trip.directCollectionDeferred === false && (
         <ActionButton busy={false} variant="waiting" onClick={() => navigate(`/viaje/${trip.id}/cobro`)}>Registrar Cobro</ActionButton>
       )}
+      {operationalStatus === 'completed' && trip.paymentType === 'direct' && !trip.service && trip.directCollectionDeferred && (
+        <ActionButton busy={false} variant="waiting" onClick={() => navigate(`/viaje/${trip.id}/cobro?cierre=anticipado`)}>
+          Finalizar servicio y cobrar
+        </ActionButton>
+      )}
       {operationalStatus === 'completed' && (
         <div className="flex items-center gap-3 rounded-2xl border border-green-500/30 bg-green-500/10 px-4 py-4">
           <CheckCircle2 className="h-6 w-6 shrink-0 text-green-400" />
@@ -764,9 +769,14 @@ export default function TripDetail() {
                 </ActionButton>
               ) : (
                 <ActionButton busy={actionLoading} variant="success" onClick={() => handleAction('completed')}>
-                  Completar servicio
+                  {trip.directCollectionDeferred ? 'Completar tramo y continuar' : 'Completar servicio'}
                 </ActionButton>
               )
+            )}
+            {operationalStatus === 'finishing' && trip.paymentType === 'direct' && !trip.service && trip.directCollectionDeferred && (
+              <ActionButton busy={actionLoading} variant="waiting" onClick={() => navigate(`/viaje/${trip.id}/cobro?cierre=anticipado`)}>
+                Finalizar servicio y cobrar
+              </ActionButton>
             )}
           </div>
         </div>

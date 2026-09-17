@@ -137,6 +137,10 @@ export const api = {
     return request<{ trip: import('../types').Trip }>(`/driver/me/trips/${id}`)
   },
 
+  async getEarlyCollectionPreview(id: string) {
+    return request<{ trip: import('../types').Trip }>(`/driver/me/trips/${id}/early-collection`)
+  },
+
   async updateTripStatus(
     id: string,
     status: import('../types').OperationalStatus,
@@ -170,7 +174,7 @@ export const api = {
     })
   },
 
-  async collectPayment(id: string, data: { tip: number; tipPercent?: 0 | 10 | 15 | 20; experience?: 'bad' | 'good' | 'excellent'; notes?: string }) {
+  async collectPayment(id: string, data: import('@divoc/shared-types').DriverCollectPaymentPayload) {
     return request<{ trip: import('../types').Trip }>(`/driver/me/trips/${id}/collect-payment`, {
       method: 'POST',
       body: JSON.stringify(data),
