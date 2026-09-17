@@ -3,7 +3,7 @@ import { collectionsRangeSchema, dashboardDayQuerySchema } from '@divoc/shared-t
 import { requireRole } from '../middleware/rbac'
 import { getTodaySummary, getScheduledCollections } from '../services/dashboard-today.service'
 
-const opsAdmin = requireRole('admin', 'ops')
+const opsAdmin = requireRole('admin', 'ops', 'coordinador')
 
 export async function dashboardTodayRoutes(app: FastifyInstance): Promise<void> {
   app.get(

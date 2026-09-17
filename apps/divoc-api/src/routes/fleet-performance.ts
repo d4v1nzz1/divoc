@@ -8,7 +8,7 @@ import { requireRole } from '../middleware/rbac'
 import { isStatusError } from '../lib/errors'
 import * as svc from '../services/fleet-performance.service'
 
-const opsAdmin = requireRole('admin', 'ops')
+const opsAdmin = requireRole('admin', 'ops', 'coordinador')
 
 export async function fleetPerformanceRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/vehicles/:vehicleId/performance/context', { preHandler: opsAdmin }, async (request, reply) => {

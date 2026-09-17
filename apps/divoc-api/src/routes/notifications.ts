@@ -3,7 +3,7 @@ import { notificationFiltersSchema, resolveNotificationSchema } from '@divoc/sha
 import { requireRole } from '../middleware/rbac'
 import * as svc from '../services/notifications.service'
 
-const opsAdmin = requireRole('admin', 'ops')
+const opsAdmin = requireRole('admin', 'ops', 'coordinador')
 
 export async function notificationRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/notifications', { preHandler: opsAdmin }, async (request, reply) => {

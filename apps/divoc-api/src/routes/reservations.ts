@@ -58,7 +58,7 @@ import {
 } from '../services/reservation-email-deliveries.service'
 import { listItineraryBillingAllocations, updateServicePassengerAllocations } from '../services/passenger-billing.service'
 
-const opsAdmin = requireRole('admin', 'ops')
+const opsAdmin = requireRole('admin', 'ops', 'coordinador')
 
 export async function reservationRoutes(app: FastifyInstance): Promise<void> {
   const publicAcceptanceOptions = { config: { rateLimit: { max: 20, timeWindow: 60_000 } } }

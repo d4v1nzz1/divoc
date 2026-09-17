@@ -56,7 +56,7 @@ export async function listInternalUsers(
   ip: string | null,
 ) {
   const where: Prisma.UserWhereInput = {
-    role: filters.role ? filters.role : { in: ['admin', 'ops', 'driver'] },
+    role: filters.role ? filters.role : { in: ['admin', 'ops', 'coordinador', 'driver'] },
     ...(filters.active !== undefined && { active: filters.active }),
     ...(filters.search && {
       OR: [

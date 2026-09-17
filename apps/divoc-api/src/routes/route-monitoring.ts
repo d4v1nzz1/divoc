@@ -22,7 +22,7 @@ export async function routeMonitoringRoutes(app: FastifyInstance): Promise<void>
   }, async (_request, reply) => reply.send(getMapsRuntimeConfig()))
 
   app.get('/api/routes/reservations/:id', {
-    preHandler: requireRole('admin', 'ops'),
+    preHandler: requireRole('admin', 'ops', 'coordinador'),
     config: { rateLimit: routeRateLimit },
   }, async (request, reply) => {
     const parsed = idParamsSchema.safeParse(request.params)
@@ -37,7 +37,7 @@ export async function routeMonitoringRoutes(app: FastifyInstance): Promise<void>
   })
 
   app.get('/api/routes/reservations/:id/options', {
-    preHandler: requireRole('admin', 'ops'),
+    preHandler: requireRole('admin', 'ops', 'coordinador'),
     config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
   }, async (request, reply) => {
     const parsed = idParamsSchema.safeParse(request.params)
@@ -52,7 +52,7 @@ export async function routeMonitoringRoutes(app: FastifyInstance): Promise<void>
   })
 
   app.post('/api/routes/reservations/:id/preview', {
-    preHandler: requireRole('admin', 'ops'),
+    preHandler: requireRole('admin', 'ops', 'coordinador'),
     config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
   }, async (request, reply) => {
     const params = idParamsSchema.safeParse(request.params)
@@ -68,7 +68,7 @@ export async function routeMonitoringRoutes(app: FastifyInstance): Promise<void>
   })
 
   app.put('/api/routes/reservations/:id/plan', {
-    preHandler: requireRole('admin', 'ops'),
+    preHandler: requireRole('admin', 'ops', 'coordinador'),
     config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
   }, async (request, reply) => {
     const params = idParamsSchema.safeParse(request.params)
@@ -89,7 +89,7 @@ export async function routeMonitoringRoutes(app: FastifyInstance): Promise<void>
   })
 
   app.delete('/api/routes/reservations/:id/plan', {
-    preHandler: requireRole('admin', 'ops'),
+    preHandler: requireRole('admin', 'ops', 'coordinador'),
     config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
   }, async (request, reply) => {
     const parsed = idParamsSchema.safeParse(request.params)

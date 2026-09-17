@@ -40,7 +40,7 @@ function publicRequestResult(request: {
 
 function canManageRequest(role: string, email: string): boolean {
   void email
-  return role === 'admin' || role === 'ops'
+  return role === 'admin' || role === 'ops' || role === 'coordinador'
 }
 
 const requestDetailSelect = {
@@ -97,7 +97,7 @@ const requestDetailSelect = {
 } as const
 
 export async function getReservationRequestForDesign(id: string, role: string, email: string) {
-  if (role !== 'admin' && role !== 'ops') throw Object.assign(new Error('Forbidden'), { statusCode: 403 })
+  if (role !== 'admin' && role !== 'ops' && role !== 'coordinador') throw Object.assign(new Error('Forbidden'), { statusCode: 403 })
   const request = await prisma.reservationRequest.findFirst({
     where: {
       OR: [

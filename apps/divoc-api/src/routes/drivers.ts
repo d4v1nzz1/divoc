@@ -8,8 +8,8 @@ import { requireRole } from '../middleware/rbac'
 import * as svc from '../services/drivers.service'
 import { isStatusError } from '../lib/errors'
 
-const opsAdmin = requireRole('admin', 'ops')
-const anyAuth = requireRole('admin', 'ops', 'driver')
+const opsAdmin = requireRole('admin', 'ops', 'coordinador')
+const anyAuth = requireRole('admin', 'ops', 'coordinador', 'driver')
 
 export async function driverRoutes(app: FastifyInstance): Promise<void> {
   app.get(

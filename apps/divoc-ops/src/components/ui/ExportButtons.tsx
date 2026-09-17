@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { Download, FileSpreadsheet, Loader2 } from 'lucide-react'
 import type { ExportFormat, ExportReportKey } from '@divoc/shared-types'
 import { api } from '@/lib/api'
+import { canAccessOpsModule } from '@divoc/shared-types'
+import { useAuth } from '@/contexts/AuthContext'
 
 interface Props {
   reportKey?: ExportReportKey
@@ -21,6 +23,8 @@ export default function ExportButtons({
   onError,
 }: Props) {
   const [busy, setBusy] = useState<ExportFormat | null>(null)
+  const { user } = useAuth()
+  if (reportKey && !reservationId && !itineraryId && !canAccessOpsModule(user, '/reportes')) return null
 
   async function download(format: ExportFormat) {
     setBusy(format)

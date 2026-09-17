@@ -14,6 +14,7 @@ import {
 import type { ChangeRequestResolution, OpsNotification } from '@divoc/shared-types'
 import Drawer from '@/components/ui/Drawer'
 import { useAuth } from '@/contexts/AuthContext'
+import { canAccessOpsModule } from '@divoc/shared-types'
 import { useNotifications } from '@/contexts/NotificationsContext'
 import { fmt } from '@/lib/format'
 import { api } from '@/lib/api'
@@ -35,7 +36,7 @@ export function NotificationCard({ notification }: { notification: OpsNotificati
   const [rejecting, setRejecting] = useState(false)
   const [rejectionReason, setRejectionReason] = useState('')
   const isMine = notification.claimedBy?.id === user?.id
-  const isReservationsOperator = user?.role === 'admin' || user?.role === 'ops'
+  const isReservationsOperator = user?.role === 'admin' || user?.role === 'ops' || user?.role === 'coordinador'
   const canManage = isReservationsOperator && (isMine || user?.role === 'admin')
   const isChange = notification.type === 'passenger_change_request'
   const isClientRequest = notification.type === 'client_service_request'
@@ -184,7 +185,7 @@ export function NotificationCard({ notification }: { notification: OpsNotificati
               Abrir reservación
             </button>
           )}
-          {!isChange && !isClientRequest && !isQuoteAccepted && !isReservationEmailFailure && !isRequestRelated && (
+          {canAccessOpsModule(user, '/facturacion') && !isChange && !isClientRequest && !isQuoteAccepted && !isReservationEmailFailure && !isRequestRelated && (
             <button onClick={() => navigate('/facturacion')} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:border-divoc-gold">
               Ir a Facturación
             </button>

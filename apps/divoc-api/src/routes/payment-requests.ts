@@ -9,7 +9,7 @@ import { requireRole } from '../middleware/rbac'
 import { isStatusError } from '../lib/errors'
 import * as svc from '../services/advance-payments.service'
 
-const opsAdmin = requireRole('admin', 'ops')
+const opsAdmin = requireRole('admin', 'ops', 'coordinador')
 
 export async function paymentRequestRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/reservations/:id/payment-request', { preHandler: opsAdmin }, async (request, reply) => {

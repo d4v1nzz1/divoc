@@ -70,7 +70,7 @@ export interface AuthUser {
   id: string
   email: string
   name: string
-  role: 'admin' | 'ops' | 'driver' | 'client'
+  role: 'admin' | 'ops' | 'coordinador' | 'driver' | 'client'
   capabilities?: {
     canAcceptQuotesManually: boolean
   }

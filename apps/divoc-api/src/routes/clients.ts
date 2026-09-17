@@ -8,7 +8,7 @@ import { requireRole } from '../middleware/rbac'
 import * as svc from '../services/clients.service'
 import { isStatusError } from '../lib/errors'
 
-const opsAdmin = requireRole('admin', 'ops')
+const opsAdmin = requireRole('admin', 'ops', 'coordinador')
 
 export async function clientRoutes(app: FastifyInstance): Promise<void> {
   app.get(

@@ -24,7 +24,7 @@ function withOpsCapabilities<T extends { email: string; role: string }>(user: T)
   return {
     ...user,
     capabilities: {
-      canAcceptQuotesManually: user.role === 'admin' || user.role === 'ops',
+      canAcceptQuotesManually: user.role === 'admin' || user.role === 'ops' || user.role === 'coordinador',
     },
   }
 }

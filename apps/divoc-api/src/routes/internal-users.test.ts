@@ -38,8 +38,8 @@ describe('internal user routes', () => {
     await instance.close()
   })
 
-  it('creates an OPS account from a validated request', async () => {
-    vi.mocked(service.createInternalUser).mockResolvedValue({ id: 'new-user', role: 'ops' } as never)
+  it.each(['ops', 'coordinador'])('creates a %s account from a validated request', async role => {
+    vi.mocked(service.createInternalUser).mockResolvedValue({ id: 'new-user', role } as never)
     const instance = await app()
     const response = await instance.inject({
       method: 'POST',
@@ -49,14 +49,14 @@ describe('internal user routes', () => {
         name: 'Coordinación Nocturna',
         email: 'nocturna@divoc.mx',
         password: 'temporal-2026',
-        role: 'ops',
+        role,
         driverId: null,
       },
     })
 
     expect(response.statusCode).toBe(201)
     expect(service.createInternalUser).toHaveBeenCalledWith(
-      expect.objectContaining({ email: 'nocturna@divoc.mx', role: 'ops' }),
+      expect.objectContaining({ email: 'nocturna@divoc.mx', role }),
       'admin-1',
       expect.any(String),
     )

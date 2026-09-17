@@ -4,7 +4,7 @@ import { requireRole } from '../middleware/rbac'
 import * as svc from '../services/rate-groups.service'
 import { isStatusError } from '../lib/errors'
 
-const opsAdmin = requireRole('admin', 'ops')
+const opsAdmin = requireRole('admin', 'ops', 'coordinador')
 const adminOnly = requireRole('admin')
 
 export async function rateGroupRoutes(app: FastifyInstance): Promise<void> {

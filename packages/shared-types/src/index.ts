@@ -19,20 +19,31 @@ export const authUserDto = z.object({
   id: z.string().uuid(),
   email: z.string().email(),
   name: z.string(),
-  role: z.enum(['admin', 'ops', 'driver', 'client']),
+  role: z.enum(['admin', 'ops', 'coordinador', 'driver', 'client']),
 })
 export type AuthUserDto = z.infer<typeof authUserDto>
 
 export type JwtPayload = {
   sub: string
   email: string
-  role: 'admin' | 'ops' | 'driver' | 'client'
+  role: 'admin' | 'ops' | 'coordinador' | 'driver' | 'client'
+}
+
+export function canAccessOpsModule(
+  actor: Pick<JwtPayload, 'role'> | null | undefined,
+  path: string,
+): boolean {
+  if (!actor || !['admin', 'ops', 'coordinador'].includes(actor.role)) return false
+  const module = path.split('/').filter(Boolean)[0] ?? ''
+  if (module === 'talento' || module === 'auditoria') return actor.role === 'admin'
+  if (['reportes', 'contabilidad', 'facturacion'].includes(module)) return actor.role !== 'coordinador'
+  return true
 }
 
 export function canManageOperationalAssignments(
   actor: Pick<JwtPayload, 'email' | 'role'> | null | undefined,
 ): boolean {
-  return actor?.role === 'admin' || actor?.role === 'ops'
+  return actor?.role === 'admin' || actor?.role === 'ops' || actor?.role === 'coordinador'
 }
 
 export type OperationalAssignmentState = 'confirmed' | 'sent' | 'unassigned'
@@ -45,7 +56,7 @@ export function operationalAssignmentState(
   return driverConfirmedAt ? 'confirmed' : 'sent'
 }
 
-export const INTERNAL_USER_ROLES = ['admin', 'ops', 'driver'] as const
+export const INTERNAL_USER_ROLES = ['admin', 'ops', 'coordinador', 'driver'] as const
 export type InternalUserRole = (typeof INTERNAL_USER_ROLES)[number]
 
 const internalUserBaseSchema = z.object({

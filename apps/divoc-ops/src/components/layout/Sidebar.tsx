@@ -9,6 +9,7 @@ import {
   Hexagon,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
+import { canAccessOpsModule } from '@divoc/shared-types'
 import { fmt } from '@/lib/format'
 import TalentModal from '@/components/talent/TalentModal'
 
@@ -108,7 +109,7 @@ export default function Sidebar() {
 
       {/* Nav */}
       <nav className="mt-3 flex-1 space-y-0.5 overflow-y-auto px-2.5">
-        {NAV.filter(item => !item.adminOnly || user?.role === 'admin').map(({ to, label, icon: Icon, live }) => (
+        {NAV.filter(item => canAccessOpsModule(user, item.to)).map(({ to, label, icon: Icon, live }) => (
           <NavLink
             key={to}
             to={to}

@@ -4,7 +4,7 @@ import { requireRole } from '../middleware/rbac'
 import { createQuoteTermsVersion, getActiveQuoteTerms } from '../services/quote-terms.service'
 
 export async function quoteTermsRoutes(app: FastifyInstance): Promise<void> {
-  app.get('/api/quote-terms-template', { preHandler: requireRole('admin', 'ops') }, async (_request, reply) => {
+  app.get('/api/quote-terms-template', { preHandler: requireRole('admin', 'ops', 'coordinador') }, async (_request, reply) => {
     return reply.send({ template: await getActiveQuoteTerms() })
   })
 

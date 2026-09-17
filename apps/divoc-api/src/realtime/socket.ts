@@ -15,7 +15,7 @@ export function initSocketServer(httpServer: HttpServer, logger?: FastifyBaseLog
     },
   })
 
-  // ---- /ops namespace — admin + ops only ----
+  // ---- /ops namespace — admin + ops + coordinador ----
   const ops = io.of('/ops')
 
   ops.use((socket, next) => {
@@ -23,7 +23,7 @@ export function initSocketServer(httpServer: HttpServer, logger?: FastifyBaseLog
     if (!token) return next(new Error('Unauthorized'))
     try {
       const payload = verifyAccessToken(token, process.env.JWT_SECRET!)
-      if (payload.role !== 'admin' && payload.role !== 'ops') return next(new Error('Forbidden'))
+      if (payload.role !== 'admin' && payload.role !== 'ops' && payload.role !== 'coordinador') return next(new Error('Forbidden'))
       socket.data.user = payload
       next()
     } catch {

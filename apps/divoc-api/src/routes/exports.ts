@@ -16,6 +16,7 @@ import {
 } from '../services/exports.service'
 
 const opsAdmin = requireRole('admin', 'ops')
+const operationalDocuments = requireRole('admin', 'ops', 'coordinador')
 const logQuerySchema = z.object({ format: z.enum(['pdf', 'xlsx']) }).strict()
 
 function safeFilename(filename: string, extension: string): string {
@@ -45,7 +46,7 @@ export async function exportRoutes(app: FastifyInstance): Promise<void> {
     data: catalogForRole(request.user.role),
   }))
 
-  app.get('/api/exports/reservation-log/:reservationId', { preHandler: opsAdmin }, async (request, reply) => {
+  app.get('/api/exports/reservation-log/:reservationId', { preHandler: operationalDocuments }, async (request, reply) => {
     const query = logQuerySchema.safeParse(request.query)
     const params = z.object({ reservationId: z.string().uuid() }).safeParse(request.params)
     if (!query.success || !params.success) return reply.status(400).send({ error: 'Invalid request' })
@@ -59,7 +60,7 @@ export async function exportRoutes(app: FastifyInstance): Promise<void> {
     }
   })
 
-  app.get('/api/exports/itinerary-log/:itineraryId', { preHandler: opsAdmin }, async (request, reply) => {
+  app.get('/api/exports/itinerary-log/:itineraryId', { preHandler: operationalDocuments }, async (request, reply) => {
     const query = logQuerySchema.safeParse(request.query)
     const params = z.object({ itineraryId: z.string().uuid() }).safeParse(request.params)
     if (!query.success || !params.success) return reply.status(400).send({ error: 'Invalid request' })
@@ -73,7 +74,7 @@ export async function exportRoutes(app: FastifyInstance): Promise<void> {
     }
   })
 
-  app.get('/api/exports/service-note/:noteId', { preHandler: opsAdmin }, async (request, reply) => {
+  app.get('/api/exports/service-note/:noteId', { preHandler: operationalDocuments }, async (request, reply) => {
     const query = logQuerySchema.safeParse(request.query)
     const params = z.object({ noteId: z.string().uuid() }).safeParse(request.params)
     if (!query.success || !params.success) return reply.status(400).send({ error: 'Invalid request' })

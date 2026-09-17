@@ -7,7 +7,7 @@ import { getDashboardCalendar } from '../services/dashboard-calendar.service'
 export async function dashboardRoutes(app: FastifyInstance): Promise<void> {
   app.get(
     '/api/dashboard/kpis',
-    { preHandler: requireRole('admin', 'ops') },
+    { preHandler: requireRole('admin', 'ops', 'coordinador') },
     async (_request, reply) => {
       const kpis = await getKpis()
       return reply.send(kpis)
@@ -16,7 +16,7 @@ export async function dashboardRoutes(app: FastifyInstance): Promise<void> {
 
   app.get(
     '/api/dashboard/calendar',
-    { preHandler: requireRole('admin', 'ops') },
+    { preHandler: requireRole('admin', 'ops', 'coordinador') },
     async (request, reply) => {
       const parsed = dashboardCalendarRangeSchema.safeParse(request.query)
       if (!parsed.success) {

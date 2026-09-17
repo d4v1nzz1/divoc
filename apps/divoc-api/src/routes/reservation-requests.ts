@@ -22,7 +22,7 @@ import {
   triggerReservationRequestEmailProcessing,
 } from '../services/reservation-request-email-deliveries.service'
 
-const opsAdmin = requireRole('admin', 'ops')
+const opsAdmin = requireRole('admin', 'ops', 'coordinador')
 
 async function receivePublicRequest(request: FastifyRequest, reply: FastifyReply) {
   const raw = request.body && typeof request.body === 'object'

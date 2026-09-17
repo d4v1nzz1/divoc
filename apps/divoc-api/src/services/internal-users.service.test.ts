@@ -26,7 +26,7 @@ vi.mock('@divoc/db', () => {
 })
 
 import { prisma } from '@divoc/db'
-import { createInternalUser, updateInternalUser } from './internal-users.service'
+import { createInternalUser, listInternalUsers, updateInternalUser } from './internal-users.service'
 
 const account = {
   id: 'user-2',
@@ -52,6 +52,27 @@ describe('internal-users.service', () => {
     vi.mocked(prisma.user.update).mockResolvedValue(account as never)
     vi.mocked(prisma.auditLog.create).mockResolvedValue({} as never)
     vi.mocked(prisma.refreshToken.updateMany).mockResolvedValue({ count: 1 } as never)
+  })
+
+  it('includes coordinadores in the internal user directory', async () => {
+    vi.mocked(prisma.user.count).mockResolvedValue(1)
+    vi.mocked(prisma.user.findMany).mockResolvedValue([{ ...account, role: 'coordinador' }] as never)
+    const result = await listInternalUsers({ page: 1, limit: 50 }, 'admin-1', null)
+    expect(prisma.user.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ role: { in: expect.arrayContaining(['coordinador']) } }),
+    }))
+    expect(result.data[0]?.role).toBe('coordinador')
+  })
+
+  it('changes an internal account to coordinador and revokes refresh sessions', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue(account as never)
+    await updateInternalUser(account.id, { role: 'coordinador' }, 'admin-1', null)
+    expect(prisma.user.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ role: 'coordinador', driverId: null }),
+    }))
+    expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { userId: account.id, revoked: false },
+    }))
   })
 
   it('hashes the password and audits account creation without storing the secret in the audit payload', async () => {

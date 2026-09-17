@@ -9,7 +9,7 @@ import { requireRole } from '../middleware/rbac'
 import * as svc from '../services/patrimonial-records.service'
 import { isStatusError } from '../lib/errors'
 
-const opsAdmin = requireRole('admin', 'ops')
+const opsAdmin = requireRole('admin', 'ops', 'coordinador')
 
 export async function patrimonialRecordRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/patrimonial-records', { preHandler: opsAdmin }, async (request, reply) => {

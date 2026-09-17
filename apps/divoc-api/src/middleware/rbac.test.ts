@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   canManageOperationalAssignments,
+  canAccessOpsModule,
   operationalAssignmentState,
 } from '@divoc/shared-types'
 import { requireOperationalAssignmentManager } from './rbac'
 
-function requestFor(role: 'admin' | 'ops' | 'driver', email: string) {
+function requestFor(role: 'admin' | 'ops' | 'coordinador' | 'driver', email: string) {
   return { user: { sub: 'user-1', role, email } }
 }
 
@@ -18,6 +19,7 @@ function replyMock() {
 describe('operational assignment authorization', () => {
   it.each([
     ['admin', 'admin@cdivoc.com'],
+    ['coordinador', 'turno@cdivoc.com'],
     ['ops', 'coordinador@cdivoc.com'],
     ['ops', 'operaciones@cdivoc.com'],
     ['ops', 'reservaciones@cdivoc.com'],
@@ -47,6 +49,25 @@ describe('operational assignment authorization', () => {
 
     expect(status).toHaveBeenCalledWith(403)
     expect(send).toHaveBeenCalledWith({ error: 'Forbidden' })
+  })
+})
+
+describe('coordinador module access', () => {
+  it.each(['/talento', '/auditoria', '/reportes', '/contabilidad', '/facturacion', '/facturacion/invoice-1'])(
+    'blocks %s', path => expect(canAccessOpsModule({ role: 'coordinador' }, path)).toBe(false),
+  )
+
+  it.each(['/', '/centro-control', '/solicitudes', '/reservaciones', '/reservaciones/nueva', '/operaciones', '/flotilla', '/flotilla/vehicle-1/rendimiento', '/divoc-patrimonial', '/choferes', '/clientes', '/pasajeros'])(
+    'allows %s', path => expect(canAccessOpsModule({ role: 'coordinador' }, path)).toBe(true),
+  )
+
+  it('preserves admin and ops access and excludes external accounts', () => {
+    expect(canAccessOpsModule({ role: 'admin' }, '/talento')).toBe(true)
+    expect(canAccessOpsModule({ role: 'ops' }, '/facturacion')).toBe(true)
+    expect(canAccessOpsModule({ role: 'ops' }, '/auditoria')).toBe(false)
+    expect(canAccessOpsModule({ role: 'driver' }, '/')).toBe(false)
+    expect(canAccessOpsModule({ role: 'client' }, '/')).toBe(false)
+    expect(canAccessOpsModule(null, '/')).toBe(false)
   })
 })
 

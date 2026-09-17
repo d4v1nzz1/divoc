@@ -193,6 +193,8 @@ describe('reservation requests service', () => {
       .resolves.toMatchObject({ id: 'request-1' })
     await expect(getReservationRequestForDesign('request-1', 'admin', 'admin@divoc.mx'))
       .resolves.toMatchObject({ id: 'request-1' })
+    await expect(getReservationRequestForDesign('request-1', 'coordinador', 'turno@cdivoc.com'))
+      .resolves.toMatchObject({ id: 'request-1' })
   })
 
   it('rejects an owned request atomically and queues the customer notification with its reason', async () => {

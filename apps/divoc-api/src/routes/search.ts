@@ -3,7 +3,7 @@ import { globalSearchSchema } from '@divoc/shared-types'
 import { requireRole } from '../middleware/rbac'
 import * as svc from '../services/search.service'
 
-const opsAdmin = requireRole('admin', 'ops')
+const opsAdmin = requireRole('admin', 'ops', 'coordinador')
 
 // Search-as-you-type is debounced client-side but still bursty — a tighter,
 // dedicated window keeps it from eating into the app-wide rate limit budget.

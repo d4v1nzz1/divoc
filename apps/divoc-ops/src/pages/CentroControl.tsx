@@ -25,6 +25,7 @@ import {
   canManageOperationalAssignments, operationalAssignmentState,
 } from '@divoc/shared-types'
 import { useAuth } from '@/contexts/AuthContext'
+import { canAccessOpsModule } from '@divoc/shared-types'
 
 const CATEGORY_LABELS: Record<string, string> = {
   local: 'Local', local_el_paso: 'Local ELP', cruce: 'Cruce', cruce_express: 'Express',
@@ -661,6 +662,7 @@ export default function CentroControl() {
   const { user } = useAuth()
   const connectionState = useOpsConnectionState()
   const canManageAssignments = canManageOperationalAssignments(user)
+  const canAccessBilling = canAccessOpsModule(user, '/facturacion')
   const [summary, setSummary] = useState<TodaySummary | null>(null)
   const [selectedDaySummary, setSelectedDaySummary] = useState<TodaySummary | null>(null)
   const [loading, setLoading] = useState(true)
@@ -692,7 +694,7 @@ export default function CentroControl() {
     const now = Date.now()
 
     Promise.all([
-      api.invoices.list({ dueFrom: fromIso, dueTo: toIso, limit: 100 }),
+      canAccessBilling ? api.invoices.list({ dueFrom: fromIso, dueTo: toIso, limit: 100 }) : Promise.resolve({ data: [] }),
       api.dashboardToday.collections(fromIso, toIso),
     ]).then(([invoices, { collections }]) => {
       const invoiceEvents: DueDateEvent[] = invoices.data
@@ -720,7 +722,7 @@ export default function CentroControl() {
       setDueDateEvents([])
       setDueDateError(e.message)
     })
-  }, [])
+  }, [canAccessBilling])
 
   const load = useCallback(() => {
     setError('')

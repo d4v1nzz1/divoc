@@ -67,6 +67,7 @@ import { useNotifications } from '@/contexts/NotificationsContext'
 import { NotificationCard } from '@/components/layout/NotificationCenter'
 import Pagination from '@/components/ui/Pagination'
 import { useAuth } from '@/contexts/AuthContext'
+import { canAccessOpsModule } from '@divoc/shared-types'
 
 function formatWaitingElapsed(ms: number): string {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000))
@@ -863,7 +864,7 @@ function TramosTab({
 }) {
   const fieldId = useId()
   const { user } = useAuth()
-  const canFinalizeDesign = user?.role === 'admin' || user?.role === 'ops'
+  const canFinalizeDesign = user?.role === 'admin' || user?.role === 'ops' || user?.role === 'coordinador'
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState('')
   const [expandedSegments, setExpandedSegments] = useState<Set<string>>(new Set())
@@ -1237,7 +1238,7 @@ function TramosTab({
                       Emitir Nota
                     </button>
                   )}
-                  {seg.isClosed && invoicePending > 0.005 && (
+                  {seg.isClosed && invoicePending > 0.005 && onGoToBilling && (
                     <button type="button" onClick={onGoToBilling}
                       className="ml-1 rounded-lg border border-blue-200 px-2 py-1 text-[11px] font-semibold text-blue-700 whitespace-nowrap">
                       Facturar
@@ -2885,7 +2886,7 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
           }}
           onOpenSegment={onOpenSegment}
           onReviewFinancialClose={reviewFinancialClose}
-          onGoToBilling={() => navigate('/facturacion')}
+          onGoToBilling={canAccessOpsModule(user, '/facturacion') ? () => navigate('/facturacion') : undefined}
         />
       )}
 
@@ -3108,12 +3109,12 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
         {res.service && !res.service.paidAt && res.service.scheduledCollectionAt && (
           <span className="inline-flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-700">
             CxC · programado para {fmt.date(res.service.scheduledCollectionAt)}
-            <button
+            {canAccessOpsModule(user, '/facturacion') && <button
               onClick={() => navigate('/facturacion')}
               disabled={busy}
               className="rounded-lg bg-amber-600 px-2 py-1 text-white hover:opacity-90 transition disabled:opacity-40">
               Gestionar en Facturación
-            </button>
+            </button>}
           </span>
         )}
         {res.operationalStatus === 'en_route_pickup' && (

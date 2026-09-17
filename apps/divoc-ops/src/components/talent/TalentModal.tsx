@@ -46,6 +46,7 @@ const EMPTY_FORM: FormState = {
 const ROLE_LABELS: Record<InternalUserRole, string> = {
   admin: 'Administración',
   ops: 'Operaciones',
+  coordinador: 'Coordinador',
   driver: 'Conductor',
 }
 
@@ -269,6 +270,7 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
                 <option value="all">Todos los roles</option>
                 <option value="admin">Administración</option>
                 <option value="ops">Operaciones</option>
+                <option value="coordinador">Coordinador</option>
                 <option value="driver">Conductores</option>
               </select>
               <button
@@ -367,6 +369,7 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
                 <select value={form.role} onChange={event => setField('role', event.target.value as InternalUserRole)} className={fieldClass}>
                   <option value="admin">Administración</option>
                   <option value="ops">Operaciones</option>
+                  <option value="coordinador">Coordinador</option>
                   {editingUser?.role === 'driver' && <option value="driver">Conductor</option>}
                 </select>
                 {fieldErrors.role && <span className="mt-1 block text-xs text-red-600">{fieldErrors.role}</span>}

@@ -4,7 +4,7 @@ import { requireRole } from '../middleware/rbac'
 import * as svc from '../services/operational-notes.service'
 import { isStatusError } from '../lib/errors'
 
-const opsAdmin = requireRole('admin', 'ops')
+const opsAdmin = requireRole('admin', 'ops', 'coordinador')
 
 export async function operationalNoteRoutes(app: FastifyInstance): Promise<void> {
   app.get(

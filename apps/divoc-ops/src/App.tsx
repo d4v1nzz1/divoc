@@ -1,4 +1,5 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { canAccessOpsModule } from '@divoc/shared-types'
 import { AuthProvider, useAuth } from '@/contexts/AuthContext'
 import AppLayout from '@/components/layout/AppLayout'
 import Login from '@/pages/Login'
@@ -21,14 +22,19 @@ import Auditoria from '@/pages/Auditoria'
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user } = useAuth()
-  return user ? <>{children}</> : <Navigate to="/login" replace />
+  const { pathname } = useLocation()
+  if (!user) return <Navigate to="/login" replace />
+  if (!canAccessOpsModule(user, pathname)) {
+    return <Navigate to={canAccessOpsModule(user, '/') ? '/' : '/login'} replace />
+  }
+  return <>{children}</>
 }
 
 function AppRoutes() {
   const { user } = useAuth()
   return (
     <Routes>
-      <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
+      <Route path="/login" element={canAccessOpsModule(user, '/') ? <Navigate to="/" replace /> : <Login />} />
       <Route
         element={
           <ProtectedRoute>
