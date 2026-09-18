@@ -56,18 +56,18 @@ export default function Hoy() {
   const today = formatBusinessDate(new Date(), 'es-MX', { weekday: 'long', day: 'numeric', month: 'long' })
 
   return (
-    <div className="px-4 py-6 space-y-6">
+    <div className="px-4 pb-6 pt-12 space-y-6">
       <div className="flex items-center justify-between">
         <div className="min-w-0">
-          <p className="text-dark-driver-content-secondary text-base capitalize">{today}</p>
-          <h1 className="text-white font-bold text-2xl">Hola, {user?.name.split(' ')[0]}</h1>
+          <p className="text-slate-600 text-base capitalize">{today}</p>
+          <h1 className="text-slate-900 font-bold text-2xl">Hola, {user?.name.split(' ')[0]}</h1>
         </div>
         <button
           type="button"
           onClick={() => load(true)}
           disabled={refreshing}
           aria-label="Actualizar viajes"
-          className="h-14 w-14 shrink-0 flex items-center justify-center rounded-xl bg-divoc-surface border border-dark-driver-line-control text-dark-driver-content hover:text-white transition"
+          className="h-14 w-14 shrink-0 flex items-center justify-center rounded-xl bg-slate-100 border border-slate-200 text-slate-900 hover:text-driver-blue transition"
         >
           <RefreshCw className={`w-6 h-6 ${refreshing ? 'animate-spin' : ''}`} />
         </button>
@@ -78,13 +78,13 @@ export default function Hoy() {
         // text-base the button left the message about 90px of width. Stacked.
         <div className="space-y-3 rounded-2xl border border-amber-400/30 bg-amber-400/10 px-4 py-4">
           <div className="flex items-start gap-3">
-            <WifiOff className="mt-0.5 w-6 h-6 shrink-0 text-amber-300" />
-            <p className="text-amber-200 text-base flex-1">No pudimos actualizar la lista. Puede estar desactualizada.</p>
+            <WifiOff className="mt-0.5 w-6 h-6 shrink-0 text-amber-800" />
+            <p className="text-amber-900 text-base flex-1">No pudimos actualizar la lista. Puede estar desactualizada.</p>
           </div>
           <button
             type="button"
             onClick={() => load(true)}
-            className="min-h-14 w-full rounded-lg border border-amber-400/40 text-base font-semibold text-amber-200"
+            className="min-h-14 w-full rounded-lg border border-amber-400/40 text-base font-bold text-amber-900"
           >
             Reintentar
           </button>
@@ -94,39 +94,39 @@ export default function Hoy() {
       {loading ? (
         <div className="space-y-3">
           {[1, 2].map(i => (
-            <div key={i} className="h-36 rounded-2xl bg-divoc-surface animate-pulse" />
+            <div key={i} className="h-36 rounded-2xl bg-slate-100 animate-pulse" />
           ))}
         </div>
       ) : failed && trips.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 text-center">
           <div className="w-16 h-16 rounded-2xl bg-red-500/10 border border-red-500/30 flex items-center justify-center mb-4">
-            <WifiOff className="w-7 h-7 text-red-400" />
+            <WifiOff className="w-7 h-7 text-red-700" />
           </div>
-          <p className="text-white font-medium text-lg">No pudimos cargar tus viajes</p>
-          <p className="text-dark-driver-content-secondary text-base mt-1 max-w-xs">
+          <p className="text-slate-900 font-medium text-lg">No pudimos cargar tus viajes</p>
+          <p className="text-slate-600 text-base mt-1 max-w-xs">
             Esto no quiere decir que no tengas trabajo hoy. Revisa tu conexión e inténtalo otra vez.
           </p>
           <button
             type="button"
             onClick={() => load()}
-            className="mt-5 min-h-14 w-full max-w-xs rounded-xl bg-divoc-gold text-base font-semibold text-divoc-navy"
+            className="mt-5 min-h-14 w-full max-w-xs rounded-xl bg-driver-blue text-base font-bold text-white"
           >
             Reintentar
           </button>
         </div>
       ) : trips.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 text-center">
-          <div className="w-16 h-16 rounded-2xl bg-divoc-surface flex items-center justify-center mb-4">
+          <div className="w-16 h-16 rounded-2xl bg-slate-100 flex items-center justify-center mb-4">
             <span className="text-3xl">🚗</span>
           </div>
-          <p className="text-white font-medium text-lg">Sin viajes por hoy</p>
-          <p className="text-dark-driver-content-secondary text-base mt-1">Disfruta tu día libre</p>
+          <p className="text-slate-900 font-medium text-lg">Sin viajes por hoy</p>
+          <p className="text-slate-600 text-base mt-1">Disfruta tu día libre</p>
         </div>
       ) : (
         <>
           {active && (
             <section>
-              <p className="text-base font-semibold uppercase tracking-widest text-green-400 mb-3">
+              <p className="text-base font-bold uppercase tracking-widest text-driver-blue mb-3">
                 Viaje en curso
               </p>
               <TripCard trip={active} highlight />
@@ -135,8 +135,8 @@ export default function Hoy() {
 
           {pending.length > 0 && (
             <section>
-              <p className="text-base font-semibold uppercase tracking-widest text-dark-driver-content-secondary mb-3">
-                Pendientes · {pending.length}
+              <p className="text-lg font-bold text-slate-900 mb-3">
+                Viajes de hoy · {pending.length}
               </p>
               <div className="space-y-3">
                 {pending.map(t => <TripCard key={t.id} trip={t} />)}
@@ -146,15 +146,9 @@ export default function Hoy() {
 
           {done.length > 0 && (
             <section>
-              <p className="text-base font-semibold uppercase tracking-widest text-dark-driver-content-secondary mb-3">
+              <p className="text-lg font-bold text-slate-900 mb-3">
                 Completados hoy · {done.length}
               </p>
-              {/* The `opacity-50` wrapper that used to be here dropped the
-                  secondary text of every completed card to 2.84:1 against the
-                  page — a blanket AA failure, and unverifiable besides, since a
-                  layer opacity re-composites whatever the token had already
-                  settled. Recession now comes from the section heading and the
-                  slate "Completado" badge, which cost no contrast. */}
               <div className="space-y-3">
                 {done.map(t => <TripCard key={t.id} trip={t} />)}
               </div>

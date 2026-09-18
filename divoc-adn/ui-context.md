@@ -163,7 +163,7 @@ English only for code identifiers, console output, and technical error codes.
 **Una pantalla, una tarea.** El chofer está manejando. La app tiene que ser legible de un vistazo, operable con una mano, y nunca distraer. Menos es más.
 
 ### Theme
-Oscuro. Sin modo claro. Similar a `divochub.com` pero más espacioso, con tipografía más grande y botones de mayor área táctil.
+Actualización aprobada el 2026-09-18: las listas **Hoy** y **Próximos** usan fondo blanco, navegación clara y tarjetas azul oficial DIVOC `#004D78` con texto blanco. El resto de las pantallas conserva su tema oscuro en esta primera etapa del rediseño.
 
 ### Colors
 | Role | CSS Variable | Value |
@@ -179,16 +179,16 @@ Oscuro. Sin modo claro. Similar a `divochub.com` pero más espacioso, con tipogr
 | Border | `--border-default` | `#1e2535` |
 
 ### Typography
-- UI body: **Inter** — mínimo `text-base` (16px). Nunca `text-sm` en elementos táctiles.
-- Datos clave (hora, folio, dirección): **Inter bold** — `text-lg` o más grande.
+- UI body: **Arial**, con **Arial Bold** para la jerarquía; sin descarga de fuentes externas.
+- Tarjetas: hora 20–24px, pasajero 24–28px bold, direcciones 18px, estado 16px bold. Metadatos compactos al pie (14px y folio de 12px desde 375px); en pantallas estrechas el folio pasa a otra línea para conservarlo completo.
 - Sin fuentes de display (no Playfair aquí — este es un tool, no un sitio de marketing).
 
 ### Layout Patterns
 - **Mobile-first, max-w-md centrado en desktop.** No es un dashboard de escritorio.
-- **Tarjeta de viaje activo:** siempre visible en la parte superior si hay un viaje en curso.
-  Fondo gold/10 con borde gold para distinguirla del resto.
+- **Tarjeta de viaje activo:** siempre visible en la parte superior si hay un viaje en curso, distinguida con un anillo azul y su estado explícito.
 - **Lista de viajes:** cards apiladas, cada una muestra hora, pasajero, pickup → dropoff.
   Sin tablas. Sin paginación en móvil — scroll infinito o "cargar más".
+- **Acomodo de tarjeta (2026-09-18):** hora y estado en la primera fila; pasajero destacado; origen/destino conectados por una línea vertical y acceso circular a la derecha; separador y pasajeros, automóvil/placa, folio al pie. Confirmación pendiente debajo de los datos, con reintento visible si falla.
 - **Botones de acción:** `min-h-14`, full-width en móvil. Solo 1-2 acciones posibles a la vez.
   Nunca ambigüedad sobre qué hacer a continuación.
 - **Notificaciones de asignación nueva:** banner en la parte superior, dorado, con vibración si

@@ -16,6 +16,7 @@ export default {
   presets: [preset],
   theme: {
     extend: {
+      fontFamily: { sans: ['Arial', 'sans-serif'] },
       colors: {
         // Raised surface of the charcoal dark theme (`--bg-surface`,
         // ui-context.md:145). Kept app-local for now. The preset carries the
@@ -24,6 +25,8 @@ export default {
         // and it is what would retire the last `divoc-*` name declared outside
         // the preset (README, "Ownership").
         'divoc-surface': '#151820',
+        // Official DIVOC blue, used by the redesigned trip lists.
+        'driver-blue': '#004D78',
       },
       // Own keyframe for the trip-assigned/cancelled banner. The previous
       // `animate-in slide-in-from-top` classes belong to `tailwindcss-animate`,

@@ -7,9 +7,9 @@ const TABS = [
   { to: '/perfil',   label: 'Perfil',   Icon: User },
 ]
 
-export default function BottomNav({ pendingCount = 0 }: { pendingCount?: number }) {
+export default function BottomNav({ pendingCount = 0, light = false }: { pendingCount?: number; light?: boolean }) {
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-50 bg-divoc-surface border-t border-dark-driver-line pb-safe">
+    <nav className={`fixed bottom-0 left-0 right-0 z-50 border-t pb-safe ${light ? 'border-slate-200 bg-white' : 'border-dark-driver-line bg-divoc-surface'}`}>
       <div className="max-w-md mx-auto flex">
         {TABS.map(({ to, label, Icon }) => (
           <NavLink
@@ -21,7 +21,9 @@ export default function BottomNav({ pendingCount = 0 }: { pendingCount?: number 
               // 24px label line-box = 76px tall. Above the 56px floor with room
               // to spare, so the row keeps its stacked icon-over-label shape.
               `relative flex-1 flex min-h-14 flex-col items-center justify-center gap-1 py-3 text-base font-medium transition
-               ${isActive ? 'text-divoc-gold' : 'text-dark-driver-content-secondary hover:text-white'}`
+               ${light
+                 ? isActive ? 'font-bold text-driver-blue' : 'text-slate-600 hover:text-driver-blue'
+                 : isActive ? 'text-divoc-gold' : 'text-dark-driver-content-secondary hover:text-white'}`
             }
           >
             {({ isActive }) => (

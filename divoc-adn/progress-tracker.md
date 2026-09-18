@@ -1228,3 +1228,11 @@ Not blocking development, blocking demo/delivery.
 - El usuario solicitó publicar todos los cambios pendientes de las aplicaciones en Hetzner, incluida la portada actual y los PDFs de cotización/nota de servicio ya versionados.
 - Intento de publicación: HTTPS de Ops responde 200, DNS apunta a `5.161.226.173`, pero dos conexiones SSH al puerto 22 agotaron el tiempo de espera. Aún no se transfirieron archivos ni se modificó producción; falta restablecer el acceso SSH.
 - Actualización de publicación: el usuario habilitó la IP actual en UFW; se desplegó `release-20260917-ecosystem-branding` (`2868046fa17929cd4440a987f8baafbac6e71b53`) a las 19:24 UTC. Incluye logos/portada y los cambios pendientes de PDFs de cotización y nota de servicio. Respaldo previo `divoc_20260917_131903.sql.gz` verificado; siete imágenes construidas, migrador con salida 0 y ninguna migración pendiente, API/base sanas. Los cinco portales sirven los SVG exactos, con vistas de escritorio/móvil comprobadas y navegación de Ops verificada en sesión sintética aislada. Cero reinicios y cero errores/fatal del API desde la activación. Registro y reversión: `deliverables/release-20260917-ecosystem-branding.md`.
+
+## Sesión 2026-09-18 — tarjetas de viajes de Drivers
+
+- Rediseño autorizado por Daniel a partir de la referencia: fondo blanco en Hoy/Próximos, tarjetas azul oficial DIVOC #004D78, Arial/Arial Bold, hora y estado arriba, pasajero destacado, ruta conectada, acceso circular y metadatos al pie.
+- Confirmación de viajes conservada debajo del resumen, incluidos carga, error y reintento; navegación con teclado y agrupación por estado conservadas.
+- Build del frontend y typecheck de todo el workspace aprobados. El comando lint termina sin tareas porque los paquetes no definen scripts lint.
+- Verificación en navegador a 320, 375, 390, 430 y 768 px: sin desbordamiento; textos largos, sin vehículo, listas vacías y errores; confirmación fallida/reintento, apertura con teclado y navegación a Próximos aprobados con API simulada.
+- Publicación en Hetzner en preparación; solo cambia el frontend de Conductores.
