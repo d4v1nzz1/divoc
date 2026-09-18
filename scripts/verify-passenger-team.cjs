@@ -13,7 +13,9 @@ let driver = {
   phone: null, email: null, license: 'TEST-001', licenseExpiry: null, status: 'available', modality: 'commission',
   commissionPct: null, baseSalary: null, rating: null, documents: null, notes: null, createdAt: new Date().toISOString(), profilePhoto: null,
 };
-const vehicle = { brand: 'Nissan', model: 'Sentra', color: 'Gris', plate: 'TEST-001', capacity: 3 };
+const vehiclePhotoUrl = `/api/public/passenger/${'a'.repeat(64)}/vehicle-photo?v=cover-1`;
+const vehicleImage = process.env.VEHICLE_PHOTO_FILE ? fs.readFileSync(process.env.VEHICLE_PHOTO_FILE) : image;
+const vehicle = { brand: 'Nissan', model: 'Sentra', color: 'Gris', plate: 'TEST-001', capacity: 3, photoUrl: vehiclePhotoUrl };
 const trip = {
   folio: 'RSV-DEMO-000001', passengerName: 'Pasajero de prueba', status: 'in_progress', scheduledAt: '2026-09-18T17:00:00Z',
   passengers: 1, luggage: 0, notes: null, cancellationReason: null,
@@ -84,14 +86,19 @@ const trip = {
     for (const locale of ['es-MX', 'en-US', 'fr-FR', 'de-DE', 'zh-TW', 'zh-CN']) {
       const passenger = await setup('passenger', request => {
         const pathname = new URL(request.request().url()).pathname;
+        if (pathname.endsWith('/vehicle-photo')) return request.fulfill({ body: vehicleImage, contentType: 'image/jpeg' });
         if (pathname.endsWith('/maps/config')) return request.fulfill({ json: { available: false, browserKey: '', mapId: '' } });
         if (pathname.endsWith('/route')) return request.fulfill({ status: 503, json: {} });
         return request.fulfill({ json: { ...trip, driver: { name: driver.name, profilePhoto: driver.profilePhoto }, vehicle } });
       }, locale);
       await passenger.goto(`https://pasajero.cdivoc.com/viaje/${'a'.repeat(64)}`);
       const card = passenger.locator('.workspace-driver');
-      await card.locator('img').waitFor();
-      await card.locator('img').evaluate(img => img.decode());
+      await card.locator('img').first().waitFor();
+      await card.locator('img').first().evaluate(img => img.decode());
+      const unitPhoto = card.getByAltText('Nissan Sentra · TEST-001', { exact: true });
+      await unitPhoto.scrollIntoViewIfNeeded();
+      await unitPhoto.evaluate(img => img.decode());
+      assert.equal(await unitPhoto.getAttribute('src'), vehiclePhotoUrl);
       await card.getByText('Nissan Sentra', { exact: true }).waitFor();
       await card.getByText('TEST-001', { exact: true }).waitFor();
       for (const width of [320, 390, 768, 1440]) {
@@ -100,6 +107,22 @@ const trip = {
         if (locale === 'es-MX' && width === 390) await card.screenshot({ path: path.join(output, 'team-mobile.png') });
       }
       await passenger.close();
+    }
+
+    for (const photoUrl of [null, vehiclePhotoUrl]) {
+      const fallback = await setup('passenger', request => {
+        const pathname = new URL(request.request().url()).pathname;
+        if (pathname.endsWith('/vehicle-photo')) return request.fulfill({ status: 404, json: {} });
+        if (pathname.endsWith('/maps/config')) return request.fulfill({ json: { available: false, browserKey: '', mapId: '' } });
+        if (pathname.endsWith('/route')) return request.fulfill({ status: 503, json: {} });
+        return request.fulfill({ json: { ...trip, driver: { name: driver.name, profilePhoto: driver.profilePhoto }, vehicle: { ...vehicle, photoUrl } } });
+      });
+      await fallback.goto(`https://pasajero.cdivoc.com/viaje/${'a'.repeat(64)}`);
+      const card = fallback.locator('.workspace-driver');
+      await card.getByText('Nissan Sentra', { exact: true }).scrollIntoViewIfNeeded();
+      await card.getByText('TEST-001', { exact: true }).waitFor();
+      await card.getByAltText('Nissan Sentra · TEST-001', { exact: true }).waitFor({ state: 'detached' });
+      await fallback.close();
     }
 
     await ops.getByText(driver.name, { exact: true }).click();
@@ -138,6 +161,6 @@ const trip = {
       await fallback.close();
     }
     assert.deepEqual(errors, []);
-    console.log('PASS: OPS upload/save/remove and list avatars (missing/broken/replaced photo), passenger assignment, six languages, 320–1440px, and pending vehicle.');
+    console.log('PASS: OPS upload/save/remove and list avatars, passenger driver and fleet photos, six languages, 320–1440px, missing/broken photos, and pending vehicle.');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -2472,6 +2472,7 @@ export const passengerTripSchema = z.object({
     plate: z.string(),
     color: z.string().nullable(),
     capacity: z.number().int(),
+    photoUrl: z.string().nullable().optional(),
   }).nullable(),
 })
 export type PassengerTrip = z.infer<typeof passengerTripSchema>

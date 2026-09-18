@@ -1,8 +1,19 @@
 import type { FastifyInstance } from 'fastify'
 import { changeRequestSchema } from '@divoc/shared-types'
-import { getTripByToken, submitChangeRequest } from '../services/passenger-portal.service'
+import { getTripByToken, getVehiclePhotoByToken, submitChangeRequest } from '../services/passenger-portal.service'
 
 export async function passengerPortalRoutes(app: FastifyInstance) {
+  app.get<{ Params: { token: string } }>(
+    '/api/public/passenger/:token/vehicle-photo',
+    { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
+    async (request, reply) => {
+      reply.header('Cache-Control', 'private, no-store')
+      const photo = await getVehiclePhotoByToken(request.params.token)
+      if (!photo) return reply.status(404).send({ error: 'Foto no disponible' })
+      return reply.header('Content-Type', photo.mimeType).send(Buffer.from(photo.data))
+    },
+  )
+
   app.get<{ Params: { token: string } }>(
     '/api/public/passenger/:token',
     {

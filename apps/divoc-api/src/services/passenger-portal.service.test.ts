@@ -4,6 +4,7 @@ vi.mock('@divoc/db', () => ({
   prisma: {
     $transaction: vi.fn(),
     reservation: { findUnique: vi.fn() },
+    vehiclePhoto: { findFirst: vi.fn() },
     passengerChangeRequest: { create: vi.fn() },
     notification: { create: vi.fn() },
     auditLog: { create: vi.fn() },
@@ -16,7 +17,7 @@ vi.mock('../realtime/socket', () => ({
 
 import { prisma } from '@divoc/db'
 import { emitToOps } from '../realtime/socket'
-import { getTripByToken, submitChangeRequest } from './passenger-portal.service'
+import { getTripByToken, getVehiclePhotoByToken, submitChangeRequest } from './passenger-portal.service'
 
 const reservation = {
   id: 'res-1',
@@ -56,15 +57,58 @@ describe('passenger-portal.service', () => {
     const profilePhoto = 'data:image/jpeg;base64,/9j/2Q=='
     const vehicle = { brand: 'Nissan', model: 'Sentra', plate: 'TEST-001', color: 'Gris', capacity: 3 }
     vi.mocked(prisma.reservation.findUnique).mockResolvedValue({
-      ...reservation, driver: { name: 'Franco Fortes', profilePhoto }, vehicle,
+      ...reservation, driver: { name: 'Franco Fortes', profilePhoto }, vehicle: { ...vehicle, photos: [{ id: 'cover-1' }] },
     } as never)
     const result = await getTripByToken('valid-token')
     expect(result?.driver).toEqual({ name: 'Franco Fortes', profilePhoto })
-    expect(result?.vehicle).toEqual(vehicle)
+    expect(result?.vehicle).toEqual({ ...vehicle, photoUrl: '/api/public/passenger/valid-token/vehicle-photo?v=cover-1' })
     expect(result).not.toHaveProperty('passengerTokenExpiresAt')
     expect(prisma.reservation.findUnique).toHaveBeenCalledWith(expect.objectContaining({
       select: expect.objectContaining({ driver: { select: { name: true, profilePhoto: true } } }),
     }))
+  })
+
+  it('keeps vehicle details available when there is no fleet photo', async () => {
+    vi.mocked(prisma.reservation.findUnique).mockResolvedValue({
+      ...reservation, vehicle: { brand: 'Nissan', model: 'Sentra', plate: 'TEST-001', color: null, capacity: 3, photos: [] },
+    } as never)
+    expect((await getTripByToken('valid-token'))?.vehicle).toMatchObject({ plate: 'TEST-001', photoUrl: null })
+  })
+
+  it.each([null, { vehicleId: 'vehicle-1', passengerTokenExpiresAt: new Date('2020-01-01') }])(
+    'does not load photo bytes for invalid or expired links (%j)', async record => {
+      vi.mocked(prisma.reservation.findUnique).mockResolvedValue(record as never)
+      expect(await getVehiclePhotoByToken('invalid-token')).toBeNull()
+      expect(prisma.vehiclePhoto.findFirst).not.toHaveBeenCalled()
+    },
+  )
+
+  it('returns only the assigned vehicle cover, in the same order as Flotilla', async () => {
+    vi.mocked(prisma.reservation.findUnique).mockResolvedValue({ ...reservation, vehicleId: 'vehicle-1' } as never)
+    const photo = { mimeType: 'image/jpeg', data: Buffer.from('photo') }
+    vi.mocked(prisma.vehiclePhoto.findFirst).mockResolvedValue(photo as never)
+    expect(await getVehiclePhotoByToken('valid-token')).toEqual(photo)
+    expect(prisma.vehiclePhoto.findFirst).toHaveBeenCalledWith({
+      where: { vehicleId: 'vehicle-1' }, select: { mimeType: true, data: true },
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+    })
+  })
+
+  it('uses the current vehicle when a passenger service was merged', async () => {
+    vi.mocked(prisma.reservation.findUnique)
+      .mockResolvedValueOnce({ ...reservation, mergedIntoId: 'res-2', vehicleId: 'old-vehicle' } as never)
+      .mockResolvedValueOnce({ vehicleId: 'current-vehicle' } as never)
+    vi.mocked(prisma.vehiclePhoto.findFirst).mockResolvedValue(null)
+    expect(await getVehiclePhotoByToken('merged-token')).toBeNull()
+    expect(prisma.vehiclePhoto.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { vehicleId: 'current-vehicle' } }))
+  })
+
+  it.each([null, { vehicleId: null }])('does not load photos for missing merged reservations or pending units (%j)', async record => {
+    vi.mocked(prisma.reservation.findUnique)
+      .mockResolvedValueOnce({ ...reservation, mergedIntoId: 'res-2', vehicleId: 'old-vehicle' } as never)
+      .mockResolvedValueOnce(record as never)
+    expect(await getVehiclePhotoByToken('merged-token')).toBeNull()
+    expect(prisma.vehiclePhoto.findFirst).not.toHaveBeenCalled()
   })
 
   it('uses the assigned team of the merged destination service', async () => {

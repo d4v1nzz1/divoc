@@ -11,7 +11,9 @@ interface Props {
 export default function DriverCard({ driver, vehicle }: Props) {
   const { t } = useI18n()
   const [failedPhoto, setFailedPhoto] = useState<string | null>(null)
+  const [failedVehiclePhoto, setFailedVehiclePhoto] = useState<string | null>(null)
   const photo = driver.profilePhoto && driver.profilePhoto !== failedPhoto ? driver.profilePhoto : null
+  const vehiclePhoto = vehicle?.photoUrl && vehicle.photoUrl !== failedVehiclePhoto ? vehicle.photoUrl : null
   const initials = driver.name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('')
 
   return (
@@ -44,6 +46,20 @@ export default function DriverCard({ driver, vehicle }: Props) {
 
       {vehicle ? (
         <div className="px-5 pb-5 pt-5 sm:px-6 sm:pb-6">
+          {vehiclePhoto && (
+            <div className="mb-4 aspect-[16/10] overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-white/5 to-divoc-blue/5">
+              <img
+                src={vehiclePhoto}
+                alt={`${vehicle.brand} ${vehicle.model} · ${vehicle.plate}`}
+                width={640}
+                height={400}
+                loading="lazy"
+                decoding="async"
+                className="h-full w-full object-contain"
+                onError={() => setFailedVehiclePhoto(vehiclePhoto)}
+              />
+            </div>
+          )}
           <div className="flex items-start gap-3">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-divoc-blue">
               <CarFront className="h-5 w-5" aria-hidden="true" />

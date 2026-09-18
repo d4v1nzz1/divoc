@@ -1,7 +1,9 @@
-import { prisma } from '@divoc/db'
+import { prisma, type Prisma } from '@divoc/db'
 import type { ChangeRequestPayload } from '@divoc/shared-types'
 import { emitToOps } from '../realtime/socket'
 import { notificationSelect } from './notifications.service'
+
+const vehiclePhotoOrderBy: Prisma.VehiclePhotoOrderByWithRelationInput[] = [{ sortOrder: 'asc' }, { createdAt: 'asc' }]
 
 const passengerSelect = {
   id: true,
@@ -25,7 +27,10 @@ const passengerSelect = {
     select: { id: true, sequence: true, address: true, plannedAt: true, status: true },
   },
   driver: { select: { name: true, profilePhoto: true } },
-  vehicle: { select: { brand: true, model: true, plate: true, color: true, capacity: true } },
+  vehicle: { select: {
+    brand: true, model: true, plate: true, color: true, capacity: true,
+    photos: { select: { id: true }, orderBy: vehiclePhotoOrderBy, take: 1 },
+  } },
 } as const
 
 export async function getTripByToken(token: string) {
@@ -53,6 +58,16 @@ export async function getTripByToken(token: string) {
   const { passengerTokenExpiresAt: _, ...trip } = reservation
   return {
     ...trip,
+    vehicle: trip.vehicle ? {
+      brand: trip.vehicle.brand,
+      model: trip.vehicle.model,
+      plate: trip.vehicle.plate,
+      color: trip.vehicle.color,
+      capacity: trip.vehicle.capacity,
+      photoUrl: trip.vehicle.photos[0]
+        ? `/api/public/passenger/${encodeURIComponent(token)}/vehicle-photo?v=${trip.vehicle.photos[0].id}`
+        : null,
+    } : null,
     pickupLat: trip.pickupLat ? Number(trip.pickupLat) : null,
     pickupLng: trip.pickupLng ? Number(trip.pickupLng) : null,
     dropoffLat: trip.dropoffLat ? Number(trip.dropoffLat) : null,
@@ -60,6 +75,29 @@ export async function getTripByToken(token: string) {
     redirectedFromFolio: tokenReservation.mergedIntoId ? tokenReservation.folio : null,
     stops: trip.stops.map(stop => ({ ...stop, plannedAt: stop.plannedAt.toISOString() })),
   }
+}
+
+// The passenger link grants access only to the current assigned vehicle's cover.
+export async function getVehiclePhotoByToken(token: string) {
+  const tokenReservation = await prisma.reservation.findUnique({
+    where: { passengerToken: token },
+    select: { passengerTokenExpiresAt: true, mergedIntoId: true, vehicleId: true },
+  })
+  if (!tokenReservation || (tokenReservation.passengerTokenExpiresAt && tokenReservation.passengerTokenExpiresAt < new Date())) {
+    return null
+  }
+  const reservation = tokenReservation.mergedIntoId
+    ? await prisma.reservation.findUnique({
+        where: { id: tokenReservation.mergedIntoId },
+        select: { vehicleId: true },
+      })
+    : tokenReservation
+  if (!reservation?.vehicleId) return null
+  return prisma.vehiclePhoto.findFirst({
+    where: { vehicleId: reservation.vehicleId },
+    select: { mimeType: true, data: true },
+    orderBy: vehiclePhotoOrderBy,
+  })
 }
 
 export async function submitChangeRequest(
