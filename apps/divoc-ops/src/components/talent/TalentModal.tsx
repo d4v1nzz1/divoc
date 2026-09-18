@@ -18,6 +18,8 @@ import {
 } from '@divoc/shared-types'
 import { api } from '@/lib/api'
 import type { DriverSummary, InternalUser } from '@/types'
+import ProfilePhotoInput from './ProfilePhotoInput'
+import DriverAvatar from '@/components/drivers/DriverAvatar'
 
 type Props = {
   open: boolean
@@ -32,6 +34,7 @@ type FormState = {
   driverId: string
   password: string
   active: boolean
+  profilePhoto: string | null
 }
 
 const EMPTY_FORM: FormState = {
@@ -41,6 +44,7 @@ const EMPTY_FORM: FormState = {
   driverId: '',
   password: '',
   active: true,
+  profilePhoto: null,
 }
 
 const ROLE_LABELS: Record<InternalUserRole, string> = {
@@ -63,6 +67,8 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
   const [drivers, setDrivers] = useState<DriverSummary[]>([])
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [photoBusy, setPhotoBusy] = useState(false)
+  const [photoDirty, setPhotoDirty] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [search, setSearch] = useState('')
@@ -116,6 +122,8 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
   const editingUser = users.find(user => user.id === editingId) ?? null
 
   function startCreate() {
+    if (saving || photoBusy) return
+    setPhotoDirty(false)
     setEditingId(null)
     setForm(EMPTY_FORM)
     setFieldErrors({})
@@ -124,6 +132,8 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
   }
 
   function startEdit(user: InternalUser) {
+    if (saving || photoBusy) return
+    setPhotoDirty(false)
     setEditingId(user.id)
     setForm({
       name: user.driver?.name ?? user.name,
@@ -132,6 +142,7 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
       driverId: user.driverId ?? '',
       password: '',
       active: user.active,
+      profilePhoto: user.profilePhoto,
     })
     setFieldErrors({})
     setError('')
@@ -148,10 +159,12 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
   }
 
   function selectDriver(driverId: string) {
+    setPhotoDirty(false)
     const driver = drivers.find(candidate => candidate.id === driverId)
     setForm(current => ({
       ...current,
       driverId,
+      profilePhoto: driverId === editingUser?.driverId ? editingUser.profilePhoto : driver?.profilePhoto ?? null,
       ...(driver ? { name: driver.name } : {}),
     }))
     setFieldErrors(current => ({ ...current, driverId: '', name: '' }))
@@ -159,6 +172,7 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
 
   async function submit(event: FormEvent) {
     event.preventDefault()
+    if (saving || photoBusy) return
     setError('')
     setSuccess('')
 
@@ -166,8 +180,11 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
     const payload = {
       name: form.role === 'driver' && selectedDriver ? selectedDriver.name : form.name,
       email: form.email,
-      role: form.role,
-      driverId: form.role === 'driver' ? form.driverId || null : null,
+      ...(!editingId || form.role !== editingUser?.role ? { role: form.role } : {}),
+      ...(!editingId || (form.role === 'driver' ? form.driverId || null : null) !== editingUser?.driverId
+        ? { driverId: form.role === 'driver' ? form.driverId || null : null }
+        : {}),
+      ...(!editingId || photoDirty ? { profilePhoto: form.profilePhoto } : {}),
       ...(editingId ? { active: form.active } : { password: form.password }),
       ...(editingId && form.password ? { password: form.password } : {}),
     }
@@ -185,13 +202,16 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
     setSaving(true)
     try {
       if (editingId) {
-        await api.internalUsers.update(editingId, parsed.data)
+        const { user } = await api.internalUsers.update(editingId, parsed.data)
+        setForm(current => ({ ...current, profilePhoto: user.profilePhoto }))
         setSuccess('Cuenta actualizada. Si cambió el acceso, deberá iniciar sesión nuevamente.')
       } else {
         await api.internalUsers.create(parsed.data)
         setSuccess('Cuenta creada correctamente.')
         setForm(EMPTY_FORM)
       }
+      setPhotoDirty(false)
+      window.dispatchEvent(new Event('talent:updated'))
       await loadData()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo guardar la cuenta')
@@ -201,6 +221,7 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
   }
 
   async function toggleActive(user: InternalUser) {
+    if (saving || photoBusy) return
     setError('')
     setSuccess('')
     try {
@@ -248,8 +269,8 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
           </button>
         </header>
 
-        <div className="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[1.35fr_0.9fr] lg:overflow-hidden">
-          <div className="min-h-0 border-b border-slate-200 p-5 lg:overflow-y-auto lg:border-b-0 lg:border-r sm:p-6">
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:grid lg:grid-cols-[1.35fr_0.9fr] lg:overflow-hidden">
+          <div className="shrink-0 border-b border-slate-200 p-5 lg:min-h-0 lg:overflow-y-auto lg:border-b-0 lg:border-r sm:p-6">
             <div className="mb-4 flex flex-col gap-3 sm:flex-row">
               <label className="relative flex-1">
                 <span className="sr-only">Buscar personal</span>
@@ -297,6 +318,7 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
                 {filteredUsers.map(user => (
                   <article key={user.id} className={`rounded-2xl border bg-white p-4 transition ${editingId === user.id ? 'border-divoc-gold shadow-sm' : 'border-slate-200'}`}>
                     <div className="flex flex-wrap items-start gap-3">
+                      <DriverAvatar name={user.driver?.name ?? user.name} photo={user.profilePhoto} />
                       <span className={`mt-0.5 h-2.5 w-2.5 rounded-full ${user.active ? 'bg-emerald-500' : 'bg-slate-300'}`} aria-hidden="true" />
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
@@ -320,7 +342,7 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
                         <button
                           type="button"
                           onClick={() => void toggleActive(user)}
-                          disabled={user.id === currentUserId}
+                          disabled={user.id === currentUserId || saving || photoBusy}
                           className={`min-h-9 rounded-lg px-3 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${user.active ? 'border border-red-200 text-red-700 hover:bg-red-50' : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'}`}
                           title={user.id === currentUserId ? 'No puede desactivar su propia cuenta' : undefined}
                         >
@@ -334,7 +356,7 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
             )}
           </div>
 
-          <aside className="bg-white p-5 lg:overflow-y-auto sm:p-6">
+          <aside className="min-w-0 shrink-0 bg-white p-5 lg:overflow-y-auto sm:p-6">
             <div className="mb-5">
               <p className="text-xs font-bold uppercase tracking-widest text-divoc-gold">{editingId ? 'Asignación vigente' : 'Alta de acceso'}</p>
               <h3 className="mt-1 font-display text-lg font-bold text-divoc-navy">{editingId ? 'Editar cuenta' : 'Nueva cuenta'}</h3>
@@ -348,6 +370,14 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
             )}
 
             <form onSubmit={submit} noValidate className="space-y-4">
+              <ProfilePhotoInput
+                value={form.profilePhoto}
+                onChange={photo => { setField('profilePhoto', photo); setPhotoDirty(true) }}
+                onBusyChange={setPhotoBusy}
+                disabled={saving}
+              />
+              {fieldErrors.profilePhoto && <p role="alert" className="text-xs text-red-600">{fieldErrors.profilePhoto}</p>}
+              <fieldset disabled={saving || photoBusy} className="min-w-0 space-y-4">
               <label className="block text-xs font-semibold text-slate-600">
                 {form.role === 'driver' ? 'Nombre completo (proviene del expediente)' : 'Nombre completo'}
                 <input
@@ -427,13 +457,14 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
                 )}
                 <button
                   type="submit"
-                  disabled={saving}
+                  disabled={saving || photoBusy}
                   className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-divoc-navy px-4 text-sm font-semibold text-white transition hover:bg-divoc-navy-3 disabled:opacity-60"
                 >
                   {saving && <Loader2 className="h-4 w-4 animate-spin" />}
                   {editingId ? 'Guardar cambios' : 'Crear cuenta'}
                 </button>
               </div>
+              </fieldset>
             </form>
           </aside>
         </div>

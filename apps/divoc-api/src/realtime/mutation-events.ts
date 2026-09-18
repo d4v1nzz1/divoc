@@ -24,6 +24,7 @@ const ROUTE_DOMAINS: Array<[RegExp, MutationDescriptor]> = [
   [/\/passengers?\b/, { entity: 'passenger', topics: ['passengers', 'reservations'] }],
   [/\/clients?\b/, { entity: 'client', topics: ['clients', 'invoices', 'dashboard'] }],
   [/\/drivers?\b/, { entity: 'driver', topics: ['drivers', 'reservations', 'dashboard'] }],
+  [/\/internal-users\b/, { entity: 'driver', topics: ['drivers', 'reservations'] }],
   [/\/patrimonial-records?\b/, { entity: 'patrimonial-record', topics: ['patrimonial', 'vehicles', 'drivers', 'reservations', 'dashboard'] }],
   [/\/vehicle-expenses?\b/, { entity: 'vehicle-expense', topics: ['vehicle-expenses', 'vehicles', 'accounting', 'dashboard'] }],
   [/\/performance\b/, { entity: 'fuel-log', topics: ['fuel-logs', 'vehicles', 'accounting', 'dashboard'] }],
@@ -85,6 +86,17 @@ async function addScopedAudiences(
       audience.driverUserIds = [...(audience.driverUserIds ?? []), reservation.driver.userAccount.id]
     }
     if (reservation) audience.reservationIds = [reservation.id]
+  }
+  if (entity === 'driver' && url.includes('/internal-users') && entityId !== 'collection') {
+    const reservations = await prisma.reservation.findMany({
+      where: {
+        driverId: entityId,
+        passengerToken: { not: null },
+        OR: [{ passengerTokenExpiresAt: null }, { passengerTokenExpiresAt: { gt: new Date() } }],
+      },
+      select: { id: true },
+    })
+    audience.reservationIds = reservations.map(reservation => reservation.id)
   }
   if (entity === 'invoice' && entityId !== 'collection') {
     const invoice = await prisma.invoice.findUnique({ where: { id: entityId }, select: { clientId: true } })
@@ -163,7 +175,14 @@ export async function publishSuccessfulMutation(request: FastifyRequest): Promis
 
   const params = record(request.params)
   const body = record(request.body)
-  const routeEntityId = params.id ?? params.reservationId ?? params.tripId ?? params.vehicleId
+  let routeEntityId = params.id ?? params.reservationId ?? params.tripId ?? params.vehicleId
+  if (url.includes('/internal-users')) {
+    const account = typeof params.id === 'string'
+      ? await prisma.user.findUnique({ where: { id: params.id }, select: { driverId: true } })
+      : null
+    routeEntityId = account?.driverId ?? body.driverId
+    if (typeof routeEntityId !== 'string') return
+  }
   const entityId = String(routeEntityId ?? body.id ?? body.reservationId ?? 'collection')
   const audience: RealtimeAudience = { ops: true }
   await addScopedAudiences(request, descriptor.entity, entityId, audience, body, url)

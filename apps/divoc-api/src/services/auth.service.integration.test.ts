@@ -42,6 +42,7 @@ const mockUser = {
   lastLogin: null,
   clientId: null,
   driverId: null,
+  profilePhoto: null,
   createdAt: new Date(),
   updatedAt: new Date(),
   refreshTokens: [],

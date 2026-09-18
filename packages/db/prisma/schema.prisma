@@ -445,6 +445,7 @@ model User {
   email        String    @unique
   passwordHash String    @map("password_hash")
   name         String
+  profilePhoto String?   @map("profile_photo") @db.Text
   role         UserRole
   active       Boolean   @default(true)
   lastLogin    DateTime? @map("last_login")

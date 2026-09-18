@@ -59,11 +59,17 @@ export function operationalAssignmentState(
 export const INTERNAL_USER_ROLES = ['admin', 'ops', 'coordinador', 'driver'] as const
 export type InternalUserRole = (typeof INTERNAL_USER_ROLES)[number]
 
+// Embedded raster image: no public document URLs or third-party image requests.
+export const profilePhotoSchema = z.string().max(700_000)
+  .regex(/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/, 'Seleccione una fotografía JPG, PNG o WebP válida.')
+  .nullable()
+
 const internalUserBaseSchema = z.object({
   name: z.string().trim().min(2).max(100),
   email: z.string().trim().email().max(254),
   role: z.enum(INTERNAL_USER_ROLES),
   driverId: z.string().uuid().nullable().optional(),
+  profilePhoto: profilePhotoSchema.optional(),
 })
 
 function validateDriverAssignment(
@@ -1669,11 +1675,6 @@ export const driverDocumentsSchema = z.object({
 }).strict()
 export type DriverDocuments = z.infer<typeof driverDocumentsSchema>
 
-// Embedded raster image: no public document URLs or third-party image requests.
-export const driverProfilePhotoSchema = z.string().max(700_000)
-  .regex(/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/, 'Seleccione una fotografía JPG, PNG o WebP válida.')
-  .nullable()
-
 export const createDriverSchema = z.object({
   name: z.string().min(2).max(100),
   phone: z.string().min(7).max(20).optional(),
@@ -1681,7 +1682,6 @@ export const createDriverSchema = z.object({
   license: z.string().min(5).max(50),
   licenseExpiry: z.string().datetime().optional(),
   documents: driverDocumentsSchema.optional(),
-  profilePhoto: driverProfilePhotoSchema.optional(),
   status: z.enum(DRIVER_STATUSES).optional(),
   modality: z.enum(DRIVER_MODALITIES),
   commissionPct: z.number().min(0).max(100).optional(),
@@ -2464,7 +2464,7 @@ export const passengerTripSchema = z.object({
   dropoffLng: z.number().nullable(),
   driver: z.object({
     name: z.string(),
-    profilePhoto: driverProfilePhotoSchema.optional(),
+    profilePhoto: profilePhotoSchema.optional(),
   }).nullable(),
   vehicle: z.object({
     brand: z.string(),

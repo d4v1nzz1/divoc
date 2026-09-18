@@ -57,15 +57,23 @@ describe('passenger-portal.service', () => {
     const profilePhoto = 'data:image/jpeg;base64,/9j/2Q=='
     const vehicle = { brand: 'Nissan', model: 'Sentra', plate: 'TEST-001', color: 'Gris', capacity: 3 }
     vi.mocked(prisma.reservation.findUnique).mockResolvedValue({
-      ...reservation, driver: { name: 'Franco Fortes', profilePhoto }, vehicle: { ...vehicle, photos: [{ id: 'cover-1' }] },
+      ...reservation, driver: { name: 'Franco Fortes', profilePhoto: 'legacy-photo', userAccount: { profilePhoto } }, vehicle: { ...vehicle, photos: [{ id: 'cover-1' }] },
     } as never)
     const result = await getTripByToken('valid-token')
     expect(result?.driver).toEqual({ name: 'Franco Fortes', profilePhoto })
     expect(result?.vehicle).toEqual({ ...vehicle, photoUrl: '/api/public/passenger/valid-token/vehicle-photo?v=cover-1' })
     expect(result).not.toHaveProperty('passengerTokenExpiresAt')
     expect(prisma.reservation.findUnique).toHaveBeenCalledWith(expect.objectContaining({
-      select: expect.objectContaining({ driver: { select: { name: true, profilePhoto: true } } }),
+      select: expect.objectContaining({ driver: { select: { name: true, profilePhoto: true, userAccount: { select: { profilePhoto: true } } } } }),
     }))
+  })
+
+  it.each([
+    [{ profilePhoto: null }, null],
+    [null, 'legacy-photo'],
+  ])('respects removed Talento photos and preserves unlinked photos (%j)', async (userAccount, expected) => {
+    vi.mocked(prisma.reservation.findUnique).mockResolvedValue({ ...reservation, driver: { name: 'Chofer', profilePhoto: 'legacy-photo', userAccount } } as never)
+    expect((await getTripByToken('valid-token'))?.driver).toEqual({ name: 'Chofer', profilePhoto: expected })
   })
 
   it('keeps vehicle details available when there is no fleet photo', async () => {

@@ -2,6 +2,7 @@ import { prisma, type Prisma } from '@divoc/db'
 import type { ChangeRequestPayload } from '@divoc/shared-types'
 import { emitToOps } from '../realtime/socket'
 import { notificationSelect } from './notifications.service'
+import { driverPhotoSelect, withTalentPhoto } from './profile-photo'
 
 const vehiclePhotoOrderBy: Prisma.VehiclePhotoOrderByWithRelationInput[] = [{ sortOrder: 'asc' }, { createdAt: 'asc' }]
 
@@ -26,7 +27,7 @@ const passengerSelect = {
     orderBy: { sequence: 'asc' },
     select: { id: true, sequence: true, address: true, plannedAt: true, status: true },
   },
-  driver: { select: { name: true, profilePhoto: true } },
+  driver: { select: { name: true, ...driverPhotoSelect } },
   vehicle: { select: {
     brand: true, model: true, plate: true, color: true, capacity: true,
     photos: { select: { id: true }, orderBy: vehiclePhotoOrderBy, take: 1 },
@@ -58,6 +59,7 @@ export async function getTripByToken(token: string) {
   const { passengerTokenExpiresAt: _, ...trip } = reservation
   return {
     ...trip,
+    driver: trip.driver ? withTalentPhoto(trip.driver) : null,
     vehicle: trip.vehicle ? {
       brand: trip.vehicle.brand,
       model: trip.vehicle.model,

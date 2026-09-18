@@ -1,7 +1,28 @@
-import { describe, expect, it } from 'vitest'
-import { describeMutationRoute, shouldPublishMutationRoute } from './mutation-events'
+import { describe, expect, it, vi } from 'vitest'
+import type { FastifyRequest } from 'fastify'
+vi.mock('@divoc/db', () => ({ prisma: { user: { findUnique: vi.fn() }, reservation: { findMany: vi.fn() } } }))
+vi.mock('./publisher', () => ({ publishRealtimeChange: vi.fn() }))
+import { prisma } from '@divoc/db'
+import { publishRealtimeChange } from './publisher'
+import { describeMutationRoute, shouldPublishMutationRoute, publishSuccessfulMutation } from './mutation-events'
 
 describe('realtime mutation route coverage', () => {
+  it('refreshes the linked driver and their passengers without publishing account fields or photo bytes', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ driverId: 'driver-1' } as never)
+    vi.mocked(prisma.reservation.findMany).mockResolvedValue([{ id: 'trip-1' }] as never)
+    await publishSuccessfulMutation({
+      method: 'PATCH', routeOptions: { url: '/api/internal-users/:id' }, params: { id: 'account-1' },
+      body: { profilePhoto: 'private-photo-bytes' }, user: { sub: 'admin-1', role: 'admin' },
+    } as unknown as FastifyRequest)
+    expect(prisma.reservation.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ driverId: 'driver-1' }) }))
+    expect(publishRealtimeChange).toHaveBeenCalledWith(expect.objectContaining({
+      entity: 'driver', entityId: 'driver-1', topics: ['drivers', 'reservations', 'audit'],
+      audience: { ops: true, reservationIds: ['trip-1'] },
+    }))
+    expect(JSON.stringify(vi.mocked(publishRealtimeChange).mock.calls)).not.toContain('private-photo-bytes')
+    expect(JSON.stringify(vi.mocked(publishRealtimeChange).mock.calls)).not.toContain('account-1')
+  })
+
   it.each([
     ['/api/reservations/:id/assign', 'reservation'],
     ['/api/client/me/booking', 'reservation'],
@@ -10,6 +31,7 @@ describe('realtime mutation route coverage', () => {
     ['/api/clients/:id', 'client'],
     ['/api/client/me/passengers/:id', 'passenger'],
     ['/api/drivers/:id', 'driver'],
+    ['/api/internal-users/:id', 'driver'],
     ['/api/vehicles/:id', 'vehicle'],
     ['/api/patrimonial-records/:id/release', 'patrimonial-record'],
     ['/api/vehicle-expenses/:id', 'vehicle-expense'],

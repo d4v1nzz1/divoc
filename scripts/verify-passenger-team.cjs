@@ -68,16 +68,11 @@ const trip = {
     await ops.getByRole('img', { name: `${driver.name}: sin foto de perfil`, exact: true }).waitFor();
     await ops.getByText(driver.name, { exact: true }).click();
     let modal = ops.getByRole('dialog');
-    await modal.locator('input[type=file]').setInputFiles({ name: 'invalid.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg/>') });
-    await modal.getByRole('alert').waitFor();
-    await modal.locator('input[type=file]').setInputFiles({ name: photoFile ? 'portrait.jpg' : 'portrait.png', mimeType: photoFile ? 'image/jpeg' : 'image/png', buffer: image });
-    const preview = modal.getByAltText('Vista previa del conductor');
-    await preview.waitFor();
-    await preview.evaluate(img => img.decode());
-    await modal.getByRole('button', { name: 'Guardar cambios' }).click();
-    await modal.waitFor({ state: 'hidden' });
-    assert(driver.profilePhoto?.startsWith('data:image/jpeg;base64,'));
-    assert(driver.profilePhoto.length < 700000);
+    assert.equal(await modal.locator('input[type=file]').count(), 0);
+    await modal.getByText('Se administra desde Talento, en la cuenta vinculada a este chofer.').waitFor();
+    await modal.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    driver.profilePhoto = `data:${photoFile ? 'image/jpeg' : 'image/png'};base64,${image.toString('base64')}`;
+    await ops.reload();
     const avatar = ops.getByAltText(`Foto de ${driver.name}`, { exact: true });
     await avatar.waitFor();
     await avatar.evaluate(img => img.decode());
@@ -126,14 +121,8 @@ const trip = {
       await fallback.close();
     }
 
-    await ops.getByText(driver.name, { exact: true }).click();
-    modal = ops.getByRole('dialog');
-    await modal.getByAltText('Vista previa del conductor').waitFor();
-    await modal.getByRole('button', { name: 'Quitar', exact: true }).click();
-    await modal.getByRole('button', { name: 'Guardar cambios' }).click();
-    await modal.waitFor({ state: 'hidden' });
-    assert.equal(driver.profilePhoto, null);
-    assert.equal(saves.length, 2);
+    driver.profilePhoto = null;
+    await ops.reload();
     await ops.getByRole('img', { name: `${driver.name}: sin foto de perfil`, exact: true }).waitFor();
     assert.equal(await avatar.count(), 0);
     driver.profilePhoto = 'data:image/jpeg;base64,AAAA';
@@ -162,6 +151,6 @@ const trip = {
       await fallback.close();
     }
     assert.deepEqual(errors, []);
-    console.log('PASS: OPS upload/save/remove and list avatars, passenger driver and fleet photos, six languages, 320–1440px, missing/broken photos, and pending vehicle.');
+    console.log('PASS: OPS read-only photo and list avatars, passenger driver and fleet photos, six languages, 320–1440px, missing/broken photos, and pending vehicle.');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

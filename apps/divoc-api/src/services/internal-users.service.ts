@@ -10,6 +10,7 @@ import type {
 const internalUserSelect = {
   id: true,
   name: true,
+  profilePhoto: true,
   email: true,
   role: true,
   active: true,
@@ -25,6 +26,9 @@ function statusError(message: string, statusCode: number): Error & { statusCode:
 }
 
 function handleKnownPrismaError(error: unknown): never {
+  if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') {
+    throw statusError('La cuenta cambió mientras se guardaba. Actualice Talento e intente nuevamente.', 409)
+  }
   if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
     const target = Array.isArray(error.meta?.target) ? error.meta.target.join(',') : String(error.meta?.target ?? '')
     if (target.includes('driver')) {
@@ -38,10 +42,11 @@ function handleKnownPrismaError(error: unknown): never {
 async function getDriverIdentity(
   driverId: string,
   options: { requireActive: boolean },
-): Promise<{ id: string; name: string }> {
-  const driver = await prisma.driver.findUnique({
+  tx: Prisma.TransactionClient,
+): Promise<{ id: string; name: string; profilePhoto: string | null }> {
+  const driver = await tx.driver.findUnique({
     where: { id: driverId },
-    select: { id: true, name: true, status: true },
+    select: { id: true, name: true, status: true, profilePhoto: true },
   })
   if (!driver) throw statusError('El expediente del chofer no existe', 400)
   if (options.requireActive && driver.status === 'inactive') {
@@ -104,13 +109,13 @@ export async function createInternalUser(
   actorId: string,
   ip: string | null,
 ) {
-  const driver = data.role === 'driver'
-    ? await getDriverIdentity(data.driverId!, { requireActive: true })
-    : null
   const passwordHash = await argon2.hash(data.password)
 
   try {
     return await prisma.$transaction(async tx => {
+      const driver = data.role === 'driver'
+        ? await getDriverIdentity(data.driverId!, { requireActive: true }, tx)
+        : null
       const user = await tx.user.create({
         data: {
           name: driver?.name ?? data.name.trim(),
@@ -118,9 +123,14 @@ export async function createInternalUser(
           passwordHash,
           role: data.role,
           driverId: data.role === 'driver' ? data.driverId : null,
+          profilePhoto: data.profilePhoto !== undefined ? data.profilePhoto : driver?.profilePhoto ?? null,
         },
         select: internalUserSelect,
       })
+
+      if (driver) {
+        await tx.driver.update({ where: { id: driver.id }, data: { profilePhoto: null } })
+      }
 
       await tx.auditLog.create({
         data: {
@@ -138,7 +148,7 @@ export async function createInternalUser(
         },
       })
       return user
-    })
+    }, { isolationLevel: 'Serializable' })
   } catch (error) {
     handleKnownPrismaError(error)
   }
@@ -150,35 +160,42 @@ export async function updateInternalUser(
   actorId: string,
   ip: string | null,
 ) {
-  const existing = await prisma.user.findUnique({
-    where: { id },
-    select: { id: true, name: true, email: true, role: true, active: true, driverId: true },
-  })
-  if (!existing || existing.role === 'client') throw statusError('La cuenta no existe', 404)
-
-  if (id === actorId && data.active === false) {
-    throw statusError('No puede desactivar su propia cuenta', 409)
-  }
-  if (id === actorId && data.role && data.role !== 'admin') {
-    throw statusError('No puede quitarse su propio rol de administrador', 409)
-  }
-
-  const nextRole = (data.role ?? existing.role) as InternalUserRole
-  const nextDriverId = nextRole === 'driver'
-    ? (data.driverId !== undefined ? data.driverId : existing.driverId)
-    : null
-  if (nextRole === 'driver' && !nextDriverId) {
-    throw statusError('Seleccione el expediente del chofer', 400)
-  }
-  const driver = nextDriverId
-    ? await getDriverIdentity(nextDriverId, { requireActive: nextDriverId !== existing.driverId })
-    : null
-
   const passwordHash = data.password ? await argon2.hash(data.password) : undefined
-  const shouldRevokeSessions = data.active === false || data.role !== undefined || passwordHash !== undefined
 
   try {
     return await prisma.$transaction(async tx => {
+      const existing = await tx.user.findUnique({
+        where: { id },
+        select: { id: true, name: true, email: true, role: true, active: true, driverId: true, profilePhoto: true },
+      })
+      if (!existing || existing.role === 'client') throw statusError('La cuenta no existe', 404)
+
+      if (id === actorId && data.active === false) {
+        throw statusError('No puede desactivar su propia cuenta', 409)
+      }
+      if (id === actorId && data.role && data.role !== 'admin') {
+        throw statusError('No puede quitarse su propio rol de administrador', 409)
+      }
+
+      const nextRole = (data.role ?? existing.role) as InternalUserRole
+      const nextDriverId = nextRole === 'driver'
+        ? (data.driverId !== undefined ? data.driverId : existing.driverId)
+        : null
+      if (nextRole === 'driver' && !nextDriverId) {
+        throw statusError('Seleccione el expediente del chofer', 400)
+      }
+      const assignmentChanged = nextDriverId !== existing.driverId
+      const shouldRevokeSessions = data.active === false || data.role !== undefined || passwordHash !== undefined || assignmentChanged
+      const driver = nextDriverId
+        ? await getDriverIdentity(nextDriverId, { requireActive: assignmentChanged }, tx)
+        : null
+      // Preserve the old person's photo on their now-unlinked operational record.
+      if (assignmentChanged && existing.driverId) {
+        await tx.driver.update({
+          where: { id: existing.driverId },
+          data: { profilePhoto: existing.profilePhoto },
+        })
+      }
       const user = await tx.user.update({
         where: { id },
         data: {
@@ -190,9 +207,18 @@ export async function updateInternalUser(
           ...(data.active !== undefined && { active: data.active }),
           ...(passwordHash !== undefined && { passwordHash }),
           driverId: nextDriverId,
+          ...(data.profilePhoto !== undefined
+            ? { profilePhoto: data.profilePhoto }
+            : assignmentChanged && driver
+              ? { profilePhoto: driver.profilePhoto ?? null }
+              : {}),
         },
         select: internalUserSelect,
       })
+
+      if (assignmentChanged && driver) {
+        await tx.driver.update({ where: { id: driver.id }, data: { profilePhoto: null } })
+      }
 
       if (shouldRevokeSessions) {
         await tx.refreshToken.updateMany({
@@ -219,7 +245,7 @@ export async function updateInternalUser(
         },
       })
       return user
-    })
+    }, { isolationLevel: 'Serializable' })
   } catch (error) {
     handleKnownPrismaError(error)
   }

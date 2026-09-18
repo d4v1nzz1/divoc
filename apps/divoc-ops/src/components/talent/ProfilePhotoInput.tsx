@@ -26,7 +26,7 @@ async function preparePhoto(file: File): Promise<string> {
   }
 }
 
-export default function DriverPhotoInput({ value, onChange, onBusyChange, disabled }: {
+export default function ProfilePhotoInput({ value, onChange, onBusyChange, disabled }: {
   value: string | null
   onChange: (photo: string | null) => void
   onBusyChange: (busy: boolean) => void
@@ -49,11 +49,11 @@ export default function DriverPhotoInput({ value, onChange, onBusyChange, disabl
     <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
       <div className="flex items-start gap-4">
         <div className="flex h-28 w-24 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-slate-200 text-slate-500">
-          {value ? <img src={value} alt="Vista previa del conductor" className="h-full w-full object-cover object-top" /> : <UserRound className="h-9 w-9" aria-hidden="true" />}
+          {value ? <img src={value} alt="Vista previa de la foto de perfil" className="h-full w-full object-cover object-top" /> : <UserRound className="h-9 w-9" aria-hidden="true" />}
         </div>
         <div className="min-w-0 flex-1">
           <label htmlFor={id} className="text-sm font-semibold text-divoc-ink">Foto de perfil</label>
-          <p id={`${id}-help`} className="mb-3 mt-1 text-xs leading-5 text-slate-500">Visible para el pasajero en sus servicios asignados. Use una foto del rostro, sin textos. JPG, PNG o WebP, hasta 10 MB.</p>
+          <p id={`${id}-help`} className="mb-3 mt-1 text-xs leading-5 text-slate-500">Foto del integrante del equipo. Para conductores, también se muestra en Choferes y al pasajero de sus servicios. JPG, PNG o WebP, hasta 10 MB.</p>
           <div className="flex flex-wrap items-center gap-2">
             <label className="relative inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-divoc-ink focus-within:ring-2 focus-within:ring-focus">
               {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Camera className="h-4 w-4" aria-hidden="true" />}

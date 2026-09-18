@@ -7,6 +7,7 @@ import type {
   DriverFilters,
 } from '@divoc/shared-types'
 import { emitToOps, emitDashboardUpdate } from '../realtime/socket'
+import { driverPhotoSelect, withTalentPhoto } from './profile-photo'
 
 async function writeAuditLog(
   action: 'CREATE' | 'UPDATE',
@@ -30,7 +31,7 @@ async function writeAuditLog(
 const driverSummarySelect = {
   id: true,
   name: true,
-  profilePhoto: true,
+  ...driverPhotoSelect,
   phone: true,
   license: true,
   licenseExpiry: true,
@@ -68,7 +69,7 @@ export async function listDrivers(filters: DriverFilters) {
   ])
 
   return {
-    data,
+    data: data.map(withTalentPhoto),
     meta: {
       page: filters.page,
       limit: filters.limit,
@@ -88,7 +89,7 @@ export async function getDriver(id: string) {
     throw Object.assign(new Error('Driver not found'), { statusCode: 404 })
   }
 
-  return driver
+  return withTalentPhoto(driver)
 }
 
 export async function createDriver(
@@ -105,7 +106,6 @@ export async function createDriver(
         license: data.license.trim().toUpperCase(),
         licenseExpiry: data.licenseExpiry ? new Date(data.licenseExpiry) : undefined,
         documents: data.documents ?? undefined,
-        profilePhoto: data.profilePhoto,
         status: (data.status ?? 'available') as never,
         modality: data.modality as never,
         commissionPct: data.commissionPct !== undefined
@@ -126,7 +126,7 @@ export async function createDriver(
       status: driver.status,
     } satisfies Prisma.InputJsonObject)
 
-    return driver
+    return withTalentPhoto(driver)
   } catch (err) {
     handleKnownPrismaError(err)
     throw err
@@ -161,7 +161,6 @@ export async function updateDriver(
             licenseExpiry: data.licenseExpiry ? new Date(data.licenseExpiry) : null,
           }),
           ...(data.documents !== undefined && { documents: data.documents ?? Prisma.JsonNull }),
-          ...(data.profilePhoto !== undefined && { profilePhoto: data.profilePhoto }),
           ...(data.status !== undefined && { status: data.status as never }),
           ...(data.modality !== undefined && { modality: data.modality as never }),
           ...(data.commissionPct !== undefined && {
@@ -205,7 +204,7 @@ export async function updateDriver(
       emitDashboardUpdate('driver:status_changed')
     }
 
-    return driver
+    return withTalentPhoto(driver)
   } catch (err) {
     handleKnownPrismaError(err)
     throw err

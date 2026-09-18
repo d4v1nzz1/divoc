@@ -81,4 +81,19 @@ describe('internal user routes', () => {
     expect(service.createInternalUser).not.toHaveBeenCalled()
     await instance.close()
   })
+
+  it.each(['admin', 'ops'] as const)('allows photo changes only from an administrator (%s)', async role => {
+    const id = '11111111-1111-4111-8111-111111111111'
+    const profilePhoto = 'data:image/jpeg;base64,/9j/2Q=='
+    vi.mocked(service.updateInternalUser).mockResolvedValue({ id, profilePhoto } as never)
+    const instance = await app()
+    const response = await instance.inject({
+      method: 'PATCH', url: `/api/internal-users/${id}`,
+      headers: { authorization: `Bearer ${token(instance, role)}` }, payload: { profilePhoto },
+    })
+    expect(response.statusCode).toBe(role === 'admin' ? 200 : 403)
+    if (role === 'admin') expect(response.json().user.profilePhoto).toBe(profilePhoto)
+    else expect(service.updateInternalUser).not.toHaveBeenCalled()
+    await instance.close()
+  })
 })

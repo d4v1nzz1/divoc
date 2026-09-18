@@ -78,6 +78,7 @@ export interface AuthUser {
 
 export interface InternalUser {
   id: string
+  profilePhoto: string | null
   email: string
   name: string
   role: InternalUserRole

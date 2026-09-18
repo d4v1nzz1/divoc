@@ -14,7 +14,7 @@ vi.mock('@divoc/db', () => {
   }
   const prisma = {
     user: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), count: vi.fn(), findMany: vi.fn() },
-    driver: { findUnique: vi.fn() },
+    driver: { findUnique: vi.fn(), update: vi.fn() },
     refreshToken: { updateMany: vi.fn() },
     auditLog: { create: vi.fn() },
     $transaction: vi.fn(),
@@ -27,6 +27,7 @@ vi.mock('@divoc/db', () => {
 
 import { prisma } from '@divoc/db'
 import { createInternalUser, listInternalUsers, updateInternalUser } from './internal-users.service'
+import { updateInternalUserSchema } from '@divoc/shared-types'
 
 const account = {
   id: 'user-2',
@@ -39,6 +40,7 @@ const account = {
   updatedAt: new Date(),
   driverId: null,
   driver: null,
+  profilePhoto: null,
 }
 
 describe('internal-users.service', () => {
@@ -164,5 +166,54 @@ describe('internal-users.service', () => {
     expect(prisma.user.update).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ name: 'Nombre del expediente' }),
     }))
+  })
+
+  it.each(['admin', 'ops', 'coordinador', 'driver'] as const)('saves and removes the %s photo in Talento without auditing image contents', async role => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ ...account, role, driverId: role === 'driver' ? 'driver-1' : null } as never)
+    vi.mocked(prisma.driver.findUnique).mockResolvedValue({ id: 'driver-1', name: 'Chofer', status: 'available', profilePhoto: null } as never)
+    const photo = 'data:image/jpeg;base64,/9j/2Q=='
+    for (const profilePhoto of [photo, null]) {
+      await updateInternalUser(account.id, { profilePhoto }, 'admin-1', null)
+      expect(prisma.user.update).toHaveBeenLastCalledWith(expect.objectContaining({ data: expect.objectContaining({ profilePhoto }) }))
+    }
+    expect(JSON.stringify(vi.mocked(prisma.auditLog.create).mock.calls)).not.toContain(photo)
+    expect(prisma.refreshToken.updateMany).not.toHaveBeenCalled()
+    expect(prisma.driver.update).not.toHaveBeenCalled()
+  })
+
+  it('accepts raster images or removal and rejects URLs, SVG and oversized photos', () => {
+    for (const profilePhoto of ['data:image/jpeg;base64,/9j/2Q==', null]) {
+      expect(updateInternalUserSchema.safeParse({ profilePhoto }).success).toBe(true)
+    }
+    for (const profilePhoto of ['https://example.com/image.jpg', 'data:image/svg+xml;base64,PHN2Zz4=', `data:image/jpeg;base64,${'A'.repeat(700_000)}`]) {
+      expect(updateInternalUserSchema.safeParse({ profilePhoto }).success).toBe(false)
+    }
+  })
+
+  it('adopts an unlinked driver photo when creating their access account', async () => {
+    const photo = 'data:image/jpeg;base64,/9j/2Q=='
+    vi.mocked(prisma.driver.findUnique).mockResolvedValue({ id: 'driver-1', name: 'Chofer', status: 'available', profilePhoto: photo } as never)
+    await createInternalUser({ name: 'Chofer', email: 'chofer@divoc.mx', password: 'temporal-2026', role: 'driver', driverId: 'driver-1' }, 'admin-1', null)
+    expect(prisma.user.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ profilePhoto: photo }) }))
+    expect(prisma.driver.update).toHaveBeenCalledWith({ where: { id: 'driver-1' }, data: { profilePhoto: null } })
+  })
+
+  it.each(['target-photo', null])('preserves the former driver photo and adopts the destination photo (%s) on reassignment', async profilePhoto => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ ...account, role: 'driver', driverId: 'old-driver', profilePhoto: 'old-photo' } as never)
+    vi.mocked(prisma.driver.findUnique).mockResolvedValue({ id: 'new-driver', name: 'Otro chofer', status: 'available', profilePhoto } as never)
+    await updateInternalUser(account.id, { driverId: 'new-driver' }, 'admin-1', null)
+    expect(prisma.driver.update).toHaveBeenCalledWith({ where: { id: 'old-driver' }, data: { profilePhoto: 'old-photo' } })
+    expect(prisma.user.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ driverId: 'new-driver', profilePhoto }) }))
+    expect(prisma.driver.update).toHaveBeenCalledWith({ where: { id: 'new-driver' }, data: { profilePhoto: null } })
+    expect(prisma.refreshToken.updateMany).toHaveBeenCalled()
+  })
+
+  it('keeps the photo with both the person and the unlinked driver record on a role change', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ ...account, role: 'driver', driverId: 'old-driver', profilePhoto: 'photo' } as never)
+    await updateInternalUser(account.id, { role: 'ops' }, 'admin-1', null)
+    expect(prisma.driver.update).toHaveBeenCalledWith({ where: { id: 'old-driver' }, data: { profilePhoto: 'photo' } })
+    const data = vi.mocked(prisma.user.update).mock.calls[0]![0].data
+    expect(data.driverId).toBeNull()
+    expect(data).not.toHaveProperty('profilePhoto')
   })
 })
