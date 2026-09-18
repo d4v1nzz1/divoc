@@ -178,7 +178,7 @@ export default function App() {
     )
   }
 
-  const showDriver = DRIVER_STATUSES.includes(trip.status) && trip.driver && trip.vehicle
+  const showDriver = DRIVER_STATUSES.includes(trip.status) && trip.driver
   const showChangeRequest = ACTIVE_STATUSES.includes(trip.status) && trip.status !== 'pending'
 
   return (
@@ -219,7 +219,7 @@ export default function App() {
 
           {showDriver && (
             <div className="workspace-driver">
-              <DriverCard driver={trip.driver!} vehicle={trip.vehicle!} />
+              <DriverCard driver={trip.driver!} vehicle={trip.vehicle} />
             </div>
           )}
 

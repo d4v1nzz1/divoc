@@ -9,6 +9,7 @@ import EmptyState from '@/components/ui/EmptyState'
 import Modal from '@/components/ui/Modal'
 import Pagination from '@/components/ui/Pagination'
 import DriverAccessSection from '@/components/drivers/DriverAccessSection'
+import DriverPhotoInput from '@/components/drivers/DriverPhotoInput'
 import { api } from '@/lib/api'
 import type { DriverSummary, DriverDetail, DriverStatus, Paginated } from '@/types'
 import { useRealtimeRefresh } from '@divoc/realtime-client'
@@ -56,11 +57,14 @@ function DriverModal({
     notes: driver.notes ?? '',
   } : emptyForm)
   const [busy, setBusy] = useState(false)
+  const [photoBusy, setPhotoBusy] = useState(false)
+  const [profilePhoto, setProfilePhoto] = useState<string | null>(driver?.profilePhoto ?? null)
   const [error, setError] = useState('')
 
   function set(k: keyof FormData, v: string) { setForm(f => ({ ...f, [k]: v })) }
 
   async function submit() {
+    if (photoBusy || busy) return
     if (!form.name || !form.license || !form.modality) {
       setError('Nombre, licencia y modalidad son requeridos.')
       return
@@ -77,6 +81,7 @@ function DriverModal({
       baseSalary: form.baseSalary ? parseFloat(form.baseSalary) : undefined,
       ...(isEdit ? { status: form.status } : {}),
       notes: form.notes.trim() || undefined,
+      ...(profilePhoto !== (driver?.profilePhoto ?? null) ? { profilePhoto } : {}),
     }
     try {
       if (isEdit && driver) {
@@ -106,6 +111,9 @@ function DriverModal({
         </div>
       )}
       <div className="grid grid-cols-2 gap-4">
+        <div className="col-span-2">
+          <DriverPhotoInput value={profilePhoto} onChange={setProfilePhoto} onBusyChange={setPhotoBusy} disabled={busy} />
+        </div>
         <div className="col-span-2">
           <label className={label} htmlFor={`${fieldId}-nombre-completo`}>Nombre completo *</label>
           <input id={`${fieldId}-nombre-completo`} className={input} value={form.name} onChange={e => set('name', e.target.value)} placeholder="Nombre del chofer" />
@@ -160,7 +168,7 @@ function DriverModal({
       {canManageAccess && <DriverAccessSection driver={driver} />}
       <div className="flex justify-end gap-3 pt-4 mt-2 border-t border-slate-100">
         <button onClick={onClose} className="px-5 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-600 hover:border-slate-300 transition">Cancelar</button>
-        <button onClick={submit} disabled={busy}
+        <button onClick={submit} disabled={busy || photoBusy}
           className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-divoc-gold to-divoc-gold-2 text-divoc-navy font-semibold text-sm hover:opacity-90 transition disabled:opacity-50">
           {busy && <Loader2 className="w-4 h-4 animate-spin" />}
           {isEdit ? 'Guardar cambios' : 'Crear chofer'}

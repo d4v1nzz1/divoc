@@ -115,6 +115,11 @@ pasajero.cdivoc.com, pasajeros.cdivoc.com {
 	import security_headers
 
 	# Passenger API endpoints + Socket.io /passenger namespace.
+	# The browser map needs its public runtime config before loading Google Maps.
+	handle /api/public/maps/config {
+		reverse_proxy divoc-api:3000
+	}
+
 	handle /api/public/passenger/* {
 		reverse_proxy divoc-api:3000
 	}

@@ -5,6 +5,7 @@ import type {
   RouteView,
 } from '@divoc/shared-types'
 import { completeServerMutation, fetchServerQuery } from '@divoc/realtime-client'
+import { mapsRuntimeConfigSchema } from '@divoc/shared-types'
 
 /**
  * Marks a failure that never reached a valid HTTP response: the passenger is
@@ -88,7 +89,9 @@ export async function fetchTrip(token: string): Promise<PassengerTrip> {
 }
 
 export async function fetchMapsConfig(): Promise<MapsRuntimeConfig> {
-  return request<MapsRuntimeConfig>('/api/public/maps/config')
+  // Do not cache an unavailable configuration: a manual retry must hit the API.
+  const value = await performRequest<unknown>('/api/public/maps/config', { signal: AbortSignal.timeout(15_000) })
+  return mapsRuntimeConfigSchema.parse(value)
 }
 
 export async function fetchPassengerRoute(token: string): Promise<RouteView> {

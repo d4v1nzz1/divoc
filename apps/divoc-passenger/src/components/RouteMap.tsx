@@ -6,7 +6,7 @@ import type {
   RouteCoordinate,
   RouteView,
 } from '@divoc/shared-types'
-import { AlertTriangle, LocateFixed, MapPin, Navigation, Route } from 'lucide-react'
+import { AlertTriangle, ExternalLink, LoaderCircle, LocateFixed, MapPin, Navigation, RotateCw, Route } from 'lucide-react'
 import { fetchMapsConfig, fetchPassengerRoute } from '@/lib/api'
 import { useI18n } from '@/i18n'
 
@@ -37,11 +37,17 @@ export default function RouteMap({ trip, token, liveDriverLocation, refreshKey }
   const [route, setRoute] = useState<RouteView | null>(null)
   const [configError, setConfigError] = useState('')
   const [routeError, setRouteError] = useState('')
+  const [attempt, setAttempt] = useState(0)
+  const [mapReady, setMapReady] = useState(false)
+  const [viewportRevision, setViewportRevision] = useState(0)
   const pickup = validCoordinate(trip.pickupLat, trip.pickupLng)
   const dropoff = validCoordinate(trip.dropoffLat, trip.dropoffLng)
 
   useEffect(() => {
     let active = true
+    setConfig(null)
+    setConfigError('')
+    setMapReady(false)
     fetchMapsConfig()
       .then(value => {
         if (!active) return
@@ -52,7 +58,7 @@ export default function RouteMap({ trip, token, liveDriverLocation, refreshKey }
         if (active) setConfigError(t('mapConfigError'))
       })
     return () => { active = false }
-  }, [t])
+  }, [attempt, t])
 
   useEffect(() => {
     let active = true
@@ -66,10 +72,16 @@ export default function RouteMap({ trip, token, liveDriverLocation, refreshKey }
         if (active) setRouteError(t('routeError'))
       })
     return () => { active = false }
-  }, [refreshKey, t, token])
+  }, [attempt, refreshKey, t, token])
 
   const currentDriver = liveDriverLocation ?? route?.driverLocation ?? null
-  const error = configError || routeError
+  const hasRoute = (route?.path.length ?? 0) > 1
+  const externalMapUrl = `https://www.google.com/maps/dir/?${new URLSearchParams({
+    api: '1',
+    origin: pickup ? `${pickup.lat},${pickup.lng}` : trip.pickup,
+    destination: dropoff ? `${dropoff.lat},${dropoff.lng}` : trip.dropoff,
+    travelmode: 'driving',
+  })}`
   const markers = useMemo<GoogleRouteMarker[]>(() => {
     const result: GoogleRouteMarker[] = []
     if (pickup) result.push({ id: 'pickup', position: pickup, title: `${t('origin')} · ${trip.pickup}`, kind: 'pickup' })
@@ -87,41 +99,75 @@ export default function RouteMap({ trip, token, liveDriverLocation, refreshKey }
   return (
     <section className="glass-card overflow-hidden rounded-3xl">
       <RouteSummary trip={trip} route={route} />
-      <div className="relative h-[22rem] w-full border-t border-white/10 sm:h-[27rem] lg:h-[32rem]">
-        {config?.available && (
+      <div className={`relative w-full border-t border-white/10 ${configError ? '' : 'h-[22rem] sm:h-[27rem] lg:h-[32rem]'}`}>
+        {config?.available && !configError && (
           <GoogleRouteMap
+            key={attempt}
             apiKey={config.browserKey}
             mapId={config.mapId}
             routePath={route?.path ?? []}
             trail={trail}
             markers={markers}
-            viewportKey={trip.folio}
+            viewportKey={`${trip.folio}:${hasRoute}:${viewportRevision}`}
+            gestureHandling="cooperative"
+            colorScheme="DARK"
             className="h-full w-full"
             routeColor="#C9A961"
             trailColor="#38bdf8"
             ariaLabel={t('mapAria')}
+            onReady={() => setMapReady(true)}
             onError={() => setConfigError(t('mapsInitError'))}
           />
         )}
 
-        {!config && !error && (
-          <div className="flex h-full items-center justify-center text-sm text-white/75" role="status">
-            {t('mapLoading')}
+        {!mapReady && !configError && (
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 bg-divoc-night text-sm text-dark-passenger-content-secondary" role="status">
+            <LoaderCircle className="h-6 w-6 animate-spin text-divoc-gold" aria-hidden="true" />
+            <span>{t('mapLoading')}</span>
           </div>
         )}
 
-        {error && (
-          <div className="absolute inset-x-4 top-4 z-10 flex items-start gap-2 rounded-xl border border-amber-300/30 bg-divoc-night/95 px-4 py-3 text-sm text-amber-100 shadow-xl" role="alert">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            {error} {t('addressesAvailable')}
+        {configError && (
+          <div className="m-4 rounded-2xl border border-divoc-gold/25 bg-divoc-gold/5 p-5 sm:m-5">
+            <div className="flex items-start gap-3" role="alert">
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-divoc-gold" aria-hidden="true" />
+              <div>
+                <p className="text-sm font-semibold text-white">{t('mapUnavailable')}</p>
+                <p className="mt-1 text-sm leading-6 text-dark-passenger-content-secondary">{t('mapRetryHelp')}</p>
+              </div>
+            </div>
+            <button type="button" onClick={() => setAttempt(value => value + 1)} className="mt-4 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-divoc-gold/40 px-4 py-2 text-sm font-semibold text-divoc-gold transition hover:bg-divoc-gold/10">
+              <RotateCw className="h-4 w-4" aria-hidden="true" />{t('retry')}
+            </button>
           </div>
         )}
       </div>
-      <p className="border-t border-white/10 px-5 py-3 text-xs leading-5 text-white/75 sm:px-6">
-        {currentDriver
-          ? t('driverMapHelp')
-          : t('routeMapHelp')}
-      </p>
+      <div className="space-y-3 border-t border-white/10 px-5 py-4 sm:px-6">
+        {mapReady && !configError && (
+          <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-dark-passenger-content-secondary">
+            <span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-emerald-600" />{t('origin')}</span>
+            <span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-red-600" />{t('destination')}</span>
+            {currentDriver && <span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-divoc-blue" />{t('recentVehicle')}</span>}
+          </div>
+        )}
+        {mapReady && !configError && hasRoute && <p className="text-xs leading-5 text-dark-passenger-content-secondary">{t('routeMapHelp')}</p>}
+        {routeError && !configError && (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-amber-100" role="status">
+            <p>{t('routeError')}</p>
+            <button type="button" onClick={() => setAttempt(value => value + 1)} className="min-h-11 rounded-lg px-3 font-semibold text-divoc-gold hover:bg-white/5">{t('retry')}</button>
+          </div>
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <a href={externalMapUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 rounded-lg text-sm font-medium text-divoc-gold underline-offset-4 hover:underline">
+            {t('openGoogleMaps')}<ExternalLink className="h-4 w-4" aria-hidden="true" />
+          </a>
+          {mapReady && !configError && (
+            <button type="button" onClick={() => setViewportRevision(value => value + 1)} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/10 px-3 text-sm text-white transition hover:bg-white/5">
+              <LocateFixed className="h-4 w-4" aria-hidden="true" />{t('fitRoute')}
+            </button>
+          )}
+        </div>
+      </div>
     </section>
   )
 }

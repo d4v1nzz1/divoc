@@ -46,6 +46,7 @@ const driverDetailSelect = {
   commissionPct: true,
   baseSalary: true,
   documents: true,
+  profilePhoto: true,
   notes: true,
 } as const
 
@@ -104,6 +105,7 @@ export async function createDriver(
         license: data.license.trim().toUpperCase(),
         licenseExpiry: data.licenseExpiry ? new Date(data.licenseExpiry) : undefined,
         documents: data.documents ?? undefined,
+        profilePhoto: data.profilePhoto,
         status: (data.status ?? 'available') as never,
         modality: data.modality as never,
         commissionPct: data.commissionPct !== undefined
@@ -159,6 +161,7 @@ export async function updateDriver(
             licenseExpiry: data.licenseExpiry ? new Date(data.licenseExpiry) : null,
           }),
           ...(data.documents !== undefined && { documents: data.documents ?? Prisma.JsonNull }),
+          ...(data.profilePhoto !== undefined && { profilePhoto: data.profilePhoto }),
           ...(data.status !== undefined && { status: data.status as never }),
           ...(data.modality !== undefined && { modality: data.modality as never }),
           ...(data.commissionPct !== undefined && {

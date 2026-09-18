@@ -1669,6 +1669,11 @@ export const driverDocumentsSchema = z.object({
 }).strict()
 export type DriverDocuments = z.infer<typeof driverDocumentsSchema>
 
+// Embedded raster image: no public document URLs or third-party image requests.
+export const driverProfilePhotoSchema = z.string().max(700_000)
+  .regex(/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/, 'Seleccione una fotografía JPG, PNG o WebP válida.')
+  .nullable()
+
 export const createDriverSchema = z.object({
   name: z.string().min(2).max(100),
   phone: z.string().min(7).max(20).optional(),
@@ -1676,6 +1681,7 @@ export const createDriverSchema = z.object({
   license: z.string().min(5).max(50),
   licenseExpiry: z.string().datetime().optional(),
   documents: driverDocumentsSchema.optional(),
+  profilePhoto: driverProfilePhotoSchema.optional(),
   status: z.enum(DRIVER_STATUSES).optional(),
   modality: z.enum(DRIVER_MODALITIES),
   commissionPct: z.number().min(0).max(100).optional(),
@@ -2458,6 +2464,7 @@ export const passengerTripSchema = z.object({
   dropoffLng: z.number().nullable(),
   driver: z.object({
     name: z.string(),
+    profilePhoto: driverProfilePhotoSchema.optional(),
   }).nullable(),
   vehicle: z.object({
     brand: z.string(),

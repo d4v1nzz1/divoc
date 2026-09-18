@@ -36,6 +36,7 @@ const reservation = {
   passengerName: 'Juan',
   driver: null,
   vehicle: null,
+  stops: [],
   passengerTokenExpiresAt: null,
 }
 
@@ -49,6 +50,28 @@ describe('passenger-portal.service', () => {
     vi.mocked(prisma.reservation.findUnique).mockResolvedValue(null)
 
     expect(await getTripByToken('bad-token')).toBeNull()
+  })
+
+  it('returns the assigned driver photo and actual vehicle without selecting private driver records', async () => {
+    const profilePhoto = 'data:image/jpeg;base64,/9j/2Q=='
+    const vehicle = { brand: 'Nissan', model: 'Sentra', plate: 'TEST-001', color: 'Gris', capacity: 3 }
+    vi.mocked(prisma.reservation.findUnique).mockResolvedValue({
+      ...reservation, driver: { name: 'Franco Fortes', profilePhoto }, vehicle,
+    } as never)
+    const result = await getTripByToken('valid-token')
+    expect(result?.driver).toEqual({ name: 'Franco Fortes', profilePhoto })
+    expect(result?.vehicle).toEqual(vehicle)
+    expect(result).not.toHaveProperty('passengerTokenExpiresAt')
+    expect(prisma.reservation.findUnique).toHaveBeenCalledWith(expect.objectContaining({
+      select: expect.objectContaining({ driver: { select: { name: true, profilePhoto: true } } }),
+    }))
+  })
+
+  it('uses the assigned team of the merged destination service', async () => {
+    vi.mocked(prisma.reservation.findUnique)
+      .mockResolvedValueOnce({ ...reservation, mergedIntoId: 'res-2', driver: { name: 'Old driver', profilePhoto: null } } as never)
+      .mockResolvedValueOnce({ ...reservation, id: 'res-2', folio: 'F-2', driver: { name: 'Current driver', profilePhoto: null } } as never)
+    expect(await getTripByToken('merged-token')).toMatchObject({ folio: 'F-2', driver: { name: 'Current driver' }, redirectedFromFolio: 'F-1' })
   })
 
   it('returns null when the passenger token has expired', async () => {

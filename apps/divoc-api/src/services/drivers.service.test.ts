@@ -43,6 +43,7 @@ vi.mock('../realtime/socket', () => ({
 import { prisma } from '@divoc/db'
 import { emitToOps } from '../realtime/socket'
 import { createDriver, getDriver, getDriverAvailability, updateDriver } from './drivers.service'
+import { updateDriverSchema } from '@divoc/shared-types'
 
 const driver = {
   id: 'driver-1',
@@ -102,6 +103,25 @@ describe('drivers.service', () => {
     vi.mocked(prisma.driver.findUnique).mockResolvedValue(null)
 
     await expect(getDriver('missing')).rejects.toMatchObject({ statusCode: 404 })
+  })
+
+  it('saves and removes profile photos without putting their contents in the audit log', async () => {
+    vi.mocked(prisma.driver.findUnique).mockResolvedValue(driver as never)
+    vi.mocked(prisma.driver.update).mockResolvedValue(driver as never)
+    const photo = 'data:image/jpeg;base64,/9j/2Q=='
+    await updateDriver(driver.id, { profilePhoto: photo }, 'user-1', null)
+    expect(prisma.driver.update).toHaveBeenLastCalledWith(expect.objectContaining({ data: { profilePhoto: photo } }))
+    expect(JSON.stringify(vi.mocked(prisma.auditLog.create).mock.calls)).not.toContain(photo)
+    await updateDriver(driver.id, { profilePhoto: null }, 'user-1', null)
+    expect(prisma.driver.update).toHaveBeenLastCalledWith(expect.objectContaining({ data: { profilePhoto: null } }))
+  })
+
+  it('accepts raster profile photos and rejects external URLs, SVG, and oversized payloads', () => {
+    expect(updateDriverSchema.safeParse({ profilePhoto: 'data:image/jpeg;base64,/9j/2Q==' }).success).toBe(true)
+    expect(updateDriverSchema.safeParse({ profilePhoto: null }).success).toBe(true)
+    for (const profilePhoto of ['https://example.com/image.jpg', 'data:image/svg+xml;base64,PHN2Zz4=', `data:image/jpeg;base64,${'A'.repeat(700_000)}`]) {
+      expect(updateDriverSchema.safeParse({ profilePhoto }).success).toBe(false)
+    }
   })
 
   it('emits a status-changed event when updateDriver changes status', async () => {

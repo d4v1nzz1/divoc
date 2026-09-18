@@ -39,6 +39,9 @@ interface Props {
   routeColor?: string
   trailColor?: string
   ariaLabel: string
+  gestureHandling?: google.maps.MapOptions['gestureHandling']
+  colorScheme?: 'LIGHT' | 'DARK'
+  onReady?: () => void
   onError?: () => void
   onMapClick?: (position: RouteCoordinate) => void
   onWaypointMove?: (index: number, position: RouteCoordinate) => void
@@ -51,12 +54,17 @@ function loadGoogleMaps(apiKey: string): Promise<void> {
   loadedKey = apiKey
   const loader = new Promise<void>((resolve, reject) => {
     const mapsWindow = window as GoogleMapsWindow
-    const existing = document.querySelector<HTMLScriptElement>('script[data-divoc-google-maps]')
-    if (existing) {
-      existing.addEventListener('error', () => reject(new Error('Google Maps script failed')), { once: true })
-      return
+    // A failed script must be removed so the next mount can actually retry.
+    document.querySelector<HTMLScriptElement>('script[data-divoc-google-maps]')?.remove()
+    const timeout = window.setTimeout(() => fail(), 15_000)
+    const fail = () => {
+      window.clearTimeout(timeout)
+      delete mapsWindow[GOOGLE_MAPS_CALLBACK]
+      script.remove()
+      reject(new Error('Google Maps script failed'))
     }
     mapsWindow[GOOGLE_MAPS_CALLBACK] = () => {
+      window.clearTimeout(timeout)
       delete mapsWindow[GOOGLE_MAPS_CALLBACK]
       resolve()
     }
@@ -65,10 +73,7 @@ function loadGoogleMaps(apiKey: string): Promise<void> {
     script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&libraries=marker&loading=async&v=weekly&callback=${GOOGLE_MAPS_CALLBACK}`
     script.async = true
     script.defer = true
-    script.onerror = () => {
-      delete mapsWindow[GOOGLE_MAPS_CALLBACK]
-      reject(new Error('Google Maps script failed'))
-    }
+    script.onerror = fail
     document.head.appendChild(script)
   }).catch(error => {
     mapsLoader = null
@@ -143,6 +148,9 @@ export default function GoogleRouteMap({
   routeColor = '#9a7b28',
   trailColor = '#0B74D1',
   ariaLabel,
+  gestureHandling = 'greedy',
+  colorScheme = 'LIGHT',
+  onReady,
   onError,
   onMapClick,
   onWaypointMove,
@@ -154,37 +162,53 @@ export default function GoogleRouteMap({
   const markerOverlaysRef = useRef<google.maps.marker.AdvancedMarkerElement[]>([])
   const lastViewportKeyRef = useRef('')
   const [ready, setReady] = useState(false)
+  const callbacksRef = useRef({ onError, onReady })
+  callbacksRef.current = { onError, onReady }
 
   useEffect(() => {
     let cancelled = false
+    let tilesListener: google.maps.MapsEventListener | undefined
+    let readyTimeout: ReturnType<typeof setTimeout> | undefined
+    lastViewportKeyRef.current = ''
     loadGoogleMaps(apiKey)
       .then(async () => {
         if (cancelled || !containerRef.current) return
         const { Map } = await google.maps.importLibrary('maps') as google.maps.MapsLibrary
+        const { ColorScheme } = await google.maps.importLibrary('core') as google.maps.CoreLibrary
         await google.maps.importLibrary('marker')
         if (cancelled || !containerRef.current) return
         mapRef.current = new Map(containerRef.current, {
           center: routePath[0] ?? markers[0]?.position ?? DEFAULT_CENTER,
           zoom: 11,
           mapId,
+          colorScheme: ColorScheme[colorScheme],
           streetViewControl: false,
           mapTypeControl: false,
           fullscreenControl: false,
           clickableIcons: false,
-          gestureHandling: 'greedy',
+          gestureHandling,
         })
+        tilesListener = google.maps.event.addListenerOnce(mapRef.current, 'tilesloaded', () => {
+          clearTimeout(readyTimeout)
+          if (!cancelled) callbacksRef.current.onReady?.()
+        })
+        readyTimeout = setTimeout(() => {
+          if (!cancelled) callbacksRef.current.onError?.()
+        }, 20_000)
         setReady(true)
       })
       .catch(error => {
         console.error('DIVOC Google Maps initialization failed', error)
-        if (!cancelled) onError?.()
+        if (!cancelled) callbacksRef.current.onError?.()
       })
     return () => {
       cancelled = true
+      clearTimeout(readyTimeout)
+      tilesListener?.remove()
       mapRef.current = null
       setReady(false)
     }
-  }, [apiKey, mapId])
+  }, [apiKey, mapId, gestureHandling, colorScheme])
 
   useEffect(() => {
     mapRef.current?.setOptions({ draggableCursor: editMode ? 'crosshair' : null })
@@ -275,13 +299,15 @@ export default function GoogleRouteMap({
       : null
 
     if (lastViewportKeyRef.current !== viewportKey) {
-      lastViewportKeyRef.current = viewportKey
       const bounds = new google.maps.LatLngBounds()
-      const fitPoints = routePath.length > 0
+      const fitPoints = (routePath.length > 0
         ? routePath
-        : alternativeRoutes.flatMap(candidate => candidate.path).concat(markers.map(marker => marker.position))
+        : alternativeRoutes.flatMap(candidate => candidate.path)).concat(markers.map(marker => marker.position))
       for (const point of fitPoints) bounds.extend(point)
-      if (!bounds.isEmpty()) map.fitBounds(bounds, 56)
+      if (!bounds.isEmpty()) {
+        lastViewportKeyRef.current = viewportKey
+        map.fitBounds(bounds, 56)
+      }
     }
 
     return () => {

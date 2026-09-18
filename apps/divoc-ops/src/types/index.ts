@@ -633,6 +633,7 @@ export interface DriverSummary {
 }
 
 export interface DriverDetail extends DriverSummary {
+  profilePhoto: string | null
   email: string | null
   commissionPct: string | null
   baseSalary: string | null

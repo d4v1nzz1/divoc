@@ -24,7 +24,7 @@ const passengerSelect = {
     orderBy: { sequence: 'asc' },
     select: { id: true, sequence: true, address: true, plannedAt: true, status: true },
   },
-  driver: { select: { name: true } },
+  driver: { select: { name: true, profilePhoto: true } },
   vehicle: { select: { brand: true, model: true, plate: true, color: true, capacity: true } },
 } as const
 
