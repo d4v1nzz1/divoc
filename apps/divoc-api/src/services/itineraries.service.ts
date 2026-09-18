@@ -10,7 +10,7 @@ import { businessDateKey } from '@divoc/shared-types'
 import { getEstimatedWaitingCost, getTotalWaitingMarksCount } from './waiting-time.service'
 import { getLatestNoteForItinerary, listNotesForItinerary } from './service-notes.service'
 import { listItineraryBillingAllocations } from './passenger-billing.service'
-import { currentQuoteHasUnpublishedChanges, getLatestQuoteForItinerary } from './service-quotes.service'
+import { acceptServiceQuoteManually, currentQuoteHasUnpublishedChanges, getLatestQuoteForItinerary, publishServiceQuote } from './service-quotes.service'
 import { emitDashboardUpdate, emitToOps } from '../realtime/socket'
 import { resolveQuoteContractTerms, resolveQuotePricing } from './quote-pricing.service'
 
@@ -553,15 +553,28 @@ export async function confirmItineraryDesign(itineraryId: string, userId: string
     },
   })
   if (!itinerary) throw Object.assign(new Error('Servicio no encontrado'), { statusCode: 404 })
-  if (itinerary.designStatus === 'confirmed') return getItinerary(itineraryId)
+  const latestQuote = itinerary.serviceQuotes[0]
+  if (itinerary.designStatus === 'confirmed' && latestQuote?.status === 'accepted') return getItinerary(itineraryId)
   if (itinerary.reservationRequest) {
     throw Object.assign(new Error('Las solicitudes digitales se confirman al aprobar su cotización'), { statusCode: 409 })
   }
   if (itinerary.reservations.length === 0) throw Object.assign(new Error('El servicio no tiene tramos vigentes'), { statusCode: 422 })
   const invalid = itinerary.reservations.find(row => row.status !== 'pending' && row.status !== 'confirmed')
-  if (invalid) throw Object.assign(new Error('Todos los tramos vigentes deben permanecer pendientes para confirmar el diseño'), { statusCode: 409 })
+  if (invalid && itinerary.designStatus !== 'confirmed') throw Object.assign(new Error('Todos los tramos vigentes deben permanecer pendientes para confirmar el diseño'), { statusCode: 409 })
   const invalidFolio = itinerary.reservations.find(row => !row.folio.startsWith('RSV-'))
   if (invalidFolio) throw Object.assign(new Error('La captura manual contiene un folio que no es RSV'), { statusCode: 409 })
+  // Publication freezes the saved financial terms. Acceptance uses the same
+  // transaction as the client/email flow to confirm all pending segments.
+  // Already-running legacy reservations keep their operational progress.
+  if (latestQuote?.status !== 'accepted') {
+    const quote = latestQuote ?? await publishServiceQuote(itineraryId, userId, ip)
+    await acceptServiceQuoteManually(quote.id, {
+      channel: 'other',
+      note: 'Cotización aceptada por ADMIN/OPS al confirmar la reservación.',
+      acceptedAt: new Date().toISOString(),
+    }, userId, ip)
+    return getItinerary(itineraryId)
+  }
   const now = new Date()
   await prisma.$transaction(async tx => {
     const claimed = await tx.itinerary.updateMany({

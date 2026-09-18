@@ -947,7 +947,7 @@ function TramosTab({
   }
 
   async function confirmDesignedItinerary() {
-    if (!window.confirm('¿Confirmar atómicamente todos los tramos vigentes de este servicio?')) return
+    if (!window.confirm('¿Confirmar todos los tramos y aceptar la cotización para habilitar la asignación y el cobro? Si aún no existe una cotización, se generará con la estructura financiera guardada.')) return
     setBusy(true); setActionError('')
     try {
       await api.reservations.confirmItinerary(itinerary!.id)

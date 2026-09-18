@@ -27,9 +27,16 @@ vi.mock('@divoc/db', () => {
 })
 
 vi.mock('../realtime/socket', () => ({ emitToOps: vi.fn(), emitDashboardUpdate: vi.fn() }))
+vi.mock('./service-quotes.service', () => ({
+  getLatestQuoteForItinerary: vi.fn().mockResolvedValue(null),
+  currentQuoteHasUnpublishedChanges: vi.fn().mockResolvedValue(false),
+  acceptServiceQuoteManually: vi.fn(),
+  publishServiceQuote: vi.fn(),
+}))
 
 import { Prisma, prisma } from '@divoc/db'
 import { emitToOps } from '../realtime/socket'
+import { acceptServiceQuoteManually, publishServiceQuote } from './service-quotes.service'
 import { confirmItineraryDesign, getItinerary, getItineraryForReservation, updateItineraryManifest } from './itineraries.service'
 
 function row(overrides: Record<string, unknown> = {}) {
@@ -57,6 +64,7 @@ function row(overrides: Record<string, unknown> = {}) {
 describe('itineraries.service', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(prisma.itinerary.findUnique).mockReset()
     vi.mocked(prisma.reservationEvent.count).mockResolvedValue(0 as never)
     vi.mocked(prisma.tariffRate.findFirst).mockResolvedValue(null as never)
     vi.mocked(prisma.reservationEvent.findMany).mockResolvedValue([] as never)
@@ -278,6 +286,70 @@ describe('itineraries.service', () => {
   })
 
   describe('confirmItineraryDesign', () => {
+    function mockConfirmation(quote: { id: string; status: string } | null, status = 'pending') {
+      vi.mocked(prisma.itinerary.findUnique)
+        .mockResolvedValueOnce({
+          id: 'itin-1', folio: 'ITN-1', designStatus: status === 'pending' ? 'in_design' : 'confirmed',
+          reservations: [{ id: 'res-1', folio: 'RSV-202609-000248', status, confirmedAt: null }],
+          serviceQuotes: quote ? [quote] : [],
+        } as never)
+        .mockResolvedValueOnce({ id: 'itin-1', folio: 'ITN-1', designStatus: 'confirmed', createdAt: new Date() } as never)
+      vi.mocked(prisma.reservation.findMany).mockResolvedValue([row({ status: 'confirmed' })] as never)
+      vi.mocked(publishServiceQuote).mockResolvedValue({ id: 'new-quote', status: 'published' } as never)
+      vi.mocked(acceptServiceQuoteManually).mockResolvedValue({ status: 'accepted' } as never)
+    }
+
+    it('publishes saved pricing and accepts it before returning a confirmed reservation', async () => {
+      mockConfirmation(null)
+      const result = await confirmItineraryDesign('itin-1', 'user-1', '127.0.0.1')
+
+      expect(result.designStatus).toBe('confirmed')
+      expect(publishServiceQuote).toHaveBeenCalledWith('itin-1', 'user-1', '127.0.0.1')
+      expect(acceptServiceQuoteManually).toHaveBeenCalledWith('new-quote', {
+        channel: 'other', note: expect.stringContaining('ADMIN/OPS'), acceptedAt: expect.any(String),
+      }, 'user-1', '127.0.0.1')
+      // Confirmation belongs to the acceptance transaction, never a second write.
+      expect(prisma.$transaction).not.toHaveBeenCalled()
+    })
+
+    it('accepts an existing publication without replacing its amounts or document', async () => {
+      mockConfirmation({ id: 'published-quote', status: 'published' })
+      await confirmItineraryDesign('itin-1', 'user-1', null)
+
+      expect(publishServiceQuote).not.toHaveBeenCalled()
+      expect(acceptServiceQuoteManually).toHaveBeenCalledWith('published-quote', expect.any(Object), 'user-1', null)
+      expect(prisma.$transaction).not.toHaveBeenCalled()
+    })
+
+    it('repairs an already confirmed reservation missing a quote without resetting its progress', async () => {
+      mockConfirmation(null, 'in_progress')
+      await confirmItineraryDesign('itin-1', 'user-1', null)
+
+      expect(publishServiceQuote).toHaveBeenCalledTimes(1)
+      expect(acceptServiceQuoteManually).toHaveBeenCalledTimes(1)
+      expect(prisma.$transaction).not.toHaveBeenCalled()
+    })
+
+    it('does not confirm when financial terms cannot be published', async () => {
+      mockConfirmation(null)
+      vi.mocked(publishServiceQuote).mockRejectedValueOnce(Object.assign(new Error('Defina la forma de pago'), { statusCode: 422 }))
+
+      await expect(confirmItineraryDesign('itin-1', 'user-1', null)).rejects.toMatchObject({ statusCode: 422 })
+      expect(acceptServiceQuoteManually).not.toHaveBeenCalled()
+      expect(prisma.$transaction).not.toHaveBeenCalled()
+      expect(emitToOps).not.toHaveBeenCalled()
+    })
+
+    it('does not bypass a rejected quote acceptance', async () => {
+      mockConfirmation({ id: 'quote-1', status: 'published' })
+      vi.mocked(acceptServiceQuoteManually).mockRejectedValueOnce(Object.assign(new Error('Cotización no disponible'), { statusCode: 409 }))
+
+      await expect(confirmItineraryDesign('itin-1', 'user-1', null)).rejects.toMatchObject({ statusCode: 409 })
+      expect(publishServiceQuote).not.toHaveBeenCalled()
+      expect(prisma.$transaction).not.toHaveBeenCalled()
+      expect(emitToOps).not.toHaveBeenCalled()
+    })
+
     it('confirms every manual RSV segment in the same transaction without renaming its folio', async () => {
       vi.mocked(prisma.itinerary.findUnique)
         .mockResolvedValueOnce({
