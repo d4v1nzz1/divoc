@@ -196,7 +196,8 @@ export const api = {
       }),
     refresh: () =>
       req<{ accessToken: string }>('/auth/refresh', { method: 'POST', body: '{}' }),
-    me: () => req<{ user: AuthUser }>('/auth/me'),
+    // The consumer caches this per account; never share a cached /auth/me response.
+    me: () => performReq<{ user: AuthUser }>('/auth/me'),
     logout: () => req<void>('/auth/logout', { method: 'POST', body: '{}' }),
   },
 

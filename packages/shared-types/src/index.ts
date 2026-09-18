@@ -20,6 +20,7 @@ export const authUserDto = z.object({
   email: z.string().email(),
   name: z.string(),
   role: z.enum(['admin', 'ops', 'coordinador', 'driver', 'client']),
+  profilePhoto: z.string().nullable().optional(),
 })
 export type AuthUserDto = z.infer<typeof authUserDto>
 

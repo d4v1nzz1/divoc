@@ -149,14 +149,14 @@ export async function logout(rawToken: string, userId: string, ip: string | null
 export async function getMe(userId: string): Promise<AuthUserDto> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, email: true, name: true, role: true, active: true },
+    select: { id: true, email: true, name: true, role: true, active: true, profilePhoto: true },
   })
 
   if (!user || !user.active) {
     throw Object.assign(new Error('User not found'), { statusCode: 401 })
   }
 
-  return { id: user.id, email: user.email, name: user.name, role: user.role }
+  return { id: user.id, email: user.email, name: user.name, role: user.role, profilePhoto: user.profilePhoto }
 }
 
 export class LoginError extends Error {

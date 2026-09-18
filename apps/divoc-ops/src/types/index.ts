@@ -68,6 +68,7 @@ export type {
 // Auth
 export interface AuthUser {
   id: string
+  profilePhoto?: string | null
   email: string
   name: string
   role: 'admin' | 'ops' | 'coordinador' | 'driver' | 'client'

@@ -30,7 +30,7 @@ vi.mock('argon2', () => ({
 
 import { prisma } from '@divoc/db'
 import * as argon2 from 'argon2'
-import { login, LoginError } from './auth.service'
+import { login, LoginError, getMe } from './auth.service'
 
 const mockUser = {
   id: 'user-uuid-1',
@@ -114,5 +114,17 @@ describe('auth.service — login integration', () => {
     const auditCalls = vi.mocked(prisma.auditLog.create).mock.calls
     const failLog = auditCalls.find(c => (c[0] as { data: { action: string } }).data.action === 'LOGIN_FAILED')
     expect(failLog).toBeDefined()
+  })
+
+  it.each(['admin', 'ops', 'coordinador'] as const)('returns the signed-in %s Talento photo without account secrets', async role => {
+    const profilePhoto = 'data:image/jpeg;base64,/9j/2Q=='
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ ...mockUser, role, profilePhoto })
+    expect(await getMe(mockUser.id)).toEqual({ id: mockUser.id, email: mockUser.email, name: mockUser.name, role, profilePhoto })
+    expect(prisma.user.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { id: mockUser.id }, select: expect.objectContaining({ profilePhoto: true }) }))
+  })
+
+  it('returns null after a profile photo is removed', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue(mockUser)
+    expect((await getMe(mockUser.id)).profilePhoto).toBeNull()
   })
 })

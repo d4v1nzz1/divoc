@@ -1,4 +1,5 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { NavLink, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, CalendarCheck, Radio, Car, Users, Building2, Receipt,
@@ -11,6 +12,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { canAccessOpsModule } from '@divoc/shared-types'
 import { fmt } from '@/lib/format'
 import TalentModal from '@/components/talent/TalentModal'
+import { api } from '@/lib/api'
 
 const STORAGE_KEY = 'divoc_sidebar_collapsed'
 
@@ -47,6 +49,23 @@ export default function Sidebar() {
   const [collapsed, setCollapsed] = useState<boolean>(loadCollapsed)
   const [talentOpen, setTalentOpen] = useState(false)
   const closeTalent = useCallback(() => setTalentOpen(false), [])
+  const [failedPhoto, setFailedPhoto] = useState<string | null>(null)
+  const { data: profile, refetch: refreshProfile } = useQuery({
+    queryKey: ['session-profile', user?.id],
+    queryFn: () => api.auth.me(),
+    enabled: Boolean(user),
+    refetchOnWindowFocus: 'always',
+    refetchOnReconnect: 'always',
+    refetchInterval: 60_000,
+  })
+  const photo = profile?.user?.id === user?.id ? profile?.user?.profilePhoto : null
+  const photoKey = `${user?.id}:${photo}`
+
+  useEffect(() => {
+    const refresh = () => { void refreshProfile() }
+    window.addEventListener('talent:updated', refresh)
+    return () => window.removeEventListener('talent:updated', refresh)
+  }, [refreshProfile])
 
   async function handleLogout() {
     await logout()
@@ -151,9 +170,18 @@ export default function Sidebar() {
           <div className={`flex items-center gap-3 ${collapsed ? 'flex-col gap-2' : ''}`}>
             <div
               title={collapsed ? `${user.name} (${user.role})` : undefined}
-              className="w-8 h-8 rounded-full bg-divoc-gold flex items-center justify-center text-divoc-navy text-xs font-bold shrink-0"
+              className="w-8 h-8 overflow-hidden rounded-full bg-divoc-gold flex items-center justify-center text-divoc-navy text-xs font-bold shrink-0"
             >
-              {fmt.initials(user.name)}
+              {photo && failedPhoto !== photoKey ? (
+                <img
+                  src={photo}
+                  alt={`Foto de perfil de ${user.name}`}
+                  width={32}
+                  height={32}
+                  className="h-full w-full object-cover object-top"
+                  onError={() => setFailedPhoto(photoKey)}
+                />
+              ) : fmt.initials(user.name)}
             </div>
             {!collapsed && (
               <div className="flex-1 min-w-0">
