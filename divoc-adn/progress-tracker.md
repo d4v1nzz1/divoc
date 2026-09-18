@@ -1236,3 +1236,4 @@ Not blocking development, blocking demo/delivery.
 - Build del frontend y typecheck de todo el workspace aprobados. El comando lint termina sin tareas porque los paquetes no definen scripts lint.
 - Verificación en navegador a 320, 375, 390, 430 y 768 px: sin desbordamiento; textos largos, sin vehículo, listas vacías y errores; confirmación fallida/reintento, apertura con teclado y navegación a Próximos aprobados con API simulada.
 - Publicación en Hetzner en preparación; solo cambia el frontend de Conductores.
+- Publicado y verificado en Hetzner a las 17:49 UTC: `release-20260918-driver-cards`, commit `220fd00208071408b27778235f3f6b00ffa376db`. Backup previo validado, frontend recreado, assets exactos y pruebas de navegador sobre producción aprobadas. API/base sanas y cinco portales HTTP 200. Evidencia y reversión: `docs/RELEASE_20260918_DRIVER_CARDS.md`.
