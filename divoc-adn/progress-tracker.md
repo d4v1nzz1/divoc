@@ -6,7 +6,8 @@ Update this file after every meaningful implementation change.
 
 - Operations trip details allow selecting pickup/dropoff on the map or entering coordinates, including reservations whose descriptions cannot be resolved by Google. Descriptions remain unchanged; endpoint coordinates and corresponding terminal stops are saved atomically with an audit record.
 - ADMIN, OPS and Coordinador can edit active reservations. Invalid coordinates and closed/archived reservations are rejected. Saving refreshes the operations queue and route; cancelling discards the draft.
-- Local API/database persistence and desktop/mobile browser checks passed. Live Google routing is blocked locally by the server key IP restriction. Production deployment authorized by Daniel; release verification pending.
+- Full workspace install/typecheck/build and 678 tests passed (17 optional DB tests skipped); local API/database persistence and desktop/mobile browser checks passed. Live Google routing is blocked locally by the server key IP restriction.
+- Deployed to Hetzner as `db91ff3` at 21:03 UTC with Daniel's authorization. Verified deployed persistence in a fully rolled-back PostgreSQL transaction and a real Google route (8,728 m / 203 points). Published desktop/mobile browser checks and exact OPS asset comparison passed; API/database healthy and five canonical portals HTTP 200. Release and rollback: `docs/RELEASE_20260918_MANUAL_ROUTE_ENDPOINTS.md`.
 
 ## 2026-09-17 — Early financial closure of Todo al Final
 
