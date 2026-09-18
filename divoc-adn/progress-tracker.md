@@ -2,6 +2,12 @@
 
 Update this file after every meaningful implementation change.
 
+## 2026-09-18 — Manual route endpoints in Operations
+
+- Operations trip details allow selecting pickup/dropoff on the map or entering coordinates, including reservations whose descriptions cannot be resolved by Google. Descriptions remain unchanged; endpoint coordinates and corresponding terminal stops are saved atomically with an audit record.
+- ADMIN, OPS and Coordinador can edit active reservations. Invalid coordinates and closed/archived reservations are rejected. Saving refreshes the operations queue and route; cancelling discards the draft.
+- Local API/database persistence and desktop/mobile browser checks passed. Live Google routing is blocked locally by the server key IP restriction. Production deployment authorized by Daniel; release verification pending.
+
 ## 2026-09-17 — Early financial closure of Todo al Final
 
 - Drivers can use **Finalizar servicio y cobrar** from a finishing/completed deferred segment. The preview shows performed segments with individual WT and the future cancellation list; confirmation requires a reason and acknowledgement.

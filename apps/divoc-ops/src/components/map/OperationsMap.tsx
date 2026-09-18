@@ -86,6 +86,7 @@ export default function OperationsMap({
   const editorRequestId = useRef(0)
 
   const selected = reservations.find(reservation => reservation.id === selectedId) ?? null
+  const endpointsKey = selected ? [selected.pickupLat, selected.pickupLng, selected.dropoffLat, selected.dropoffLng].join(':') : ''
   const selectedDriverLocation = selected?.driver?.id
     ? driverLocations[selected.driver.id]
     : undefined
@@ -116,7 +117,7 @@ export default function OperationsMap({
     setDraftWaypoints([])
     setPreview(null)
     setEditorError('')
-  }, [selectedId])
+  }, [selectedId, endpointsKey])
 
   const closeEditor = useCallback(() => {
     editorRequestId.current += 1
@@ -128,10 +129,14 @@ export default function OperationsMap({
   useEffect(() => {
     if (!selectedId) {
       setRoute(null)
+      setRouteError('')
+      setRouteLoading(false)
       return
     }
     let active = true
     setRouteLoading(true)
+    setRoute(null)
+    setRouteError('')
     fetchRoute(selectedId)
       .then(value => {
         if (!active) return
@@ -147,7 +152,7 @@ export default function OperationsMap({
         if (active) setRouteLoading(false)
       })
     return () => { active = false }
-  }, [fetchRoute, routeRefreshBucket, selectedId])
+  }, [fetchRoute, routeRefreshBucket, selectedId, endpointsKey])
 
   useEffect(() => {
     if (!editing || draftWaypoints.length === 0 || !selectedId) {
@@ -357,7 +362,7 @@ export default function OperationsMap({
           markers={markers}
           waypoints={editing ? draftWaypoints : []}
           editMode={editing && manualMode}
-          viewportKey={`${selectedId ?? 'operations-overview'}:${editing ? 'editor' : 'view'}:${layoutKey}`}
+          viewportKey={`${selectedId ?? 'operations-overview'}:${endpointsKey}:${editing ? 'editor' : 'view'}:${layoutKey}`}
           className="h-full w-full"
           ariaLabel="Mapa operativo de servicios en Ciudad Juárez y El Paso"
           onError={() => setMapError('Google Maps no pudo inicializarse.')}
@@ -485,7 +490,7 @@ export default function OperationsMap({
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-1.5 font-semibold text-divoc-navy">
                 {routeLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Route className="h-3.5 w-3.5" aria-hidden="true" />}
-                {route ? routeSummary(route) : `Calculando ruta de ${selected.folio}…`}
+                {route ? routeSummary(route) : routeLoading ? `Calculando ruta de ${selected.folio}…` : 'Ruta no disponible. Revisa los puntos en el detalle.'}
               </p>
               <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
                 <span>{route?.routePlan?.label ?? 'Ruta recomendada por Google'}</span>

@@ -12,6 +12,7 @@ import {
 } from '@divoc/shared-types'
 import { useRealtimeRefresh } from '@divoc/realtime-client'
 import { api } from '@/lib/api'
+import RouteEndpointsEditor from './RouteEndpointsEditor'
 import { useOpsConnectionState } from '@/contexts/RealtimeContext'
 import { fmt } from '@/lib/format'
 import { waitingTransitionPresentation } from '@/lib/reservation-event-presentation'
@@ -154,9 +155,10 @@ function SectionError({ message, onRetry }: { message: string; onRetry: () => vo
 
 // ── tab: detalles del viaje ──────────────────────────────────────────────────
 
-function TripDetailsTab({ res, detail }: {
+function TripDetailsTab({ res, detail, onEndpointsSaved }: {
   res: ReservationSummary
   detail: ReservationDetail | null
+  onEndpointsSaved: () => void
 }) {
   const points = [
     { label: 'Punto de partida', address: res.pickup,  icon: <MapPin className="w-3.5 h-3.5 text-emerald-600" />, dot: 'bg-emerald-500' },
@@ -188,6 +190,8 @@ function TripDetailsTab({ res, detail }: {
           ))}
         </div>
       </section>
+
+      <RouteEndpointsEditor key={res.id} reservation={res} onSaved={onEndpointsSaved} />
 
       <section aria-labelledby="trip-service-heading" className="border-t border-slate-200 pt-4">
         <h3 id="trip-service-heading" className="mb-3 text-xs font-bold uppercase tracking-wider text-divoc-navy">Datos del servicio</h3>
@@ -824,6 +828,9 @@ function TripDetailPanelContent({ reservation, refreshToken, onUpdated, onClose 
               <TripDetailsTab
                 res={effectiveReservation}
                 detail={detail}
+                onEndpointsSaved={() => {
+                  void loadDetail(selectionGeneration.current).then(result => onUpdated?.(result.reservation)).catch(() => {})
+                }}
               />
             )}
           </div>

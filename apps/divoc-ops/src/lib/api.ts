@@ -44,6 +44,7 @@ import type {
   RoutePlanView,
   RouteView,
   SaveRoutePlanPayload,
+  UpdateRouteEndpointsPayload,
   ReservationEmailDeliveryView,
   ReservationRequestEmailDeliveryView,
   ReservationRequestEmailPurpose,
@@ -174,6 +175,8 @@ export const api = {
   maps: {
     config: () => req<MapsRuntimeConfig>('/public/maps/config'),
     reservationRoute: (id: string) => req<RouteView>(`/routes/reservations/${id}`),
+    updateRouteEndpoints: (id: string, data: UpdateRouteEndpointsPayload) =>
+      req<void>(`/routes/reservations/${id}/endpoints`, { method: 'PATCH', body: JSON.stringify(data) }),
     routeOptions: (id: string) => req<RouteOptionsView>(`/routes/reservations/${id}/options`),
     previewRoute: (id: string, data: PreviewRoutePayload) =>
       req<RouteOption>(`/routes/reservations/${id}/preview`, {

@@ -12,7 +12,7 @@ const LIVE_LOCATION_MAX_AGE_MS = 60_000
 const STALE_LOCATION_MAX_AGE_MS = 5 * 60_000
 
 function parseCoordinate(value: string | number | null | undefined): number | null {
-  if (value === null || value === undefined || value === '') return null
+  if (value === null || value === undefined || (typeof value === 'string' && value.trim() === '')) return null
   const parsed = typeof value === 'number' ? value : Number(value)
   return Number.isFinite(parsed) ? parsed : null
 }
