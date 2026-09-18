@@ -1603,6 +1603,19 @@ export type CreateOperationalNotePayload = z.infer<typeof createOperationalNoteS
 export const PASSENGER_DOCUMENT_TYPES = ['ine', 'passport', 'drivers_license', 'visa', 'other'] as const
 export type PassengerDocumentType = (typeof PASSENGER_DOCUMENT_TYPES)[number]
 
+export const createCostCenterSchema = z.object({
+  code: z.string().trim().min(1).max(30).transform(value => value.toUpperCase()),
+  name: z.string().trim().min(2).max(100),
+  description: z.string().trim().max(300).optional(),
+  color: z.string().regex(/^#[0-9A-Fa-f]{6}$/).default('#17324D'),
+}).strict()
+export type CreateCostCenterPayload = z.infer<typeof createCostCenterSchema>
+
+export const updateCostCenterSchema = createCostCenterSchema.partial().extend({
+  active: z.boolean().optional(),
+})
+export type UpdateCostCenterPayload = z.infer<typeof updateCostCenterSchema>
+
 export const createPassengerSchema = z.object({
   name: z.string().min(2).max(100),
   phone: z.string().min(7).max(20).optional(),
@@ -1616,6 +1629,7 @@ export const createPassengerSchema = z.object({
   documentNumber: z.string().max(50).optional(),
   nationality: z.string().max(60).optional(),
   costCenter: z.string().max(50).optional(),
+  costCenterId: z.string().uuid().nullable().optional(),
   emergencyContactName: z.string().max(100).optional(),
   emergencyContactPhone: z.string().max(20).optional(),
   notes: z.string().max(2000).optional(),
@@ -1629,6 +1643,7 @@ export const passengerFiltersSchema = z.object({
   frequent: z.enum(['true', 'false']).transform(v => v === 'true').optional(),
   active: z.enum(['true', 'false']).transform(v => v === 'true').optional(),
   clientId: z.string().uuid().optional(),
+  costCenterId: z.string().uuid().optional(),
   search: z.string().max(100).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),

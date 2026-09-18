@@ -34,6 +34,10 @@ export const passengerSummarySelect = {
   position: true,
   department: true,
   costCenter: true,
+  costCenterId: true,
+  costCenterRecord: {
+    select: { id: true, code: true, name: true, color: true, active: true },
+  },
   clientId: true,
   client: { select: { id: true, name: true } },
   createdAt: true,

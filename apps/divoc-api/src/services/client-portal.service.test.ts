@@ -10,7 +10,8 @@ vi.mock('@divoc/db', () => ({
     itinerary: { create: vi.fn() },
     serviceNote: { findMany: vi.fn(), count: vi.fn() },
     tariffRate: { findUnique: vi.fn() },
-    passenger: { findUnique: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), count: vi.fn(), create: vi.fn(), update: vi.fn() },
+    passenger: { findUnique: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), count: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
+    costCenter: { findUnique: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), update: vi.fn() },
     auditLog: { create: vi.fn() },
     $transaction: vi.fn(),
   },
@@ -54,11 +55,13 @@ import {
   createMyBookingsBulk,
   createMyItineraryBooking,
   createMyPassenger,
+  createMyCostCenter,
   getMyInvoice,
   getMyPassenger,
   getMyReservations,
   getMyStatement,
   listMyPassengers,
+  listMyCostCenters,
   updateMyPassenger,
 } from './client-portal.service'
 
@@ -510,6 +513,34 @@ describe('client-portal.service', () => {
     )
   })
 
+  it('scopes and orders the cost center catalog to the caller\'s own client', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ clientId: 'client-1', email: 'x@x.com' } as never)
+    vi.mocked(prisma.costCenter.findMany).mockResolvedValue([{ id: 'cc-1', code: 'CC-100' }] as never)
+
+    const result = await listMyCostCenters('user-1')
+
+    expect(result).toEqual([{ id: 'cc-1', code: 'CC-100' }])
+    expect(prisma.costCenter.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { clientId: 'client-1' },
+      orderBy: [{ active: 'desc' }, { code: 'asc' }],
+    }))
+  })
+
+  it('creates a cost center only inside the caller\'s company', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ clientId: 'client-1', email: 'x@x.com' } as never)
+    vi.mocked(prisma.costCenter.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.costCenter.create).mockResolvedValue({ id: 'cc-1', code: 'CC-100', name: 'Dirección' } as never)
+
+    await createMyCostCenter('user-1', { code: 'CC-100', name: 'Dirección', color: '#17324D' }, null)
+
+    expect(prisma.costCenter.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ clientId: 'client-1', code: 'CC-100', name: 'Dirección' }),
+    }))
+    expect(prisma.auditLog.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ resource: 'cost_center', resourceId: 'cc-1' }),
+    }))
+  })
+
   it('returns null when creating a passenger without a linked client', async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ clientId: null } as never)
 
@@ -529,6 +560,31 @@ describe('client-portal.service', () => {
     expect(prisma.auditLog.create).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ resource: 'passenger' }) }),
     )
+  })
+
+  it('links a passenger only to an active cost center owned by the caller', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ clientId: 'client-1', email: 'x@x.com' } as never)
+    vi.mocked(prisma.costCenter.findFirst).mockResolvedValue({ id: 'cc-1', code: 'CC-100', name: 'Dirección' } as never)
+    vi.mocked(prisma.passenger.create).mockResolvedValue({ id: 'p1', name: 'Ana', clientId: 'client-1' } as never)
+
+    await createMyPassenger('user-1', { name: 'Ana', frequent: true, active: true, costCenterId: 'cc-1' }, null)
+
+    expect(prisma.costCenter.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'cc-1', clientId: 'client-1', active: true },
+    }))
+    expect(prisma.passenger.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ costCenterId: 'cc-1', costCenter: 'CC-100 Dirección' }),
+    }))
+  })
+
+  it('rejects a passenger cost center outside the caller\'s active catalog', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ clientId: 'client-1', email: 'x@x.com' } as never)
+    vi.mocked(prisma.costCenter.findFirst).mockResolvedValue(null)
+
+    await expect(createMyPassenger('user-1', {
+      name: 'Ana', frequent: true, active: true, costCenterId: 'cc-other',
+    }, null)).rejects.toMatchObject({ statusCode: 400 })
+    expect(prisma.passenger.create).not.toHaveBeenCalled()
   })
 
   it('does not return a passenger that belongs to another client', async () => {

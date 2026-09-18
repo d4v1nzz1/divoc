@@ -1,5 +1,11 @@
 import { prisma, Prisma } from '@divoc/db'
-import type { CreatePassengerPayload, PassengerFilters, UpdatePassengerPayload } from '@divoc/shared-types'
+import type {
+  CreateCostCenterPayload,
+  CreatePassengerPayload,
+  PassengerFilters,
+  UpdateCostCenterPayload,
+  UpdatePassengerPayload,
+} from '@divoc/shared-types'
 import { passengerDetailSelect, passengerSummarySelect, writeAuditLog } from './passengers.service'
 import { acceptServiceQuoteForClient, serializeServiceQuote } from './service-quotes.service'
 import {
@@ -79,6 +85,109 @@ async function getClientContext(userId: string): Promise<{ clientId: string | nu
   })
   if (!user) return null
   return { clientId: user.clientId ?? null, email: user.email }
+}
+
+const costCenterSelect = {
+  id: true,
+  code: true,
+  name: true,
+  description: true,
+  color: true,
+  active: true,
+  createdAt: true,
+  updatedAt: true,
+  _count: { select: { passengers: true } },
+} as const
+
+function costCenterLabel(center: { code: string; name: string }) {
+  return center.name === center.code ? center.code : `${center.code} ${center.name}`
+}
+
+function costCenterError(message: string, statusCode = 400) {
+  return Object.assign(new Error(message), { statusCode })
+}
+
+export async function listMyCostCenters(userId: string) {
+  const ctx = await getClientContext(userId)
+  if (!ctx?.clientId) return []
+  return prisma.costCenter.findMany({
+    where: { clientId: ctx.clientId },
+    select: costCenterSelect,
+    orderBy: [{ active: 'desc' }, { code: 'asc' }],
+  })
+}
+
+export async function createMyCostCenter(
+  userId: string,
+  data: CreateCostCenterPayload,
+  ip: string | null,
+) {
+  const ctx = await getClientContext(userId)
+  if (!ctx?.clientId) return null
+  const duplicate = await prisma.costCenter.findFirst({
+    where: { clientId: ctx.clientId, code: { equals: data.code, mode: 'insensitive' } },
+    select: { id: true },
+  })
+  if (duplicate) throw costCenterError('Ya existe un centro de costos con ese código', 409)
+  const center = await prisma.costCenter.create({
+    data: {
+      clientId: ctx.clientId,
+      code: data.code,
+      name: data.name,
+      description: data.description || null,
+      color: data.color,
+    },
+    select: costCenterSelect,
+  })
+  await prisma.auditLog.create({ data: {
+    action: 'CREATE', resource: 'cost_center', resourceId: center.id, userId, ip: ip ?? undefined,
+    payload: { code: center.code, name: center.name, source: 'client_portal' },
+  } })
+  return center
+}
+
+export async function updateMyCostCenter(
+  userId: string,
+  id: string,
+  data: UpdateCostCenterPayload,
+  ip: string | null,
+) {
+  const ctx = await getClientContext(userId)
+  if (!ctx?.clientId) return null
+  const existing = await prisma.costCenter.findFirst({ where: { id, clientId: ctx.clientId } })
+  if (!existing) return null
+  if (data.code && data.code !== existing.code) {
+    const duplicate = await prisma.costCenter.findFirst({
+      where: { clientId: ctx.clientId, code: { equals: data.code, mode: 'insensitive' }, id: { not: id } },
+      select: { id: true },
+    })
+    if (duplicate) throw costCenterError('Ya existe un centro de costos con ese código', 409)
+  }
+  const center = await prisma.$transaction(async tx => {
+    const updated = await tx.costCenter.update({
+      where: { id },
+      data: {
+        ...(data.code !== undefined && { code: data.code }),
+        ...(data.name !== undefined && { name: data.name }),
+        ...(data.description !== undefined && { description: data.description || null }),
+        ...(data.color !== undefined && { color: data.color }),
+        ...(data.active !== undefined && { active: data.active }),
+      },
+      select: costCenterSelect,
+    })
+    if (data.code !== undefined || data.name !== undefined) {
+      await tx.passenger.updateMany({
+        where: { costCenterId: id },
+        data: { costCenter: costCenterLabel(updated) },
+      })
+    }
+    return updated
+  })
+  await prisma.auditLog.create({ data: {
+    action: 'UPDATE', resource: 'cost_center', resourceId: id, userId, ip: ip ?? undefined,
+    payload: { fields: Object.keys(data), source: 'client_portal' },
+  } })
+  return center
 }
 
 const RESERVATION_SELECT = {
@@ -919,6 +1028,7 @@ export async function listMyPassengers(userId: string, filters: PassengerFilters
 
   const where: Prisma.PassengerWhereInput = {
     clientId: ctx.clientId,
+    ...(filters.costCenterId && { costCenterId: filters.costCenterId }),
     ...(filters.frequent !== undefined && { frequent: filters.frequent }),
     ...(filters.active !== undefined && { active: filters.active }),
     ...(filters.search && {
@@ -926,6 +1036,9 @@ export async function listMyPassengers(userId: string, filters: PassengerFilters
         { name: { contains: filters.search, mode: 'insensitive' } },
         { phone: { contains: filters.search } },
         { email: { contains: filters.search, mode: 'insensitive' } },
+        { position: { contains: filters.search, mode: 'insensitive' } },
+        { department: { contains: filters.search, mode: 'insensitive' } },
+        { costCenter: { contains: filters.search, mode: 'insensitive' } },
       ],
     }),
   }
@@ -972,6 +1085,13 @@ export async function createMyPassenger(
 ) {
   const ctx = await getClientContext(userId)
   if (!ctx?.clientId) return null
+  const center = data.costCenterId
+    ? await prisma.costCenter.findFirst({
+        where: { id: data.costCenterId, clientId: ctx.clientId, active: true },
+        select: { id: true, code: true, name: true },
+      })
+    : null
+  if (data.costCenterId && !center) throw costCenterError('Centro de costos no válido o inactivo')
 
   const passenger = await prisma.passenger.create({
     data: {
@@ -986,7 +1106,8 @@ export async function createMyPassenger(
       documentType: data.documentType,
       documentNumber: data.documentNumber?.trim(),
       nationality: data.nationality?.trim(),
-      costCenter: data.costCenter?.trim(),
+      costCenterId: center?.id,
+      costCenter: center ? costCenterLabel(center) : data.costCenter?.trim(),
       emergencyContactName: data.emergencyContactName?.trim(),
       emergencyContactPhone: data.emergencyContactPhone?.trim(),
       notes: data.notes?.trim(),
@@ -1016,6 +1137,13 @@ export async function updateMyPassenger(
     select: { id: true, clientId: true },
   })
   if (!existing || existing.clientId !== ctx.clientId) return null
+  const center = data.costCenterId
+    ? await prisma.costCenter.findFirst({
+        where: { id: data.costCenterId, clientId: ctx.clientId, active: true },
+        select: { id: true, code: true, name: true },
+      })
+    : null
+  if (data.costCenterId && !center) throw costCenterError('Centro de costos no válido o inactivo')
 
   const passenger = await prisma.passenger.update({
     where: { id: passengerId },
@@ -1030,7 +1158,11 @@ export async function updateMyPassenger(
       ...(data.documentType !== undefined && { documentType: data.documentType }),
       ...(data.documentNumber !== undefined && { documentNumber: data.documentNumber?.trim() || null }),
       ...(data.nationality !== undefined && { nationality: data.nationality?.trim() || null }),
-      ...(data.costCenter !== undefined && { costCenter: data.costCenter?.trim() || null }),
+      ...(data.costCenterId !== undefined && {
+        costCenterId: center?.id ?? null,
+        costCenter: center ? costCenterLabel(center) : null,
+      }),
+      ...(data.costCenterId === undefined && data.costCenter !== undefined && { costCenter: data.costCenter?.trim() || null }),
       ...(data.emergencyContactName !== undefined && { emergencyContactName: data.emergencyContactName?.trim() || null }),
       ...(data.emergencyContactPhone !== undefined && { emergencyContactPhone: data.emergencyContactPhone?.trim() || null }),
       ...(data.notes !== undefined && { notes: data.notes?.trim() || null }),

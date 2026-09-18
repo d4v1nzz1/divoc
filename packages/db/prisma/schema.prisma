@@ -565,6 +565,7 @@ model Client {
   notifications         Notification[]
   reservationRequests   ReservationRequest[]
   paymentRequests       PaymentRequest[]
+  costCenters           CostCenter[]
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -574,6 +575,27 @@ model Client {
   @@index([active])
   @@index([rateGroupId])
   @@map("clients")
+}
+
+model CostCenter {
+  id          String  @id @default(uuid()) @db.Uuid
+  clientId    String  @map("client_id") @db.Uuid
+  client      Client  @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  code        String
+  name        String
+  description String?
+  color       String  @default("#17324D")
+  active      Boolean @default(true)
+
+  passengers Passenger[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([clientId, code])
+  @@index([clientId])
+  @@index([active])
+  @@map("cost_centers")
 }
 
 // ============================================================
@@ -640,6 +662,8 @@ model Passenger {
   documentNumber        String?                @map("document_number")
   nationality           String?
   costCenter            String?                @map("cost_center")
+  costCenterId          String?                @map("cost_center_id") @db.Uuid
+  costCenterRecord      CostCenter?             @relation(fields: [costCenterId], references: [id], onDelete: SetNull)
   emergencyContactName  String?                @map("emergency_contact_name")
   emergencyContactPhone String?                @map("emergency_contact_phone")
   notes                 String?
@@ -660,6 +684,7 @@ model Passenger {
   @@index([name])
   @@index([frequent])
   @@index([active])
+  @@index([costCenterId])
   @@map("passengers")
 }
 

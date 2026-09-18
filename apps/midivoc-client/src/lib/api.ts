@@ -287,6 +287,22 @@ export const api = {
     )
   },
 
+  async getMyCostCenters() {
+    return request<{ costCenters: import('../types').CostCenterSummary[] }>('/client/me/cost-centers')
+  },
+
+  async createMyCostCenter(data: { code: string; name: string; description?: string; color: string }) {
+    return request<{ costCenter: import('../types').CostCenterSummary }>(
+      '/client/me/cost-centers', { method: 'POST', body: JSON.stringify(data) },
+    )
+  },
+
+  async updateMyCostCenter(id: string, data: Partial<{ code: string; name: string; description: string; color: string; active: boolean }>) {
+    return request<{ costCenter: import('../types').CostCenterSummary }>(
+      `/client/me/cost-centers/${id}`, { method: 'PATCH', body: JSON.stringify(data) },
+    )
+  },
+
   async getMyPassenger(id: string) {
     return request<{ passenger: import('../types').PassengerDetail }>(`/client/me/passengers/${id}`)
   },

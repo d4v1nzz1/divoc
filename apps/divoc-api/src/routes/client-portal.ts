@@ -4,7 +4,9 @@ import {
   RATE_VEHICLE_CLASSES,
   TRIP_CATEGORIES,
   createPassengerSchema,
+  createCostCenterSchema,
   passengerFiltersSchema,
+  updateCostCenterSchema,
   updatePassengerSchema,
 } from '@divoc/shared-types'
 import { requireRole } from '../middleware/rbac'
@@ -296,6 +298,36 @@ export async function clientPortalRoutes(app: FastifyInstance): Promise<void> {
   )
 
   // ---- My passengers directory ----
+  app.get('/api/client/me/cost-centers', { preHandler: requireClient }, async (request, reply) =>
+    reply.send({ costCenters: await svc.listMyCostCenters(request.user.sub) }))
+
+  app.post('/api/client/me/cost-centers', { preHandler: requireClient }, async (request, reply) => {
+    const parsed = createCostCenterSchema.safeParse(request.body)
+    if (!parsed.success) return reply.status(400).send({ error: 'Invalid request', details: parsed.error.flatten() })
+    try {
+      const costCenter = await svc.createMyCostCenter(request.user.sub, parsed.data, request.ip ?? null)
+      if (!costCenter) return reply.status(403).send({ error: 'No client account linked' })
+      return reply.status(201).send({ costCenter })
+    } catch (err) {
+      if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+      throw err
+    }
+  })
+
+  app.patch('/api/client/me/cost-centers/:id', { preHandler: requireClient }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const parsed = updateCostCenterSchema.safeParse(request.body)
+    if (!parsed.success) return reply.status(400).send({ error: 'Invalid request', details: parsed.error.flatten() })
+    try {
+      const costCenter = await svc.updateMyCostCenter(request.user.sub, id, parsed.data, request.ip ?? null)
+      if (!costCenter) return reply.status(404).send({ error: 'Not found' })
+      return reply.send({ costCenter })
+    } catch (err) {
+      if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+      throw err
+    }
+  })
+
   app.get(
     '/api/client/me/passengers',
     { preHandler: requireClient },
@@ -328,9 +360,14 @@ export async function clientPortalRoutes(app: FastifyInstance): Promise<void> {
       if (!parsed.success) {
         return reply.status(400).send({ error: 'Invalid request', details: parsed.error.flatten() })
       }
-      const passenger = await svc.createMyPassenger(request.user.sub, parsed.data, request.ip ?? null)
-      if (!passenger) return reply.status(403).send({ error: 'No client account linked' })
-      return reply.status(201).send({ passenger })
+      try {
+        const passenger = await svc.createMyPassenger(request.user.sub, parsed.data, request.ip ?? null)
+        if (!passenger) return reply.status(403).send({ error: 'No client account linked' })
+        return reply.status(201).send({ passenger })
+      } catch (err) {
+        if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+        throw err
+      }
     },
   )
 
@@ -343,9 +380,14 @@ export async function clientPortalRoutes(app: FastifyInstance): Promise<void> {
       if (!parsed.success) {
         return reply.status(400).send({ error: 'Invalid request', details: parsed.error.flatten() })
       }
-      const passenger = await svc.updateMyPassenger(request.user.sub, id, parsed.data, request.ip ?? null)
-      if (!passenger) return reply.status(404).send({ error: 'Not found' })
-      return reply.send({ passenger })
+      try {
+        const passenger = await svc.updateMyPassenger(request.user.sub, id, parsed.data, request.ip ?? null)
+        if (!passenger) return reply.status(404).send({ error: 'Not found' })
+        return reply.send({ passenger })
+      } catch (err) {
+        if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+        throw err
+      }
     },
   )
 }

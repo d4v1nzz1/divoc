@@ -1,7 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
-import { Plus, Loader2, AlertCircle, Search, Pencil, Trash2 } from 'lucide-react'
+import { Plus, Loader2, AlertCircle, Search, Pencil, Trash2, FolderKanban, List, Layers3, X } from 'lucide-react'
 import { api } from '@/lib/api'
-import type { PassengerDetail, PassengerDocumentType, PassengerSummary, Paginated } from '@/types'
+import type { CostCenterSummary, PassengerDetail, PassengerDocumentType, PassengerSummary, Paginated } from '@/types'
 import { useRealtimeRefresh } from '@divoc/realtime-client'
 import { useClientConnectionState } from '@/contexts/RealtimeContext'
 
@@ -34,7 +34,7 @@ type FormData = {
   name: string; phone: string; email: string
   position: string; department: string
   documentType: '' | PassengerDocumentType; documentNumber: string; nationality: string
-  costCenter: string
+  costCenterId: string
   emergencyContactName: string; emergencyContactPhone: string
   notes: string
 }
@@ -43,7 +43,7 @@ const emptyForm: FormData = {
   name: '', phone: '', email: '',
   position: '', department: '',
   documentType: '', documentNumber: '', nationality: '',
-  costCenter: '',
+  costCenterId: '',
   emergencyContactName: '', emergencyContactPhone: '',
   notes: '',
 }
@@ -53,7 +53,7 @@ function toFormData(p: PassengerDetail): FormData {
     name: p.name, phone: p.phone ?? '', email: p.email ?? '',
     position: p.position ?? '', department: p.department ?? '',
     documentType: p.documentType ?? '', documentNumber: p.documentNumber ?? '', nationality: p.nationality ?? '',
-    costCenter: p.costCenter ?? '',
+    costCenterId: p.costCenterId ?? '',
     emergencyContactName: p.emergencyContactName ?? '', emergencyContactPhone: p.emergencyContactPhone ?? '',
     notes: p.notes ?? '',
   }
@@ -92,9 +92,10 @@ const inputCls = (err?: string) =>
    ${err ? 'border-status-danger' : 'border-line-control'}`
 
 function PassengerModal({
-  passenger, onClose, onSaved,
+  passenger, costCenters, onClose, onSaved,
 }: {
   passenger: PassengerDetail | null
+  costCenters: CostCenterSummary[]
   onClose: () => void
   onSaved: () => void
 }) {
@@ -184,7 +185,7 @@ function PassengerModal({
       documentType: form.documentType || undefined,
       documentNumber: form.documentNumber.trim() || undefined,
       nationality: form.nationality.trim() || undefined,
-      costCenter: form.costCenter.trim() || undefined,
+      costCenterId: form.costCenterId || null,
       emergencyContactName: form.emergencyContactName.trim() || undefined,
       emergencyContactPhone: form.emergencyContactPhone.trim() || undefined,
       notes: form.notes.trim() || undefined,
@@ -265,7 +266,12 @@ function PassengerModal({
             <p className="text-xs font-semibold uppercase tracking-widest text-content-secondary mb-4">Administración</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Field id="p-cc" label="Centro de costos / código interno">
-                <input id="p-cc" value={form.costCenter} onChange={e => set('costCenter', e.target.value)} className={inputCls()} placeholder="Ej. CC-1042" />
+                <select id="p-cc" value={form.costCenterId} onChange={e => set('costCenterId', e.target.value)} className={inputCls()}>
+                  <option value="">Sin centro de costos</option>
+                  {costCenters.filter(center => center.active || center.id === form.costCenterId).map(center => (
+                    <option key={center.id} value={center.id}>{center.code} · {center.name}{center.active ? '' : ' (inactivo)'}</option>
+                  ))}
+                </select>
               </Field>
             </div>
           </div>
@@ -311,27 +317,165 @@ function PassengerModal({
   )
 }
 
+const COST_CENTER_COLORS = ['#17324D', '#1D4ED8', '#047857', '#B45309', '#7C3AED', '#BE123C']
+
+function CostCenterModal({
+  costCenters, onClose, onChanged,
+}: {
+  costCenters: CostCenterSummary[]
+  onClose: () => void
+  onChanged: () => Promise<void>
+}) {
+  const [editing, setEditing] = useState<CostCenterSummary | null>(null)
+  const [form, setForm] = useState({ code: '', name: '', description: '', color: COST_CENTER_COLORS[0] })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  function reset() {
+    setEditing(null)
+    setForm({ code: '', name: '', description: '', color: COST_CENTER_COLORS[0] })
+    setError('')
+  }
+
+  function edit(center: CostCenterSummary) {
+    setEditing(center)
+    setForm({ code: center.code, name: center.name, description: center.description ?? '', color: center.color })
+    setError('')
+  }
+
+  async function save(event: FormEvent) {
+    event.preventDefault()
+    if (!form.code.trim() || !form.name.trim()) {
+      setError('Capture el código y el nombre del centro de costos.')
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      const payload = {
+        code: form.code.trim(), name: form.name.trim(),
+        description: editing ? form.description.trim() : form.description.trim() || undefined,
+        color: form.color,
+      }
+      if (editing) await api.updateMyCostCenter(editing.id, payload)
+      else await api.createMyCostCenter(payload)
+      await onChanged()
+      reset()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'No se pudo guardar el centro de costos.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function toggle(center: CostCenterSummary) {
+    setBusy(true)
+    setError('')
+    try {
+      await api.updateMyCostCenter(center.id, { active: !center.active })
+      await onChanged()
+      if (editing?.id === center.id) reset()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'No se pudo cambiar el estado.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-5 backdrop-blur-sm" onMouseDown={onClose}>
+      <div role="dialog" aria-modal="true" aria-labelledby="cost-center-title" className="my-8 w-full max-w-3xl rounded-2xl bg-white shadow-2xl" onMouseDown={event => event.stopPropagation()}>
+        <div className="flex items-start justify-between border-b border-gray-100 px-7 py-6">
+          <div>
+            <h3 id="cost-center-title" className="text-lg font-bold text-divoc-navy">Centros de costos</h3>
+            <p className="mt-1 text-sm text-gray-500">Organice pasajeros con códigos consistentes para filtros y reportes.</p>
+          </div>
+          <button type="button" aria-label="Cerrar" onClick={onClose} className="grid h-11 w-11 place-items-center rounded-xl text-gray-500 hover:bg-gray-100"><X className="h-5 w-5" /></button>
+        </div>
+
+        <div className="grid gap-6 p-7 md:grid-cols-[minmax(0,1fr)_minmax(280px,0.8fr)]">
+          <div className="space-y-3">
+            {costCenters.length === 0 ? <p className="rounded-xl bg-gray-50 p-5 text-sm text-gray-500">Todavía no hay centros de costos.</p> : costCenters.map(center => (
+              <div key={center.id} className={`rounded-xl border p-4 ${center.active ? 'border-gray-200' : 'border-gray-100 bg-gray-50 opacity-75'}`}>
+                <div className="flex items-start gap-3">
+                  <span className="mt-1 h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: center.color }} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <strong className="text-sm text-divoc-navy">{center.code}</strong>
+                      <span className="text-sm text-gray-700">{center.name}</span>
+                      {!center.active && <span className="rounded-full bg-gray-200 px-2 py-0.5 text-xs text-gray-600">Inactivo</span>}
+                    </div>
+                    <p className="mt-1 text-xs text-content-secondary">{center._count.passengers} pasajero{center._count.passengers === 1 ? '' : 's'}{center.description ? ` · ${center.description}` : ''}</p>
+                  </div>
+                  <button type="button" onClick={() => edit(center)} className="grid h-10 w-10 place-items-center rounded-lg border border-line-control text-gray-500 hover:bg-gray-100" aria-label={`Editar ${center.code}`}><Pencil className="h-4 w-4" /></button>
+                </div>
+                <button type="button" disabled={busy} onClick={() => void toggle(center)} className="mt-3 text-xs font-semibold text-divoc-navy underline disabled:opacity-50">{center.active ? 'Desactivar' : 'Reactivar'}</button>
+              </div>
+            ))}
+          </div>
+
+          <form onSubmit={save} className="h-fit space-y-4 rounded-xl border border-gray-200 bg-gray-50/60 p-5">
+            <div className="flex items-center justify-between gap-3">
+              <h4 className="font-semibold text-divoc-navy">{editing ? 'Editar centro' : 'Nuevo centro'}</h4>
+              {editing && <button type="button" onClick={reset} className="text-xs font-semibold text-gray-500 underline">Crear nuevo</button>}
+            </div>
+            <Field id="cc-code" label="Código" required>
+              <input id="cc-code" value={form.code} onChange={event => setForm(current => ({ ...current, code: event.target.value.toUpperCase() }))} className={inputCls()} placeholder="CC-100" maxLength={30} />
+            </Field>
+            <Field id="cc-name" label="Nombre" required>
+              <input id="cc-name" value={form.name} onChange={event => setForm(current => ({ ...current, name: event.target.value }))} className={inputCls()} placeholder="Dirección" maxLength={100} />
+            </Field>
+            <Field id="cc-description" label="Descripción">
+              <textarea id="cc-description" rows={2} value={form.description} onChange={event => setForm(current => ({ ...current, description: event.target.value }))} className={`${inputCls()} resize-none`} maxLength={300} />
+            </Field>
+            <div>
+              <p className="mb-2 text-sm font-medium text-gray-700">Color de identificación</p>
+              <div className="flex flex-wrap gap-2">
+                {COST_CENTER_COLORS.map(color => <button key={color} type="button" onClick={() => setForm(current => ({ ...current, color }))} aria-label={`Color ${color}`} className={`h-8 w-8 rounded-full border-2 ${form.color === color ? 'border-divoc-navy ring-2 ring-divoc-gold' : 'border-white'}`} style={{ backgroundColor: color }} />)}
+              </div>
+            </div>
+            {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+            <button type="submit" disabled={busy} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-divoc-navy px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
+              {busy && <Loader2 className="h-4 w-4 animate-spin" />}{editing ? 'Guardar cambios' : 'Agregar centro'}
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export default function Pasajeros() {
   const connectionState = useClientConnectionState()
   const [result, setResult] = useState<Paginated<PassengerSummary> | null>(null)
+  const [costCenters, setCostCenters] = useState<CostCenterSummary[]>([])
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState<'all' | 'true' | 'false'>('all')
+  const [costCenterFilter, setCostCenterFilter] = useState('all')
+  const [view, setView] = useState<'list' | 'grouped'>('list')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [actionError, setActionError] = useState('')
   const [editing, setEditing] = useState<PassengerDetail | null | 'new'>(null)
+  const [catalogOpen, setCatalogOpen] = useState(false)
 
-  const load = useCallback(() => {
+  const load = useCallback(async () => {
     setLoading(true)
     setError('')
     const params: Record<string, string | number> = { page: 1, limit: 100 }
     if (search) params.search = search
     if (status !== 'all') params.active = status
-    api.getMyPassengers(params)
-      .then(setResult)
-      .catch(() => setError('No se pudo cargar el directorio de pasajeros. Verifique su conexión e intente de nuevo.'))
-      .finally(() => setLoading(false))
-  }, [search, status])
+    if (costCenterFilter !== 'all') params.costCenterId = costCenterFilter
+    try {
+      const [passengers, centers] = await Promise.all([api.getMyPassengers(params), api.getMyCostCenters()])
+      setResult(passengers)
+      setCostCenters(centers.costCenters)
+    } catch {
+      setError('No se pudo cargar el directorio de pasajeros. Verifique su conexión e intente de nuevo.')
+    } finally {
+      setLoading(false)
+    }
+  }, [costCenterFilter, search, status])
 
   useEffect(() => { load() }, [load])
   const externalUpdate = useRealtimeRefresh(
@@ -359,6 +503,51 @@ export default function Pasajeros() {
     } catch {
       setActionError(`No se pudo archivar a ${p.name}. El pasajero sigue activo en el directorio.`)
     }
+  }
+
+  const groupedPassengers = Object.entries(
+    (result?.data ?? []).reduce<Record<string, PassengerSummary[]>>((groups, passenger) => {
+      const key = passenger.costCenterId ?? 'unassigned'
+      ;(groups[key] ??= []).push(passenger)
+      return groups
+    }, {}),
+  ).sort(([left], [right]) => {
+    if (left === 'unassigned') return 1
+    if (right === 'unassigned') return -1
+    const leftCode = costCenters.find(center => center.id === left)?.code ?? left
+    const rightCode = costCenters.find(center => center.id === right)?.code ?? right
+    return leftCode.localeCompare(rightCode)
+  })
+
+  function passengerRow(p: PassengerSummary) {
+    return (
+      <tr key={p.id} className="hover:bg-gray-50/60 transition">
+        <td className="px-5 py-4">
+          <p className="font-medium text-divoc-navy">{p.name}</p>
+          {p.email && <p className="text-xs text-content-secondary">{p.email}</p>}
+        </td>
+        <td className="px-5 py-4 text-gray-600">{p.phone ?? '—'}</td>
+        <td className="px-5 py-4">
+          <p className="text-gray-600">{p.position ?? '—'}</p>
+          {p.department && <p className="text-xs text-content-secondary">{p.department}</p>}
+        </td>
+        <td className="px-5 py-4 text-gray-600">
+          {p.costCenterRecord ? <span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: p.costCenterRecord.color }} />{p.costCenterRecord.code}<span className="text-xs text-content-secondary">{p.costCenterRecord.name}</span></span> : '—'}
+        </td>
+        <td className="px-5 py-4">
+          <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium ${p.active ? 'bg-green-50 text-green-700' : 'bg-status-neutral-bg text-status-neutral'}`}>
+            <span className="w-1.5 h-1.5 rounded-full bg-current" />
+            {p.active ? 'Activo' : 'Inactivo'}
+          </span>
+        </td>
+        <td className="px-5 py-4">
+          <div className="flex gap-1.5 justify-end">
+            <button type="button" title={`Editar a ${p.name}`} aria-label={`Editar a ${p.name}`} onClick={() => openEdit(p.id)} className="h-11 w-11 grid place-items-center rounded-lg border border-line-control text-gray-500 hover:bg-gray-100 hover:text-divoc-navy transition"><Pencil className="w-4 h-4" aria-hidden="true" /></button>
+            <button type="button" title={`Archivar a ${p.name}`} aria-label={`Archivar a ${p.name}`} onClick={() => archive(p)} className="h-11 w-11 grid place-items-center rounded-lg border border-line-control text-gray-500 hover:bg-red-50 hover:text-red-600 transition"><Trash2 className="w-4 h-4" aria-hidden="true" /></button>
+          </div>
+        </td>
+      </tr>
+    )
   }
 
   return (
@@ -391,6 +580,18 @@ export default function Pasajeros() {
           <option value="true">Activos</option>
           <option value="false">Inactivos</option>
         </select>
+        <select value={costCenterFilter} onChange={event => setCostCenterFilter(event.target.value)} aria-label="Filtrar por centro de costos"
+          className="border border-line-control rounded-xl px-4 py-2.5 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2">
+          <option value="all">Todos los centros</option>
+          {costCenters.map(center => <option key={center.id} value={center.id}>{center.code} · {center.name}</option>)}
+        </select>
+        <div className="flex rounded-xl border border-line-control p-1" aria-label="Presentación del directorio">
+          <button type="button" onClick={() => setView('list')} aria-pressed={view === 'list'} title="Vista de lista" className={`grid h-9 w-9 place-items-center rounded-lg ${view === 'list' ? 'bg-divoc-navy text-white' : 'text-gray-500 hover:bg-gray-100'}`}><List className="h-4 w-4" /></button>
+          <button type="button" onClick={() => setView('grouped')} aria-pressed={view === 'grouped'} title="Agrupar por centro de costos" className={`grid h-9 w-9 place-items-center rounded-lg ${view === 'grouped' ? 'bg-divoc-navy text-white' : 'text-gray-500 hover:bg-gray-100'}`}><Layers3 className="h-4 w-4" /></button>
+        </div>
+        <button type="button" onClick={() => setCatalogOpen(true)} className="flex min-h-11 items-center gap-2 rounded-xl border border-line-control px-4 py-2.5 text-sm font-semibold text-divoc-navy transition hover:bg-gray-50">
+          <FolderKanban className="h-4 w-4" /> Administrar centros
+        </button>
         <button type="button" onClick={() => setEditing('new')}
           className="ml-auto flex min-h-11 items-center gap-2 px-5 py-2.5 rounded-xl bg-divoc-navy text-white font-semibold text-sm hover:bg-divoc-navy-2 transition">
           <Plus className="w-4 h-4" /> Agregar pasajero
@@ -424,40 +625,21 @@ export default function Pasajeros() {
                 </td></tr>
               ) : !result?.data.length ? (
                 <tr><td colSpan={6} className="p-10 text-center text-gray-500 text-sm">Sin resultados. Agregue un pasajero nuevo.</td></tr>
-              ) : result.data.map(p => (
-                <tr key={p.id} className="hover:bg-gray-50/60 transition">
-                  <td className="px-5 py-4">
-                    <p className="font-medium text-divoc-navy">{p.name}</p>
-                    {p.email && <p className="text-xs text-content-secondary">{p.email}</p>}
-                  </td>
-                  <td className="px-5 py-4 text-gray-600">{p.phone ?? '—'}</td>
-                  <td className="px-5 py-4">
-                    <p className="text-gray-600">{p.position ?? '—'}</p>
-                    {p.department && <p className="text-xs text-content-secondary">{p.department}</p>}
-                  </td>
-                  <td className="px-5 py-4 text-gray-600">{p.costCenter ?? '—'}</td>
-                  <td className="px-5 py-4">
-                    {/* `gray-500` on `gray-100` measured 4.39:1; the neutral status pair
-                        (slate-600 on slate-100) is 6.92:1. The active pair is 4.79:1 and stays. */}
-                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium ${p.active ? 'bg-green-50 text-green-700' : 'bg-status-neutral-bg text-status-neutral'}`}>
-                      <span className="w-1.5 h-1.5 rounded-full bg-current" />
-                      {p.active ? 'Activo' : 'Inactivo'}
-                    </span>
-                  </td>
-                  <td className="px-5 py-4">
-                    <div className="flex gap-1.5 justify-end">
-                      <button type="button" title={`Editar a ${p.name}`} aria-label={`Editar a ${p.name}`} onClick={() => openEdit(p.id)}
-                        className="h-11 w-11 grid place-items-center rounded-lg border border-line-control text-gray-500 hover:bg-gray-100 hover:text-divoc-navy transition">
-                        <Pencil className="w-4 h-4" aria-hidden="true" />
-                      </button>
-                      <button type="button" title={`Archivar a ${p.name}`} aria-label={`Archivar a ${p.name}`} onClick={() => archive(p)}
-                        className="h-11 w-11 grid place-items-center rounded-lg border border-line-control text-gray-500 hover:bg-red-50 hover:text-red-600 transition">
-                        <Trash2 className="w-4 h-4" aria-hidden="true" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+              ) : view === 'list' ? result.data.map(passengerRow) : groupedPassengers.flatMap(([centerId, passengers]) => {
+                const center = costCenters.find(item => item.id === centerId)
+                return [
+                  <tr key={`group-${centerId}`} className="border-y border-gray-100 bg-slate-50">
+                    <td colSpan={6} className="px-5 py-3">
+                      <div className="flex items-center gap-2 font-semibold text-divoc-navy">
+                        <span className="h-3 w-3 rounded-full" style={{ backgroundColor: center?.color ?? '#94A3B8' }} />
+                        {center ? `${center.code} · ${center.name}` : 'Sin centro de costos'}
+                        <span className="rounded-full bg-white px-2 py-0.5 text-xs text-content-secondary">{passengers.length}</span>
+                      </div>
+                    </td>
+                  </tr>,
+                  ...passengers.map(passengerRow),
+                ]
+              })}
             </tbody>
           </table>
         </div>
@@ -467,10 +649,12 @@ export default function Pasajeros() {
       {editing !== null && (
         <PassengerModal
           passenger={editing === 'new' ? null : editing}
+          costCenters={costCenters}
           onClose={() => setEditing(null)}
           onSaved={load}
         />
       )}
+      {catalogOpen && <CostCenterModal costCenters={costCenters} onClose={() => setCatalogOpen(false)} onChanged={load} />}
     </div>
   )
 }

@@ -285,6 +285,18 @@ export interface ClientItineraryDetail extends ClientItinerarySummary {
 
 export type PassengerDocumentType = 'ine' | 'passport' | 'drivers_license' | 'visa' | 'other'
 
+export interface CostCenterSummary {
+  id: string
+  code: string
+  name: string
+  description: string | null
+  color: string
+  active: boolean
+  createdAt: string
+  updatedAt: string
+  _count: { passengers: number }
+}
+
 export interface PassengerSummary {
   id: string
   name: string
@@ -295,6 +307,8 @@ export interface PassengerSummary {
   position: string | null
   department: string | null
   costCenter: string | null
+  costCenterId: string | null
+  costCenterRecord: Pick<CostCenterSummary, 'id' | 'code' | 'name' | 'color' | 'active'> | null
   createdAt: string
 }
 
