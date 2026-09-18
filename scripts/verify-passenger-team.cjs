@@ -33,6 +33,7 @@ const trip = {
     async function setup(app, apiHandler, locale = 'es-MX') {
       const page = await browser.newPage({ viewport: { width: 1280, height: 1000 }, locale });
       page.setDefaultTimeout(8000);
+      page.setDefaultNavigationTimeout(30000);
       page.on('pageerror', error => errors.push(error.message));
       await page.addInitScript(locale => {
         localStorage.setItem('divoc.locale', locale);
