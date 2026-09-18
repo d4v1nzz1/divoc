@@ -20,6 +20,7 @@ import {
 import { createReservationEvent, getOpenWaitingSession } from './reservation-events.service'
 import { attachWaitingTimeState } from './waiting-time.service'
 import { DRIVER_TRIP_SELECT } from './driver-trip-select'
+import { createCompletionNotification, lockCompletionItinerary, type CompletionNotification } from './completion-notifications.service'
 
 const operationalTripSelect = {
   ...DRIVER_TRIP_SELECT,
@@ -142,8 +143,10 @@ export async function transitionOperationalStatus(options: TransitionOptions) {
 
   const nextAdministrativeStatus = administrativeStatusForOperational(options.nextStatus)
   const now = new Date()
+  let completionNotification: CompletionNotification | null = null
 
   const updated = await prisma.$transaction(async tx => {
+    if (options.nextStatus === 'completed') await lockCompletionItinerary(tx, existing.itineraryId)
     const reservation = await tx.reservation.update({
       where: { id: options.reservationId, ...(existing.itinerary?.directCollectionMode === 'at_end'
         ? { status: existing.status, operationalStatus: existing.operationalStatus } : {}) },
@@ -209,8 +212,13 @@ export async function transitionOperationalStatus(options: TransitionOptions) {
       },
     })
 
+    if (options.nextStatus === 'completed') {
+      completionNotification = await createCompletionNotification(tx, existing.itineraryId, existing.id)
+    }
     return withItinerary(reservation)
   })
+
+  if (completionNotification) emitToOps('notification:created', completionNotification)
 
   const payload: OperationalStatusChangedEvent = {
     id: existing.id,

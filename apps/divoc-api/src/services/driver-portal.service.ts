@@ -14,6 +14,7 @@ import { createFinancialCloseRecords, getFinancialCloseSnapshot } from './financ
 import { DRIVER_TRIP_SELECT } from './driver-trip-select'
 import { synchronizeResources } from './operational-flow.service'
 import { resolveTipSelection } from './financial-calculation'
+import { createCompletionNotification, lockCompletionItinerary, type CompletionNotification } from './completion-notifications.service'
 
 interface DriverProfileResult {
   id: string
@@ -420,6 +421,7 @@ export async function registerDriverPayment(
   reservationId: string,
   data: { tip: number; tipPercent?: 0 | 10 | 15 | 20; experience?: 'bad' | 'good' | 'excellent'; notes?: string; earlyClosureReason?: string },
 ) {
+  let completionNotification: CompletionNotification | null = null
   const user = await getDriverContext(userId)
   if (!user?.driverId) throw statusError('Driver profile not found', 404)
 
@@ -503,8 +505,10 @@ export async function registerDriverPayment(
           earlyClosureReason: earlyClosureReason ?? null, collectedReservationIds: lines.map(line => line.segment.id), cancelledReservationIds: remaining.map(row => row.id) } } })
       cancelledSegments = remaining
       collectedIds = lines.map(line => line.segment.id)
+      completionNotification = await createCompletionNotification(tx, trip.itineraryId, reservationId)
       return tx.reservation.findUniqueOrThrow({ where: { id: reservationId }, select: DRIVER_TRIP_SELECT })
     }, { timeout: 30000 })
+    if (completionNotification) emitToOps('notification:created', completionNotification)
     for (const id of collectedIds) emitToOps('reservation:financial_closed', { id, timestamp: now.toISOString() })
     for (const segment of cancelledSegments) {
       emitToOps('reservation:status_changed', { id: segment.id, folio: segment.folio, from: segment.status, to: 'cancelled', timestamp: now.toISOString() })
@@ -558,6 +562,7 @@ export async function registerDriverPayment(
   let updated
   try {
     updated = await prisma.$transaction(async tx => {
+      await lockCompletionItinerary(tx, trip.itineraryId)
       await createFinancialCloseRecords(tx, {
         reservationId,
         fare,
@@ -597,6 +602,7 @@ export async function registerDriverPayment(
           payload: { operationalStatus: 'completed', previousOperationalStatus: 'finishing', source: 'driver', experience: data.experience ?? null },
         },
       })
+      completionNotification = await createCompletionNotification(tx, trip.itineraryId, reservationId)
       return tx.reservation.findUniqueOrThrow({ where: { id: reservationId }, select: DRIVER_TRIP_SELECT })
     })
   } catch (error) {
@@ -604,12 +610,14 @@ export async function registerDriverPayment(
     // financial close and the loser returns that same result instead of asking
     // the driver to risk a second collection.
     if ((error as { code?: string }).code !== 'P2002') throw error
+    completionNotification = null
     updated = await prisma.reservation.findFirstOrThrow({
       where: { id: reservationId, driverId: user.driverId, service: { isNot: null } },
       select: DRIVER_TRIP_SELECT,
     })
   }
 
+  if (completionNotification) emitToOps('notification:created', completionNotification)
   emitToOps('reservation:financial_closed', { id: reservationId, total: Number(updated.service?.total ?? 0), timestamp: now.toISOString() })
   emitDashboardUpdate('reservation:financial_closed')
   const statusPayload = { id: reservationId, folio: trip.folio, from: 'finishing', to: 'completed', administrativeStatus: 'completed', source: 'driver', timestamp: now.toISOString() }

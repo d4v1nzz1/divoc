@@ -2488,6 +2488,8 @@ export const NOTIFICATION_TYPES = [
   'reservation_email_failed',
   'public_reservation_request',
   'reservation_request_email_failed',
+  'segment_completed',
+  'service_completed',
 ] as const
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number]
 export const NOTIFICATION_STATUSES = ['pending', 'in_progress', 'resolved'] as const

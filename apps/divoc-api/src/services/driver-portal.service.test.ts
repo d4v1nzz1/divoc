@@ -46,6 +46,10 @@ vi.mock('./financial-close.service', () => ({
 }))
 
 vi.mock('./operational-flow.service', () => ({ synchronizeResources: vi.fn() }))
+vi.mock('./completion-notifications.service', () => ({
+  lockCompletionItinerary: vi.fn(),
+  createCompletionNotification: vi.fn().mockResolvedValue(null),
+}))
 
 import { synchronizeResources } from './operational-flow.service'
 import { createReservationEvent } from './reservation-events.service'

@@ -380,6 +380,8 @@ enum NotificationType {
   reservation_email_failed
   public_reservation_request
   reservation_request_email_failed
+  segment_completed
+  service_completed
 }
 
 enum ReservationEmailDeliveryStatus {

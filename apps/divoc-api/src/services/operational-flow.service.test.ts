@@ -21,6 +21,11 @@ vi.mock('../realtime/socket', () => ({
   emitToPassenger: vi.fn(),
 }))
 
+vi.mock('./completion-notifications.service', () => ({
+  lockCompletionItinerary: vi.fn(),
+  createCompletionNotification: vi.fn().mockResolvedValue(null),
+}))
+
 vi.mock('./reservation-events.service', () => ({
   createReservationEvent: vi.fn(),
   getOpenWaitingSession: vi.fn().mockResolvedValue(null),

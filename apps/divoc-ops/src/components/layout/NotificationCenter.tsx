@@ -44,6 +44,9 @@ export function NotificationCard({ notification }: { notification: OpsNotificati
   const isReservationEmailFailure = notification.type === 'reservation_email_failed'
   const isPublicRequest = notification.type === 'public_reservation_request'
   const isRequestEmailFailure = notification.type === 'reservation_request_email_failed'
+  const isSegmentCompleted = notification.type === 'segment_completed'
+  const isServiceCompleted = notification.type === 'service_completed'
+  const isCompletion = isSegmentCompleted || isServiceCompleted
   const isRequestRelated = isPublicRequest || isClientRequest || isRequestEmailFailure
 
   async function run(action: () => Promise<void>) {
@@ -75,14 +78,14 @@ export function NotificationCard({ notification }: { notification: OpsNotificati
     <article className={`rounded-xl border p-4 ${
       notification.severity === 'urgent'
         ? 'border-red-200 bg-red-50/40'
-        : 'border-amber-200 bg-amber-50/40'
+        : isCompletion ? 'border-emerald-200 bg-emerald-50/40' : 'border-amber-200 bg-amber-50/40'
     }`}>
       <div className="flex items-start gap-3">
         {isChange
           ? <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
           : isClientRequest
             ? <ClipboardList className="mt-0.5 h-5 w-5 shrink-0 text-blue-600" />
-            : isQuoteAccepted
+            : isQuoteAccepted || isCompletion
               ? <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
             : isReservationEmailFailure || isRequestEmailFailure
               ? <MailWarning className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
@@ -133,6 +136,19 @@ export function NotificationCard({ notification }: { notification: OpsNotificati
         </div>
       )}
 
+      {isCompletion && (
+        <div className="mt-3 grid grid-cols-2 gap-2 rounded-lg bg-white/80 p-3 text-xs">
+          <div><span className="text-content-secondary">Servicio</span><p className="font-semibold">{String(notification.data?.itineraryFolio ?? '—')}</p></div>
+          <div><span className="text-content-secondary">Tramo completado</span><p className="font-semibold">{String(notification.data?.completedReservationFolio ?? '—')}</p></div>
+          {isSegmentCompleted && <>
+            <div><span className="text-content-secondary">Siguiente tramo</span><p className="font-semibold">{String(notification.data?.nextReservationFolio ?? '—')}</p></div>
+            <div><span className="text-content-secondary">Horario</span><p className="font-semibold">{notification.data?.nextScheduledAt ? fmt.datetime(String(notification.data.nextScheduledAt)) : '—'}</p></div>
+            <div className="col-span-2"><span className="text-content-secondary">Ruta</span><p className="font-semibold">{String(notification.data?.nextPickup ?? '—')} → {String(notification.data?.nextDropoff ?? '—')}</p></div>
+          </>}
+          {isServiceCompleted && <div className="col-span-2"><span className="text-content-secondary">Monto cobrado</span><p className="font-semibold text-emerald-700">{money(notification.data, 'collectedAmount')} MXN</p><p className="mt-1 text-content-secondary">Cobros registrados al completar el servicio.</p></div>}
+        </div>
+      )}
+
       {isRequestRelated && notification.reservationRequest && (
         <div className="mt-3 grid grid-cols-2 gap-2 rounded-lg bg-white/80 p-3 text-xs">
           <div><span className="text-content-secondary">Folio</span><p className="font-semibold">{notification.reservationRequest.folio}</p></div>
@@ -149,7 +165,7 @@ export function NotificationCard({ notification }: { notification: OpsNotificati
         </div>
       )}
 
-      {!isChange && !isClientRequest && !isQuoteAccepted && !isReservationEmailFailure && !isRequestRelated && (
+      {!isChange && !isClientRequest && !isQuoteAccepted && !isReservationEmailFailure && !isRequestRelated && !isCompletion && (
         <div className="mt-3 grid grid-cols-2 gap-2 rounded-lg bg-white/80 p-3 text-xs">
           <div><span className="text-content-secondary">Límite</span><p className="font-semibold">{money(notification.data, 'creditLimit')}</p></div>
           <div><span className="text-content-secondary">Exposición</span><p className="font-semibold">{money(notification.data, 'exposure')}</p></div>
@@ -185,7 +201,15 @@ export function NotificationCard({ notification }: { notification: OpsNotificati
               Abrir reservación
             </button>
           )}
-          {canAccessOpsModule(user, '/facturacion') && !isChange && !isClientRequest && !isQuoteAccepted && !isReservationEmailFailure && !isRequestRelated && (
+          {isSegmentCompleted && typeof notification.data?.nextReservationId === 'string' && (
+            <button onClick={() => {
+              setDrawerOpen(false)
+              navigate(`/reservaciones?open=${notification.data!.nextReservationId}`)
+            }} className="rounded-lg bg-divoc-navy px-3 py-1.5 text-xs font-semibold text-white">
+              Abrir siguiente tramo
+            </button>
+          )}
+          {canAccessOpsModule(user, '/facturacion') && !isChange && !isClientRequest && !isQuoteAccepted && !isReservationEmailFailure && !isRequestRelated && !isCompletion && (
             <button onClick={() => navigate('/facturacion')} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:border-divoc-gold">
               Ir a Facturación
             </button>
