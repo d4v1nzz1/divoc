@@ -30,6 +30,7 @@ async function writeAuditLog(
 const driverSummarySelect = {
   id: true,
   name: true,
+  profilePhoto: true,
   phone: true,
   license: true,
   licenseExpiry: true,
@@ -46,7 +47,6 @@ const driverDetailSelect = {
   commissionPct: true,
   baseSalary: true,
   documents: true,
-  profilePhoto: true,
   notes: true,
 } as const
 

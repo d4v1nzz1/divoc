@@ -62,6 +62,7 @@ const trip = {
       return request.fulfill({ json: { data: [], meta: { total: 0, openCount: 0, reservationRequestOpenCount: 0 } } });
     });
     await ops.goto('https://ops.cdivoc.com/choferes');
+    await ops.getByRole('img', { name: `${driver.name}: sin foto de perfil`, exact: true }).waitFor();
     await ops.getByText(driver.name, { exact: true }).click();
     let modal = ops.getByRole('dialog');
     await modal.locator('input[type=file]').setInputFiles({ name: 'invalid.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg/>') });
@@ -74,6 +75,11 @@ const trip = {
     await modal.waitFor({ state: 'hidden' });
     assert(driver.profilePhoto?.startsWith('data:image/jpeg;base64,'));
     assert(driver.profilePhoto.length < 700000);
+    const avatar = ops.getByAltText(`Foto de ${driver.name}`, { exact: true });
+    await avatar.waitFor();
+    await avatar.evaluate(img => img.decode());
+    assert.equal(await avatar.getAttribute('src'), driver.profilePhoto);
+    await ops.screenshot({ path: path.join(output, 'ops-driver-photo.png'), fullPage: true });
 
     for (const locale of ['es-MX', 'en-US', 'fr-FR', 'de-DE', 'zh-TW', 'zh-CN']) {
       const passenger = await setup('passenger', request => {
@@ -104,6 +110,19 @@ const trip = {
     await modal.waitFor({ state: 'hidden' });
     assert.equal(driver.profilePhoto, null);
     assert.equal(saves.length, 2);
+    await ops.getByRole('img', { name: `${driver.name}: sin foto de perfil`, exact: true }).waitFor();
+    assert.equal(await avatar.count(), 0);
+    driver.profilePhoto = 'data:image/jpeg;base64,AAAA';
+    await ops.reload();
+    await ops.getByRole('img', { name: `${driver.name}: sin foto de perfil`, exact: true }).waitFor();
+    assert.equal(await avatar.count(), 0);
+    driver.profilePhoto = 'data:image/png;base64,' + Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64').toString('base64');
+    await ops.getByText(driver.name, { exact: true }).click();
+    modal = ops.getByRole('dialog');
+    await modal.getByRole('button', { name: 'Guardar cambios' }).click();
+    await modal.waitFor({ state: 'hidden' });
+    await avatar.waitFor();
+    await avatar.evaluate(img => img.decode());
 
     for (const profilePhoto of [null, 'data:image/jpeg;base64,AAAA']) {
       const fallback = await setup('passenger', request => {
@@ -119,6 +138,6 @@ const trip = {
       await fallback.close();
     }
     assert.deepEqual(errors, []);
-    console.log('PASS: OPS upload/validation/save/remove, passenger photo and actual assignment, six languages, 320–1440px, missing/broken photo, and pending vehicle.');
+    console.log('PASS: OPS upload/save/remove and list avatars (missing/broken/replaced photo), passenger assignment, six languages, 320–1440px, and pending vehicle.');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

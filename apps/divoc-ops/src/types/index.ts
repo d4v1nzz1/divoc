@@ -623,6 +623,7 @@ export interface PatrimonialRecord {
 export interface DriverSummary {
   id: string
   name: string
+  profilePhoto: string | null
   phone: string | null
   license: string
   licenseExpiry: string | null
@@ -633,7 +634,6 @@ export interface DriverSummary {
 }
 
 export interface DriverDetail extends DriverSummary {
-  profilePhoto: string | null
   email: string | null
   commissionPct: string | null
   baseSalary: string | null

@@ -10,6 +10,7 @@ import Modal from '@/components/ui/Modal'
 import Pagination from '@/components/ui/Pagination'
 import DriverAccessSection from '@/components/drivers/DriverAccessSection'
 import DriverPhotoInput from '@/components/drivers/DriverPhotoInput'
+import DriverAvatar from '@/components/drivers/DriverAvatar'
 import { api } from '@/lib/api'
 import type { DriverSummary, DriverDetail, DriverStatus, Paginated } from '@/types'
 import { useRealtimeRefresh } from '@divoc/realtime-client'
@@ -268,9 +269,7 @@ export default function Choferes() {
                     <tr key={d.id} onClick={() => openEdit(d.id)} className="hover:bg-slate-50 transition cursor-pointer">
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-full bg-divoc-sand flex items-center justify-center text-divoc-navy text-xs font-bold shrink-0">
-                            {d.name.split(' ').slice(0, 2).map((w: string) => w[0]).join('')}
-                          </div>
+                          <DriverAvatar name={d.name} photo={d.profilePhoto} />
                           <p className="font-medium text-divoc-ink">{d.name}</p>
                         </div>
                       </td>
