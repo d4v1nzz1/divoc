@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify'
-import { previewRouteSchema, saveRoutePlanSchema } from '@divoc/shared-types'
+import { previewRouteSchema, saveRoutePlanSchema, updateRouteEndpointsSchema } from '@divoc/shared-types'
+import { updateReservationRouteEndpoints } from '../services/route-endpoints.service'
 import { z } from 'zod'
 import { requireRole } from '../middleware/rbac'
 import {
@@ -17,6 +18,22 @@ const tokenParamsSchema = z.object({ token: z.string().regex(/^[a-f0-9]{64}$/) }
 const routeRateLimit = { max: 30, timeWindow: '1 minute' }
 
 export async function routeMonitoringRoutes(app: FastifyInstance): Promise<void> {
+  app.patch('/api/routes/reservations/:id/endpoints', {
+    preHandler: requireRole('admin', 'ops', 'coordinador'),
+    config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
+  }, async (request, reply) => {
+    const params = idParamsSchema.safeParse(request.params)
+    const body = updateRouteEndpointsSchema.safeParse(request.body)
+    if (!params.success || !body.success) return reply.status(400).send({ error: 'Selecciona coordenadas válidas de origen o destino' })
+    try {
+      await updateReservationRouteEndpoints(params.data.id, body.data, request.user.sub, request.ip ?? null)
+      return reply.status(204).send()
+    } catch (error) {
+      const failure = error as { statusCode?: number; message?: string }
+      return reply.status(failure.statusCode ?? 500).send({ error: failure.message ?? 'No se pudieron guardar los puntos' })
+    }
+  })
+
   app.get('/api/public/maps/config', {
     config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
   }, async (_request, reply) => reply.send(getMapsRuntimeConfig()))

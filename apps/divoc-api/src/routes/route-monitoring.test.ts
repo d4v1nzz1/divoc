@@ -1,6 +1,8 @@
 import Fastify from 'fastify'
 import jwt from '@fastify/jwt'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+vi.mock('../services/route-endpoints.service', () => ({ updateReservationRouteEndpoints: vi.fn() }))
+import { updateReservationRouteEndpoints } from '../services/route-endpoints.service'
 
 vi.mock('../services/route-monitoring.service', () => ({
   getMapsRuntimeConfig: vi.fn(() => ({ available: true, browserKey: 'browser-key', mapId: 'map-id' })),
@@ -44,6 +46,42 @@ function token(instance: Awaited<ReturnType<typeof app>>, role: 'admin' | 'ops')
 }
 
 describe('route monitoring routes', () => {
+  it.each(['admin', 'ops', 'coordinador'] as const)('allows %s to assign manual endpoints', async role => {
+    const instance = await app()
+    const response = await instance.inject({
+      method: 'PATCH', url: `/api/routes/reservations/${reservationId}/endpoints`,
+      headers: { authorization: `Bearer ${instance.jwt.sign({ sub: 'user-1', email: 'test@example.invalid', role })}` },
+      payload: { pickup: point },
+    })
+    expect(response.statusCode).toBe(204)
+    expect(updateReservationRouteEndpoints).toHaveBeenCalledWith(reservationId, { pickup: point }, 'user-1', expect.any(String))
+    await instance.close()
+  })
+
+  it.each([{}, { pickup: { lat: 91, lng: 0 } }, { dropoff: { lat: 0, lng: -181 } },
+    { pickup: { lat: '', lng: 0 } }, { pickup: { lat: 0 } }, { pickup: point, description: 'replace name' },
+  ])('rejects invalid manual endpoint payload %j', async payload => {
+    const instance = await app()
+    const response = await instance.inject({
+      method: 'PATCH', url: `/api/routes/reservations/${reservationId}/endpoints`,
+      headers: { authorization: `Bearer ${token(instance, 'ops')}` }, payload,
+    })
+    expect(response.statusCode).toBe(400)
+    expect(updateReservationRouteEndpoints).not.toHaveBeenCalled()
+    await instance.close()
+  })
+
+  it.each([null, 'client', 'driver'] as const)('denies endpoint edits by %s', async role => {
+    const instance = await app()
+    const response = await instance.inject({
+      method: 'PATCH', url: `/api/routes/reservations/${reservationId}/endpoints`, payload: { pickup: point },
+      headers: role ? { authorization: `Bearer ${instance.jwt.sign({ sub: 'user-1', email: 'test@example.invalid', role })}` } : {},
+    })
+    expect(response.statusCode).toBe(role ? 403 : 401)
+    expect(updateReservationRouteEndpoints).not.toHaveBeenCalled()
+    await instance.close()
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(getReservationRouteOptions).mockResolvedValue({ reservationId, options: [option] })

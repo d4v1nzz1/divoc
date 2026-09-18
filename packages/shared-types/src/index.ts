@@ -867,6 +867,14 @@ export const routeCoordinateSchema = z.object({
 })
 export type RouteCoordinate = z.infer<typeof routeCoordinateSchema>
 
+export const updateRouteEndpointsSchema = z.object({
+  pickup: routeCoordinateSchema.strict().optional(),
+  dropoff: routeCoordinateSchema.strict().optional(),
+}).strict().refine(value => value.pickup || value.dropoff, {
+  message: 'Selecciona al menos un punto',
+})
+export type UpdateRouteEndpointsPayload = z.infer<typeof updateRouteEndpointsSchema>
+
 export const routePhaseSchema = z.enum(['planned', 'to_pickup', 'to_dropoff'])
 export type RoutePhase = z.infer<typeof routePhaseSchema>
 
