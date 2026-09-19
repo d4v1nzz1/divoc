@@ -9,6 +9,7 @@ export const localeNames: Record<Locale, string> = {
 }
 
 const es = {
+  contactDriver: 'Contactar conductor', contactUnavailable: 'Teléfono no disponible', enRoute: 'En ruta', mapLegend: 'Leyenda',
   driverLabel: 'Su conductor', vehicleLabel: 'Unidad asignada', capacityLabel: 'Capacidad',
   driverPhotoAlt: 'Foto de {name}', photoPending: 'Foto por actualizar', vehiclePending: 'Su unidad está pendiente de asignación.',
   mapRetryHelp: 'Puede reintentar o consultar el trayecto en Google Maps. Las direcciones de su servicio siguen disponibles.',
@@ -23,7 +24,7 @@ const es = {
   pendingLabel: 'Pendiente de confirmación', pendingMessage: 'Nuestro equipo está revisando los detalles de su servicio.',
   confirmedLabel: 'Servicio confirmado', confirmedMessage: 'Su traslado está reservado y listo para la fecha programada.',
   assignedLabel: 'Conductor asignado', assignedMessage: 'Su conductor y unidad han sido preparados para el servicio.',
-  inProgressLabel: 'Servicio en curso', inProgressMessage: 'Su traslado está activo. Consulte el mapa y los datos del conductor.',
+  inProgressLabel: 'Servicio en curso', inProgressMessage: 'Su traslado está en curso.',
   completedLabel: 'Servicio completado', completedMessage: 'Gracias por viajar con DIVOC. Esperamos atenderle nuevamente.',
   cancelledLabel: 'Servicio cancelado', cancelledMessage: 'Este traslado fue cancelado. Consulte el motivo en los detalles.',
   noShowLabel: 'Servicio no realizado', noShowMessage: 'El servicio fue marcado como no presentado. Contáctenos para reprogramar.',
@@ -42,6 +43,7 @@ type MessageKey = keyof typeof es
 type Catalog = Record<MessageKey, string>
 
 const en: Catalog = {
+  contactDriver: 'Contact driver', contactUnavailable: 'Phone unavailable', enRoute: 'En route', mapLegend: 'Legend',
   driverLabel: 'Your driver', vehicleLabel: 'Assigned vehicle', capacityLabel: 'Capacity',
   driverPhotoAlt: 'Photo of {name}', photoPending: 'Photo pending', vehiclePending: 'Your vehicle is awaiting assignment.',
   mapRetryHelp: 'Try again or view the journey in Google Maps. Your service addresses are still available.',
@@ -55,6 +57,7 @@ const fr: Catalog = {
   driverLabel: 'Votre chauffeur', vehicleLabel: 'Véhicule assigné', capacityLabel: 'Capacité',
   driverPhotoAlt: 'Photo de {name}', photoPending: 'Photo à venir', vehiclePending: 'Votre véhicule est en attente d’attribution.',
   openGoogleMaps: 'Ouvrir dans Google Maps', fitRoute: 'Voir le trajet',
+  contactDriver: 'Contacter le chauffeur', contactUnavailable: 'Téléphone indisponible', enRoute: 'En route', mapLegend: 'Légende', inProgressMessage: 'Votre trajet est en cours.',
 }
 
 const de: Catalog = {
@@ -63,6 +66,7 @@ const de: Catalog = {
   driverLabel: 'Ihr Fahrer', vehicleLabel: 'Zugewiesenes Fahrzeug', capacityLabel: 'Kapazität',
   driverPhotoAlt: 'Foto von {name}', photoPending: 'Foto ausstehend', vehiclePending: 'Ihr Fahrzeug wird noch zugewiesen.',
   openGoogleMaps: 'In Google Maps öffnen', fitRoute: 'Route anzeigen',
+  contactDriver: 'Fahrer kontaktieren', contactUnavailable: 'Telefon nicht verfügbar', enRoute: 'Unterwegs', mapLegend: 'Legende', inProgressMessage: 'Ihre Fahrt läuft.',
 }
 
 const zhTW: Catalog = {
@@ -71,6 +75,7 @@ const zhTW: Catalog = {
   driverLabel: '您的司機', vehicleLabel: '已指派車輛', capacityLabel: '可乘人數',
   driverPhotoAlt: '{name} 的照片', photoPending: '照片待更新', vehiclePending: '您的車輛尚待指派。',
   openGoogleMaps: '在 Google 地圖中開啟', fitRoute: '查看路線',
+  contactDriver: '聯絡司機', contactUnavailable: '暫無聯絡電話', enRoute: '行程中', mapLegend: '圖例', inProgressMessage: '您的行程正在進行中。',
 }
 
 const zhCN: Catalog = {
@@ -79,6 +84,7 @@ const zhCN: Catalog = {
   driverLabel: '您的司机', vehicleLabel: '已指派车辆', capacityLabel: '可乘人数',
   driverPhotoAlt: '{name} 的照片', photoPending: '照片待更新', vehiclePending: '您的车辆尚待指派。',
   openGoogleMaps: '在 Google 地图中打开', fitRoute: '查看路线',
+  contactDriver: '联系司机', contactUnavailable: '暂无联系电话', enRoute: '行程中', mapLegend: '图例', inProgressMessage: '您的行程正在进行中。',
 }
 
 const catalogs: Record<Locale, Catalog> = { 'es-MX': es, 'en-US': en, 'fr-FR': fr, 'de-DE': de, 'zh-TW': zhTW, 'zh-CN': zhCN }

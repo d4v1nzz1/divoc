@@ -60,11 +60,11 @@ describe('passenger-portal.service', () => {
       ...reservation, driver: { name: 'Franco Fortes', profilePhoto: 'legacy-photo', userAccount: { profilePhoto } }, vehicle: { ...vehicle, photos: [{ id: 'cover-1' }] },
     } as never)
     const result = await getTripByToken('valid-token')
-    expect(result?.driver).toEqual({ name: 'Franco Fortes', profilePhoto })
+    expect(result?.driver).toEqual({ name: 'Franco Fortes', profilePhoto, phone: null })
     expect(result?.vehicle).toEqual({ ...vehicle, photoUrl: '/api/public/passenger/valid-token/vehicle-photo?v=cover-1' })
     expect(result).not.toHaveProperty('passengerTokenExpiresAt')
     expect(prisma.reservation.findUnique).toHaveBeenCalledWith(expect.objectContaining({
-      select: expect.objectContaining({ driver: { select: { name: true, profilePhoto: true, userAccount: { select: { profilePhoto: true } } } } }),
+      select: expect.objectContaining({ driver: { select: { name: true, phone: true, profilePhoto: true, userAccount: { select: { profilePhoto: true } } } } }),
     }))
   })
 
@@ -73,8 +73,19 @@ describe('passenger-portal.service', () => {
     [null, 'legacy-photo'],
   ])('respects removed Talento photos and preserves unlinked photos (%j)', async (userAccount, expected) => {
     vi.mocked(prisma.reservation.findUnique).mockResolvedValue({ ...reservation, driver: { name: 'Chofer', profilePhoto: 'legacy-photo', userAccount } } as never)
-    expect((await getTripByToken('valid-token'))?.driver).toEqual({ name: 'Chofer', profilePhoto: expected })
+    expect((await getTripByToken('valid-token'))?.driver).toEqual({ name: 'Chofer', profilePhoto: expected, phone: null })
   })
+
+  it.each(['pending', 'confirmed', 'assigned', 'in_progress', 'completed', 'cancelled', 'no_show', 'merged'])(
+    'exposes the assigned driver contact only during active assignment (%s)', async status => {
+      vi.mocked(prisma.reservation.findUnique).mockResolvedValue({
+        ...reservation, status, driver: { name: 'Assigned driver', phone: '+16505550123', profilePhoto: null, userAccount: null },
+      } as never)
+      const trip = await getTripByToken('valid-token')
+      expect(trip?.driver?.phone).toBe(['assigned', 'in_progress'].includes(status) ? '+16505550123' : null)
+      expect(trip?.driver).not.toHaveProperty('userAccount')
+    },
+  )
 
   it('keeps vehicle details available when there is no fleet photo', async () => {
     vi.mocked(prisma.reservation.findUnique).mockResolvedValue({

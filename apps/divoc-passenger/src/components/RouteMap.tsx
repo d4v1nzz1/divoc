@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { GoogleRouteMap, type GoogleRouteMarker } from '@divoc/ui'
 import type {
   MapsRuntimeConfig,
@@ -6,7 +6,7 @@ import type {
   RouteCoordinate,
   RouteView,
 } from '@divoc/shared-types'
-import { AlertTriangle, ExternalLink, LoaderCircle, LocateFixed, MapPin, Navigation, RotateCw, Route } from 'lucide-react'
+import { AlertTriangle, ArrowRight, CarFront, Check, ExternalLink, Info, LoaderCircle, LocateFixed, MapPin, RotateCw } from 'lucide-react'
 import { fetchMapsConfig, fetchPassengerRoute } from '@/lib/api'
 import { useI18n } from '@/i18n'
 
@@ -40,6 +40,7 @@ export default function RouteMap({ trip, token, liveDriverLocation, refreshKey }
   const [attempt, setAttempt] = useState(0)
   const [mapReady, setMapReady] = useState(false)
   const [viewportRevision, setViewportRevision] = useState(0)
+  const mapFrame = useRef<HTMLDivElement>(null)
   const pickup = validCoordinate(trip.pickupLat, trip.pickupLng)
   const dropoff = validCoordinate(trip.dropoffLat, trip.dropoffLng)
 
@@ -97,9 +98,13 @@ export default function RouteMap({ trip, token, liveDriverLocation, refreshKey }
   }, [liveDriverLocation, route?.trail])
 
   return (
-    <section className="glass-card overflow-hidden rounded-3xl">
-      <RouteSummary trip={trip} route={route} />
-      <div className={`relative w-full border-t border-white/10 ${configError ? '' : 'h-[22rem] sm:h-[27rem] lg:h-[32rem]'}`}>
+    <section className="journey-section" aria-label={t('routeEyebrow')}>
+      <RouteSummary trip={trip} route={route} canFit={mapReady && !configError} onFit={() => {
+        setViewportRevision(value => value + 1)
+        mapFrame.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' })
+      }} />
+      <div className="map-panel">
+      <div ref={mapFrame} className={`relative w-full ${configError ? '' : 'map-viewport'}`}>
         {config?.available && !configError && (
           <GoogleRouteMap
             key={attempt}
@@ -142,78 +147,72 @@ export default function RouteMap({ trip, token, liveDriverLocation, refreshKey }
           </div>
         )}
       </div>
-      <div className="space-y-3 border-t border-white/10 px-5 py-4 sm:px-6">
+      <div className="map-footer">
+        <a href={externalMapUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 rounded-lg text-xs font-medium text-divoc-gold underline-offset-4 hover:underline">
+          {t('openGoogleMaps')}<ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+        </a>
         {mapReady && !configError && (
+          <details className="map-guide">
+          <summary><Info className="h-4 w-4" aria-hidden="true" />{t('mapLegend')}</summary>
+          <div className="map-guide-content">
           <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-dark-passenger-content-secondary">
             <span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-emerald-600" />{t('origin')}</span>
             <span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-red-600" />{t('destination')}</span>
             {currentDriver && <span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-divoc-blue" />{t('recentVehicle')}</span>}
           </div>
+          {hasRoute && <p className="mt-2 text-[11px] leading-5 text-dark-passenger-content-secondary">{t(currentDriver ? 'driverMapHelp' : 'routeMapHelp')}</p>}
+          </div>
+          </details>
         )}
-        {mapReady && !configError && hasRoute && <p className="text-xs leading-5 text-dark-passenger-content-secondary">{t('routeMapHelp')}</p>}
         {routeError && !configError && (
-          <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-amber-100" role="status">
+          <div className="col-span-2 flex flex-wrap items-center justify-between gap-2 text-sm text-amber-100" role="status">
             <p>{t('routeError')}</p>
             <button type="button" onClick={() => setAttempt(value => value + 1)} className="min-h-11 rounded-lg px-3 font-semibold text-divoc-gold hover:bg-white/5">{t('retry')}</button>
           </div>
         )}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <a href={externalMapUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 rounded-lg text-sm font-medium text-divoc-gold underline-offset-4 hover:underline">
-            {t('openGoogleMaps')}<ExternalLink className="h-4 w-4" aria-hidden="true" />
-          </a>
-          {mapReady && !configError && (
-            <button type="button" onClick={() => setViewportRevision(value => value + 1)} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/10 px-3 text-sm text-white transition hover:bg-white/5">
-              <LocateFixed className="h-4 w-4" aria-hidden="true" />{t('fitRoute')}
-            </button>
-          )}
-        </div>
+      </div>
       </div>
     </section>
   )
 }
 
-function RouteSummary({ trip, route }: { trip: PassengerTrip; route: RouteView | null }) {
+function RouteSummary({ trip, route, canFit, onFit }: { trip: PassengerTrip; route: RouteView | null; canFit: boolean; onFit: () => void }) {
   const { t } = useI18n()
   return (
-    <div className="p-5 sm:p-6">
-      <div className="mb-5 flex items-center justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-dark-passenger-content-secondary">{t('routeEyebrow')}</p>
-          <h2 className="mt-1 text-lg font-semibold text-white">{t('roadRoute')}</h2>
+    <div className="route-summary">
+      <div className="route-toolbar">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="route-icon"><CarFront className="h-5 w-5" aria-hidden="true" /></span>
+          <div className="min-w-0">
+          <h2 className="text-sm font-medium text-white sm:text-base">{t('roadRoute')}</h2>
           {route && (
             <p className="mt-1 flex items-center gap-1.5 text-xs font-medium text-divoc-gold">
-              <Route className="h-3.5 w-3.5" aria-hidden="true" />{t('approxMinutes', { distance: routeDistance(route), minutes: Math.max(1, Math.round(route.durationSeconds / 60)) })}
+              {t('approxMinutes', { distance: routeDistance(route), minutes: Math.max(1, Math.round(route.durationSeconds / 60)) })}
             </p>
           )}
+          </div>
         </div>
-        <LocateFixed className="h-5 w-5 shrink-0 text-divoc-blue" aria-hidden="true" />
+        <button type="button" disabled={!canFit} onClick={onFit} className="passenger-action action-outline route-fit">
+          <LocateFixed className="h-5 w-5 shrink-0 text-blue-300" aria-hidden="true" /><span>{t('fitRoute')}</span><ArrowRight className="hidden h-5 w-5 shrink-0 text-blue-300 sm:block" aria-hidden="true" />
+        </button>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Address icon={Navigation} label={t('origin')} value={trip.pickup} color="text-emerald-300" />
-        <Address icon={MapPin} label={t('destination')} value={trip.dropoff} color="text-divoc-gold" />
-      </div>
-    </div>
-  )
-}
-
-function Address({
-  icon: Icon,
-  label,
-  value,
-  color,
-}: {
-  icon: typeof Navigation
-  label: string
-  value: string
-  color: string
-}) {
-  return (
-    <div className="soft-panel flex min-w-0 items-start gap-3 rounded-2xl p-4">
-      <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${color}`} aria-hidden="true" />
-      <div className="min-w-0">
-        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-dark-passenger-content-secondary">{label}</p>
-        <p className="text-sm font-medium leading-5 text-white">{value}</p>
+      <div className={`journey-timeline ${trip.status === 'in_progress' ? 'is-travelling' : ''} ${trip.status === 'completed' ? 'is-completed' : ''}`}>
+        <div className="journey-line" aria-hidden="true" />
+        <div className="journey-origin">
+          <span className="journey-node origin-node" aria-hidden="true"><span /></span>
+          <p className="journey-label">{t('origin')}</p>
+          <p className="journey-address">{trip.pickup}</p>
+        </div>
+        {(trip.status === 'in_progress' || trip.status === 'completed') && <div className="journey-stage">
+          <span className="journey-node stage-node" aria-hidden="true">{trip.status === 'completed' ? <Check className="h-5 w-5" /> : <CarFront className="h-5 w-5" />}</span>
+          <p className="mt-2 text-[11px] font-medium text-blue-100">{t(trip.status === 'completed' ? 'completedLabel' : 'enRoute')}</p>
+        </div>}
+        <div className="journey-destination">
+          <span className="journey-node destination-node" aria-hidden="true"><MapPin className="h-4 w-4" /></span>
+          <p className="journey-label">{t('destination')}</p>
+          <p className="journey-address">{trip.dropoff}</p>
+        </div>
       </div>
     </div>
   )

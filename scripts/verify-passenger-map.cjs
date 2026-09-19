@@ -105,7 +105,7 @@ window.__divocGoogleMapsReady();
     assert.equal(external.searchParams.get('origin'), `${trip.pickupLat},${trip.pickupLng}`);
     await fallback.screenshot({ path: path.join(output, 'mobile-fallback.png') });
     await first.page.getByRole('button', { name: 'Reintentar', exact: true }).click();
-    await first.page.getByRole('button', { name: 'Ver trayecto' }).waitFor();
+    await first.page.locator('button.route-fit:not(:disabled)').waitFor();
     await first.page.getByText('8.3 km · 17 min aprox.').waitFor();
     assert.equal(first.counts().configCalls, 2);
     assert.equal(await first.page.evaluate(() => window.mapChecks.options.gestureHandling), 'cooperative');
@@ -119,13 +119,13 @@ window.__divocGoogleMapsReady();
 
     const scriptRetry = await setup({ scriptFailure: true });
     await scriptRetry.page.getByRole('button', { name: 'Reintentar', exact: true }).click();
-    await scriptRetry.page.getByRole('button', { name: 'Ver trayecto' }).waitFor();
+    await scriptRetry.page.locator('button.route-fit:not(:disabled)').waitFor();
     assert.equal(scriptRetry.counts().scriptCalls, 2, 'Retry must request a new script after failure');
     assert.deepEqual(scriptRetry.errors, []);
     await scriptRetry.page.close();
 
     const delayed = await setup();
-    await delayed.page.getByRole('button', { name: 'Ver trayecto' }).waitFor();
+    await delayed.page.locator('button.route-fit:not(:disabled)').waitFor();
     await delayed.page.getByText('8.3 km · 17 min aprox.').waitFor();
     await delayed.page.waitForFunction(() => window.mapChecks.fits >= 2);
     assert(await delayed.page.evaluate(() => window.mapChecks.paths.some(points => points.length === 3)));
@@ -135,7 +135,7 @@ window.__divocGoogleMapsReady();
     await delayed.page.close();
 
     const partial = await setup({ routeFailure: true });
-    await partial.page.getByRole('button', { name: 'Ver trayecto' }).waitFor();
+    await partial.page.locator('button.route-fit:not(:disabled)').waitFor();
     await partial.page.getByText('No pudimos calcular la ruta vial del servicio.', { exact: true }).waitFor();
     assert.equal(await partial.page.getByText('La línea dorada', { exact: false }).count(), 0);
     assert.deepEqual(partial.errors, []);
@@ -146,7 +146,7 @@ window.__divocGoogleMapsReady();
       const realConfig = await response.json();
       assert(realConfig.available && realConfig.browserKey);
       const live = await setup({ realConfig });
-      await live.page.getByRole('button', { name: 'Ver trayecto' }).waitFor({ timeout: 35000 });
+      await live.page.locator('button.route-fit:not(:disabled)').waitFor({ timeout: 35000 });
       assert.equal(await live.page.locator('.gm-err-container').count(), 0, 'Google must authorize this origin');
       await live.page.waitForTimeout(1000); // Let Google finish its tile fade before visual evidence.
       await live.page.locator('.workspace-route').screenshot({ path: path.join(output, 'mobile-google-map.png') });

@@ -75,38 +75,31 @@ export default function TripStatus({ status, passengerName }: Props) {
   const urgent = status === 'cancelled' || status === 'no_show'
 
   return (
-    <section className="glass-card overflow-hidden rounded-3xl p-5 sm:p-6">
-      <div className="mb-8 flex items-start justify-between gap-4">
-        <div>
-          <p className="mb-1 text-xs font-semibold uppercase tracking-[0.2em] text-dark-passenger-content-secondary">
-            {t('serviceEyebrow')}
-          </p>
-          <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
+    <section className="trip-greeting">
+      <div className="min-w-0">
+          <h1 className="greeting-title">
             {firstName ? t('hello', { name: firstName }) : t('welcome')}
           </h1>
-        </div>
-        <div className="soft-panel flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl">
-          <Icon className={`h-5 w-5 ${cfg.color}`} aria-hidden="true" />
-        </div>
+          <p className="mt-2 max-w-xl text-sm leading-relaxed text-dark-passenger-content-secondary sm:text-base">{t(cfg.message)}</p>
       </div>
 
       {/* Live region: it must stay mounted across status changes for assistive
           technology to announce them, so only the inner block is keyed. */}
       <div
-        className="soft-panel rounded-2xl p-4"
+        className={`service-status ${cfg.color}`}
         role={urgent ? 'alert' : 'status'}
         aria-live={urgent ? 'assertive' : 'polite'}
         aria-atomic="true"
       >
-        <div key={status} className="animate-status-in">
-          <div className="mb-2 flex items-center gap-2">
+        <div key={status} className="flex animate-status-in items-center gap-2">
+          <div className="flex items-center gap-2">
             <span className="relative flex h-2.5 w-2.5">
               {cfg.pulse && <span className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-50 ${cfg.glow}`} />}
               <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${cfg.glow}`} />
             </span>
-            <span className={`text-sm font-semibold ${cfg.color}`}>{t(cfg.label)}</span>
+            <span className="text-xs font-semibold sm:text-sm">{t(cfg.label)}</span>
           </div>
-          <p className="max-w-md text-sm leading-6 text-white/75">{t(cfg.message)}</p>
+          <Icon className="hidden h-4 w-4 sm:block" aria-hidden="true" />
         </div>
       </div>
     </section>

@@ -1,10 +1,12 @@
 import { useState } from 'react'
-import { ChevronDown, ChevronUp, Send, CheckCircle, SlidersHorizontal } from 'lucide-react'
+import { ChevronUp, Send, CheckCircle, PencilLine, Phone } from 'lucide-react'
 import { firstFieldError, submitChangeRequest } from '@/lib/api'
 import { useI18n } from '@/i18n'
 
 interface Props {
   token: string
+  contactPhone?: string | null
+  showContact?: boolean
 }
 
 type State = 'idle' | 'open' | 'sending' | 'sent' | 'error'
@@ -14,13 +16,18 @@ const MESSAGE_MIN = 10
 const MESSAGE_MAX = 500
 const ADDRESS_MAX = 300
 
-export default function ChangeRequestForm({ token }: Props) {
+export default function ChangeRequestForm({ token, contactPhone, showContact = false }: Props) {
   const { t } = useI18n()
   const [state, setState] = useState<State>('idle')
   const [message, setMessage] = useState('')
   const [newPickup, setNewPickup] = useState('')
   const [newDropoff, setNewDropoff] = useState('')
   const [errorMsg, setErrorMsg] = useState('')
+  const phone = contactPhone?.replace(/[\s().-]/g, '') ?? ''
+  const canCall = /^\+?\d{7,15}$/.test(phone)
+  const contactAction = showContact && (canCall
+    ? <a href={`tel:${phone}`} className="passenger-action action-gold"><Phone className="h-5 w-5 shrink-0" aria-hidden="true" />{t('contactDriver')}</a>
+    : <span className="passenger-action action-unavailable"><Phone className="h-4 w-4 shrink-0" aria-hidden="true" />{t('contactUnavailable')}</span>)
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -58,13 +65,16 @@ export default function ChangeRequestForm({ token }: Props) {
 
   if (state === 'sent') {
     return (
-      <div className="glass-card flex items-start gap-3 rounded-3xl p-5">
-        <CheckCircle className="mt-0.5 h-5 w-5 shrink-0 text-emerald-300" aria-hidden="true" />
-        <div>
-          <p className="text-sm font-semibold text-white">{t('requestSent')}</p>
-          <p className="mt-1 text-xs leading-5 text-white/75">
-            {t('requestSentBody')}
-          </p>
+      <div className="space-y-3">
+        {contactAction}
+        <div className="flex items-start gap-3 rounded-2xl border border-emerald-400/20 bg-emerald-400/5 p-4" role="status">
+          <CheckCircle className="mt-0.5 h-5 w-5 shrink-0 text-emerald-300" aria-hidden="true" />
+          <div>
+            <p className="text-sm font-semibold text-white">{t('requestSent')}</p>
+            <p className="mt-1 text-xs leading-5 text-white/75">
+              {t('requestSentBody')}
+            </p>
+          </div>
         </div>
       </div>
     )
@@ -84,29 +94,26 @@ export default function ChangeRequestForm({ token }: Props) {
   const isSending = state === 'sending'
 
   return (
-    <section className="glass-card overflow-hidden rounded-3xl">
-      <button
-        type="button"
-        onClick={() => setState(current => current === 'open' || current === 'error' ? 'idle' : 'open')}
-        aria-expanded={isFormOpen}
-        className="flex min-h-16 w-full items-center justify-between px-5 py-4 text-left transition hover:bg-white/[0.035]"
-      >
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-divoc-gold/10">
-            <SlidersHorizontal className="h-4 w-4 text-divoc-gold" aria-hidden="true" />
-          </div>
-          <div>
-            <span className="block text-sm font-semibold text-white">{t('requestChange')}</span>
-            <span className="mt-0.5 block text-xs text-white/75">{t('requestChangeHint')}</span>
-          </div>
-        </div>
-        {isFormOpen
-          ? <ChevronUp className="h-4 w-4 text-dark-passenger-content-secondary" aria-hidden="true" />
-          : <ChevronDown className="h-4 w-4 text-dark-passenger-content-secondary" aria-hidden="true" />}
-      </button>
+    <section>
+      <div className={`service-actions ${showContact ? '' : 'single-action'}`}>
+        {contactAction}
+        <button
+          type="button"
+          onClick={() => setState(current => current === 'open' || current === 'error' ? 'idle' : 'open')}
+          aria-expanded={isFormOpen}
+          aria-controls="change-request-form"
+          disabled={isSending}
+          className="passenger-action action-outline"
+        >
+          <PencilLine className="h-5 w-5 shrink-0 text-blue-300" aria-hidden="true" />
+          <span>{t('requestChange')}</span>
+          {isFormOpen
+            ? <ChevronUp className="h-4 w-4 shrink-0 text-blue-300" aria-hidden="true" /> : null}
+        </button>
+      </div>
 
       {isFormOpen && (
-        <form onSubmit={submit} className="space-y-4 border-t border-white/10 px-5 pb-5 sm:px-6 sm:pb-6">
+        <form id="change-request-form" onSubmit={submit} className="mt-4 space-y-4 rounded-2xl border border-white/15 bg-black/10 p-4">
           <p className="pt-4 text-xs leading-5 text-white/75">
             {t('requestDisclaimer')}
           </p>
@@ -117,6 +124,8 @@ export default function ChangeRequestForm({ token }: Props) {
             </label>
             <textarea
               id="change-request-message"
+              autoFocus
+              required
               rows={3}
               maxLength={MESSAGE_MAX}
               className={`${inputClass} resize-none`}

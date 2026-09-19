@@ -184,23 +184,22 @@ export default function App() {
   return (
     <div className="cockpit-bg min-h-dvh">
       <header className="relative z-[1000] border-b border-white/[0.07] bg-divoc-night/65 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-5 sm:px-6 lg:px-8">
+        <div className="passenger-header mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-4">
-            <img src="/divoc-wordmark.svg" alt="DIVOC" width={347} height={88} className="h-auto w-20 shrink-0 brightness-0 invert sm:w-28" />
+            <img src="/divoc-wordmark.svg" alt="DIVOC" width={347} height={88} className="passenger-wordmark h-auto shrink-0 brightness-0 invert" />
             <span className="hidden h-5 w-px bg-white/10 sm:block" />
-            <span className="hidden text-xs text-dark-passenger-content-secondary sm:block">{t('executiveService')}</span>
+            <span className="hidden text-xs text-dark-passenger-content-secondary lg:block">{t('executiveService')}</span>
           </div>
           <div className="flex items-center gap-2">
             <LanguageSwitcher compact />
-            <ConnectionBadge state={connection} />
-            <span className="rounded-full border border-white/10 bg-white/[0.035] px-3 py-1.5 font-mono text-[10px] tracking-wide text-white/75 sm:text-xs">
+            <span className="folio-chip">
               {trip.folio}
             </span>
           </div>
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-8 lg:px-8 lg:py-10">
+      <main className="relative z-10 mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8 lg:py-10">
         <div className={`trip-workspace animate-fade-in-up ${showDriver ? '' : 'without-driver'}`}>
           <div className="workspace-overview">
             <TripStatus status={trip.status} passengerName={trip.passengerName} />
@@ -217,25 +216,20 @@ export default function App() {
             </Suspense>
           </div>
 
-          {showDriver && (
-            <div className="workspace-driver">
-              <DriverCard driver={trip.driver!} vehicle={trip.vehicle} />
-            </div>
-          )}
-
-          <div className="workspace-details">
-            <TripDetails trip={trip} />
-          </div>
-
-          {showChangeRequest && token && (
-            <div className="workspace-request">
-              <ChangeRequestForm token={token} />
-            </div>
-          )}
+          <section className="workspace-driver service-panel" aria-label={t('serviceDetails')}>
+            {showDriver && <DriverCard driver={trip.driver!} vehicle={trip.vehicle} />}
+            <div className="workspace-details"><TripDetails trip={trip} /></div>
+            {showChangeRequest && token && (
+              <div className="workspace-request">
+                <ChangeRequestForm token={token} contactPhone={showDriver ? trip.driver?.phone : null} showContact={Boolean(showDriver)} />
+              </div>
+            )}
+          </section>
         </div>
 
         <footer className="flex flex-col items-center justify-between gap-2 pb-3 pt-8 text-center text-[11px] text-dark-passenger-content-secondary sm:flex-row sm:text-left">
           <span>{t('executiveService')} · DIVOC</span>
+          <ConnectionBadge state={connection} />
           <span>{t('privateLink')}</span>
         </footer>
       </main>
@@ -295,7 +289,7 @@ function ConnectionBadge({ state }: { state: ConnectionState }) {
 
   return (
     <div
-      className={`hidden items-center gap-1.5 rounded-full border px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] sm:flex ${
+      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] ${
         connected
           ? 'border-emerald-400/15 bg-emerald-400/[0.07] text-emerald-300'
           : 'border-white/10 bg-white/[0.035] text-dark-passenger-content-secondary'

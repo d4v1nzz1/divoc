@@ -27,7 +27,7 @@ const passengerSelect = {
     orderBy: { sequence: 'asc' },
     select: { id: true, sequence: true, address: true, plannedAt: true, status: true },
   },
-  driver: { select: { name: true, ...driverPhotoSelect } },
+  driver: { select: { name: true, phone: true, ...driverPhotoSelect } },
   vehicle: { select: {
     brand: true, model: true, plate: true, color: true, capacity: true,
     photos: { select: { id: true }, orderBy: vehiclePhotoOrderBy, take: 1 },
@@ -59,7 +59,10 @@ export async function getTripByToken(token: string) {
   const { passengerTokenExpiresAt: _, ...trip } = reservation
   return {
     ...trip,
-    driver: trip.driver ? withTalentPhoto(trip.driver) : null,
+    driver: trip.driver ? {
+      ...withTalentPhoto(trip.driver),
+      phone: ['assigned', 'in_progress'].includes(trip.status) ? trip.driver.phone : null,
+    } : null,
     vehicle: trip.vehicle ? {
       brand: trip.vehicle.brand,
       model: trip.vehicle.model,

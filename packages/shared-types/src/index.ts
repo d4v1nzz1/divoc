@@ -2474,6 +2474,7 @@ export const passengerTripSchema = z.object({
   driver: z.object({
     name: z.string(),
     profilePhoto: profilePhotoSchema.optional(),
+    phone: z.string().nullable().optional(),
   }).nullable(),
   vehicle: z.object({
     brand: z.string(),

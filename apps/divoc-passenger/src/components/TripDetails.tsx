@@ -1,75 +1,48 @@
-import { CalendarDays, Users, BriefcaseBusiness, Hash, StickyNote, CircleX } from 'lucide-react'
+import { CalendarDays, Users, BriefcaseBusiness, Hash, StickyNote, CircleX, ChevronDown } from 'lucide-react'
 import { formatBusinessDateTime, type PassengerTrip } from '@divoc/shared-types'
 import { useI18n } from '@/i18n'
 
-interface Props {
-  trip: PassengerTrip
-}
-
-function fmt(iso: string, locale: string) {
-  return formatBusinessDateTime(iso, locale, {
-    weekday: 'long',
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
-
-export default function TripDetails({ trip }: Props) {
+export default function TripDetails({ trip }: { trip: PassengerTrip }) {
   const { locale, t } = useI18n()
+  const date = formatBusinessDateTime(trip.scheduledAt, locale, {
+    weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+  })
   return (
-    <section className="glass-card rounded-3xl p-5 sm:p-6">
-      <div className="mb-5">
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-dark-passenger-content-secondary">{t('information')}</p>
-        <h2 className="mt-1 text-lg font-semibold text-white">{t('serviceDetails')}</h2>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <DataTile icon={CalendarDays} label={t('dateTime')} value={fmt(trip.scheduledAt, locale)} wide />
-        <DataTile icon={Hash} label={t('folio')} value={trip.folio} mono />
-        <DataTile icon={Users} label={t('passengers')} value={String(trip.passengers)} />
-        <DataTile icon={BriefcaseBusiness} label={t('luggage')} value={t('pieces', { count: trip.luggage })} />
-      </div>
-
-      {trip.notes && (
-        <div className="soft-panel mt-3 rounded-2xl p-4">
-          <div className="mb-2 flex items-center gap-2 text-divoc-gold">
-            <StickyNote className="h-4 w-4" aria-hidden="true" />
-            <p className="text-xs font-semibold uppercase tracking-[0.14em]">{t('notes')}</p>
+    <div>
+      <details className="service-details" open>
+        <summary>
+          <CalendarDays className="h-5 w-5 shrink-0 text-blue-300" aria-hidden="true" />
+          <h2 className="text-sm font-semibold sm:text-base">{t('serviceDetails')}</h2>
+          <ChevronDown className="details-chevron ml-auto h-4 w-4 shrink-0 text-blue-300" aria-hidden="true" />
+        </summary>
+        <dl className="details-grid">
+          <DataTile icon={CalendarDays} label={t('dateTime')} value={date} />
+          <DataTile icon={Users} label={t('passengers')} value={String(trip.passengers)} />
+          <DataTile icon={BriefcaseBusiness} label={t('luggage')} value={t('pieces', { count: trip.luggage })} />
+          <DataTile icon={Hash} label={t('folio')} value={trip.folio} mono />
+        </dl>
+        {trip.notes && (
+          <div className="service-note">
+            <p className="mb-1 flex items-center gap-2 text-xs font-semibold text-divoc-gold"><StickyNote className="h-4 w-4" aria-hidden="true" />{t('notes')}</p>
+            <p className="whitespace-pre-line break-words text-sm leading-6 text-white/80">{trip.notes}</p>
           </div>
-          <p className="whitespace-pre-line text-sm leading-6 text-white/75">{trip.notes}</p>
-        </div>
-      )}
-
+        )}
+      </details>
       {trip.cancellationReason && (
-        <div className="mt-3 rounded-2xl border border-red-400/15 bg-red-400/5 p-4">
-          <div className="mb-2 flex items-center gap-2 text-red-300">
-            <CircleX className="h-4 w-4" aria-hidden="true" />
-            <p className="text-xs font-semibold uppercase tracking-[0.14em]">{t('cancellationReason')}</p>
-          </div>
-          <p className="text-sm leading-6 text-red-100">{trip.cancellationReason}</p>
+        <div className="mt-3 rounded-2xl border border-red-400/25 bg-red-400/5 p-4">
+          <p className="mb-1 flex items-center gap-2 text-xs font-semibold text-red-300"><CircleX className="h-4 w-4" aria-hidden="true" />{t('cancellationReason')}</p>
+          <p className="whitespace-pre-line break-words text-sm leading-6 text-red-100">{trip.cancellationReason}</p>
         </div>
       )}
-    </section>
+    </div>
   )
 }
 
-interface DataTileProps {
-  icon: typeof CalendarDays
-  label: string
-  value: string
-  mono?: boolean
-  wide?: boolean
-}
-
-function DataTile({ icon: Icon, label, value, mono, wide }: DataTileProps) {
+function DataTile({ icon: Icon, label, value, mono }: { icon: typeof CalendarDays; label: string; value: string; mono?: boolean }) {
   return (
-    <div className={`soft-panel rounded-2xl p-4 ${wide ? 'col-span-2 sm:col-span-1' : ''}`}>
-      <Icon className="mb-5 h-4 w-4 text-divoc-blue" aria-hidden="true" />
-      <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-dark-passenger-content-secondary">{label}</p>
-      <p className={`text-sm font-medium leading-5 text-white ${mono ? 'font-mono' : ''}`}>{value}</p>
+    <div className="detail-item">
+      <dt className="mb-2 flex items-center gap-1.5 text-[10px] text-dark-passenger-content-secondary"><Icon className="h-4 w-4 shrink-0 text-blue-300" aria-hidden="true" /><span className="detail-label">{label}</span></dt>
+      <dd className={`break-words text-xs font-medium leading-relaxed text-white sm:text-sm ${mono ? 'font-mono' : ''}`}>{value}</dd>
     </div>
   )
 }
