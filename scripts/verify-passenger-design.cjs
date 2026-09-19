@@ -12,7 +12,7 @@ const blank = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQ
 const portrait = process.env.DRIVER_PHOTO_FILE ? fs.readFileSync(process.env.DRIVER_PHOTO_FILE) : blank;
 const car = process.env.VEHICLE_PHOTO_FILE ? fs.readFileSync(process.env.VEHICLE_PHOTO_FILE) : blank;
 const trip = {
-  folio: 'RSV-DEMO-000001', passengerName: 'Saravana', status: 'in_progress', scheduledAt: '2026-09-19T17:00:00Z',
+  folio: 'RSV-202609-000001', passengerName: 'Saravana', status: 'in_progress', scheduledAt: '2026-09-19T17:00:00Z',
   passengers: 1, luggage: 0, notes: null, cancellationReason: null,
   pickup: 'Chihuahua, Juárez, San Jerónimo, San Gerónimo, FOXCONN A5', pickupLat: 31.693, pickupLng: -106.421,
   dropoff: 'Aeropuerto Internacional de Ciudad Juárez, Km. 18.5, Aeropuerto, Juárez, Chih.', dropoffLat: 31.636, dropoffLng: -106.429,

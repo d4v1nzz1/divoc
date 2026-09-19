@@ -8,3 +8,5 @@ Referencia: composición proporcionada por el usuario el 19 de septiembre. Objet
 4. Integrar contacto telefónico y solicitud de cambios. Usar únicamente el teléfono guardado del conductor asignado a un servicio activo; mostrar disponibilidad real cuando falte. Conservar validaciones, confirmación de envío y errores.
 5. Adaptar móvil, tableta y escritorio con tokens existentes, contraste, foco visible, movimiento reducido y seis idiomas. Probar fotos ausentes/dañadas, estados de servicio y conexiones fallidas.
 6. Compilar y verificar API y portal; respaldar, desplegar ambos en Hetzner y comprobar assets, endpoints y navegador. Sin migración de base de datos.
+
+Estado: implementado y publicado. Validación y reversión en [el registro del release](RELEASE_20260919_PASSENGER_DESIGN.md).
