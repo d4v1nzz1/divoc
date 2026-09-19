@@ -11,12 +11,13 @@ import {
 } from '@divoc/shared-types'
 import {
   ArrowLeft,
+  ArrowRight,
+  BriefcaseBusiness,
   Car,
   CheckCircle2,
   Clock,
   FileText,
   Loader2,
-  MapPin,
   Navigation,
   Phone,
   UserCheck,
@@ -26,11 +27,13 @@ import {
   AlertTriangle,
   WifiOff,
 } from 'lucide-react'
-import { api, getCurrentLocation, isRetryableError, watchMyLocation } from '@/lib/api'
+import { api, ApiError, getCurrentLocation, isRetryableError, watchMyLocation } from '@/lib/api'
 import { DRIVER_OPERATIONAL_STATUS_CHANGED_EVENT, getDriverSocket } from '@/lib/socket'
 import type { OperationalStatus, Trip } from '@/types'
 import { useRealtimeRefresh } from '@divoc/realtime-client'
 import { useDriverConnectionState } from '@/hooks/useDriverConnectionState'
+import ConnectionBadge from '@/components/ConnectionBadge'
+import TripProgress from '@/components/TripProgress'
 
 function formatElapsed(ms: number): string {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000))
@@ -65,13 +68,13 @@ function InfoRow({ icon, label, value }: {
   value: string
 }) {
   return (
-    <div className="flex min-h-14 items-center gap-3">
-      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-divoc-carbon">
+    <div className="service-identity">
+      <div className="driver-icon">
         {icon}
       </div>
-      <div>
-        <p className="text-base text-dark-driver-content-secondary">{label}</p>
-        <p className="text-base font-medium leading-snug text-white">{value}</p>
+      <div className="min-w-0">
+        <p className="sr-only">{label}</p>
+        <p className="break-words text-base font-semibold leading-snug text-white">{value}</p>
       </div>
     </div>
   )
@@ -99,8 +102,7 @@ function ActionButton({
     <button
       onClick={onClick}
       disabled={busy}
-      className={`flex min-h-14 w-full items-center justify-center gap-2 rounded-xl text-base font-semibold
-                  transition active:scale-[0.98] disabled:opacity-50 ${styles}`}
+      className={`driver-button ${variant === 'primary' ? 'driver-button-gold' : ''} ${styles}`}
     >
       {busy ? <Loader2 className="h-6 w-6 animate-spin" /> : children}
     </button>
@@ -116,6 +118,7 @@ export default function TripDetail() {
   const [actionLoading, setActionLoading] = useState(false)
   const [contactLoading, setContactLoading] = useState(false)
   const [contacted, setContacted] = useState(false)
+  const [contactFailed, setContactFailed] = useState(false)
   const [confirmLoading, setConfirmLoading] = useState(false)
   const [elapsedMs, setElapsedMs] = useState(0)
   const [justRegistered, setJustRegistered] = useState(false)
@@ -261,13 +264,14 @@ export default function TripDetail() {
   async function handleContact() {
     if (!trip) return
     setContactLoading(true)
+    setContactFailed(false)
     try {
       const location = await getCurrentLocation()
       await api.recordPassengerContact(trip.id, location)
       setContacted(true)
-    } catch {
-      // Already recorded (409) or transient error — either way, don't block the driver.
-      setContacted(true)
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) setContacted(true)
+      else setContactFailed(true)
     } finally {
       setContactLoading(false)
     }
@@ -308,7 +312,7 @@ export default function TripDetail() {
   }
 
   function openMaps(address: string) {
-    window.open(`https://maps.google.com/?q=${encodeURIComponent(address)}`, '_blank')
+    window.open(`https://maps.google.com/?q=${encodeURIComponent(address)}`, '_blank', 'noopener,noreferrer')
   }
 
   if (loading) {
@@ -348,11 +352,12 @@ export default function TripDetail() {
   if (!trip) return null
 
   const scheduledAt = new Date(trip.scheduledAt)
-  const time = formatBusinessTime(scheduledAt)
+  const time = formatBusinessTime(scheduledAt, 'es-MX', { hour: '2-digit', minute: '2-digit', hour12: true })
   const date = formatBusinessDate(scheduledAt, 'es-MX', {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
+    year: 'numeric',
   })
   const operationalStatus = trip.operationalStatus
   const severity = operationalStatus ? computeSeverity(operationalStatus, trip.scheduledAt, trip.startedAt) : null
@@ -361,27 +366,22 @@ export default function TripDetail() {
   )
 
   return (
-    <div className="space-y-5 px-4 py-6 pb-40">
+    <div className="driver-page trip-detail space-y-5">
       {externalUpdate.updateAvailable && (
         <div role="status" className="flex items-center justify-between gap-3 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-200">
           <span>Hay una versión más reciente del viaje.</span>
           <button type="button" onClick={externalUpdate.reload} className="font-semibold underline">Recargar</button>
         </div>
       )}
-      {/* UX-207: the back button is 56×56 now. Two status chips could not share
-          that line at text-base on a 360px screen, so they moved to their own
-          row below the title rather than the button being kept at 44px. */}
-      <div className="space-y-3">
-        <div className="flex items-center gap-3">
-          <button type="button" onClick={() => navigate(-1)} aria-label="Volver"
-            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-dark-driver-line-control bg-divoc-surface">
-            <ArrowLeft className="h-6 w-6 text-dark-driver-content" />
-          </button>
-          <div className="min-w-0 flex-1">
-            <p className="font-mono text-base text-dark-driver-content-secondary">{trip.folio}</p>
-            <h1 className="truncate text-xl font-bold leading-tight text-white">{trip.passengerName}</h1>
-          </div>
-        </div>
+      <header className="trip-detail-header">
+        <button type="button" onClick={() => navigate(-1)} aria-label="Volver" className="driver-icon-button"><ArrowLeft className="h-6 w-6" aria-hidden="true" /></button>
+        <div className="min-w-0 flex-1"><p className="trip-detail-folio">{trip.folio}</p><h1>{trip.passengerName}</h1></div>
+        <ConnectionBadge />
+      </header>
+      <TripProgress status={operationalStatus} />
+
+      <section className="driver-panel trip-time-panel" aria-label="Horario y estado del tramo">
+        <div className="trip-scheduled"><span className="driver-icon"><Clock aria-hidden="true" /></span><div><p className="trip-detail-time">{time}</p><p className="trip-detail-date">{date}</p></div></div>
         {(operationalStatus || severity) && (
           <div className="flex flex-wrap gap-2">
             {operationalStatus && (
@@ -396,7 +396,30 @@ export default function TripDetail() {
             )}
           </div>
         )}
-      </div>
+      {trip.waitingTimeSessionType && (
+        <div className={`space-y-1 rounded-2xl border px-4 py-4 transition-colors ${
+          justRegistered ? 'border-amber-400 bg-amber-400/20' : 'border-amber-400/30 bg-amber-400/10'
+        }`}>
+          <div className="flex items-center gap-2 text-base font-semibold uppercase tracking-widest text-amber-300">
+            <Clock className="h-5 w-5 shrink-0" />
+            {trip.waitingTimeSessionType === 'pre_transit' ? 'Espera antes de iniciar' : 'Tiempo de espera'}
+          </div>
+          <p className="text-2xl font-bold tabular-nums text-amber-200">{formatElapsed(elapsedMs)}</p>
+          {/* amber-300 at full opacity, not /70: waiting-time marks are billable
+              minutes. The /70 composite read 6.22:1 on the idle tint and less on
+              the `justRegistered` one — i.e. its real ratio moved with the state.
+              Opaque amber-300 is 11.29:1 and does not move. */}
+          <p className="text-base text-amber-300">
+            {trip.waitingTimeMarksCount > 0
+              ? `${trip.waitingTimeMarksCount} marca${trip.waitingTimeMarksCount !== 1 ? 's' : ''} registrada${trip.waitingTimeMarksCount !== 1 ? 's' : ''} en bitácora`
+              : `Primera marca en ${waitingTimeMarkThresholdMin(1)} min`}
+          </p>
+          {justRegistered && (
+            <p className="text-base font-semibold text-amber-200">Nueva marca de tiempo de espera registrada</p>
+          )}
+        </div>
+      )}
+      </section>
 
       {!trip.driverConfirmedAt && (
         <div className="space-y-2">
@@ -442,43 +465,15 @@ export default function TripDetail() {
         <button
           onClick={handleContact}
           disabled={contactLoading}
-          className="flex min-h-14 w-full items-center justify-center gap-2 rounded-xl border border-divoc-gold/30 bg-divoc-gold/10 px-4 text-base font-semibold text-divoc-gold transition active:scale-[0.98] disabled:opacity-50"
+          className="driver-button driver-button-outline contact-passenger"
         >
           {contactLoading ? <Loader2 className="h-6 w-6 animate-spin" /> : <UserCheck className="h-6 w-6" />}
-          Registrar contacto con pasajero
+          <span className="flex-1 text-left">Registrar contacto con pasajero</span><ArrowRight className="h-5 w-5 shrink-0" aria-hidden="true" />
         </button>
       )}
+      {contactFailed && <p role="alert" className="driver-error">No se pudo registrar el contacto. Puedes reintentarlo con el botón de contacto.</p>}
 
-      <div className="rounded-2xl border border-dark-driver-line bg-divoc-surface px-4 py-4">
-        <p className="text-3xl font-bold tabular-nums text-divoc-gold">{time}</p>
-        <p className="text-base capitalize text-dark-driver-content-secondary">{date}</p>
-      </div>
-
-      {trip.waitingTimeSessionType && (
-        <div className={`space-y-1 rounded-2xl border px-4 py-4 transition-colors ${
-          justRegistered ? 'border-amber-400 bg-amber-400/20' : 'border-amber-400/30 bg-amber-400/10'
-        }`}>
-          <div className="flex items-center gap-2 text-base font-semibold uppercase tracking-widest text-amber-300">
-            <Clock className="h-5 w-5 shrink-0" />
-            {trip.waitingTimeSessionType === 'pre_transit' ? 'Espera antes de iniciar' : 'Tiempo de espera'}
-          </div>
-          <p className="text-2xl font-bold tabular-nums text-amber-200">{formatElapsed(elapsedMs)}</p>
-          {/* amber-300 at full opacity, not /70: waiting-time marks are billable
-              minutes. The /70 composite read 6.22:1 on the idle tint and less on
-              the `justRegistered` one — i.e. its real ratio moved with the state.
-              Opaque amber-300 is 11.29:1 and does not move. */}
-          <p className="text-base text-amber-300">
-            {trip.waitingTimeMarksCount > 0
-              ? `${trip.waitingTimeMarksCount} marca${trip.waitingTimeMarksCount !== 1 ? 's' : ''} registrada${trip.waitingTimeMarksCount !== 1 ? 's' : ''} en bitácora`
-              : `Primera marca en ${waitingTimeMarkThresholdMin(1)} min`}
-          </p>
-          {justRegistered && (
-            <p className="text-base font-semibold text-amber-200">Nueva marca de tiempo de espera registrada</p>
-          )}
-        </div>
-      )}
-
-      <div className="space-y-4 rounded-2xl border border-dark-driver-line bg-divoc-surface px-4 py-4">
+      <div className="driver-panel detail-route space-y-4">
         <p className="text-base font-semibold uppercase tracking-widest text-dark-driver-content-secondary">Ruta</p>
         {trip.stops.length > 2 ? trip.stops.map((stop, index) => {
           const previousCompleted = trip.stops.slice(0, index).every(item => item.status === 'completed')
@@ -552,71 +547,36 @@ export default function TripDetail() {
           </div>
           )
         }) : (
-        <>
-        <button onClick={() => openMaps(trip.pickup)}
-          className="group flex min-h-14 w-full items-center gap-3 text-left">
-          <div className="flex flex-col items-center gap-1 self-stretch pt-2">
-            <div className="h-3 w-3 shrink-0 rounded-full bg-divoc-gold" />
-            <div className="min-h-6 w-0.5 flex-1 bg-dark-driver-line" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-base text-dark-driver-content-secondary">Recogida</p>
-            <p className="text-lg font-medium leading-snug text-white transition group-hover:text-divoc-gold">{trip.pickup}</p>
-          </div>
-          <Navigation className="h-6 w-6 shrink-0 self-start text-dark-driver-content transition group-hover:text-divoc-gold" />
-        </button>
-        <button onClick={() => openMaps(trip.dropoff)}
-          className="group flex min-h-14 w-full items-center gap-3 text-left">
-          <div className="flex w-3 justify-center self-stretch pt-2">
-            <div className="h-3 w-3 shrink-0 rounded-full bg-dark-driver-content-secondary" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-base text-dark-driver-content-secondary">Destino</p>
-            <p className="text-lg font-medium leading-snug text-white transition group-hover:text-divoc-gold">{trip.dropoff}</p>
-          </div>
-          <Navigation className="h-6 w-6 shrink-0 self-start text-dark-driver-content transition group-hover:text-divoc-gold" />
-        </button>
-        </>
-        )}
-      </div>
-
-      <div className="space-y-4 rounded-2xl border border-dark-driver-line bg-divoc-surface px-4 py-4">
-        <p className="text-base font-semibold uppercase tracking-widest text-dark-driver-content-secondary">Pasajero</p>
-        <InfoRow icon={<Users className="h-6 w-6 text-dark-driver-content-secondary" />} label="Nombre" value={trip.passengerName} />
-        {trip.passengerPhone && (
-          // A phone link is a tap target: 56px, not the 40px the text alone gave it.
-          <a href={`tel:${trip.passengerPhone}`} className="flex min-h-14 items-center gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-dark-driver-line-control">
-              <Phone className="h-6 w-6 text-divoc-gold" />
-            </div>
-            <div>
-              <p className="text-base text-dark-driver-content-secondary">Teléfono</p>
-              <p className="text-lg font-medium text-divoc-gold">{trip.passengerPhone}</p>
-            </div>
-          </a>
-        )}
-        <InfoRow icon={<Users className="h-6 w-6 text-dark-driver-content-secondary" />} label="Pasajeros" value={`${trip.passengers} persona${trip.passengers !== 1 ? 's' : ''}`} />
-        {trip.luggage > 0 && (
-          <InfoRow icon={<MapPin className="h-6 w-6 text-dark-driver-content-secondary" />} label="Equipaje" value={`${trip.luggage} bulto${trip.luggage !== 1 ? 's' : ''}`} />
-        )}
-        <InfoRow
-          icon={<HandCoins className="h-6 w-6 text-dark-driver-content-secondary" />}
-          label="Propina"
-          value={trip.client?.tipAllowed === false ? 'Este cliente no permite propina' : 'Este cliente permite propina'}
-        />
-      </div>
-
-      {trip.vehicle && (
-        <div className="space-y-4 rounded-2xl border border-dark-driver-line bg-divoc-surface px-4 py-4">
-          <p className="text-base font-semibold uppercase tracking-widest text-dark-driver-content-secondary">Vehículo asignado</p>
-          <InfoRow icon={<Car className="h-6 w-6 text-dark-driver-content-secondary" />} label="Unidad"
-            value={`${trip.vehicle.brand} ${trip.vehicle.model} ${trip.vehicle.year}${trip.vehicle.color ? ` · ${trip.vehicle.color}` : ''}`} />
-          <InfoRow icon={<MapPin className="h-6 w-6 text-dark-driver-content-secondary" />} label="Placas" value={trip.vehicle.plate} />
+        <div className="driver-route-list">
+          <button type="button" onClick={() => openMaps(trip.pickup)} className="driver-route-point pickup route-navigate" aria-label={`Abrir mapa de recogida: ${trip.pickup}`}>
+            <span className="route-dot" aria-hidden="true" /><div className="min-w-0 flex-1"><p className="route-label">Recogida</p><p className="route-address">{trip.pickup}</p></div><span className="driver-icon navigation-icon"><Navigation aria-hidden="true" /></span>
+          </button>
+          <button type="button" onClick={() => openMaps(trip.dropoff)} className="driver-route-point dropoff route-navigate" aria-label={`Abrir mapa de destino: ${trip.dropoff}`}>
+            <span className="route-dot" aria-hidden="true" /><div className="min-w-0 flex-1"><p className="route-label">Destino</p><p className="route-address">{trip.dropoff}</p></div><span className="driver-icon navigation-icon"><Navigation aria-hidden="true" /></span>
+          </button>
         </div>
-      )}
+        )}
+      </div>
+
+      <section className="driver-panel" aria-label="Datos del servicio">
+        <h2 className="driver-eyebrow mb-4">Servicio</h2>
+        <div className={`service-facts ${trip.vehicle ? 'has-vehicle' : ''}`}>
+          <div className="space-y-3">
+            <InfoRow icon={<Users className="h-5 w-5 text-blue-300" />} label="Pasajero" value={trip.passengerName} />
+            {trip.passengerPhone && <a href={`tel:${trip.passengerPhone}`} className="service-phone"><Phone className="h-4 w-4 shrink-0 text-blue-300" aria-hidden="true" /><span>{trip.passengerPhone}</span></a>}
+            <p className="service-fact"><Users aria-hidden="true" />{trip.passengers} persona{trip.passengers !== 1 ? 's' : ''}</p>
+            {trip.luggage > 0 && <p className="service-fact"><BriefcaseBusiness aria-hidden="true" />{trip.luggage} bulto{trip.luggage !== 1 ? 's' : ''}</p>}
+            <p className="service-fact"><HandCoins aria-hidden="true" />{trip.client?.tipAllowed === false ? 'Este cliente no permite propina' : 'Este cliente permite propina'}</p>
+          </div>
+          {trip.vehicle && <div className="service-vehicle space-y-3">
+            <InfoRow icon={<Car className="h-5 w-5 text-blue-300" />} label="Unidad" value={`${trip.vehicle.brand} ${trip.vehicle.model} ${trip.vehicle.year}${trip.vehicle.color ? ` · ${trip.vehicle.color}` : ''}`} />
+            <p className="service-fact"><FileText aria-hidden="true" /><span><span className="sr-only">Placas: </span>{trip.vehicle.plate}</span></p>
+          </div>}
+        </div>
+      </section>
 
       {trip.notes && (
-        <div className="space-y-2 rounded-2xl border border-dark-driver-line bg-divoc-surface px-4 py-4">
+        <div className="driver-panel space-y-2">
           <p className="text-base font-semibold uppercase tracking-widest text-dark-driver-content-secondary">Notas</p>
           <div className="flex items-start gap-2">
             <FileText className="mt-0.5 h-6 w-6 shrink-0 text-dark-driver-content-secondary" />
@@ -644,10 +604,9 @@ export default function TripDetail() {
       )}
 
       {operationalStatus && !['completed', 'cancelled'].includes(operationalStatus) && (
-        // bottom-24 (96px), not bottom-20: the tab bar grew to 77px when its
-        // labels moved to text-base and its icons to h-6 (UX-207/UX-221).
-        <div className="fixed bottom-24 left-0 right-0 px-4 pb-2">
-          <div className="mx-auto max-w-md space-y-2">
+        // Remains in document flow; the dock respects the tab bar and safe area.
+        <div className="trip-action-dock">
+          <div className="space-y-2">
             {failedAction && (
               <div role="alert" className="rounded-xl border border-red-500/40 bg-red-500/15 px-4 py-3 backdrop-blur">
                 <div className="flex items-start gap-2">
@@ -677,7 +636,7 @@ export default function TripDetail() {
             )}
             {operationalStatus === 'assigned' && (
               <ActionButton busy={actionLoading} onClick={() => handleAction('en_route_pickup')}>
-                En camino al punto
+                <Navigation className="h-5 w-5 shrink-0" aria-hidden="true" />En camino al punto<ArrowRight className="h-5 w-5 shrink-0" aria-hidden="true" />
               </ActionButton>
             )}
             {operationalStatus === 'en_route_pickup' && (

@@ -8,8 +8,12 @@ let socket: Socket | null = null
 let tokenListener: (() => void) | null = null
 let offlineTimer: ReturnType<typeof setTimeout> | null = null
 let outageOffline = false
+let connectionState: 'connected' | 'reconnecting' | 'offline' = 'reconnecting'
+
+export function getDriverConnectionState() { return connectionState }
 
 function announceConnection(state: 'connected' | 'reconnecting' | 'offline') {
+  connectionState = state
   window.dispatchEvent(new CustomEvent('divoc:connection-state', { detail: state }))
 }
 
