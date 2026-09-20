@@ -13,22 +13,12 @@ const DURING = [
   { title: 'Juárez y El Paso, conectados', body: 'Traslados fronterizos coordinados con su agenda.' },
 ]
 
-function BrandArrows({ className }: { className: string }) {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 160 160" fill="currentColor" className={className}>
-      <path d="M0 8h36l72 72-72 72H0l72-72L0 8Z" />
-      <path d="M76 34h26l46 46-46 46H76l46-46-46-46Z" />
-    </svg>
-  )
-}
-
 export default function PorQueElegirnos() {
   const { t } = useI18n()
   const headingId = useId()
 
   return (
     <section id="porque" aria-labelledby={headingId} className="relative isolate overflow-hidden bg-white">
-      <BrandArrows className="pointer-events-none absolute -right-8 top-4 -z-10 hidden h-80 w-80 text-divoc-gold/10 lg:block 2xl:right-12" />
       <div className="mx-auto max-w-[1800px] px-6 py-cdivoc-section sm:px-10 xl:px-[clamp(40px,5vw,96px)] xl:py-cdivoc-section-lg">
         <header className="relative mb-12 max-w-[1200px] sm:mb-16">
           <p className="mb-6 flex items-center gap-5 text-xs font-medium uppercase tracking-[0.2em] text-content-accent">
@@ -92,7 +82,7 @@ export default function PorQueElegirnos() {
             <p className="relative z-10 mt-6 max-w-[330px] pb-16 text-base leading-relaxed text-white/75">
               {t('Para su siguiente vuelo, reunión o cruce: cuente con el equipo que ya conoce.')}
             </p>
-            <BrandArrows className="pointer-events-none absolute bottom-6 right-7 h-20 w-20 text-white/15" />
+            <img src="/divoc-icon.svg" alt="" aria-hidden="true" width={80} height={80} loading="lazy" className="pointer-events-none absolute bottom-6 right-7 h-20 w-20 brightness-0 invert opacity-[0.15]" />
           </article>
         </div>
       </div>
