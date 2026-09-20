@@ -61,3 +61,11 @@ Publicado a las 23:12 UTC del mismo día, por solicitud de Daniel. Se eliminó e
 - Compilación correcta y revisión local/productiva a 1440 y 390 px: gráfico superior ausente, SVG oficial cargado, opacidad 0.15, sin errores JavaScript ni desbordamientos. API y DB saludables.
 - Imagen anterior guardada como `divoc-rollback/divoc-cdivoc-web:pre-experience-icon-20260920`. Para revertir este ajuste, usar esa imagen únicamente para `cdivoc-web`, con `up -d --no-build --no-deps cdivoc-web` y un override de Compose, tras comprobar que no exista otra publicación posterior.
 - Evidencia: `.logs/experience-icon-production-*.png`; log remoto `/home/divoc/experience-icon-build.log`.
+
+## Ajuste móvil del degradado
+
+Publicado a las 23:52 UTC: `release-20260920-experience-mobile`, commit `20d0ffc0ea92962503fa4e9662e662c017631287`. El degradado termina en los primeros 45 px de la fotografía y se reserva espacio debajo del texto para dejar visible el rostro. Las reglas solo aplican hasta 639 px.
+
+Compilación correcta; revisión local y productiva a 320, 375, 390, 430, 639, 768 y 1440 px, sin desbordamientos ni errores JavaScript. La comparación con producción previa confirmó tamaño, padding y degradado iguales en escritorio/tablet. Evidencia: `.logs/experience-mobile-production-*.png`.
+
+Se actualizó únicamente `cdivoc-web`; API y otros portales conservaron imagen y hora de arranque. Salud API/DB correcta. Versión previa del servidor: `e77ca3e891b62506a9b8ba865ed8ef2beb28c071`. Imagen de reversión web: `divoc-rollback/divoc-cdivoc-web:pre-experience-mobile-20260920`. Sin cambios de datos. Bundle incremental `divoc-release-20260920-experience-mobile.bundle`, SHA-256 `eebd497ea7022034cb8dbb4b5d517a70414fc3428b1dd237db75e66b03b5ca35`; log remoto `/home/divoc/experience-mobile-build.log`.
