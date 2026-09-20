@@ -31,7 +31,7 @@
 @media (max-width: 639px) {
   .divoc-experience__during-copy {
     width: 100%;
-    padding-bottom: 230px;
+    padding-bottom: 350px;
   }
 
   .divoc-experience__during > img {
@@ -41,7 +41,8 @@
   }
 
   .divoc-experience__photo-shade {
-    background: linear-gradient(180deg, #f5f1e8 0%, #f5f1e8 53%, rgba(245, 241, 232, 0.92) 64%, rgba(245, 241, 232, 0) 83%);
+    /* Keep the fade within the photo's top edge, above the passenger's face. */
+    background: linear-gradient(180deg, #f5f1e8 0%, #f5f1e8 calc(100% - 330px), rgba(245, 241, 232, 0) calc(100% - 285px));
   }
 }
 
