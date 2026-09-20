@@ -50,3 +50,14 @@ curl -fsS https://www.cdivoc.com/api/public/health
 ```
 
 La reversión de imágenes no requiere restaurar la base de datos. Durante la activación hubo una respuesta 502 de salud mientras arrancaba la API; el siguiente reintento fue correcto y las comprobaciones posteriores pasaron.
+
+## Ajuste posterior: icono de Experiencia DIVOC
+
+Publicado a las 23:12 UTC del mismo día, por solicitud de Daniel. Se eliminó el gráfico superior y se sustituyó el inferior por `/divoc-icon.svg`, conservando su acabado tenue sobre azul.
+
+- Release: `release-20260920-experience-icon`; commit `d986f3357d80eb8fc357b6c475993f90dbe0586d`.
+- Bundle incremental: `divoc-release-20260920-experience-icon.bundle`; SHA-256 `cbe595e7c40ecb746f160f4b0e343b2e4bc75683493c0acb79929cd71f5e9360`.
+- Solo se reconstruyó y reinició `cdivoc-web`; API y los cuatro portales conservaron imagen y hora de arranque. Sin cambios de datos.
+- Compilación correcta y revisión local/productiva a 1440 y 390 px: gráfico superior ausente, SVG oficial cargado, opacidad 0.15, sin errores JavaScript ni desbordamientos. API y DB saludables.
+- Imagen anterior guardada como `divoc-rollback/divoc-cdivoc-web:pre-experience-icon-20260920`. Para revertir este ajuste, usar esa imagen únicamente para `cdivoc-web`, con `up -d --no-build --no-deps cdivoc-web` y un override de Compose, tras comprobar que no exista otra publicación posterior.
+- Evidencia: `.logs/experience-icon-production-*.png`; log remoto `/home/divoc/experience-icon-build.log`.
