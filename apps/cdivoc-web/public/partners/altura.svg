@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="48" viewBox="0 0 180 48">
+  <g fill="none" stroke="#707070" stroke-width="3">
+    <circle cx="23" cy="24" r="16"/>
+    <path d="m12 31 11-17 11 17M17 26h12"/>
+  </g>
+  <text x="48" y="34" fill="#707070" font-family="Arial,sans-serif" font-size="32" font-weight="700" font-style="italic">Altura</text>
+</svg>

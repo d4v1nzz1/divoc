@@ -1,129 +1,188 @@
-import { Users, Briefcase } from 'lucide-react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { ArrowDown, ArrowUpRight, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
+import { publicFleetResponseSchema, type PublicFleetCategory, type PublicFleetVehicle } from '@divoc/shared-types'
 import { useI18n } from '@/i18n'
+import '@/fleet.css'
 
-const CATEGORIES = [
-  {
-    tier: 'Sedán Ejecutivo',
-    models: 'Nissan Altima · Toyota Camry',
-    seats: '1–3',
-    capacity: '1–3 pasajeros',
-    luggage: '2 maletas',
-    ideal: 'Traslados aeropuerto, reuniones corporativas',
-    features: ['Aire acondicionado', 'Wi-Fi a bordo', 'Agua cortesía', 'GPS tiempo real'],
-    badge: 'Más solicitado',
-    /* Gold marks the one category we want chosen; text on gold is `content`, 7.93:1. */
-    badgeColor: 'bg-divoc-gold text-content',
-  },
-  {
-    tier: 'SUV Premium',
-    models: 'Chevrolet Tahoe · Ford Explorer',
-    seats: '1–5',
-    capacity: '1–5 pasajeros',
-    luggage: '4 maletas',
-    ideal: 'Grupos ejecutivos, viajes de negocios',
-    features: ['Espacio ampliado', 'Asientos de piel', 'Cargadores USB', 'Privacidad total'],
-    badge: 'Más cómodo',
-    badgeColor: 'bg-divoc-sand text-content',
-  },
-  {
-    tier: 'Suburban / Van',
-    models: 'Chevrolet Suburban · Ford Transit',
-    seats: '6–14',
-    capacity: '6–14 pasajeros',
-    luggage: '8+ maletas',
-    ideal: 'Grupos grandes, traslados de personal',
-    features: ['Capacidad grupal', 'Carga extra', 'Rutas personalizadas', 'Servicio corporativo'],
-    badge: 'Para grupos',
-    badgeColor: 'bg-divoc-sand text-content',
-  },
+const CATEGORIES: { id: PublicFleetCategory; label: string }[] = [
+  { id: 'sedan', label: 'Sedanes' }, { id: 'suv', label: 'SUV' }, { id: 'van', label: 'Vans' },
 ]
+const COPY = {
+  sedan: { tier: 'Sedán ejecutivo', intro: 'Un espacio propio entre el aeropuerto, la oficina y su próxima reunión.', luggage: 'Equipaje personal', comfort: 'Viaje ejecutivo', reason: 'Para viajes de trabajo y traslados individuales, con la comodidad que necesita para seguir con su día.' },
+  suv: { tier: 'SUV ejecutiva', intro: 'Espacio para trabajar, conversar o simplemente llegar con calma.', luggage: 'Equipaje amplio', comfort: 'Confort ejecutivo', reason: 'Ideal cuando necesita que el espacio, la presencia y la tranquilidad viajen con usted.' },
+  van: { tier: 'Van ejecutiva', intro: 'Su equipo viaja junto, con espacio para las personas y sus planes.', luggage: 'Equipaje grupal', comfort: 'Viaje en equipo', reason: 'Para grupos, eventos y traslados de personal que necesitan llegar al mismo lugar, a la misma hora.' },
+}
 
-export default function Flotilla() {
+function VehicleImage({ vehicle }: { vehicle: PublicFleetVehicle }) {
   const { t } = useI18n()
+  const [failed, setFailed] = useState(false)
+  const illustrative = !vehicle.photoUrl || failed
   return (
-    <section id="flotilla" className="bg-divoc-sand">
-      <div className="max-w-cdivoc-page mx-auto px-6 lg:px-8 py-cdivoc-section lg:py-cdivoc-section-lg">
+    <figure className="divoc-fleet__vehicle">
+      <img
+        src={illustrative ? '/fleet/' + vehicle.category + '.png' : vehicle.photoUrl!}
+        alt={illustrative ? t('Imagen ilustrativa de la categoría') : vehicle.brand + ' ' + vehicle.model}
+        width={1536} height={1024} decoding="async"
+        onError={illustrative ? undefined : () => setFailed(true)}
+        className={illustrative ? 'divoc-fleet__image' : 'divoc-fleet__image divoc-fleet__image--photo'}
+      />
+      {illustrative && <figcaption className="text-center text-[10px] tracking-wide text-white/60">{t('Imagen ilustrativa')}</figcaption>}
+    </figure>
+  )
+}
 
-        <div className="max-w-2xl mb-16">
-          <p className="text-cdivoc-caption font-semibold uppercase text-content-accent mb-5">
-            {t('Nuestra flotilla')}
+export default function Flotilla({ onRequest }: { onRequest: (vehicle: string) => void }) {
+  const { t } = useI18n()
+  const id = useId()
+  const [vehicles, setVehicles] = useState<PublicFleetVehicle[]>([])
+  const [selectedId, setSelectedId] = useState('')
+  const [category, setCategory] = useState<PublicFleetCategory>('suv')
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [attempt, setAttempt] = useState(0)
+  const categoryButtons = useRef<(HTMLButtonElement | null)[]>([])
+  const selectedButton = useRef<HTMLButtonElement | null>(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const timeout = window.setTimeout(() => controller.abort(), 12000)
+    let active = true
+    setState('loading')
+    void fetch('/api/public/fleet', { signal: controller.signal })
+      .then(async response => {
+        if (!response.ok) throw new Error('Fleet unavailable')
+        return publicFleetResponseSchema.parse(await response.json()).vehicles
+      })
+      .then(data => {
+        if (!active) return
+        const preferred = data.find(vehicle => /suburban shark/i.test(vehicle.model))
+          ?? data.find(vehicle => vehicle.category === 'suv') ?? data[0]
+        setVehicles(data)
+        setSelectedId(preferred?.id ?? '')
+        setCategory(preferred?.category ?? 'suv')
+        setState('ready')
+      })
+      .catch(() => { if (active) setState('error') })
+      .finally(() => window.clearTimeout(timeout))
+    return () => { active = false; window.clearTimeout(timeout); controller.abort() }
+  }, [attempt])
+
+  const filtered = vehicles.filter(vehicle => vehicle.category === category)
+  const vehicle = filtered.find(item => item.id === selectedId) ?? filtered[0]
+  const index = vehicle ? filtered.findIndex(item => item.id === vehicle.id) : -1
+  const copy = COPY[category]
+
+  useEffect(() => {
+    const button = selectedButton.current
+    const strip = button?.parentElement
+    if (!button || !strip) return
+    strip.scrollTo({ left: button.offsetLeft - strip.offsetLeft - (strip.clientWidth - button.clientWidth) / 2, behavior: 'auto' })
+  }, [selectedId, category])
+
+  function chooseCategory(next: PublicFleetCategory) {
+    setCategory(next)
+    setSelectedId(vehicles.find(item => item.category === next)?.id ?? '')
+  }
+
+  function move(direction: number) {
+    if (filtered.length < 2) return
+    setSelectedId(filtered[(index + direction + filtered.length) % filtered.length].id)
+  }
+
+  return (
+    <section id="flotilla" aria-labelledby={id + '-heading'} className="bg-divoc-sand pt-cdivoc-section">
+      <header className="mx-auto grid max-w-[1800px] items-center gap-8 px-6 pb-7 sm:px-10 xl:grid-cols-[1.4fr_1fr] xl:px-[clamp(40px,5vw,96px)]">
+        <div>
+          <p className="mb-5 flex items-center gap-5 text-xs font-medium uppercase tracking-[0.18em] text-content-accent">
+            <span aria-hidden="true" className="h-px w-12 bg-current" />04 / {t('Nuestra flotilla')}
           </p>
-          <h2 className="text-cdivoc-display-xs md:text-cdivoc-display-sm text-content text-balance">
-            {t('Vehículos para')}{' '}
-            <span className="text-content-accent">{t('cada ocasión')}</span>
+          <h2 id={id + '-heading'} className="text-[clamp(2.125rem,3.5vw,4rem)] font-medium leading-[1.06] tracking-[-0.045em] text-divoc-navy">
+            {t('La unidad correcta para')}<br /><span className="text-content-accent">{t('cada forma de llegar.')}</span>
           </h2>
-          <p className="mt-6 text-cdivoc-body text-content-secondary-on-tint">
-            {t('14 unidades certificadas, mantenidas con los más altos estándares de seguridad y confort.')}
+          <p className="mt-5 max-w-[760px] text-base leading-relaxed text-content-secondary-on-tint 2xl:text-lg">
+            {t('No todos los traslados piden lo mismo. Seleccionamos la unidad que mejor acompaña su agenda, su equipaje y la forma en que desea viajar.')}
           </p>
         </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {CATEGORIES.map(cat => (
-            <div
-              key={cat.tier}
-              className="relative bg-white rounded-cdivoc-card overflow-hidden flex flex-col"
-            >
-              {/* Badge */}
-              <span className={`absolute top-5 right-5 z-10 text-cdivoc-caption font-semibold uppercase px-3 py-1 rounded-cdivoc-badge ${cat.badgeColor}`}>
-                {t(cat.badge)}
-              </span>
-
-              {/*
-                * Vehicle image slot. Fixed 4:3 so the three cards stay aligned
-                * whatever lands here; when the fleet photography arrives it drops
-                * in as a single `img` with `h-full w-full object-cover` and the
-                * layout does not move. Until then the slot carries the one number
-                * a visitor actually scans for, rather than an apology for the
-                * missing photo.
-                */}
-              <div className="aspect-[4/3] bg-divoc-sand flex flex-col items-center justify-center">
-                <p className="text-cdivoc-display-sm text-content tabular-nums">{cat.seats}</p>
-                <p className="text-cdivoc-caption uppercase text-content-secondary-on-tint mt-1">{t('pasajeros')}</p>
-              </div>
-
-              {/* Content */}
-              <div className="p-8 flex flex-col flex-1">
-                <h3 className="text-cdivoc-heading-sm text-content mb-1">{t(cat.tier)}</h3>
-                {/* On the white card, `content-accent` is 5.60:1. */}
-                <p className="text-cdivoc-body-sm text-content-accent font-medium mb-5">{cat.models}</p>
-
-                <div className="flex items-center gap-5 mb-4">
-                  <div className="flex items-center gap-2 text-content-secondary text-cdivoc-body-sm">
-                    <Users className="w-4 h-4 shrink-0" />
-                    {t(cat.capacity)}
-                  </div>
-                  <div className="flex items-center gap-2 text-content-secondary text-cdivoc-body-sm">
-                    <Briefcase className="w-4 h-4 shrink-0" />
-                    {t(cat.luggage)}
-                  </div>
-                </div>
-
-                <p className="text-cdivoc-body-sm text-content-secondary mb-6">{t('Ideal')}: {t(cat.ideal)}</p>
-
-                <ul className="space-y-2.5 mt-auto mb-7">
-                  {cat.features.map(feat => (
-                    <li key={feat} className="flex items-center gap-2.5 text-cdivoc-body-sm text-content-secondary">
-                      <span className="w-1.5 h-1.5 rounded-full bg-divoc-gold shrink-0" />
-                      {t(feat)}
-                    </li>
-                  ))}
-                </ul>
-
-                {/* Secondary CTA: the gold fill is reserved for the hero and the
-                    navbar, so the card button takes the dark pill instead. */}
-                <a
-                  href="#reservar"
-                  className="block w-full py-3.5 rounded-cdivoc-btn text-center text-cdivoc-body-sm font-semibold
-                             bg-divoc-navy text-white hover:bg-divoc-navy-2 transition"
-                  aria-label={`${t('Reservar servicio')} ${t(cat.tier)}`}
-                >
-                  {t('Reservar este servicio')}
-                </a>
-              </div>
-            </div>
+        <div role="tablist" aria-label={t('Categorías de vehículos')} className="flex justify-between gap-2 xl:justify-end xl:gap-10">
+          {CATEGORIES.map((item, tabIndex) => (
+            <button key={item.id} ref={element => { categoryButtons.current[tabIndex] = element }}
+              id={id + '-tab-' + item.id} role="tab" type="button"
+              aria-selected={category === item.id} aria-controls={id + '-panel'} tabIndex={category === item.id ? 0 : -1}
+              onClick={() => chooseCategory(item.id)}
+              onKeyDown={event => {
+                let next = tabIndex
+                if (event.key === 'ArrowRight') next = (tabIndex + 1) % CATEGORIES.length
+                else if (event.key === 'ArrowLeft') next = (tabIndex + CATEGORIES.length - 1) % CATEGORIES.length
+                else if (event.key === 'Home') next = 0
+                else if (event.key === 'End') next = CATEGORIES.length - 1
+                else return
+                event.preventDefault()
+                chooseCategory(CATEGORIES[next].id)
+                categoryButtons.current[next]?.focus()
+              }}
+              className={`min-h-12 min-w-20 border-b-[3px] px-4 py-3 text-sm font-medium uppercase tracking-wider sm:min-w-28 sm:text-base ${category === item.id ? 'border-content-accent text-divoc-navy' : 'border-transparent text-content-secondary-on-tint hover:text-divoc-navy'}`}
+            >{t(item.label)}</button>
           ))}
         </div>
+      </header>
+
+      <div className="divoc-fleet__frame">
+        <div id={id + '-panel'} role="tabpanel" aria-labelledby={id + '-tab-' + category} tabIndex={0}
+          className="divoc-fleet__stage focus-visible:outline-divoc-gold focus-visible:outline-offset-[-5px]">
+          <div aria-hidden="true" className="divoc-fleet__watermark" />
+          {state === 'ready' && vehicle ? (
+            <>
+              <div className="divoc-fleet__details" aria-live="polite" aria-atomic="true">
+                <p className="mb-4 text-xs font-medium uppercase tracking-[0.18em] text-white/90">
+                  {t(copy.tier)}<span className="mx-3">·</span>
+                  {String(index + 1).padStart(2, '0')} / {String(filtered.length).padStart(2, '0')}
+                </p>
+                <h3 className="text-[clamp(1.75rem,2.5vw,2.75rem)] font-medium leading-[1.1] tracking-[-0.025em]">{vehicle.brand} {vehicle.model}</h3>
+                <p className="mt-2 text-xl text-white/85">{vehicle.year}{vehicle.color ? ' · ' + vehicle.color : ''}</p>
+                <p className="mt-4 max-w-[360px] text-base leading-relaxed text-white/90">{t(copy.intro)}</p>
+                <dl className="my-7 grid max-w-[430px] grid-cols-3 divide-x divide-white/40">
+                  <div className="pr-3"><dd className="text-2xl leading-none">1–{vehicle.capacity}</dd><dt className="mt-2 text-[10px] uppercase tracking-wider">{t('pasajeros')}</dt></div>
+                  <div className="px-4"><dt className="sr-only">{t('Equipaje')}</dt><dd className="text-xs uppercase leading-relaxed tracking-wider">{t(copy.luggage)}</dd></div>
+                  <div className="pl-4"><dt className="sr-only">{t('Experiencia')}</dt><dd className="text-xs uppercase leading-relaxed tracking-wider">{t(copy.comfort)}</dd></div>
+                </dl>
+                <p className="mb-2 text-xs font-medium uppercase tracking-[0.14em] text-divoc-gold">{t('Por qué es para usted')}</p>
+                <p className="max-w-[410px] text-sm leading-relaxed text-white/90">{t(copy.reason)}</p>
+                <a href="#reservar" onClick={() => onRequest(vehicle.brand + ' ' + vehicle.model + ' · ' + vehicle.year + (vehicle.color ? ' · ' + vehicle.color : ''))}
+                  className="mt-6 inline-flex min-h-12 items-center justify-center gap-7 rounded-cdivoc-btn bg-divoc-gold px-7 py-3 text-sm font-semibold text-divoc-navy hover:bg-divoc-gold-2 focus-visible:outline-white">
+                  {t('Consultar disponibilidad')}<ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                </a>
+              </div>
+              <VehicleImage key={vehicle.id + vehicle.photoUrl} vehicle={vehicle} />
+              <div className="divoc-fleet__navigation">
+                <div className="divoc-fleet__models" role="group" aria-label={t('Unidades de la categoría')}>
+                  {filtered.map(item => (
+                    <button type="button" key={item.id} ref={item.id === vehicle.id ? selectedButton : undefined}
+                      aria-pressed={item.id === vehicle.id} onClick={() => setSelectedId(item.id)}
+                      className={`shrink-0 border-t-2 px-5 py-3 text-xs focus-visible:outline-divoc-gold focus-visible:outline-offset-[-3px] ${item.id === vehicle.id ? 'border-divoc-gold text-white' : 'border-white/25 text-white/70 hover:text-white'}`}>
+                      {item.brand} {item.model}<span className="mt-1 block text-[10px] text-white/60">{item.year}{item.color ? ' · ' + item.color : ''}</span>
+                    </button>
+                  ))}
+                </div>
+                <div className="flex shrink-0 gap-3">
+                  <button type="button" onClick={() => move(-1)} disabled={filtered.length < 2} aria-label={t('Unidad anterior')} className="divoc-fleet__arrow"><ChevronLeft aria-hidden="true" className="h-5 w-5" /></button>
+                  <button type="button" onClick={() => move(1)} disabled={filtered.length < 2} aria-label={t('Siguiente unidad')} className="divoc-fleet__arrow"><ChevronRight aria-hidden="true" className="h-5 w-5" /></button>
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="relative z-10 col-span-full flex min-h-[480px] flex-col items-center justify-center gap-5 px-6 text-center" role="status">
+              {state === 'loading' ? <><Loader2 className="h-7 w-7 animate-spin motion-reduce:animate-none" aria-hidden="true" /><p>{t('Cargando flotilla…')}</p></>
+                : <><p>{t(state === 'error' ? 'No pudimos cargar las unidades.' : 'Consulte las opciones de esta categoría con nuestro equipo.')}</p>
+                  {state === 'error' && <button className="underline underline-offset-4" onClick={() => setAttempt(value => value + 1)}>{t('Volver a intentar')}</button>}
+                  <a className="rounded-cdivoc-btn bg-divoc-gold px-6 py-3 font-semibold text-divoc-navy" href="#reservar">{t('Consultar disponibilidad')}</a></>}
+            </div>
+          )}
+        </div>
+        <div aria-hidden="true" className="divoc-fleet__edge divoc-fleet__edge--blue" />
+        <div aria-hidden="true" className="divoc-fleet__edge divoc-fleet__edge--gold" />
       </div>
+      <a href="#reservar" className="relative z-10 mx-auto -mt-1 flex w-fit flex-col items-center gap-2 px-6 pb-6 pt-3 text-[10px] uppercase tracking-[0.15em] text-content-secondary-on-tint">
+        {t('Continuar')}<ArrowDown aria-hidden="true" className="h-5 w-5 text-divoc-navy" />
+      </a>
     </section>
   )
 }

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="48" viewBox="0 0 180 48">
+  <g fill="none" stroke="#303030" stroke-width="3">
+    <ellipse cx="29" cy="24" rx="22" ry="13" transform="rotate(-20 29 24)"/>
+    <path d="m14 31 12-15 7 13 12-15"/>
+  </g>
+  <text x="62" y="33" fill="#303030" font-family="Arial,sans-serif" font-size="28" font-weight="800" letter-spacing="1">ORBIS</text>
+</svg>

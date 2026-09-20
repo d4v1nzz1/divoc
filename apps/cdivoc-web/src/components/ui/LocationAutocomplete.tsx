@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Loader2, MapPin } from 'lucide-react'
+import { useI18n } from '@/i18n'
 
 interface GeocodingSuggestion {
   id: string
@@ -14,6 +15,10 @@ interface LocationAutocompleteProps {
   placeholder?: string
   className?: string
   id?: string
+  name?: string
+  required?: boolean
+  disabled?: boolean
+  maxLength?: number
   /** Marca el control como inválido para tecnologías de asistencia. */
   invalid?: boolean
   /** Id del mensaje de error que renderiza el formulario contenedor. */
@@ -23,9 +28,8 @@ interface LocationAutocompleteProps {
 const GEOCODING_SEARCH_URL = '/api/public/geocoding/search'
 
 function getSearchErrorMessage(status: number) {
-  if (status === 429) return 'Demasiadas busquedas. Intente de nuevo en unos segundos.'
-  if (status === 502 || status === 503) return 'El servicio de busqueda no esta disponible por el momento.'
-  return 'No se pudo completar la busqueda de direccion.'
+  if (status === 429) return 'Puede escribir la dirección completa o volver a buscar en unos segundos.'
+  return 'La búsqueda no está disponible. Puede escribir la dirección completa.'
 }
 
 export default function LocationAutocomplete({
@@ -34,9 +38,14 @@ export default function LocationAutocomplete({
   placeholder,
   className,
   id,
+  name,
+  required,
+  disabled,
+  maxLength,
   invalid,
   describedBy,
 }: LocationAutocompleteProps) {
+  const { t } = useI18n()
   const [suggestions, setSuggestions] = useState<GeocodingSuggestion[]>([])
   const [isOpen, setIsOpen] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -49,12 +58,22 @@ export default function LocationAutocomplete({
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const wrapperRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const requestRef = useRef<AbortController | null>(null)
+  const sequenceRef = useRef(0)
+
+  function cancelSearch() {
+    if (debounceRef.current) clearTimeout(debounceRef.current)
+    requestRef.current?.abort()
+    sequenceRef.current += 1
+  }
 
   useEffect(() => {
     function onMouseDown(e: MouseEvent) {
       if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
         setIsOpen(false)
         setActiveIndex(-1)
+        cancelSearch()
+        setLoading(false)
       }
     }
     document.addEventListener('mousedown', onMouseDown)
@@ -64,6 +83,8 @@ export default function LocationAutocomplete({
   useEffect(() => {
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current)
+      requestRef.current?.abort()
+      sequenceRef.current += 1
     }
   }, [])
 
@@ -73,7 +94,11 @@ export default function LocationAutocomplete({
     setActiveIndex(-1)
     setError('')
 
-    if (debounceRef.current) clearTimeout(debounceRef.current)
+    cancelSearch()
+    setLoading(false)
+    setSuggestions([])
+    setIsOpen(false)
+    const sequence = sequenceRef.current
 
     if (val.trim().length < 3) {
       setSuggestions([])
@@ -83,8 +108,11 @@ export default function LocationAutocomplete({
 
     debounceRef.current = setTimeout(async () => {
       setLoading(true)
+      const controller = new AbortController()
+      requestRef.current = controller
       try {
-        const res = await fetch(`${GEOCODING_SEARCH_URL}?q=${encodeURIComponent(val.trim())}`)
+        const res = await fetch(`${GEOCODING_SEARCH_URL}?q=${encodeURIComponent(val.trim())}`, { signal: controller.signal })
+        if (sequence !== sequenceRef.current) return
         if (!res.ok) {
           setError(getSearchErrorMessage(res.status))
           setSuggestions([])
@@ -92,22 +120,27 @@ export default function LocationAutocomplete({
           return
         }
         const data = (await res.json()) as { suggestions: GeocodingSuggestion[] }
+        if (sequence !== sequenceRef.current) return
         setSuggestions(data.suggestions)
         setIsOpen(data.suggestions.length > 0)
         if (data.suggestions.length === 0) {
-          setError('Sin resultados para esta busqueda.')
+          setError('No encontramos sugerencias. Puede usar la dirección que escribió.')
         }
       } catch {
-        setError('No se pudo conectar al servicio de busqueda.')
+        if (sequence !== sequenceRef.current) return
+        setError('La búsqueda no está disponible. Puede escribir la dirección completa.')
         setSuggestions([])
         setIsOpen(false)
       } finally {
-        setLoading(false)
+        if (sequence === sequenceRef.current) setLoading(false)
       }
     }, 300)
   }
 
   function selectSuggestion(suggestion: GeocodingSuggestion) {
+    cancelSearch()
+    setLoading(false)
+    setError('')
     onChange(suggestion.label)
     setSuggestions([])
     setIsOpen(false)
@@ -116,6 +149,15 @@ export default function LocationAutocomplete({
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      e.stopPropagation()
+      cancelSearch()
+      setLoading(false)
+      setIsOpen(false)
+      setActiveIndex(-1)
+      return
+    }
     if (!isOpen) return
 
     switch (e.key) {
@@ -131,12 +173,6 @@ export default function LocationAutocomplete({
         e.preventDefault()
         if (activeIndex >= 0) selectSuggestion(suggestions[activeIndex])
         break
-      case 'Escape':
-        e.preventDefault()
-        e.stopPropagation()
-        setIsOpen(false)
-        setActiveIndex(-1)
-        break
     }
   }
 
@@ -146,16 +182,22 @@ export default function LocationAutocomplete({
         <input
           ref={inputRef}
           id={id}
+          name={name}
+          required={required}
+          disabled={disabled}
+          maxLength={maxLength}
           type="text"
           value={value}
           onChange={handleInputChange}
           onKeyDown={handleKeyDown}
+          onBlur={() => { cancelSearch(); setLoading(false); setIsOpen(false); setActiveIndex(-1) }}
           placeholder={placeholder}
           autoComplete="off"
           role="combobox"
           aria-expanded={isOpen}
           aria-autocomplete="list"
-          aria-controls={`${id}-suggestions`}
+          aria-controls={isOpen ? `${id}-suggestions` : undefined}
+          aria-activedescendant={isOpen && activeIndex >= 0 ? `${id}-suggestion-${activeIndex}` : undefined}
           aria-invalid={invalid ? true : undefined}
           aria-describedby={describedByIds || undefined}
           className={className}
@@ -170,7 +212,7 @@ export default function LocationAutocomplete({
         )}
       </div>
 
-      {error && <p id={searchErrorId} role="alert" className="mt-2 text-cdivoc-body-sm text-status-danger">{error}</p>}
+      {error && <p id={searchErrorId} role="status" className="mt-2 text-xs text-content-secondary">{t(error)}</p>}
 
       {isOpen && suggestions.length > 0 && (
         <ul
@@ -181,9 +223,10 @@ export default function LocationAutocomplete({
           {suggestions.map((s, idx) => (
             <li
               key={s.id}
+              id={`${id}-suggestion-${idx}`}
               role="option"
               aria-selected={idx === activeIndex}
-              onMouseDown={() => selectSuggestion(s)}
+              onMouseDown={event => { event.preventDefault(); selectSuggestion(s) }}
               className={[
                 'flex items-start gap-2 px-4 py-3 text-cdivoc-body-sm cursor-pointer transition-colors',
                 idx === activeIndex

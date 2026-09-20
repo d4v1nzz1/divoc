@@ -58,12 +58,22 @@ export default function Hero() {
       ref={root}
       id="inicio"
       aria-labelledby={titleId}
-      className="divoc-hero relative isolate m-0 flex min-h-[100svh] flex-col justify-center bg-[#f5f1e8] px-[clamp(24px,7vw,112px)] pb-[34px] pt-[110px] font-sans text-[#0c2632] max-[900px]:justify-start max-[900px]:pt-[150px] max-[680px]:px-6 max-[680px]:pb-6 max-[680px]:pt-[125px]"
+      className="divoc-hero relative isolate m-0 flex min-h-[100svh] flex-col justify-center bg-divoc-navy px-[clamp(24px,7vw,112px)] pb-[34px] pt-[110px] font-sans text-white max-[900px]:justify-start max-[900px]:pt-[150px] max-[680px]:px-6 max-[680px]:pb-6 max-[680px]:pt-[125px]"
     >
       <div
         className="divoc-hero__graphics pointer-events-none absolute inset-0 z-0 overflow-hidden"
         aria-hidden="true"
       >
+        <img
+          className="absolute inset-0 h-full w-full object-cover object-center max-[900px]:object-[65%_center]"
+          src="/hero-juarez.png"
+          alt=""
+          width={1672}
+          height={941}
+          fetchPriority="high"
+        />
+        <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(11,27,43,0.9)_0%,rgba(11,27,43,0.75)_32%,rgba(11,27,43,0.2)_65%,rgba(11,27,43,0.08)_100%)] max-[900px]:bg-[linear-gradient(90deg,rgba(11,27,43,0.88),rgba(11,27,43,0.5))]" />
+        <div className="absolute inset-0 bg-gradient-to-t from-divoc-navy/70 via-transparent to-transparent" />
         <div className="fixed inset-x-0 top-0 h-16 bg-divoc-navy" />
 
         <div className="divoc-hero__chevron absolute left-[-8%] top-[-4%] h-[108%] w-[46%] will-change-transform motion-reduce:!transform-none motion-reduce:will-change-auto max-[680px]:left-[-40%] max-[680px]:top-0 max-[680px]:h-full max-[680px]:w-full">
@@ -83,7 +93,7 @@ export default function Hero() {
       </div>
 
       <div className="relative z-20 my-auto min-w-0 w-[min(48vw,720px)] max-w-full pt-[clamp(0px,4vh,48px)] max-[900px]:mb-auto max-[900px]:mt-0 max-[900px]:w-full max-[900px]:pt-0">
-        <p className="mb-7 flex items-center gap-3 text-xs font-bold uppercase leading-6 tracking-[0.19em] text-[#004d78]">
+        <p className="mb-7 flex items-center gap-3 text-xs font-bold uppercase leading-6 tracking-[0.19em] text-[#8ed9eb]">
           <span className="h-px w-[34px] shrink-0 bg-current" aria-hidden="true" />
           {t('Movilidad ejecutiva, orquestada')}
         </p>
@@ -93,25 +103,25 @@ export default function Hero() {
           className="m-0 max-w-[850px] text-[clamp(3.375rem,7.4vw,7.25rem)] font-[430] leading-[0.94] tracking-[-0.055em] [overflow-wrap:anywhere] max-[680px]:text-[clamp(3rem,14.5vw,4.375rem)]"
         >
           {t('Mover personas.')}<br />
-          <em className="font-normal italic text-[#0084a3] [font-family:Georgia,'Times_New_Roman',serif]">
+          <em className="font-normal italic text-[#8ed9eb] [font-family:Georgia,'Times_New_Roman',serif]">
             {t('Proteger agendas.')}
           </em>
         </h1>
 
-        <p className="mb-0 mt-[34px] max-w-[440px] text-[clamp(1rem,1.5vw,1.25rem)] leading-[1.55] text-[rgba(12,38,50,0.68)] max-[900px]:max-w-[340px]">
+        <p className="mb-0 mt-[34px] max-w-[440px] text-[clamp(1rem,1.5vw,1.25rem)] leading-[1.55] text-white/85 max-[900px]:max-w-[340px]">
           {t('Traslados ejecutivos, aeroportuarios y fronterizos coordinados de principio a fin.')}
         </p>
 
         <div className="mt-[38px] flex flex-wrap items-center gap-x-[30px] gap-y-6 max-[680px]:flex-col max-[680px]:items-start">
           <a
             href="#reservar"
-            className="inline-flex min-h-[52px] max-w-full cursor-pointer items-center justify-center border border-transparent bg-[#004d78] px-[23px] text-center text-sm font-bold uppercase leading-[1.4] tracking-[0.09em] text-white no-underline transition-[background,transform] duration-200 hover:-translate-y-0.5 hover:bg-[#0084a3] focus-visible:outline-[#004d78] focus-visible:outline-offset-[5px] motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+            className="inline-flex min-h-[52px] max-w-full cursor-pointer items-center justify-center border border-transparent bg-[#004d78] px-[23px] text-center text-sm font-bold uppercase leading-[1.4] tracking-[0.09em] text-white no-underline transition-[background,transform] duration-200 hover:-translate-y-0.5 hover:bg-[#006b85] focus-visible:outline-divoc-gold focus-visible:outline-offset-[5px] motion-reduce:transition-none motion-reduce:hover:translate-y-0"
           >
             {t('Reservar servicio')}
           </a>
           <a
             href="#acerca"
-            className="inline-flex min-h-11 cursor-pointer items-center border-0 bg-transparent p-0 text-sm font-semibold leading-6 tracking-[0.06em] text-[#0c2632] no-underline focus-visible:outline-[#004d78] focus-visible:outline-offset-[5px]"
+            className="inline-flex min-h-11 cursor-pointer items-center border-0 bg-transparent p-0 text-sm font-semibold leading-6 tracking-[0.06em] text-white no-underline focus-visible:outline-divoc-gold focus-visible:outline-offset-[5px]"
           >
             {t('Ver cómo operamos')}
           </a>
@@ -119,16 +129,16 @@ export default function Hero() {
       </div>
 
       <div className="relative z-20 mt-16 flex w-full items-end justify-between gap-6">
-        <p className="m-0 min-w-0 text-xs leading-[1.6] tracking-[0.22em] text-[rgba(12,38,50,0.52)] [overflow-wrap:anywhere]">
+        <p className="m-0 min-w-0 text-xs leading-[1.6] tracking-[0.22em] text-white/75 [overflow-wrap:anywhere]">
           {t('PRECISIÓN · PRESENCIA · CONTINUIDAD')}
         </p>
         <div
-          className="flex shrink-0 items-center gap-2.5 text-[0.8125rem] text-[#004d78] [font-variant-numeric:tabular-nums]"
+          className="flex shrink-0 items-center gap-2.5 text-[0.8125rem] text-[#8ed9eb] [font-variant-numeric:tabular-nums]"
           aria-hidden="true"
         >
           <span>01</span>
-          <i className="h-px w-[70px] bg-[#0084a3] max-[680px]:w-[30px]" />
-          <small className="text-xs text-[rgba(12,38,50,0.42)]">05</small>
+          <i className="h-px w-[70px] bg-[#8ed9eb] max-[680px]:w-[30px]" />
+          <small className="text-xs text-white/70">05</small>
         </div>
       </div>
     </section>

@@ -1,0 +1,75 @@
+.divoc-closing-container { width: min(100% - 48px, 1600px); margin-inline: auto; }
+.divoc-assistance, .divoc-footer { color: #fff; background: #0b1b2a; }
+.divoc-assistance a:focus-visible, .divoc-footer a:focus-visible { outline-color: #c9a961; outline-offset: 6px; }
+.divoc-assistance { position: relative; isolation: isolate; overflow: hidden; }
+.divoc-assistance__scene { position: absolute; z-index: -2; inset: 0 0 0 auto; width: 44%; opacity: .8; }
+.divoc-assistance__scene img { width: 100%; height: 100%; object-fit: cover; object-position: center 77%; }
+.divoc-assistance__scene::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #0b1b2a 0%, rgba(11,27,42,.93) 24%, rgba(11,27,42,.55) 58%, rgba(11,27,42,.05) 100%); }
+.divoc-assistance__mark { position: absolute; z-index: -1; width: 270px; top: 15px; right: 19%; opacity: .035; filter: brightness(0) invert(1); pointer-events: none; }
+.divoc-assistance__layout { display: grid; gap: 40px; padding-block: 64px; }
+.divoc-closing-eyebrow { display: flex; align-items: center; gap: 22px; color: #dec17e; font-size: 11px; font-weight: 500; letter-spacing: .18em; text-transform: uppercase; }
+.divoc-closing-eyebrow > span { width: 48px; height: 1px; background: currentColor; }
+.divoc-assistance__heading { margin-top: 30px; max-width: 730px; font-size: clamp(2.15rem, 3.25vw, 3.5rem); line-height: 1.12; font-weight: 400; letter-spacing: -.045em; text-wrap: balance; }
+.divoc-assistance__heading > span { color: #c9a961; }
+.divoc-assistance__intro, .divoc-assistance__invitation { color: #c4cfdd; font-size: clamp(1rem, 1.12vw, 1.2rem); line-height: 1.65; }
+.divoc-assistance__intro { max-width: 660px; margin-top: 28px; }
+.divoc-assistance__invitation { margin-top: 28px; }
+.divoc-assistance__invitation > span { display: block; width: 46px; height: 1px; background: #c9a961; margin-bottom: 20px; }
+.divoc-assistance__channels { align-self: end; min-width: 0; }
+.divoc-assistance__channel { display: grid; grid-template-columns: 26px minmax(0,1fr); gap: 12px 20px; padding: 24px 0; border-bottom: 1px solid #a88b50; transition: border-color .2s; }
+.divoc-assistance__channel:first-child { padding-top: 0; }
+.divoc-assistance__channel:hover { border-color: #f0d797; }
+.divoc-assistance__channel-icon { width: 25px; height: 25px; color: #d4b36a; margin-top: 4px; }
+.divoc-assistance__label { margin-bottom: 8px; text-transform: uppercase; font-size: 10px; letter-spacing: .16em; color: #b9c5d3; }
+.divoc-assistance__value { font-size: clamp(1.05rem, 1.4vw, 1.5rem); line-height: 1.4; letter-spacing: -.025em; overflow-wrap: anywhere; }
+.divoc-assistance__action { display: flex; align-items: center; gap: 14px; grid-column: 2; color: #dec17e; font-size: 13px; text-decoration: underline; text-underline-offset: 4px; }
+.divoc-assistance__channel:hover .divoc-assistance__action { color: #fff0ca; }
+.divoc-assistance__coverage { display: flex; align-items: flex-start; gap: 20px; margin-top: 28px; color: #c4cfdd; font-size: 14px; line-height: 1.6; }
+.divoc-assistance__coverage > svg { flex-shrink: 0; }
+.divoc-footer { background: #081522; border-top: 1px solid #a88b50; padding-block: 46px 22px; color: #c4cfdd; font-size: 14px; }
+.divoc-footer__columns { display: grid; gap: 32px; }
+.divoc-footer__brand p { margin-top: 18px; line-height: 1.6; }
+.divoc-footer__title { color: #dec17e; font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: .16em; margin-bottom: 16px; }
+.divoc-footer li + li { margin-top: 4px; }
+.divoc-footer a { display: inline-flex; align-items: center; min-height: 32px; transition: color .2s; }
+.divoc-footer a:hover { color: #dec17e; }
+.divoc-footer__legal-note { color: #aebdce; font-size: 12px; margin-bottom: 7px; }
+.divoc-footer__email { overflow-wrap: anywhere; max-width: 100%; }
+.divoc-footer__bottom { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 28px; margin-top: 36px; padding-top: 18px; border-top: 1px solid #ffffff30; font-size: 11px; color: #aebdce; }
+.divoc-footer__top { gap: 20px; color: #dec17e; font-size: 12px; }
+@media (min-width: 640px) {
+  .divoc-closing-container { width: min(100% - 80px, 1600px); }
+  .divoc-footer__columns { grid-template-columns: 1fr 1fr; gap: 36px; }
+  .divoc-footer__columns > * { min-width: 0; }
+}
+@media (min-width: 1024px) {
+  .divoc-closing-container { width: min(100% - 128px, 1600px); }
+  .divoc-assistance__layout { grid-template-columns: 1.13fr 1fr; gap: 6%; padding-block: 76px 52px; padding-right: 9%; }
+  .divoc-footer__columns { grid-template-columns: 1.25fr .85fr 1fr 1.05fr; gap: 32px; }
+  .divoc-footer__columns > :not(:first-child) { border-left: 1px solid #ffffff30; padding-left: 32px; }
+  .divoc-footer__brand { padding-top: 14px; }
+  .divoc-footer__brand p { font-size: 14px; }
+  .divoc-footer__bottom > p:nth-child(2) { margin-left: auto; }
+  .divoc-footer__top { border-left: 1px solid #ffffff40; padding-left: 28px; }
+}
+@media (min-width: 1600px) {
+  .divoc-assistance__channel { grid-template-columns: 26px minmax(0,1fr) auto; }
+  .divoc-assistance__action { grid-column: 3; align-self: end; margin-bottom: 3px; }
+}
+@media (max-width: 1023px) {
+  .divoc-assistance__scene { width: 65%; opacity: .22; }
+  .divoc-assistance__scene::after { background: linear-gradient(90deg, #0b1b2a, rgba(11,27,42,.4)), linear-gradient(0deg, #0b1b2a, transparent); }
+  .divoc-assistance__mark { right: -40px; top: 30px; width: 230px; }
+  .divoc-assistance__channels { max-width: 680px; width: 100%; }
+}
+@media (max-width: 639px) {
+  .divoc-assistance__scene { width: 100%; }
+  .divoc-footer__columns { grid-template-columns: 1fr 1fr; gap: 30px 20px; }
+  .divoc-footer__brand, .divoc-footer__columns > :last-child { grid-column: 1 / -1; }
+  .divoc-footer__columns > :last-child { border-top: 1px solid #ffffff30; padding-top: 24px; }
+  .divoc-footer a { min-height: 44px; }
+  .divoc-footer__bottom { align-items: flex-start; flex-direction: column; gap: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .divoc-assistance a, .divoc-footer a { transition: none; }
+}

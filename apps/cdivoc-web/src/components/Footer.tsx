@@ -1,86 +1,56 @@
-import { Phone, Mail, MapPin } from 'lucide-react'
+import { ArrowUp, ArrowUpRight } from 'lucide-react'
 import { useI18n } from '@/i18n'
+import { CONTACT } from '@/lib/contact'
+import '@/closing.css'
 
 const NAV = [
-  { href: '#inicio',   label: 'Inicio' },
-  { href: '#acerca',   label: 'Acerca de nosotros' },
-  { href: '#porque',   label: 'Por qué elegirnos' },
-  { href: '#flotilla', label: 'Nuestra flotilla' },
-  { href: '#reservar', label: 'Reservar servicio' },
-  { href: '#contacto', label: 'Contacto' },
+  { href: '#inicio', label: 'Inicio' },
+  { href: '#acerca', label: 'Nosotros' },
+  { href: '#porque', label: 'Experiencia DIVOC' },
+  { href: '#flotilla', label: 'Flotilla' },
+  { href: '#reservar', label: 'Reservaciones' },
 ]
-
-/**
- * Focus indicator for this section. The footer sits on `divoc-ink` (#0F172A),
- * so the default navy outline of `index.css` would be invisible; gold renders
- * 7.93:1 against ink, well over the 3:1 of SC 1.4.11.
- */
-const FOCUS_ON_INK = 'focus-visible:outline-divoc-gold rounded-sm'
+// Replace these mail requests with document URLs when the approved files are available.
+const LEGAL = ['Aviso de privacidad', 'Términos y condiciones', 'Política de cookies']
 
 export default function Footer() {
   const { t } = useI18n()
   return (
-    <footer className="bg-divoc-ink text-white">
-      <div className="max-w-cdivoc-page mx-auto px-6 lg:px-8 py-cdivoc-section">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-12">
-
-          {/* Brand */}
-          <div>
-            <div className="mb-5">
-              <img src="/divoc-wordmark.svg" alt="DIVOC" width={347} height={88} className="mb-3 h-auto w-36 brightness-0 invert" />
-              {/* white/40 rendered 3.80:1 on ink and failed AA; /70 gives 9.13:1. */}
-              <p className="text-cdivoc-caption text-white/70">{t('Transporte Ejecutivo')}</p>
-            </div>
-            <p className="text-cdivoc-body-sm text-white/70 leading-relaxed">
-              {t('Empresa 100% juarense dedicada a brindar soluciones de traslados profesionales en Ciudad Juárez y la región fronteriza.')}
-            </p>
+    <footer className="divoc-footer">
+      <div className="divoc-closing-container">
+        <div className="divoc-footer__columns">
+          <div className="divoc-footer__brand">
+            <a href="#inicio" aria-label={t('DIVOC · Inicio')} className="inline-block rounded-sm">
+              <img src="/divoc-wordmark.svg" alt="DIVOC" width={347} height={88} loading="lazy" className="h-auto w-[250px] max-w-full brightness-0 invert" />
+            </a>
+            <p>{t('Mover personas. Proteger agendas.')}</p>
           </div>
 
-          {/* Navigation */}
+          <nav aria-labelledby="footer-explore">
+            <h2 id="footer-explore" className="divoc-footer__title">{t('Explorar')}</h2>
+            <ul>{NAV.map(link => <li key={link.href}><a href={link.href}>{t(link.label)}</a></li>)}</ul>
+          </nav>
+
           <div>
-            {/* white/30 rendered 2.69:1 on ink; /70 gives 9.13:1. */}
-            <p className="text-cdivoc-caption font-semibold uppercase text-white/70 mb-5">{t('Navegación')}</p>
-            <ul className="space-y-3">
-              {NAV.map(l => (
-                <li key={l.href}>
-                  <a href={l.href} className={`text-cdivoc-body-sm text-white/70 hover:text-divoc-gold transition ${FOCUS_ON_INK}`}>
-                    {t(l.label)}
-                  </a>
-                </li>
-              ))}
-            </ul>
+            <h2 className="divoc-footer__title">{t('Legal')}</h2>
+            <p className="divoc-footer__legal-note">{t('Solicite por correo:')}</p>
+            <ul>{LEGAL.map(label => <li key={label}><a href={CONTACT.emailHref + '?subject=' + encodeURIComponent(t('Solicitud de documento') + ': ' + t(label))} aria-label={t('Solicitar por correo: {documento}', { documento: t(label) })} className="inline-flex items-center gap-2">{t(label)}<ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0" /></a></li>)}</ul>
           </div>
 
-          {/* Contact */}
           <div>
-            <p className="text-cdivoc-caption font-semibold uppercase text-white/70 mb-5">{t('Contacto')}</p>
-            <ul className="space-y-4">
-              <li>
-                <a href="tel:6566114296" className={`flex items-start gap-3 text-cdivoc-body-sm text-white/70 hover:text-divoc-gold transition ${FOCUS_ON_INK}`}>
-                  <Phone className="w-4 h-4 mt-0.5 shrink-0 text-divoc-gold" />
-                  (656) 611 4296
-                </a>
-              </li>
-              <li>
-                <a href="mailto:reservaciones@cdivoc.com" className={`flex items-start gap-3 text-cdivoc-body-sm text-white/70 hover:text-divoc-gold transition break-all ${FOCUS_ON_INK}`}>
-                  <Mail className="w-4 h-4 mt-0.5 shrink-0 text-divoc-gold" />
-                  reservaciones@cdivoc.com
-                </a>
-              </li>
-              <li>
-                <div className="flex items-start gap-3 text-cdivoc-body-sm text-white/70">
-                  <MapPin className="w-4 h-4 mt-0.5 shrink-0 text-divoc-gold" />
-                  <span>Calle Jardín #9585, Local C<br />Col. Partido Senecú<br />Parque Industrial Bermúdez<br />Cd. Juárez, Chihuahua</span>
-                </div>
-              </li>
-            </ul>
+            <h2 className="divoc-footer__title">{t('Contacto')}</h2>
+            <address className="flex flex-col items-start not-italic">
+              <p className="mb-2">Ciudad Juárez · El Paso</p>
+              <a href={CONTACT.emailHref} className="divoc-footer__email">{CONTACT.email}</a>
+              <a href={CONTACT.phoneHref} className="mt-1 inline-block">{CONTACT.phone}</a>
+            </address>
           </div>
         </div>
 
-        {/* white/25 rendered 2.25:1 on ink — the worst text on the page; /60 gives 7.00:1. */}
-        <div className="mt-cdivoc-section pt-8 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3 text-cdivoc-caption text-white/60">
-          <p>© 2022–2026 DIVOC {t('Transporte Ejecutivo')} · {t('Todos los derechos reservados')}</p>
-          <p>www.cdivoc.com</p>
+        <div className="divoc-footer__bottom">
+          <p>© {new Date().getFullYear()} Comercializadora DIVOC, S.A. de C.V.</p>
+          <p>{t('Precisión · Presencia · Continuidad')}</p>
+          <a href="#inicio" className="divoc-footer__top">{t('Volver arriba')}<ArrowUp aria-hidden="true" className="h-5 w-5" /></a>
         </div>
       </div>
     </footer>

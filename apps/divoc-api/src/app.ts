@@ -12,6 +12,7 @@ import { prisma } from '@divoc/db'
 import { authRoutes } from './routes/auth'
 import { reservationRoutes } from './routes/reservations'
 import { vehicleRoutes } from './routes/vehicles'
+import { publicFleetRoutes } from './routes/public-fleet'
 import { driverRoutes } from './routes/drivers'
 import { clientRoutes } from './routes/clients'
 import { dashboardRoutes } from './routes/dashboard'
@@ -158,6 +159,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(reservationRequestRoutes)
   await app.register(quoteTermsRoutes)
   await app.register(vehicleRoutes)
+  await app.register(publicFleetRoutes)
   await app.register(driverRoutes)
   await app.register(clientRoutes)
   await app.register(dashboardRoutes)

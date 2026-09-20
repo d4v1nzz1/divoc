@@ -2,6 +2,126 @@
 @tailwind components;
 @tailwind utilities;
 
+.divoc-experience__steps {
+  display: grid;
+  gap: 16px;
+}
+
+.divoc-experience__timeline {
+  display: none;
+}
+
+.divoc-experience__step {
+  position: relative;
+  min-width: 0;
+}
+
+.divoc-experience__during {
+  min-height: 460px;
+}
+
+.divoc-experience__during-copy {
+  width: 64%;
+}
+
+.divoc-experience__photo-shade {
+  background: linear-gradient(90deg, #f5f1e8 0%, rgba(245, 241, 232, 0.97) 39%, rgba(245, 241, 232, 0.86) 56%, rgba(245, 241, 232, 0) 82%);
+}
+
+@media (max-width: 639px) {
+  .divoc-experience__during-copy {
+    width: 100%;
+    padding-bottom: 230px;
+  }
+
+  .divoc-experience__during > img {
+    top: auto;
+    height: 330px;
+    object-position: right center;
+  }
+
+  .divoc-experience__photo-shade {
+    background: linear-gradient(180deg, #f5f1e8 0%, #f5f1e8 53%, rgba(245, 241, 232, 0.92) 64%, rgba(245, 241, 232, 0) 83%);
+  }
+}
+
+@media (min-width: 1280px) {
+  .divoc-experience__steps {
+    position: relative;
+    grid-template-columns: 0.95fr 1.55fr 0.95fr;
+  }
+
+  .divoc-experience__steps::before {
+    content: '';
+    position: absolute;
+    z-index: 20;
+    top: 0;
+    right: 14%;
+    left: 14%;
+    height: 1px;
+    background: #7f6425;
+  }
+
+  .divoc-experience__timeline {
+    display: grid;
+    grid-template-columns: 0.95fr 1.55fr 0.95fr;
+    gap: 16px;
+    position: absolute;
+    z-index: 30;
+    inset: 0 0 auto;
+    pointer-events: none;
+  }
+
+  .divoc-experience__timeline i {
+    position: relative;
+  }
+
+  .divoc-experience__timeline i::after {
+    content: '';
+    position: absolute;
+    z-index: 20;
+    top: 0;
+    left: 50%;
+    width: 14px;
+    height: 14px;
+    border: 2px solid #7f6425;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 0 0 3px #fff;
+    transform: translate(-50%, -50%);
+  }
+}
+
+/* Overlapping brand photography, with normal document flow on small screens. */
+.divoc-about-collage {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+@media (min-width: 640px) {
+  .divoc-about-collage {
+    grid-template-columns: repeat(16, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(260px, auto));
+  }
+
+  .divoc-about-collage__main {
+    grid-column: 1 / 12;
+    grid-row: 1 / 3;
+  }
+
+  .divoc-about-collage__mission {
+    grid-column: 10 / 16;
+    grid-row: 1;
+  }
+
+  .divoc-about-collage__vision {
+    grid-column: 11 / 17;
+    grid-row: 2;
+    margin-bottom: 12px;
+  }
+}
+
 @layer base {
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; }

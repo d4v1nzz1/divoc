@@ -1,78 +1,110 @@
-import { Target, Eye } from 'lucide-react'
+import { useId, useState } from 'react'
+import { ArrowUpRight, Plus, X } from 'lucide-react'
 import { useI18n } from '@/i18n'
 
-const STATS = [
-  { value: '10+', label: 'Años de experiencia' },
-  { value: '11',  label: 'Operadores certificados' },
-  { value: '14',  label: 'Unidades en flotilla' },
-  { value: '98%', label: 'Clientes satisfechos' },
-]
+interface ValueCardProps {
+  title: string
+  description: string
+  image: string
+  tone: 'navy' | 'gold'
+  className?: string
+}
+
+function ValueCard({ title, description, image, tone, className = '' }: ValueCardProps) {
+  const [revealed, setRevealed] = useState(false)
+  const descriptionId = useId()
+
+  return (
+    <button
+      type="button"
+      aria-label={title}
+      aria-expanded={revealed}
+      aria-controls={descriptionId}
+      onPointerEnter={event => {
+        if (event.pointerType === 'mouse') setRevealed(true)
+      }}
+      onPointerLeave={event => {
+        if (event.pointerType === 'mouse') setRevealed(false)
+      }}
+      onFocus={event => {
+        if (event.currentTarget.matches(':focus-visible')) setRevealed(true)
+      }}
+      onBlur={() => setRevealed(false)}
+      onClick={() => setRevealed(value => !value)}
+      onKeyDown={event => {
+        if (event.key === 'Escape') setRevealed(false)
+      }}
+      className={`relative isolate z-10 min-h-[252px] overflow-hidden rounded-[24px] border-2 border-divoc-sand bg-divoc-navy text-left shadow-[0_14px_36px_-24px_rgba(11,27,43,0.45)] focus-visible:outline-divoc-gold focus-visible:outline-offset-4 ${className}`}
+    >
+      <img src={image} alt="" width={1536} height={1024} loading="lazy" decoding="async" className="absolute inset-0 -z-20 h-full w-full object-cover" />
+      <span aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-t from-divoc-navy/80 via-transparent to-transparent" />
+      <span aria-hidden="true" className={`absolute bottom-5 left-6 text-xl font-semibold text-white transition-opacity duration-300 motion-reduce:transition-none ${revealed ? 'opacity-0' : 'opacity-100'}`}>
+        {title}
+      </span>
+      <span
+        id={descriptionId}
+        aria-hidden={!revealed}
+        className={`relative flex min-h-[252px] h-full flex-col justify-center px-6 py-12 transition-opacity duration-300 motion-reduce:transition-none ${tone === 'navy' ? 'bg-divoc-navy/95 text-white' : 'bg-divoc-gold/95 text-divoc-navy'} ${revealed ? 'opacity-100' : 'opacity-0'}`}
+      >
+        <span className={`mb-3 block text-xl font-semibold ${tone === 'navy' ? 'text-divoc-gold' : 'text-divoc-navy'}`}>{title}</span>
+        <span className="block text-sm leading-relaxed">{description}</span>
+      </span>
+      <span aria-hidden="true" className={`absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full border ${revealed && tone === 'gold' ? 'border-divoc-navy/40 text-divoc-navy' : 'border-white/70 bg-divoc-navy/30 text-white'}`}>
+        {revealed ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+      </span>
+    </button>
+  )
+}
 
 export default function AcercaDe() {
   const { t } = useI18n()
+  const titleId = useId()
+
   return (
-    <section id="acerca" className="bg-divoc-sand">
-      <div className="max-w-cdivoc-page mx-auto px-6 lg:px-8 py-cdivoc-section lg:py-cdivoc-section-lg">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
-
-          {/* Text */}
-          <div>
-            {/*
-              * Gold renders 2.25:1 as text on any light surface; `content-accent`
-              * (#7F6425) is the token that carries the brand warmth legibly —
-              * 4.98:1 on this sand canvas.
-              */}
-            <p className="text-cdivoc-caption font-semibold uppercase text-content-accent mb-5">
-              {t('Quiénes somos')}
+    <section id="acerca" aria-labelledby={titleId} className="relative isolate overflow-hidden bg-divoc-sand">
+      <div aria-hidden="true" className="pointer-events-none absolute -right-8 top-8 -z-10 h-[360px] w-[360px] bg-divoc-gold opacity-[0.14] [mask-image:url('/divoc-icon.svg')] [mask-repeat:no-repeat] [mask-size:contain] md:h-[440px] md:w-[440px]" />
+      <div className="mx-auto max-w-[1800px] px-6 py-cdivoc-section sm:px-10 xl:px-[clamp(40px,5vw,96px)] xl:py-cdivoc-section-lg">
+        <div className="grid items-center gap-12 xl:grid-cols-[0.39fr_0.61fr] xl:gap-9">
+          <div className="xl:border-r xl:border-content-accent/70 xl:py-3 xl:pr-9">
+            <p className="mb-6 flex items-center gap-5 text-xs font-semibold uppercase tracking-[0.24em] text-divoc-navy sm:text-sm">
+              <span aria-hidden="true" className="h-px w-12 shrink-0 bg-content-accent" />
+              <span>01 / {t('Quiénes somos')}</span>
             </p>
-
-            <h2 className="text-cdivoc-display-xs md:text-cdivoc-display-sm text-content text-balance">
+            <h2 id={titleId} className="max-w-[620px] text-[clamp(2.5rem,4.5vw,5rem)] font-semibold leading-[0.99] tracking-[-0.055em] text-content">
               {t('Somos su transporte')}{' '}
-              <span className="text-content-accent">{t('ejecutivo')}</span>
+              <span className="block text-content-accent">{t('ejecutivo')}</span>
             </h2>
-            {/* `content-secondary` is only cleared for white and slate-50; on a
-                tinted surface the on-tint token (#475569, 6.72:1) is the one. */}
-            <p className="mt-6 text-cdivoc-body text-content-secondary-on-tint">
+            <p className="mt-7 max-w-[600px] text-base leading-relaxed text-content-secondary-on-tint 2xl:text-lg">
               {t('Empresa 100% juarense dedicada a brindar soluciones de traslados profesionales con conductores altamente capacitados con dominio del inglés y español, listos para atenderle en Ciudad Juárez y la región fronteriza.')}
             </p>
-
-            {/* Stats */}
-            <div className="mt-12 grid grid-cols-2 gap-4">
-              {STATS.map(s => (
-                <div key={s.label} className="bg-white rounded-cdivoc-card p-6">
-                  <p className="text-cdivoc-heading-lg text-content tabular-nums">{s.value}</p>
-                  {/* The card is white, so plain `content-secondary` (4.76:1) applies. */}
-                  <p className="text-cdivoc-caption uppercase text-content-secondary mt-2">{t(s.label)}</p>
-                </div>
-              ))}
-            </div>
+            <a href="#reservar" className="mt-8 inline-flex min-h-12 items-center gap-8 rounded-cdivoc-btn bg-divoc-navy px-6 py-4 text-sm font-semibold text-white transition-colors hover:bg-divoc-navy-2 motion-reduce:transition-none">
+              {t('Reservar servicio')}
+              <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+            </a>
           </div>
 
-          {/* Mission / Vision — dark cards, deliberately, to break the tint */}
-          <div className="space-y-5">
-            <div className="bg-divoc-navy rounded-cdivoc-card p-8">
-              <div className="flex items-center gap-3 mb-5">
-                <div className="w-11 h-11 rounded-cdivoc-badge bg-divoc-gold/15 flex items-center justify-center shrink-0">
-                  <Target className="w-5 h-5 text-divoc-gold" />
-                </div>
-                <h3 className="text-cdivoc-subheading font-semibold text-white">{t('Misión')}</h3>
+          <div className="divoc-about-collage">
+            <div className="divoc-about-collage__main relative isolate min-h-[400px] overflow-hidden rounded-[28px] bg-divoc-navy shadow-[0_20px_50px_-30px_rgba(11,27,43,0.4)]">
+              <img src="/about/service.png" alt="" width={1024} height={1536} loading="lazy" decoding="async" className="absolute inset-0 -z-20 h-full w-full object-cover object-[center_75%]" />
+              <div className="absolute inset-0 -z-10 bg-divoc-navy/20" />
+              <div className="absolute left-0 top-0 w-[70%] p-7 sm:p-8 2xl:p-10">
+                <img src="/divoc-wordmark.svg" alt="DIVOC" width={347} height={88} className="h-auto w-full max-w-[270px] brightness-0 invert drop-shadow-lg" />
               </div>
-              <p className="text-cdivoc-body-sm text-white/70 leading-relaxed">
-                {t('Brindar transporte seguro y confiable generando valor al viaje mediante una cultura de servicio y mejora continua de los procesos.')}
-              </p>
             </div>
-
-            <div className="bg-divoc-navy rounded-cdivoc-card p-8">
-              <div className="flex items-center gap-3 mb-5">
-                <div className="w-11 h-11 rounded-cdivoc-badge bg-divoc-gold/15 flex items-center justify-center shrink-0">
-                  <Eye className="w-5 h-5 text-divoc-gold" />
-                </div>
-                <h3 className="text-cdivoc-subheading font-semibold text-white">{t('Visión')}</h3>
-              </div>
-              <p className="text-cdivoc-body-sm text-white/70 leading-relaxed">
-                {t('Convertirnos en líderes del mercado ofreciendo un servicio excelente priorizando la satisfacción de nuestros clientes.')}
-              </p>
-            </div>
+            <ValueCard
+              title={t('Misión')}
+              description={t('Brindar transporte seguro y confiable generando valor al viaje mediante una cultura de servicio y mejora continua de los procesos.')}
+              image="/about/mission.png"
+              tone="navy"
+              className="divoc-about-collage__mission"
+            />
+            <ValueCard
+              title={t('Visión')}
+              description={t('Convertirnos en líderes del mercado ofreciendo un servicio excelente priorizando la satisfacción de nuestros clientes.')}
+              image="/about/vision.png"
+              tone="gold"
+              className="divoc-about-collage__vision"
+            />
           </div>
         </div>
       </div>
