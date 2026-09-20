@@ -650,6 +650,7 @@ export interface DriverDetail extends DriverSummary {
 // Clients
 export interface ClientSummary {
   id: string
+  logo: string | null
   rfc: string
   name: string
   commercialName: string | null
@@ -740,7 +741,7 @@ export interface TodayTripRow {
   status: string
   operationalStatus: OperationalStatus | null
   driverConfirmedAt: string | null
-  client: { id: string; name: string } | null
+  client: { id: string; name: string; logo: string | null } | null
   driver: { id: string; name: string } | null
   vehicle: { id: string; plate: string; brand: string; model: string } | null
   fare: string | null

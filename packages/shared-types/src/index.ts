@@ -1430,7 +1430,13 @@ export type SettleTipPayload = z.infer<typeof settleTipSchema>
 // CLIENTS
 // ============================================================
 
+export const CLIENT_LOGO_MAX_LENGTH = 250_000
+export const clientLogoSchema = z.string().max(CLIENT_LOGO_MAX_LENGTH)
+  .regex(/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/, 'Seleccione un logotipo JPG, PNG o WebP válido.')
+  .nullable()
+
 export const createClientSchema = z.object({
+  logo: clientLogoSchema.optional(),
   rfc: z.string().regex(/^[A-Z&Ñ]{3,4}\d{6}[A-Z\d]{3}$/, 'RFC format invalid'),
   name: z.string().min(2).max(200),
   commercialName: z.string().max(200).optional(),

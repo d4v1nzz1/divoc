@@ -136,7 +136,7 @@ const TRIP_SELECT = {
   status: true, operationalStatus: true, driverConfirmedAt: true, paymentType: true,
   notes: true, internalNotes: true,
   itinerary: { select: { rateGroupId: true } },
-  client: { select: { id: true, rateGroupId: true, name: true, commercialName: true } },
+  client: { select: { id: true, rateGroupId: true, name: true, commercialName: true, logo: true } },
   driver: { select: { id: true, name: true } },
   vehicle: { select: { id: true, plate: true, brand: true, model: true, capacity: true } },
   service: {
@@ -237,7 +237,7 @@ export async function getTodaySummary(dateKey: string = businessDateKey()) {
     status: trip.status,
     operationalStatus: trip.operationalStatus,
     driverConfirmedAt: trip.driverConfirmedAt,
-    client: trip.client ? { id: trip.client.id, name: trip.client.commercialName ?? trip.client.name } : null,
+    client: trip.client ? { id: trip.client.id, name: trip.client.commercialName ?? trip.client.name, logo: trip.client.logo } : null,
     driver: trip.driver,
     vehicle: trip.vehicle ? { id: trip.vehicle.id, plate: trip.vehicle.plate, brand: trip.vehicle.brand, model: trip.vehicle.model } : null,
     fare,

@@ -42,6 +42,9 @@ vi.mock('@divoc/db', () => ({
 
 import { prisma } from '@divoc/db'
 import { createClient, getClient, getClientStatement, updateClient } from './clients.service'
+import { clientLogoSchema, updateClientSchema } from '@divoc/shared-types'
+
+const logo = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aE9sAAAAASUVORK5CYII='
 
 const client = {
   id: 'client-1',
@@ -103,6 +106,37 @@ describe('clients.service', () => {
     await expect(
       createClient({ rfc: 'ABC010101AAA', name: 'Dup', rateGroupId: 'rate-group-1' } as never, 'user-1', null),
     ).rejects.toMatchObject({ statusCode: 409 })
+  })
+
+  it('accepts bounded image uploads and removal while rejecting URLs and unsupported formats', () => {
+    expect(clientLogoSchema.safeParse(logo).success).toBe(true)
+    expect(updateClientSchema.parse({ logo: null })).toEqual({ logo: null })
+    for (const invalid of ['https://example.com/logo.png', 'data:image/svg+xml;base64,PHN2Zz4=', 'data:image/png;base64,' + 'a'.repeat(250_000)]) {
+      expect(clientLogoSchema.safeParse(invalid).success).toBe(false)
+    }
+  })
+
+  it('stores the logo on creation and returns it in client details', async () => {
+    vi.mocked(prisma.client.create).mockResolvedValue({ ...client, logo } as never)
+    const result = await createClient({ rfc: client.rfc, name: client.name, rateGroupId: 'rate-group-1', logo } as never, 'user-1', null)
+    expect(result.logo).toBe(logo)
+    expect(prisma.client.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ logo }), select: expect.objectContaining({ logo: true }),
+    }))
+  })
+
+  it('replaces and removes the logo, preserving it on unrelated edits', async () => {
+    vi.mocked(prisma.client.findUnique).mockResolvedValue(client as never)
+    vi.mocked(prisma.client.update).mockResolvedValue(client as never)
+    for (const value of [logo, null]) {
+      await updateClient(client.id, { logo: value }, 'user-1', null)
+      expect(prisma.client.update).toHaveBeenLastCalledWith(expect.objectContaining({ data: expect.objectContaining({ logo: value }) }))
+    }
+    await updateClient(client.id, { name: 'Nuevo nombre' }, 'user-1', null)
+    expect(vi.mocked(prisma.client.update).mock.calls.at(-1)?.[0].data).not.toHaveProperty('logo')
+    expect(prisma.auditLog.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ payload: { fields: ['logo'] } }),
+    }))
   })
 
   it('requires a corporate rate group when creating a client', async () => {

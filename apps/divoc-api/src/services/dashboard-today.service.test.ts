@@ -80,7 +80,7 @@ describe('dashboard-today.service — upcomingCollections', () => {
       passengerName: 'Cliente', passengers: 1, pickup: 'A', dropoff: 'B',
       status: 'assigned', operationalStatus: 'assigned', driverConfirmedAt: new Date('2026-08-25T19:00:00.000Z'),
       paymentType: 'cxc', notes: null, internalNotes: null,
-      client: null, driver: { id: 'driver-1', name: 'Chofer' }, vehicle: null, service: null,
+      client: { id: 'client-1', name: 'Razón social', commercialName: 'Cliente', logo: 'data:image/png;base64,YQ==' }, driver: { id: 'driver-1', name: 'Chofer' }, vehicle: null, service: null,
     }] as never)
     vi.mocked(prisma.service.findMany).mockResolvedValue([])
 
@@ -101,6 +101,7 @@ describe('dashboard-today.service — upcomingCollections', () => {
     expect(summary.kpis).toMatchObject({ afterHours: 0, morning: 0, afternoon: 1 })
     expect(summary.afternoonTrips.map(trip => trip.folio)).toEqual(['RSV-202608-000045'])
     expect(summary.afternoonTrips[0]).toMatchObject({
+      client: { id: 'client-1', name: 'Cliente', logo: 'data:image/png;base64,YQ==' },
       driver: { id: 'driver-1', name: 'Chofer' },
       driverConfirmedAt: new Date('2026-08-25T19:00:00.000Z'),
     })

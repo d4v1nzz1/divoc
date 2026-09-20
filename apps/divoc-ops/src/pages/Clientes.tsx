@@ -8,6 +8,8 @@ import SkeletonRow from '@/components/ui/SkeletonRow'
 import EmptyState from '@/components/ui/EmptyState'
 import Modal from '@/components/ui/Modal'
 import Pagination from '@/components/ui/Pagination'
+import ClientLogo from '@/components/clients/ClientLogo'
+import ClientLogoInput from '@/components/clients/ClientLogoInput'
 import { useAuth } from '@/contexts/AuthContext'
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
@@ -124,6 +126,9 @@ function ClientModal({
 }) {
   const fieldId = useId()
   const isEdit = !!client
+  const [logo, setLogo] = useState(client?.logo ?? null)
+  const [logoBusy, setLogoBusy] = useState(false)
+  const [logoDirty, setLogoDirty] = useState(false)
   const [tab, setTab] = useState<'info' | 'billing' | 'tariff' | 'statement'>('info')
   const [form, setForm] = useState<FormData>(client ? {
     rfc: client.rfc,
@@ -189,6 +194,7 @@ function ClientModal({
   }, [tab, client, statement])
 
   async function submit() {
+    if (busy || logoBusy) return
     if (!form.rfc || !form.name) {
       setError('RFC y nombre son requeridos.')
       return
@@ -199,6 +205,7 @@ function ClientModal({
     }
     setBusy(true); setError('')
     const payload = {
+      ...(logoDirty ? { logo } : {}),
       rfc: form.rfc.trim().toUpperCase(),
       name: form.name.trim(),
       commercialName: form.commercialName.trim() || undefined,
@@ -270,7 +277,7 @@ function ClientModal({
       {isEdit && (
         <div className="flex border-b border-slate-100 mb-6 -mt-2">
           {(['info', 'billing', 'tariff', 'statement'] as const).map(t => (
-            <button key={t} onClick={() => setTab(t)}
+            <button key={t} disabled={busy || logoBusy} onClick={() => setTab(t)}
               className={`px-5 py-2.5 text-sm font-medium border-b-2 transition -mb-px ${tab === t ? 'border-divoc-gold text-divoc-ink' : 'border-transparent text-content-secondary hover:text-divoc-ink'}`}>
               {t === 'info' ? 'Información' : t === 'billing' ? 'Datos de cobranza' : t === 'tariff' ? 'Tarifario' : 'Estado de cuenta'}
             </button>
@@ -287,6 +294,15 @@ function ClientModal({
       {/* Info tab */}
       {tab === 'info' && (
         <div className="grid grid-cols-2 gap-4">
+          <div className="col-span-2">
+            <ClientLogoInput
+              name={form.commercialName || form.name}
+              value={logo}
+              onChange={value => { setLogo(value); setLogoDirty(true) }}
+              onBusyChange={setLogoBusy}
+              disabled={busy}
+            />
+          </div>
           <div>
             <label className={label} htmlFor={`${fieldId}-rfc`}>RFC *</label>
             <input id={`${fieldId}-rfc`} className={`${input} uppercase`} value={form.rfc} onChange={e => set('rfc', e.target.value.toUpperCase())} placeholder="XAXX010101000" />
@@ -388,7 +404,7 @@ function ClientModal({
           )}
           <div className={`${isEdit ? '' : 'col-span-2'} flex justify-end gap-3 col-span-2 pt-4 mt-2 border-t border-slate-100`}>
             <button onClick={onClose} className="px-5 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-600 hover:border-slate-300 transition">Cancelar</button>
-            <button onClick={submit} disabled={busy}
+            <button onClick={submit} disabled={busy || logoBusy}
               className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-divoc-gold to-divoc-gold-2 text-divoc-navy font-semibold text-sm hover:opacity-90 transition disabled:opacity-50">
               {busy && <Loader2 className="w-4 h-4 animate-spin" />}
               {isEdit ? 'Guardar cambios' : 'Crear cliente'}
@@ -450,7 +466,7 @@ function ClientModal({
 
           <div className="col-span-2 flex justify-end gap-3 pt-4 mt-2 border-t border-slate-100">
             <button onClick={onClose} className="px-5 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-600 hover:border-slate-300 transition">Cancelar</button>
-            <button onClick={submit} disabled={busy}
+            <button onClick={submit} disabled={busy || logoBusy}
               className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-divoc-gold to-divoc-gold-2 text-divoc-navy font-semibold text-sm hover:opacity-90 transition disabled:opacity-50">
               {busy && <Loader2 className="w-4 h-4 animate-spin" />}
               Guardar cambios
@@ -1359,20 +1375,24 @@ export default function Clientes() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-100">
-                  {['Cliente','RFC','Contacto','Crédito','Límite','Estado'].map(h => (
+                  <th colSpan={2} scope="colgroup" className="px-5 py-3.5 text-left text-xs font-semibold text-content-secondary uppercase tracking-wide">Cliente</th>
+                  {['RFC','Contacto','Crédito','Límite','Estado'].map(h => (
                     <th key={h} className="px-5 py-3.5 text-left text-xs font-semibold text-content-secondary uppercase tracking-wide whitespace-nowrap">{h}</th>
                   ))}
                 </tr>
               </thead>
               {loading
-                ? <SkeletonRow cols={6} />
+                ? <SkeletonRow cols={7} />
                 : error
-                ? <tbody><tr><td colSpan={6} className="p-8 text-center text-red-500 text-sm">{error}</td></tr></tbody>
+                ? <tbody><tr><td colSpan={7} className="p-8 text-center text-red-500 text-sm">{error}</td></tr></tbody>
                 : !result?.data.length
                 ? <EmptyState title="Sin clientes registrados" subtitle="Agrega el primer cliente corporativo con el botón superior." />
                 : <tbody className="divide-y divide-slate-50">
                     {result.data.map(c => (
                       <tr key={c.id} onClick={() => openEdit(c.id)} className="hover:bg-slate-50 transition cursor-pointer">
+                        <td className="w-24 py-3 pl-5 pr-2">
+                          <ClientLogo name={c.commercialName || c.name} logo={c.logo} />
+                        </td>
                         <td className="px-5 py-4">
                           <p className="font-medium text-divoc-ink">{c.name}</p>
                           {c.commercialName && c.commercialName !== c.name && (

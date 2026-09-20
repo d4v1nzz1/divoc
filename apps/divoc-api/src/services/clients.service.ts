@@ -38,6 +38,7 @@ async function writeAuditLog(
 
 const clientSummarySelect = {
   id: true,
+  logo: true,
   rfc: true,
   name: true,
   commercialName: true,
@@ -134,6 +135,7 @@ export async function createClient(
       data: {
         rfc: data.rfc.trim().toUpperCase(),
         name: data.name.trim(),
+        logo: data.logo,
         commercialName: data.commercialName?.trim(),
         address: data.address?.trim(),
         phone: data.phone?.trim(),
@@ -197,6 +199,7 @@ export async function updateClient(
       data: {
         ...(data.rfc !== undefined && { rfc: data.rfc.trim().toUpperCase() }),
         ...(data.name !== undefined && { name: data.name.trim() }),
+        ...(data.logo !== undefined && { logo: data.logo }),
         ...(data.commercialName !== undefined && {
           commercialName: data.commercialName?.trim() || null,
         }),

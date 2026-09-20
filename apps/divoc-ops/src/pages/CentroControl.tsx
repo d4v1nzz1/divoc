@@ -7,6 +7,7 @@ import {
 import { DueDateCalendar, type DueDateEvent, type IsoDate } from '@divoc/ui'
 import { Link } from 'react-router-dom'
 import TopBar from '@/components/layout/TopBar'
+import ClientLogo from '@/components/clients/ClientLogo'
 import Spinner from '@/components/ui/Spinner'
 import StatusBadge, { DRIVER_STATUS_LABELS, VEHICLE_STATUS_LABELS } from '@/components/ui/StatusBadge'
 import ErrorState, { InlineError } from '@/components/ui/ErrorState'
@@ -253,7 +254,8 @@ function TripTable({
           <table className="w-full text-xs">
             <thead>
               <tr className="bg-slate-50 text-content-secondary uppercase tracking-wide">
-                {['Folio', 'Hora', 'Tipo', 'Cliente', 'Ruta', 'Chofer', 'Unidad', 'Asignación', 'Pax', 'Estatus', 'Tarifa', 'Pago', 'Factura', 'Comentarios'].map(h => (
+                <th colSpan={2} scope="colgroup" className="px-2.5 py-2 text-left font-semibold whitespace-nowrap">Cliente</th>
+                {['Folio', 'Hora', 'Tipo', 'Ruta', 'Chofer', 'Unidad', 'Asignación', 'Pax', 'Estatus', 'Tarifa', 'Pago', 'Factura', 'Comentarios'].map(h => (
                   <th key={h} className="px-2.5 py-2 text-left font-semibold whitespace-nowrap">{h}</th>
                 ))}
               </tr>
@@ -280,12 +282,15 @@ function TripTable({
 
                 return (
                   <tr key={r.id} className="hover:bg-slate-50/60">
+                    <td className="w-20 py-2 pl-2.5 pr-1">
+                      <ClientLogo name={r.client?.name ?? 'cliente'} logo={r.client?.logo} />
+                    </td>
+                    <td className="px-2.5 py-2 max-w-[9rem] truncate" title={r.client?.name}>{r.client?.name ?? '—'}</td>
                     <td className="w-[4.75rem] px-2.5 py-2 align-top">
                       <CompactFolio folio={r.folio} reservationId={r.id} />
                     </td>
                     <td className="px-2.5 py-2 font-mono text-divoc-ink whitespace-nowrap">{fmt.time(r.scheduledAt)}</td>
                     <td className="px-2.5 py-2 whitespace-nowrap">{r.category ? CATEGORY_LABELS[r.category] ?? r.category : '—'}</td>
-                    <td className="px-2.5 py-2 max-w-[9rem] truncate">{r.client?.name ?? '—'}</td>
                     <td className="px-2.5 py-2 text-slate-500" title={`Origen: ${r.pickup}\nDestino: ${r.dropoff}`}>
                       <div className="max-w-[14rem] min-w-0" aria-label={`Origen: ${r.pickup}. Destino: ${r.dropoff}`}>
                         <span className="block truncate">{r.pickup}</span>
@@ -840,7 +845,7 @@ export default function CentroControl() {
   useEffect(() => { void refreshOperationalData() }, [refreshOperationalData])
   useEffect(() => { void loadSelectedDay() }, [loadSelectedDay])
   useRealtimeRefresh(
-    ['dashboard', 'reservations', 'drivers', 'vehicles', 'patrimonial', 'invoices', 'notifications'],
+    ['dashboard', 'reservations', 'clients', 'drivers', 'vehicles', 'patrimonial', 'invoices', 'notifications'],
     refreshControlData,
     { connectionState },
   )

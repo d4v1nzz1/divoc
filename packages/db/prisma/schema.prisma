@@ -522,6 +522,7 @@ model RefreshToken {
 
 model Client {
   id             String  @id @default(uuid()) @db.Uuid
+  logo           String? @db.Text
   rfc            String  @unique
   name           String
   commercialName String? @map("commercial_name")
