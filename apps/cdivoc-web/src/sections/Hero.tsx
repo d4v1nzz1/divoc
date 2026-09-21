@@ -132,14 +132,6 @@ export default function Hero() {
         <p className="m-0 min-w-0 text-xs leading-[1.6] tracking-[0.22em] text-white/75 [overflow-wrap:anywhere]">
           {t('PRECISIÓN · PRESENCIA · CONTINUIDAD')}
         </p>
-        <div
-          className="flex shrink-0 items-center gap-2.5 text-[0.8125rem] text-[#8ed9eb] [font-variant-numeric:tabular-nums]"
-          aria-hidden="true"
-        >
-          <span>01</span>
-          <i className="h-px w-[70px] bg-[#8ed9eb] max-[680px]:w-[30px]" />
-          <small className="text-xs text-white/70">05</small>
-        </div>
       </div>
     </section>
   )

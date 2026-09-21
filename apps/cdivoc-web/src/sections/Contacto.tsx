@@ -18,7 +18,7 @@ export default function Contacto() {
       <img src="/divoc-icon.svg" alt="" aria-hidden="true" className="divoc-assistance__mark" />
       <div className="divoc-closing-container divoc-assistance__layout">
         <div>
-          <p className="divoc-closing-eyebrow"><span aria-hidden="true" />06 / {t('Asistencia personal')}</p>
+          <p className="divoc-closing-eyebrow"><span aria-hidden="true" />{t('Asistencia personal')}</p>
           <h2 id="contact-heading" className="divoc-assistance__heading">
             {t('Hay traslados que no caben')}<br className="hidden xl:block" />{' '}
             <span>{t('en un formulario.')}</span>

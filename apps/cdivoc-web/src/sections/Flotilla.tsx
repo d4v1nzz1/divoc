@@ -93,7 +93,7 @@ export default function Flotilla({ onRequest }: { onRequest: (vehicle: string) =
       <header className="mx-auto grid max-w-[1800px] items-center gap-8 px-6 pb-7 sm:px-10 xl:grid-cols-[1.4fr_1fr] xl:px-[clamp(40px,5vw,96px)]">
         <div>
           <p className="mb-5 flex items-center gap-5 text-xs font-medium uppercase tracking-[0.18em] text-content-accent">
-            <span aria-hidden="true" className="h-px w-12 bg-current" />04 / {t('Nuestra flotilla')}
+            <span aria-hidden="true" className="h-px w-12 bg-current" />{t('Nuestra flotilla')}
           </p>
           <h2 id={id + '-heading'} className="text-[clamp(2.125rem,3.5vw,4rem)] font-medium leading-[1.06] tracking-[-0.045em] text-divoc-navy">
             {t('La unidad correcta para')}<br /><span className="text-content-accent">{t('cada forma de llegar.')}</span>

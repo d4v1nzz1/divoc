@@ -68,7 +68,7 @@ export default function AcercaDe() {
           <div className="xl:border-r xl:border-content-accent/70 xl:py-3 xl:pr-9">
             <p className="mb-6 flex items-center gap-5 text-xs font-semibold uppercase tracking-[0.24em] text-divoc-navy sm:text-sm">
               <span aria-hidden="true" className="h-px w-12 shrink-0 bg-content-accent" />
-              <span>01 / {t('Quiénes somos')}</span>
+              <span>{t('Quiénes somos')}</span>
             </p>
             <h2 id={titleId} className="max-w-[620px] text-[clamp(2.5rem,4.5vw,5rem)] font-semibold leading-[0.99] tracking-[-0.055em] text-content">
               {t('Somos su transporte')}{' '}

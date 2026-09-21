@@ -23,7 +23,7 @@ export default function PorQueElegirnos() {
         <header className="relative mb-12 max-w-[1200px] sm:mb-16">
           <p className="mb-6 flex items-center gap-5 text-xs font-medium uppercase tracking-[0.2em] text-content-accent">
             <span aria-hidden="true" className="h-px w-12 shrink-0 bg-current" />
-            <span>03 / {t('La experiencia DIVOC')}</span>
+            <span>{t('La experiencia DIVOC')}</span>
           </p>
           <h2 id={headingId} className="text-[clamp(2.125rem,3.65vw,4.25rem)] font-medium leading-[1.08] tracking-[-0.045em] text-divoc-navy">
             {t('Nos eligen por el traslado.')}

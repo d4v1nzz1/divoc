@@ -192,7 +192,7 @@ export default function Reservar({ preferredVehicle = '', onClearVehicle }: { pr
       <div className="mx-auto max-w-[1440px] px-6 sm:px-10 xl:px-16">
         <header className="mb-10 flex flex-wrap items-end justify-between gap-6">
           <div>
-            <p className="mb-5 flex items-center gap-5 text-xs font-medium uppercase tracking-[0.18em] text-content-accent"><span aria-hidden="true" className="h-px w-12 bg-current" />05 / {t('Reservaciones')}</p>
+            <p className="mb-5 flex items-center gap-5 text-xs font-medium uppercase tracking-[0.18em] text-content-accent"><span aria-hidden="true" className="h-px w-12 bg-current" />{t('Reservaciones')}</p>
             <h2 id="reservation-heading" className="text-[clamp(2.5rem,4vw,3.75rem)] font-medium leading-tight tracking-[-0.045em] text-divoc-navy">{t('Reserve su')}{' '}<span className="text-content-accent">{t('servicio')}</span></h2>
             <p className="mt-4 max-w-[650px] text-base leading-relaxed text-content-secondary-on-tint">{t('Cuéntenos su plan de viaje. Revise los detalles y envíe su solicitud; nosotros coordinamos lo que sigue.')}</p>
           </div>
