@@ -69,3 +69,9 @@ Publicado a las 23:52 UTC: `release-20260920-experience-mobile`, commit `20d0ffc
 Compilación correcta; revisión local y productiva a 320, 375, 390, 430, 639, 768 y 1440 px, sin desbordamientos ni errores JavaScript. La comparación con producción previa confirmó tamaño, padding y degradado iguales en escritorio/tablet. Evidencia: `.logs/experience-mobile-production-*.png`.
 
 Se actualizó únicamente `cdivoc-web`; API y otros portales conservaron imagen y hora de arranque. Salud API/DB correcta. Versión previa del servidor: `e77ca3e891b62506a9b8ba865ed8ef2beb28c071`. Imagen de reversión web: `divoc-rollback/divoc-cdivoc-web:pre-experience-mobile-20260920`. Sin cambios de datos. Bundle incremental `divoc-release-20260920-experience-mobile.bundle`, SHA-256 `eebd497ea7022034cb8dbb4b5d517a70414fc3428b1dd237db75e66b03b5ca35`; log remoto `/home/divoc/experience-mobile-build.log`.
+
+## Eliminación de numeración de secciones
+
+Publicado el 21 de septiembre a las 00:07 UTC (20 de septiembre, hora de Ciudad Juárez). Release `release-20260920-section-labels`, commit `64f75413be6793b194ff348751c5844a27862c5f`. Se retiraron los prefijos numéricos de cinco secciones y el indicador 01–05 de la portada; se conservaron los títulos y los pasos del formulario.
+
+Build correcto; navegador local y productivo verificados a 1440 y 390 px, sin desbordamientos ni errores JavaScript. Solo se actualizó `cdivoc-web`; API y demás portales conservaron imagen y arranque. API/DB saludables. Imagen de reversión: `divoc-rollback/divoc-cdivoc-web:pre-section-labels-20260920`. Bundle incremental `divoc-release-20260920-section-labels.bundle`, SHA-256 `2ad3d41b0497e68e37d754f05e09168a6603851828f9a98340fc19d71ac4c3ce`; versión previa `20d0ffc0ea92962503fa4e9662e662c017631287`. Log remoto: `/home/divoc/section-labels-build.log`.
