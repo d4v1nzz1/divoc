@@ -9,6 +9,7 @@ import rateLimit from '@fastify/rate-limit'
 import swagger from '@fastify/swagger'
 import swaggerUi from '@fastify/swagger-ui'
 import { prisma } from '@divoc/db'
+import { hasCurrentAccountAccess } from './lib/account-access'
 import { authRoutes } from './routes/auth'
 import { reservationRoutes } from './routes/reservations'
 import { vehicleRoutes } from './routes/vehicles'
@@ -109,6 +110,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(jwt, {
     secret: process.env.JWT_SECRET!,
     sign: { expiresIn: process.env.JWT_ACCESS_EXPIRY ?? '15m' },
+    trusted: async (_request, decodedToken) => hasCurrentAccountAccess(decodedToken),
   })
 
   // Safety net for routes that don't wrap their service calls in try/catch —

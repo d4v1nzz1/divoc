@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify'
+import { z } from 'zod'
 import {
   createInternalUserSchema,
   internalUserFiltersSchema,
@@ -7,10 +8,28 @@ import {
 } from '@divoc/shared-types'
 import { requireRole } from '../middleware/rbac'
 import * as service from '../services/internal-users.service'
+import { disconnectInternalUser } from '../realtime/socket'
+import { publishRealtimeChange } from '../realtime/publisher'
 
 const adminOnly = requireRole('admin')
 
 export async function internalUserRoutes(app: FastifyInstance): Promise<void> {
+  app.delete('/api/internal-users/:id', { preHandler: adminOnly }, async (request, reply) => {
+    const params = internalUserParamsSchema.safeParse(request.params)
+    const body = z.object({ confirmationEmail: z.string().trim().email() }).strict().safeParse(request.body)
+    if (!params.success || !body.success) {
+      return reply.status(400).send({ error: 'Indique una cuenta válida y su correo de confirmación' })
+    }
+    const deleted = await service.deleteInternalUser(params.data.id, body.data.confirmationEmail, request.user.sub, request.ip ?? null)
+    disconnectInternalUser(deleted.id)
+    // Deleting access updates (and never deletes) the operational driver.
+    publishRealtimeChange({
+      entity: 'driver', entityId: deleted.driverId ?? 'collection', operation: 'updated',
+      topics: ['drivers', 'audit'], audience: { ops: true },
+    })
+    return reply.send({ deleted: true })
+  })
+
   app.get('/api/internal-users', { preHandler: adminOnly }, async (request, reply) => {
     const parsed = internalUserFiltersSchema.safeParse(request.query)
     if (!parsed.success) {

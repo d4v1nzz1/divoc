@@ -4,6 +4,7 @@ import type { FastifyBaseLogger } from 'fastify'
 import { verifyAccessToken } from '../lib/jwt-verify'
 import { prisma } from '@divoc/db'
 import { configureRealtimePublisher } from './publisher'
+import { hasCurrentAccountAccess } from '../lib/account-access'
 
 let io: SocketServer | null = null
 
@@ -18,12 +19,13 @@ export function initSocketServer(httpServer: HttpServer, logger?: FastifyBaseLog
   // ---- /ops namespace — admin + ops + coordinador ----
   const ops = io.of('/ops')
 
-  ops.use((socket, next) => {
+  ops.use(async (socket, next) => {
     const token = socket.handshake.auth?.token as string | undefined
     if (!token) return next(new Error('Unauthorized'))
     try {
       const payload = verifyAccessToken(token, process.env.JWT_SECRET!)
       if (payload.role !== 'admin' && payload.role !== 'ops' && payload.role !== 'coordinador') return next(new Error('Forbidden'))
+      if (!await hasCurrentAccountAccess(payload)) return next(new Error('Unauthorized'))
       socket.data.user = payload
       next()
     } catch {
@@ -73,12 +75,13 @@ export function initSocketServer(httpServer: HttpServer, logger?: FastifyBaseLog
   // ---- /driver namespace — driver role only ----
   const driver = io.of('/driver')
 
-  driver.use((socket, next) => {
+  driver.use(async (socket, next) => {
     const token = socket.handshake.auth?.token as string | undefined
     if (!token) return next(new Error('Unauthorized'))
     try {
       const payload = verifyAccessToken(token, process.env.JWT_SECRET!)
       if (payload.role !== 'driver') return next(new Error('Forbidden'))
+      if (!await hasCurrentAccountAccess(payload)) return next(new Error('Unauthorized'))
       socket.data.user = payload
       next()
     } catch {
@@ -153,6 +156,11 @@ export function initSocketServer(httpServer: HttpServer, logger?: FastifyBaseLog
 }
 
 // Fire-and-forget — safe to call even before initSocketServer
+export function disconnectInternalUser(userId: string): void {
+  io?.of('/ops').in(`user:${userId}`).disconnectSockets(true)
+  io?.of('/driver').in(`driver:${userId}`).disconnectSockets(true)
+}
+
 export function emitToOps(event: string, data: unknown): void {
   io?.of('/ops').emit(event, data)
 }

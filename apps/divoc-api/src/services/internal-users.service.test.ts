@@ -13,7 +13,7 @@ vi.mock('@divoc/db', () => {
     }
   }
   const prisma = {
-    user: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), count: vi.fn(), findMany: vi.fn() },
+    user: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn(), count: vi.fn(), findMany: vi.fn() },
     driver: { findUnique: vi.fn(), update: vi.fn() },
     refreshToken: { updateMany: vi.fn() },
     auditLog: { create: vi.fn() },
@@ -25,8 +25,8 @@ vi.mock('@divoc/db', () => {
   }
 })
 
-import { prisma } from '@divoc/db'
-import { createInternalUser, listInternalUsers, updateInternalUser } from './internal-users.service'
+import { prisma, Prisma } from '@divoc/db'
+import { createInternalUser, deleteInternalUser, listInternalUsers, updateInternalUser } from './internal-users.service'
 import { updateInternalUserSchema } from '@divoc/shared-types'
 
 const account = {
@@ -54,6 +54,44 @@ describe('internal-users.service', () => {
     vi.mocked(prisma.user.update).mockResolvedValue(account as never)
     vi.mocked(prisma.auditLog.create).mockResolvedValue({} as never)
     vi.mocked(prisma.refreshToken.updateMany).mockResolvedValue({ count: 1 } as never)
+    vi.mocked(prisma.user.delete).mockResolvedValue(account as never)
+  })
+
+  it('deletes a duplicate account and audits its identity without credentials or photo', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue(account as never)
+    await deleteInternalUser(account.id, account.email.toUpperCase(), 'admin-1', null)
+    expect(prisma.user.delete).toHaveBeenCalledWith({ where: { id: account.id } })
+    expect(prisma.auditLog.create).toHaveBeenCalledWith({ data: {
+      action: 'DELETE', resource: 'user_account', resourceId: account.id, userId: 'admin-1', ip: undefined,
+      payload: { name: account.name, email: account.email, role: account.role, driverId: null },
+    } })
+    expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: 'Serializable' })
+  })
+
+  it('preserves the driver photo before deleting their access', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ ...account, role: 'driver', driverId: 'driver-1', profilePhoto: 'photo' } as never)
+    await deleteInternalUser(account.id, account.email, 'admin-1', null)
+    expect(prisma.driver.update).toHaveBeenCalledWith({ where: { id: 'driver-1' }, data: { profilePhoto: 'photo' } })
+    expect(prisma.user.delete).toHaveBeenCalled()
+  })
+
+  it.each([
+    ['self', account, account.id, account.email, 409],
+    ['missing', null, 'admin-1', account.email, 404],
+    ['client', { ...account, role: 'client' }, 'admin-1', account.email, 404],
+    ['wrong confirmation', account, 'admin-1', 'wrong@example.test', 409],
+  ])('rejects deletion: %s', async (_label, user, actor, email, statusCode) => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue(user as never)
+    await expect(deleteInternalUser(account.id, email, actor, null)).rejects.toMatchObject({ statusCode })
+    expect(prisma.user.delete).not.toHaveBeenCalled()
+    expect(prisma.auditLog.create).not.toHaveBeenCalled()
+  })
+
+  it.each(['P2003', 'P2034'])('reports a safe conflict on %s without a successful deletion audit', async code => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue(account as never)
+    vi.mocked(prisma.user.delete).mockRejectedValue(new Prisma.PrismaClientKnownRequestError('conflict', { code, clientVersion: 'test' }))
+    await expect(deleteInternalUser(account.id, account.email, 'admin-1', null)).rejects.toMatchObject({ statusCode: 409 })
+    expect(prisma.auditLog.create).not.toHaveBeenCalled()
   })
 
   it('includes coordinadores in the internal user directory', async () => {

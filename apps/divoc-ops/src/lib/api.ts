@@ -205,6 +205,10 @@ export const api = {
   },
 
   internalUsers: {
+    delete: (id: string, confirmationEmail: string) =>
+      req<{ deleted: boolean }>(`/internal-users/${id}`, {
+        method: 'DELETE', body: JSON.stringify({ confirmationEmail }),
+      }),
     list: (params: Record<string, string | number | boolean> = {}) =>
       req<Paginated<InternalUser>>(`/internal-users${qs(params)}`),
     create: (data: unknown) =>

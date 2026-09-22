@@ -250,3 +250,39 @@ export async function updateInternalUser(
     handleKnownPrismaError(error)
   }
 }
+
+export async function deleteInternalUser(id: string, confirmationEmail: string, actorId: string, ip: string | null) {
+  try {
+    return await prisma.$transaction(async tx => {
+      if (id === actorId) throw statusError('No puede eliminar su propia cuenta', 409)
+      const existing = await tx.user.findUnique({
+        where: { id },
+        select: { id: true, name: true, email: true, role: true, driverId: true, profilePhoto: true },
+      })
+      if (!existing || existing.role === 'client') throw statusError('La cuenta no existe', 404)
+      if (confirmationEmail.trim().toLowerCase() !== existing.email.toLowerCase()) {
+        throw statusError('El correo de confirmación no coincide con la cuenta. Actualice Talento e intente nuevamente.', 409)
+      }
+      // The operational driver and their photo outlive the login account.
+      if (existing.driverId) {
+        await tx.driver.update({ where: { id: existing.driverId }, data: { profilePhoto: existing.profilePhoto } })
+      }
+      // Refresh tokens cascade; operational records are never cascade-deleted.
+      // Restrictive foreign keys prevent deleting required document authors.
+      await tx.user.delete({ where: { id } })
+      await tx.auditLog.create({
+        data: {
+          action: 'DELETE', resource: 'user_account', resourceId: id, userId: actorId,
+          ip: ip ?? undefined,
+          payload: { name: existing.name, email: existing.email, role: existing.role, driverId: existing.driverId },
+        },
+      })
+      return { id: existing.id, driverId: existing.driverId }
+    }, { isolationLevel: 'Serializable' })
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
+      throw statusError('Esta cuenta tiene documentos o movimientos que requieren conservar su autoría. Desactive su acceso en lugar de eliminarla.', 409)
+    }
+    handleKnownPrismaError(error)
+  }
+}

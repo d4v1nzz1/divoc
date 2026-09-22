@@ -6,6 +6,7 @@ vi.mock('../services/internal-users.service', () => ({
   listInternalUsers: vi.fn(),
   createInternalUser: vi.fn(),
   updateInternalUser: vi.fn(),
+  deleteInternalUser: vi.fn(),
 }))
 
 import * as service from '../services/internal-users.service'
@@ -24,6 +25,35 @@ function token(instance: Awaited<ReturnType<typeof app>>, role: 'admin' | 'ops')
 
 describe('internal user routes', () => {
   beforeEach(() => vi.clearAllMocks())
+
+  it.each(['admin', 'ops', 'coordinador', 'driver', 'client', null] as const)('restricts deletion to admin (%s)', async role => {
+    const instance = await app()
+    const id = '11111111-1111-4111-8111-111111111111'
+    vi.mocked(service.deleteInternalUser).mockResolvedValue({ id, driverId: null })
+    const response = await instance.inject({
+      method: 'DELETE', url: `/api/internal-users/${id}`,
+      headers: role ? { authorization: `Bearer ${instance.jwt.sign({ sub: 'actor', role, email: 'actor@example.test' })}` } : {},
+      payload: { confirmationEmail: 'account@example.test' },
+    })
+    expect(response.statusCode).toBe(role === 'admin' ? 200 : role ? 403 : 401)
+    if (role === 'admin') {
+      expect(service.deleteInternalUser).toHaveBeenCalledWith(id, 'account@example.test', 'actor', expect.any(String))
+      expect(response.json()).toEqual({ deleted: true })
+    } else expect(service.deleteInternalUser).not.toHaveBeenCalled()
+    await instance.close()
+  })
+
+  it.each([
+    ['not-a-uuid', { confirmationEmail: 'account@example.test' }],
+    ['11111111-1111-4111-8111-111111111111', {}],
+  ])('rejects invalid deletion confirmation', async (id, payload) => {
+    const instance = await app()
+    const response = await instance.inject({ method: 'DELETE', url: `/api/internal-users/${id}`,
+      headers: { authorization: `Bearer ${token(instance, 'admin')}` }, payload })
+    expect(response.statusCode).toBe(400)
+    expect(service.deleteInternalUser).not.toHaveBeenCalled()
+    await instance.close()
+  })
 
   it('allows only administrators to list accounts', async () => {
     const instance = await app()

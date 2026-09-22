@@ -7,6 +7,7 @@ import {
   Pencil,
   Plus,
   Search,
+  Trash2,
   UserRoundCog,
   UsersRound,
   X,
@@ -76,6 +77,9 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const [deletingUser, setDeletingUser] = useState<InternalUser | null>(null)
+  const [confirmationEmail, setConfirmationEmail] = useState('')
+  const [deleteError, setDeleteError] = useState('')
 
   async function loadData() {
     setLoading(true)
@@ -97,12 +101,18 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
   useEffect(() => {
     if (!open) return
     void loadData()
+  }, [open])
+
+  useEffect(() => {
+    if (!open) return
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
+      if (event.key !== 'Escape' || saving) return
+      if (deletingUser) setDeletingUser(null)
+      else onClose()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [open, onClose])
+  }, [open, onClose, deletingUser, saving])
 
   const filteredUsers = useMemo(() => {
     const term = search.trim().toLocaleLowerCase('es-MX')
@@ -224,6 +234,7 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
     if (saving || photoBusy) return
     setError('')
     setSuccess('')
+    setSaving(true)
     try {
       await api.internalUsers.update(user.id, { active: !user.active })
       setSuccess(user.active ? 'Cuenta desactivada y renovación de sesiones revocada.' : 'Cuenta reactivada.')
@@ -231,11 +242,39 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
       await loadData()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo cambiar el acceso')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function confirmDelete(event: FormEvent) {
+    event.preventDefault()
+    if (!deletingUser || saving || photoBusy) return
+    setSaving(true)
+    setDeleteError('')
+    try {
+      await api.internalUsers.delete(deletingUser.id, confirmationEmail.trim())
+      setUsers(current => current.filter(user => user.id !== deletingUser.id))
+      if (editingId === deletingUser.id) {
+        setEditingId(null)
+        setForm(EMPTY_FORM)
+        setPhotoDirty(false)
+        setFieldErrors({})
+      }
+      setDeletingUser(null)
+      setError('')
+      setSuccess(`Cuenta ${deletingUser.email} eliminada. Su historial operativo se conserva.`)
+      window.dispatchEvent(new Event('talent:updated'))
+      await loadData()
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : 'No se pudo eliminar la cuenta')
+    } finally {
+      setSaving(false)
     }
   }
 
   function backdropClick(event: MouseEvent<HTMLDivElement>) {
-    if (event.target === event.currentTarget) onClose()
+    if (event.target === event.currentTarget && !saving && !deletingUser) onClose()
   }
 
   if (!open) return null
@@ -246,8 +285,10 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
       onMouseDown={backdropClick}
     >
       <section
+        ref={element => { if (element) element.inert = Boolean(deletingUser) }}
         role="dialog"
-        aria-modal="true"
+        aria-modal={!deletingUser}
+        aria-hidden={deletingUser ? true : undefined}
         aria-labelledby="talent-title"
         className="flex max-h-[94vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-slate-50 shadow-2xl"
       >
@@ -262,6 +303,7 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
           <button
             type="button"
             onClick={onClose}
+            disabled={saving}
             aria-label="Cerrar Talento"
             className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-divoc-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-divoc-navy"
           >
@@ -330,7 +372,7 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
                         {user.driver && <p className="mt-1 text-xs text-slate-500">Expediente: {user.driver.name} · Lic. {user.driver.license}</p>}
                         <p className="mt-1 text-[11px] text-slate-400">Último acceso: {dateLabel(user.lastLogin)}</p>
                       </div>
-                      <div className="flex items-center gap-1">
+                      <div className="flex flex-wrap items-center gap-1">
                         <button
                           type="button"
                           onClick={() => startEdit(user)}
@@ -338,6 +380,16 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
                           aria-label={`Editar cuenta de ${user.driver?.name ?? user.name}`}
                         >
                           <Pencil className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => { setDeletingUser(user); setConfirmationEmail(''); setDeleteError('') }}
+                          disabled={user.id === currentUserId || saving || photoBusy}
+                          className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
+                          aria-label={`Eliminar cuenta de ${user.driver?.name ?? user.name}`}
+                          title={user.id === currentUserId ? 'No puede eliminar su propia cuenta' : 'Eliminar cuenta permanentemente'}
+                        >
+                          <Trash2 className="h-4 w-4" /> Eliminar
                         </button>
                         <button
                           type="button"
@@ -469,6 +521,38 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
           </aside>
         </div>
       </section>
+      {deletingUser && (
+        <div className="absolute inset-0 z-10 flex items-center justify-center bg-divoc-navy/60 p-4"
+          onKeyDown={event => {
+            if (event.key !== 'Tab') return
+            const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('input:not(:disabled), button:not(:disabled)'))
+            const first = controls[0], last = controls[controls.length - 1]
+            if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus() }
+            else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus() }
+          }}
+        >
+          <form onSubmit={confirmDelete} role="alertdialog" aria-modal="true" aria-labelledby="delete-account-title" aria-describedby="delete-account-description"
+            className="max-h-full w-full max-w-md overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+            <h3 id="delete-account-title" className="text-lg font-bold text-divoc-navy">Eliminar cuenta permanentemente</h3>
+            <p className="mt-3 text-sm font-semibold text-divoc-navy">{deletingUser.driver?.name ?? deletingUser.name} · {ROLE_LABELS[deletingUser.role]}</p>
+            <p className="mt-1 break-all text-sm text-slate-600">{deletingUser.email}</p>
+            <p id="delete-account-description" className="mt-3 text-sm text-slate-600">Esta acción no se puede deshacer. Se eliminará el acceso y se cerrarán sus sesiones. Los viajes, documentos y el expediente de chofer se conservan. Si hay documentos que requieren su autoría, deberá desactivar la cuenta.</p>
+            <label className="mt-4 block text-sm font-semibold text-slate-700">
+              Escriba el correo de la cuenta para confirmar
+              <input autoFocus type="email" value={confirmationEmail} disabled={saving} autoComplete="off"
+                onChange={event => setConfirmationEmail(event.target.value)} className={fieldClass} />
+            </label>
+            {deleteError && <p role="alert" className="mt-3 text-sm text-red-700">{deleteError}</p>}
+            <div className="mt-5 flex flex-wrap gap-2">
+              <button type="button" disabled={saving} onClick={() => setDeletingUser(null)} className="min-h-11 flex-1 rounded-xl border border-slate-300 px-4 text-sm font-semibold">Cancelar</button>
+              <button type="submit" disabled={saving || confirmationEmail.trim().toLowerCase() !== deletingUser.email.toLowerCase()}
+                className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-red-700 px-4 text-sm font-semibold text-white disabled:opacity-40">
+                {saving && <Loader2 className="h-4 w-4 animate-spin" />} Eliminar definitivamente
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>,
     document.body,
   )
