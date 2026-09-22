@@ -452,7 +452,7 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
                   <option value="admin">Administración</option>
                   <option value="ops">Operaciones</option>
                   <option value="coordinador">Coordinador</option>
-                  {editingUser?.role === 'driver' && <option value="driver">Conductor</option>}
+                  {editingId && <option value="driver">Conductor</option>}
                 </select>
                 {fieldErrors.role && <span className="mt-1 block text-xs text-red-600">{fieldErrors.role}</span>}
                 {!editingId && <span className="mt-1 block text-[11px] font-normal text-slate-500">El acceso de un conductor se crea desde su expediente en Choferes.</span>}
@@ -464,6 +464,7 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
                     <option value="">Seleccione un chofer</option>
                     {availableDrivers.map(driver => <option key={driver.id} value={driver.id}>{driver.name} · {driver.license}</option>)}
                   </select>
+                  <span className="mt-1 block text-[11px] font-normal text-slate-500">Vincule esta cuenta a un expediente disponible. Se conservarán su correo y contraseña.</span>
                   {availableDrivers.length === 0 && !form.driverId && (
                     <span className="mt-2 block rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-normal text-amber-800">
                       No hay expedientes disponibles. Todos están vinculados o este conductor aún no tiene expediente.
