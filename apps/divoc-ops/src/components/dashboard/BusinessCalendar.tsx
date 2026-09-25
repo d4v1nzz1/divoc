@@ -252,7 +252,7 @@ export default function BusinessCalendar({ events, counts, loading, error, onRan
               <CalendarDays className="h-5 w-5" aria-hidden="true" />
             </span>
             <div>
-              <h2 id="business-calendar-title" className="font-display text-xl font-bold text-divoc-navy">Calendario general DIVOC</h2>
+              <h2 id="business-calendar-title" className="text-ops-section text-divoc-navy">Calendario general DIVOC</h2>
               <p className="mt-0.5 text-xs leading-5 text-content-secondary">Reservaciones, compromisos de CxC e intervenciones patrimoniales en una sola vista.</p>
             </div>
           </div>

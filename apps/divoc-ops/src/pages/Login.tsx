@@ -57,7 +57,7 @@ export default function Login() {
             <p className="text-slate-600 text-sm">Panel Operativo</p>
           </div>
 
-          <h2 className="font-display text-2xl font-semibold text-divoc-ink">Bienvenido</h2>
+          <h2 className="text-ops-page text-divoc-ink">Bienvenido</h2>
           <p className="text-slate-600 text-sm mt-1 mb-8">Ingrese sus credenciales para continuar</p>
 
           {error && (

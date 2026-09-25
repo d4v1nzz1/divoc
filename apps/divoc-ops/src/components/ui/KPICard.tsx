@@ -18,17 +18,17 @@ export default function KPICard({ icon, label, value, sublabel, accentColor = 'b
       <div className="flex items-center gap-2 mt-1">
         {/* Decorative: the icon restates the adjacent label, so no contrast minimum applies. */}
         <span className="text-slate-400 shrink-0">{icon}</span>
-        <p className="text-xs font-semibold uppercase tracking-widest text-content-secondary leading-none">
+        <p className="text-ops-label uppercase tracking-wide text-content-secondary">
           {label}
         </p>
       </div>
 
       {/* Value */}
-      <p className="text-3xl font-bold text-divoc-navy tabular-nums leading-none">{value}</p>
+      <p className="text-ops-metric text-divoc-navy tabular-nums">{value}</p>
 
       {/* Sublabel */}
       {sublabel && (
-        <p className="text-xs text-content-secondary leading-snug">{sublabel}</p>
+        <p className="text-ops-caption text-content-secondary">{sublabel}</p>
       )}
     </div>
   )

@@ -62,7 +62,7 @@ export default function ConfirmDialog({
             <AlertTriangle className="h-5 w-5" aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <h2 id={titleId} className="font-display text-lg font-semibold text-divoc-ink">{title}</h2>
+            <h2 id={titleId} className="text-ops-panel text-divoc-ink">{title}</h2>
             <p id={descriptionId} className="mt-1.5 text-sm text-slate-600">{description}</p>
           </div>
         </div>

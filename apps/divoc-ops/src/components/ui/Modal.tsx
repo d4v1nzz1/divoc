@@ -51,7 +51,7 @@ export default function Modal({ title, onClose, children, size = 'md' }: ModalPr
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
       <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby={titleId} className={`relative bg-white rounded-2xl shadow-2xl w-full ${widths[size]} max-h-[90vh] flex flex-col`}>
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 shrink-0">
-          <h2 id={titleId} className="font-display font-semibold text-divoc-ink text-lg">{title}</h2>
+          <h2 id={titleId} className="text-ops-panel text-divoc-ink">{title}</h2>
           <button onClick={onClose} aria-label="Cerrar" className="text-content-secondary hover:text-divoc-ink transition p-1 rounded-lg hover:bg-slate-100">
             <X className="w-5 h-5" />
           </button>

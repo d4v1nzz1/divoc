@@ -1,40 +1,28 @@
 import type { Config } from 'tailwindcss'
 import preset from '@divoc/ui-tokens/tailwind-preset'
 
-/**
- * Back-office Tailwind config.
- *
- * Colours, shadows, motion, opacity, safe-area spacing and breakpoints all come
- * from the shared preset (`@divoc/ui-tokens`), which adopted this app's values
- * verbatim — so nothing below needed renaming. What stays here is only what the
- * preset deliberately does not provide at this app's current value:
- *
- *  - `fontFamily.display` — Playfair Display, live in every page title, modal
- *    and drawer. The preset points `display` at the sans stack on purpose until
- *    decision D-02 (brand typeface) is settled; dropping the override here would
- *    change the typeface of the whole app.
- *  - `fontFamily.sans` — the preset adds `system-ui` before the generic
- *    fallback. Kept local so the resolved font stack does not change.
- *
- * NOTE: the third `content` entry means this config also generates the CSS for
- * the shared `@divoc/ui` components as they render inside this app. Do not
- * remove it, and check `packages/ui/src` before deleting any token here.
- */
+const arial = ['Arial', 'Helvetica', 'sans-serif']
+
+/** Ops owns its typography; shared components inherit it through this config. */
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}', '../../packages/ui/src/**/*.{ts,tsx}'],
   presets: [preset],
   theme: {
     extend: {
-      fontFamily: {
-        display: ['"Playfair Display"', 'serif'],
-        /**
-         * JetBrains Mono lives here, not in the preset: `ui-context.md` prescribes
-         * it for `divochub.com` alone, and `font-mono` is used 38 times in this
-         * app for IDs, folios and codes. The font is not loaded yet (R-24), so
-         * today this resolves to the same stack as everywhere else — the name is
-         * declared so that self-hosting it later is a one-line change.
-         */
-        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],
+      // Keep legacy family utilities compatible while using Arial throughout Ops.
+      fontFamily: { sans: arial, display: arial, serif: arial, mono: arial },
+      // Arial ships Regular and Bold, without separate Medium/Semibold faces.
+      fontWeight: { medium: '400', semibold: '700' },
+      fontSize: {
+        'ops-page': ['1.5rem', { lineHeight: '2rem', fontWeight: '700' }],
+        'ops-section': ['1.25rem', { lineHeight: '1.75rem', fontWeight: '700' }],
+        'ops-panel': ['1.125rem', { lineHeight: '1.5rem', fontWeight: '700' }],
+        'ops-body': ['0.875rem', { lineHeight: '1.25rem', fontWeight: '400' }],
+        'ops-control': ['0.875rem', { lineHeight: '1.25rem', fontWeight: '700' }],
+        'ops-nav': ['0.8125rem', { lineHeight: '1.25rem', fontWeight: '400' }],
+        'ops-label': ['0.75rem', { lineHeight: '1rem', fontWeight: '700' }],
+        'ops-caption': ['0.75rem', { lineHeight: '1rem', fontWeight: '400' }],
+        'ops-metric': ['2rem', { lineHeight: '2.25rem', fontWeight: '700' }],
       },
     },
   },

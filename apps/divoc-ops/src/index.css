@@ -5,7 +5,7 @@
 @layer base {
   * { box-sizing: border-box; }
   body {
-    font-family: 'Inter', sans-serif;
+    @apply font-sans text-ops-body;
     background-color: #ffffff;
     color: #0F172A;
     -webkit-font-smoothing: antialiased;
@@ -33,7 +33,8 @@
 }
 
 @layer utilities {
-  .font-display { font-family: 'Playfair Display', serif; }
+  /* Existing folio/code utilities use Arial with aligned numeric figures. */
+  .font-mono { font-variant-numeric: tabular-nums; }
   .gold-gradient-text {
     background: linear-gradient(135deg, #C9A961, #B8954A);
     -webkit-background-clip: text;
