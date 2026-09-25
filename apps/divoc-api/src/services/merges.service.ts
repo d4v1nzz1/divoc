@@ -15,6 +15,7 @@ const ELIGIBLE_STATUSES = ['pending', 'confirmed', 'assigned'] as const
 const BLOCKING_NOTE_STATUS = 'issued'
 
 const mergeReservationSelect = {
+  consolidationId: true, operationOnly: true,
   id: true,
   folio: true,
   itineraryId: true,
@@ -84,6 +85,7 @@ function passengerIdentity(passenger: {
 }
 
 function ensureEligible(reservation: MergeReservation): void {
+  if (reservation.consolidationId || reservation.operationOnly) throw statusError('El tramo pertenece a una consolidaci?n', 409)
   if (!ELIGIBLE_STATUSES.includes(reservation.status as typeof ELIGIBLE_STATUSES[number])) {
     throw statusError(`El tramo ${reservation.folio} ya no puede fusionarse`, 409)
   }

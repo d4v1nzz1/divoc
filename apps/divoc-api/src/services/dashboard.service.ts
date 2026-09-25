@@ -2,7 +2,7 @@ import { prisma, Prisma } from '@divoc/db'
 import { addBusinessDateDays, businessDateKey, businessDateTimeToInstant, currentBusinessDayRange } from '@divoc/shared-types'
 
 export async function getKpis() {
-  const operationalOnly = { requestDraft: false, archivedAt: null } as const
+  const operationalOnly = { requestDraft: false, archivedAt: null, consolidationId: null } as const
   const now = new Date()
   const todayKey = businessDateKey(now)
   const { from: todayStart, to: todayEnd } = currentBusinessDayRange(now)

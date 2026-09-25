@@ -2883,6 +2883,7 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
           <p className="text-sm font-semibold text-divoc-ink">Bitácora del tramo</p>
           <div className="flex flex-wrap items-center gap-2">
             <ExportButtons reservationId={res.id} compact onError={setError} />
+            {(res.consolidationId || res.operatedConsolidation) && <button type="button" onClick={() => navigate(`/reservaciones/consolidaciones?id=${res.consolidationId ?? res.operatedConsolidation?.id}`)} className="rounded-lg bg-violet-50 px-3 py-2 text-sm font-semibold text-violet-800">Ver consolidación y cierre conjunto</button>}
             {showTramosTab && <ExportButtons itineraryId={res.itinerary.id} compact onError={setError} />}
           </div>
         </div>
@@ -3536,6 +3537,7 @@ export default function Reservaciones() {
   return (
     <>
       <TopBar title="Reservaciones" subtitle="Gestión integral del flujo de servicios">
+        {historicalUser?.role !== 'coordinador' && <button type="button" onClick={() => navigate('/reservaciones/consolidaciones')} className="min-h-10 rounded-lg border border-violet-200 px-3 py-2 text-sm font-semibold text-violet-700">Consolidar traslados</button>}
         <ExportButtons
           reportKey="trips"
           params={{
@@ -3619,6 +3621,7 @@ export default function Reservaciones() {
                       <span className="font-medium text-teal-700">{fmt.time(reservation.scheduledAt)}</span>
                       <span aria-hidden="true">·</span>
                       <span className="font-mono">{reservation.folio}</span>
+                      {reservation.consolidationId && <span className="rounded bg-violet-100 px-2 py-0.5 text-xs text-violet-900">Consolidada</span>}
                       {reservation.registrationMode === 'historical' && <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900">Extemporáneo</span>}
                       {reservation.itinerary.rateGroupName && (
                         <span className="rounded bg-amber-100 px-1.5 py-0.5 font-semibold leading-none text-amber-800">

@@ -7,7 +7,7 @@ export async function getOperationsGantt(date: string): Promise<OperationsGanttV
   const [trips, drivers, vehicles, records] = await Promise.all([
     prisma.reservation.findMany({
       where: {
-        requestDraft: false, archivedAt: null,
+        requestDraft: false, archivedAt: null, consolidationId: null,
         status: { notIn: ['cancelled', 'merged'] },
         scheduledAt: { lt: toExclusive },
         OR: [

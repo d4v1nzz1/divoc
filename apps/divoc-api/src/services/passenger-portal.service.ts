@@ -23,6 +23,7 @@ const passengerSelect = {
   dropoffLng: true,
   passengerName: true,
   mergedIntoId: true,
+  consolidation: { select: { operation: { select: { driver: { select: { name: true, phone: true, ...driverPhotoSelect } }, vehicle: { select: { brand: true, model: true, plate: true, color: true, capacity: true, photos: { select: { id: true }, orderBy: vehiclePhotoOrderBy, take: 1 } } } } } } },
   stops: {
     orderBy: { sequence: 'asc' },
     select: { id: true, sequence: true, address: true, plannedAt: true, status: true },
@@ -56,7 +57,8 @@ export async function getTripByToken(token: string) {
     : tokenReservation
   if (!reservation) return null
 
-  const { passengerTokenExpiresAt: _, ...trip } = reservation
+  const { passengerTokenExpiresAt: _, consolidation, ...originalTrip } = reservation
+  const trip = consolidation ? { ...originalTrip, driver: consolidation.operation.driver, vehicle: consolidation.operation.vehicle } : originalTrip
   return {
     ...trip,
     driver: trip.driver ? {
@@ -86,7 +88,7 @@ export async function getTripByToken(token: string) {
 export async function getVehiclePhotoByToken(token: string) {
   const tokenReservation = await prisma.reservation.findUnique({
     where: { passengerToken: token },
-    select: { passengerTokenExpiresAt: true, mergedIntoId: true, vehicleId: true },
+    select: { passengerTokenExpiresAt: true, mergedIntoId: true, vehicleId: true, consolidation: { select: { operation: { select: { vehicleId: true } } } } },
   })
   if (!tokenReservation || (tokenReservation.passengerTokenExpiresAt && tokenReservation.passengerTokenExpiresAt < new Date())) {
     return null
@@ -97,9 +99,10 @@ export async function getVehiclePhotoByToken(token: string) {
         select: { vehicleId: true },
       })
     : tokenReservation
-  if (!reservation?.vehicleId) return null
+  const vehicleId = tokenReservation.consolidation?.operation.vehicleId ?? reservation?.vehicleId
+  if (!vehicleId) return null
   return prisma.vehiclePhoto.findFirst({
-    where: { vehicleId: reservation.vehicleId },
+    where: { vehicleId },
     select: { mimeType: true, data: true },
     orderBy: vehiclePhotoOrderBy,
   })

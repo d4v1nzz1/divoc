@@ -125,6 +125,8 @@ export interface UpcomingReservation {
 // Reservations
 
 export interface ReservationSummary {
+  consolidationId?: string | null
+  operatedConsolidation?: { id: string } | null
   registrationMode?: 'regular' | 'historical'
   historicalReason?: string | null
   id: string

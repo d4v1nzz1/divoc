@@ -1,3 +1,5 @@
+import { installConsolidationGuard } from './middleware/consolidation-guard'
+import { consolidationRoutes } from './routes/consolidations'
 import './types'
 import Fastify from 'fastify'
 import type { FastifyInstance } from 'fastify'
@@ -118,6 +120,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   // Fastify's own default handler would otherwise reply with the HTTP status
   // phrase (e.g. "Conflict") instead of the actual error message.
   app.setErrorHandler((error, _request, reply) => {
+    if (error instanceof Error && error.message.includes('CONSOLIDATION_LOCKED')) return reply.status(409).send({ error: 'Este registro pertenece a una consolidación autorizada. Gestione los cambios desde Consolidar traslados.' })
     if (isStatusError(error)) {
       return reply.status(error.statusCode).send({ error: error.message })
     }
@@ -135,6 +138,8 @@ export async function buildApp(): Promise<FastifyInstance> {
       request.log.error({ err: error, route: request.routeOptions.url }, 'realtime publication failed')
     }
   })
+
+  installConsolidationGuard(app)
 
   // ---- Routes ----
 
@@ -159,6 +164,7 @@ export async function buildApp(): Promise<FastifyInstance> {
 
   await app.register(authRoutes)
   await app.register(reservationRoutes)
+  await app.register(consolidationRoutes)
   await app.register(historicalServiceRoutes)
   await app.register(reservationRequestRoutes)
   await app.register(quoteTermsRoutes)

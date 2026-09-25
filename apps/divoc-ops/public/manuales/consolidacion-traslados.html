@@ -1,0 +1,174 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DIVOC | Manual de consolidación de traslados</title><style>body{font:16px/1.65 system-ui,sans-serif;color:#19263b;max-width:900px;margin:auto;padding:40px 24px}h1,h2,h3{line-height:1.2;break-after:avoid}h1{color:#007e9c}h2{margin-top:2em;border-bottom:1px solid #dbe3e9;padding-bottom:.4em}table{border-collapse:collapse;width:100%;font-size:.95em}th,td{padding:9px;border:1px solid #dbe3e9;text-align:left}th{background:#edf6f8}blockquote{margin:20px 0;border-left:4px solid #007e9c;padding:4px 20px;background:#edf6f8}tr{break-inside:avoid}a{color:#007e9c}@media print{body{font-size:10pt;padding:0}h2{margin-top:1.5em}}@media(max-width:600px){body{padding:24px 14px;font-size:15px}td,th{padding:5px;font-size:12px}}</style><body><h1>Consolidación de traslados</h1>
+<p>Manual de usuario DIVOC · Reservaciones y Operaciones · Versión 25 de septiembre de 2026</p>
+<h2>Para qué sirve</h2>
+<p>La consolidación permite atender en un mismo viaje a pasajeros de dos o más reservaciones del mismo cliente. Cada reservación conserva su folio, sus pasajeros, su referencia administrativa y sus cargos. La unidad y el chofer realizan una sola operación.</p>
+<p>Úsela cuando los horarios y recorridos permitan compartir unidad y el cliente haya autorizado tanto el cambio operativo como el importe y su distribución.</p>
+<p><strong>Diferencia con Fusionar servicio:</strong> la consolidación conserva las reservaciones originales y distribuye el cargo entre ellas. Fusionar servicio absorbe registros dentro de un servicio principal. Para conservar cargos separados, seleccione <strong>Consolidar traslados</strong>.</p>
+<h2>Ejemplo: cambio de horario y viaje compartido</h2>
+<p>El cliente tiene dos reservaciones. A corresponde a una persona y B a tres. Originalmente, cada traslado cuesta $2,585.51. El pasajero de A solicita un nuevo horario para el cual DIVOC no dispone de una unidad individual. Operaciones encuentra que puede compartir el traslado B y obtiene autorización del contacto del cliente.</p>
+<p>Se acuerda un solo viaje con cuatro pasajeros por un <strong>total final de $2,585.51</strong>:</p>
+<table>
+<thead>
+<tr>
+<th>Reservación</th>
+<th align="right">Pasajeros</th>
+<th align="right">Participación</th>
+<th align="right">Cargo asignado</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>A</td>
+<td align="right">1</td>
+<td align="right">25 %</td>
+<td align="right">$646.38</td>
+</tr>
+<tr>
+<td>B</td>
+<td align="right">3</td>
+<td align="right">75 %</td>
+<td align="right">$1,939.13</td>
+</tr>
+<tr>
+<td>Total</td>
+<td align="right">4</td>
+<td align="right">100 %</td>
+<td align="right">$2,585.51</td>
+</tr>
+</tbody></table>
+<p>El sistema conserva las tarifas originales como antecedente. El importe nuevo debe ser el total acordado para el viaje compartido; no capture la suma de las tarifas originales si el cliente autorizó pagar un solo traslado.</p>
+<h2>Antes de comenzar</h2>
+<p>Necesita acceso de <strong>Administración u Operaciones</strong>, las reservaciones capturadas, el manifiesto completo de cada una, una unidad y un chofer disponibles, y evidencia de autorización del cliente.</p>
+<p>Verifique que:</p>
+<ul>
+<li>Todas las reservaciones correspondan al mismo cliente y tengan categoría, tipo de pago, contrato e impuestos compatibles.</li>
+<li>Ningún tramo haya iniciado, tenga cierre financiero o forme parte de otra consolidación.</li>
+<li>Cada pasajero esté identificado y tenga paradas de ascenso y descenso. Una persona no debe aparecer en dos reservaciones participantes.</li>
+<li>El recorrido y sus tiempos sean realizables, y la unidad tenga espacio suficiente en cada parte del viaje.</li>
+<li>No haya una Nota emitida o solicitud de pago/anticipo pendiente de resolver.</li>
+</ul>
+<p>Esta versión admite de <strong>2 a 20 reservaciones</strong>, con CxC, cobro directo por tramo o cortesía. Los esquemas de prepago, cobro directo «Todo al Final» y los servicios foráneos con desglose requieren resolver su tratamiento administrativo antes de usar esta función. No cambie artificialmente el tipo de pago o categoría para evitar una validación; solicite revisión administrativa.</p>
+<h2>Cómo consolidar</h2>
+<h3>1. Abrir la herramienta</h3>
+<p>Entre a <strong>Reservaciones → Consolidar traslados</strong>.</p>
+<p>La pantalla contiene el formulario para una nueva consolidación y, debajo, las consolidaciones registradas.</p>
+<h3>2. Seleccionar las reservaciones</h3>
+<p>Busque por folio, cliente o recorrido y marque los tramos que viajarán juntos. Al seleccionar el primero, la lista se limita al mismo cliente.</p>
+<p>Revise la cantidad de pasajeros de cada reservación. Se incorpora el tramo seleccionado: un regreso registrado por separado no se agrega automáticamente.</p>
+<p>Si falta una reservación, revise su estado, cliente, manifiesto y si ya pertenece a una consolidación. La lista muestra hasta 300 candidatos recientes.</p>
+<h3>3. Registrar los centros de costo</h3>
+<p>Capture o revise el campo <strong>Centro de costo / referencia administrativa</strong> de cada reservación. Puede indicar, por ejemplo, «Ventas», «Proyecto Norte» o la referencia que el cliente utiliza para identificar su cargo.</p>
+<p>El sistema puede proponer información del catálogo de pasajeros. Revísela: la referencia confirmada se conserva con esa participación aunque el catálogo cambie después. El campo no modifica el catálogo de centros de costo.</p>
+<h3>4. Configurar la operación</h3>
+<p>Seleccione <strong>Unidad</strong> y <strong>Chofer</strong>. Ambos son obligatorios.</p>
+<p>Si es cobro directo, seleccione también la <strong>Forma de pago pactada</strong>. El conductor verá esa condición al registrar el cobro.</p>
+<p>Revise todas las paradas. Use las flechas para cambiar el orden y ajuste fecha y hora cuando corresponda. Los horarios se capturan en <strong>hora de Ciudad Juárez</strong>. Cada pasajero debe subir antes de bajar, y los horarios deben avanzar según el orden mostrado.</p>
+<p>Si la dirección de una parada es incorrecta, corríjala en la reservación antes de consolidar. La herramienta permite ordenar las paradas y cambiar sus horarios; conserva las direcciones de origen.</p>
+<p>La validación comprueba ocupación y conflictos registrados. El operador debe comprobar que los tiempos de recorrido y las condiciones de la ruta permitan prestar el servicio.</p>
+<h3>5. Capturar el total final autorizado</h3>
+<p>Introduzca el <strong>total final autorizado en MXN</strong>, con hasta dos decimales. Este importe incluye los impuestos y conceptos acordados para el traslado consolidado.</p>
+<p>Para el ejemplo, capture <strong>2585.51</strong>. El sistema separa los componentes del total y calcula el reparto. No agregue los impuestos una segunda vez.</p>
+<p>La distribución se realiza por reservación:</p>
+<blockquote>
+<p>Cargo asignado = total final del viaje × pasajeros de la reservación ÷ pasajeros totales.</p>
+</blockquote>
+<p>El sistema distribuye cualquier diferencia de redondeo en centavos para que la suma coincida exactamente con el importe autorizado. Si después se muestran cargos por pasajero, se calculan dentro del importe ya asignado a su reservación.</p>
+<h3>6. Registrar la autorización</h3>
+<p>Capture:</p>
+<ol>
+<li>Nombre del contacto que autorizó.</li>
+<li>Fecha y hora de la autorización.</li>
+<li>Medio: correo, WhatsApp, teléfono o por escrito.</li>
+<li>Evidencia o referencia verificable del acuerdo.</li>
+</ol>
+<p>Ejemplo: «Correo del contacto de Logística del 25/09, asunto Cambio de horario A. Autoriza viaje conjunto de cuatro pasajeros por $2,585.51, distribuido 25 % a A y 75 % a B».</p>
+<p>La evidencia se registra como texto o referencia. Esta pantalla no carga archivos adjuntos. Para una autorización telefónica, documente el contacto, la hora y las condiciones expresamente aceptadas.</p>
+<p>Marque la casilla que confirma que el cliente autorizó pasajeros, horarios, recorrido, total y reparto. La casilla documenta una autorización que ya obtuvo el operador; no envía una solicitud al cliente.</p>
+<h3>7. Validar y confirmar</h3>
+<p>Pulse <strong>Validar consolidación</strong>. Revise la tabla de reservaciones, pasajeros, porcentajes, centros de costo e importes.</p>
+<p>Si todo corresponde a lo autorizado, pulse <strong>Confirmar consolidación</strong>. Se genera un folio operativo <strong>CON-…</strong> y las reservaciones quedan vinculadas a él.</p>
+<p>Si cambia datos de la propuesta, deberá revisar nuevamente la autorización y validar otra vez. Si otro usuario modificó las reservaciones o recursos entre validación y confirmación, recargue y revise las condiciones antes de continuar.</p>
+<p>Si la conexión falla al confirmar, reintente con el mismo formulario; el sistema reconoce el reintento y evita crear otra consolidación. Después de una recarga completa, revise primero <strong>Consolidaciones registradas</strong>.</p>
+<h2>Durante el traslado</h2>
+<p>El conductor ve un viaje con el folio <strong>CON-…</strong>, la cantidad total de pasajeros y las paradas compartidas. Registra el avance operativo y la atención de paradas de la forma habitual.</p>
+<p>Operaciones y Gantt muestran una sola ocupación de unidad y chofer. Las reservaciones originales permanecen en Reservaciones, identificadas como consolidadas. En su detalle, <strong>Ver consolidación y cierre conjunto</strong> abre el reparto y el control del viaje.</p>
+<p>Los pasajeros conservan sus enlaces y folios originales. Pueden consultar su información y la unidad y chofer del traslado compartido.</p>
+<p>Una ausencia no cambia automáticamente el reparto autorizado. Si cambian pasajeros, importe o condiciones relevantes, gestione el cambio con el cliente y Administración. No cierre por separado una de las reservaciones participantes.</p>
+<h2>Cierre y cargos</h2>
+<h3>Cuentas por cobrar y cortesía</h3>
+<p>Cuando el viaje esté completado operativamente:</p>
+<ol>
+<li>Abra <strong>Reservaciones → Consolidar traslados</strong>.</li>
+<li>Localice el folio CON correspondiente en <strong>Consolidaciones registradas</strong>.</li>
+<li>Pulse <strong>Registrar cierre conjunto</strong>.</li>
+<li>Revise el importe y seleccione la forma de pago.</li>
+<li>Pulse <strong>Confirmar cierre por…</strong>.</li>
+</ol>
+<p>El cierre genera los cargos de todas las reservaciones en una sola operación. En CxC, registrar el cierre no significa que el cliente haya pagado.</p>
+<h3>Cobro directo</h3>
+<p>Al llegar al estado <strong>Finalizando</strong>, el conductor registra el cobro del viaje desde su flujo habitual. El total es el autorizado para la consolidación y no admite propina adicional. Debe registrar la forma de pago realmente utilizada.</p>
+<p>Operaciones también puede registrar el cierre conjunto cuando corresponda; en cobro directo esa confirmación registra dinero recibido. No confirme un cobro que aún no ocurrió.</p>
+<p>El viaje operativo no genera un cargo adicional. En el ejemplo quedan únicamente $646.38 para A y $1,939.13 para B. Repetir una confirmación de cierre no vuelve a generar cargos.</p>
+<h3>Facturación y control administrativo</h3>
+<p>Use los cargos de las reservaciones originales en el flujo habitual de Notas y Facturación. Puede emitir documentos separados o agrupar partidas compatibles, conservando los folios y referencias de origen.</p>
+<p>El centro de costo queda registrado en el cierre y en las partidas de los documentos. El historial de consolidación conserva la autorización y el reparto.</p>
+<p>Los reportes operativos cuentan un viaje. El reporte financiero conserva los cierres de cada reservación y suma sus importes: dos cierres no significan dos viajes físicos.</p>
+<h2>Deshacer o corregir</h2>
+<p>Antes de iniciar, abra la consolidación y pulse <strong>Deshacer consolidación</strong>. Confirme la acción.</p>
+<p>Las reservaciones conservan sus folios y recuperan los horarios anteriores a consolidar. Quedan confirmadas, <strong>sin unidad ni chofer asignados</strong>: revise disponibilidad y vuelva a asignarlos. El folio CON queda cancelado y la acción permanece en el historial.</p>
+<p>Si necesita cambiar las condiciones antes del inicio, deshaga la consolidación y registre una nueva con la autorización actualizada.</p>
+<p>Después de iniciar o cerrar el viaje, no se permite deshacerlo. Registre una incidencia y gestione la corrección administrativa correspondiente. La herramienta no cambia automáticamente el importe autorizado al cerrar por esperas, ausencias u otros conceptos posteriores.</p>
+<h2>Mensajes frecuentes</h2>
+<table>
+<thead>
+<tr>
+<th>Mensaje o situación</th>
+<th>Qué hacer</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Manifiesto incompleto</td>
+<td>Registre todos los pasajeros y sus paradas en las reservaciones.</td>
+</tr>
+<tr>
+<td>Pasajeros repetidos</td>
+<td>Determine a qué reservación corresponde cada persona y corrija el duplicado.</td>
+</tr>
+<tr>
+<td>Unidad sin capacidad o no disponible</td>
+<td>Elija una unidad adecuada y revise su agenda.</td>
+</tr>
+<tr>
+<td>Conflicto de unidad, chofer o movimiento patrimonial</td>
+<td>Revise el horario o seleccione otros recursos.</td>
+</tr>
+<tr>
+<td>Horarios fuera de orden / descenso antes del ascenso</td>
+<td>Corrija el orden y las horas de las paradas.</td>
+</tr>
+<tr>
+<td>Nota o solicitud de pago pendiente de resolver</td>
+<td>Solicite revisión administrativa del documento o anticipo antes de consolidar.</td>
+</tr>
+<tr>
+<td>Las condiciones cambiaron</td>
+<td>Recargue, revise la autorización y vuelva a validar.</td>
+</tr>
+<tr>
+<td>El tramo pertenece a una consolidación</td>
+<td>Abra <strong>Ver consolidación y cierre conjunto</strong>.</td>
+</tr>
+<tr>
+<td>El viaje ya inició o tiene cierre</td>
+<td>Registre una incidencia; la reversión ya no está disponible.</td>
+</tr>
+</tbody></table>
+<h2>Comprobación del caso 1 + 3</h2>
+<ul>
+<li>Un folio CON con cuatro pasajeros y una sola asignación operativa.</li>
+<li>Reservación A conserva un pasajero y recibe $646.38.</li>
+<li>Reservación B conserva tres pasajeros y recibe $1,939.13.</li>
+<li>Suma de cargos: $2,585.51.</li>
+<li>Centro de costo y autorización consultables.</li>
+<li>Ningún cargo adicional por el folio CON.</li>
+</ul>
+</body></html>

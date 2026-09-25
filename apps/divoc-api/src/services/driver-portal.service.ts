@@ -1,3 +1,4 @@
+import { closeConsolidation } from './consolidations.service'
 import { getForaneoClosePricing, calculateForaneoFinancials } from './foraneo-pricing.service'
 import { cancelEarlyClosureSegments, closeDeferredCollection, deferredCollectionPreview, getDeferredCollectionPosition, getEarlyClosureSegments, prepareDeferredCollection } from './deferred-direct-collection.service'
 import { prisma, Prisma } from '@divoc/db'
@@ -66,6 +67,7 @@ async function getAcceptedQuoteLine(reservationId: string) {
 }
 
 async function attachDirectCollectionPreview<T extends {
+  operatedConsolidation?: { id: string; status: string; total: Prisma.Decimal; financials: Prisma.JsonValue; closedAt: Date | null } | null
   id: string
   paymentType: string
   operationalStatus: string | null
@@ -79,6 +81,21 @@ async function attachDirectCollectionPreview<T extends {
   client: { rateGroupId?: string | null } | null
   vehicle: { capacity: number } | null
 }>(trip: T) {
+  if (trip.operatedConsolidation?.status === 'closed') {
+    const c = trip.operatedConsolidation
+    const f = c.financials as Record<string, string>
+    return { ...trip, service: { id: c.id, fare: f.fare, tip: '0.00', tipPercent: null,
+      baseAmount: f.baseAmount, servicePercent: f.servicePercent, serviceAmount: f.serviceAmount,
+      nightPercent: f.nightPercent, nightAmount: f.nightAmount, taxBase: f.taxBase,
+      vatRate: (trip as T & { vatRateSnapshot?: string }).vatRateSnapshot, vatAmount: f.vatAmount,
+      total: c.total.toFixed(2), paymentMethod: f.closedPaymentMethod,
+      paidAt: trip.paymentType === 'direct' ? c.closedAt : null }, directCollection: null, directCollectionBlockReason: null }
+  }
+  if (trip.operatedConsolidation && trip.paymentType === 'direct' && trip.operationalStatus === 'finishing') {
+    const c = trip.operatedConsolidation
+    const f = c.financials as Record<string, string>
+    return { ...trip, directCollectionBlockReason: null, directCollection: { quoteId: c.id, quoteFolio: 'Consolidación autorizada', quotedAmount: f.fare!, waitingAmount: '0.00', waitingMarks: 0, subtotal: f.fare!, paymentMethod: asDirectPaymentMethod(trip.authorizedPaymentMethod)!, allowsTip: false, totalsByTipPercent: { 0: c.total.toFixed(2), 10: c.total.toFixed(2), 15: c.total.toFixed(2), 20: c.total.toFixed(2) } } }
+  }
   if (trip.paymentType === 'direct' && trip.itinerary?.directCollectionMode === 'at_end' && trip.itineraryId) {
     const { deferred } = await getDeferredCollectionPosition(trip.itineraryId, trip.id)
     if (deferred || !['finishing', 'completed'].includes(trip.operationalStatus ?? '') || trip.service) {
@@ -154,6 +171,7 @@ export async function getMyTrips(userId: string) {
       requestDraft: false,
       archivedAt: null,
       driverId: user.driverId,
+      consolidationId: null,
       scheduledAt: { gte: startOfDay, lte: sevenDaysOut },
       status: { notIn: ['cancelled', 'no_show', 'merged'] },
     },
@@ -205,6 +223,7 @@ export async function updateMyTripStop(
     where: { id: stopId, reservationId, reservation: { driverId: user.driverId } },
     select: {
       id: true,
+      sourceStopId: true,
       sequence: true,
       status: true,
       reservation: {
@@ -227,7 +246,9 @@ export async function updateMyTripStop(
     throw statusError('Debe completar las paradas anteriores en orden', 409)
   }
   if (stop.status === nextStatus || stop.status === 'completed') {
-    return getMyTrip(userId, reservationId)
+    const closed = await getMyTrip(userId, reservationId)
+    if (!closed) throw statusError('Trip not found', 404)
+    return closed
   }
   if (nextStatus === 'completed' && stop.status !== 'arrived') {
     throw statusError('Primero debe registrar la llegada a la parada', 409)
@@ -237,6 +258,7 @@ export async function updateMyTripStop(
   }
   const now = new Date()
   await prisma.$transaction([
+    ...(stop.sourceStopId ? [prisma.reservationStop.update({ where: { id: stop.sourceStopId }, data: nextStatus === 'arrived' ? { status: 'arrived', arrivedAt: now } : { status: 'completed', completedAt: now } })] : []),
     prisma.reservationStop.update({
       where: { id: stop.id },
       data: nextStatus === 'arrived'
@@ -308,7 +330,7 @@ export async function updateMyLocation(
         status: { in: ['assigned', 'in_progress'] },
         operationalStatus: { notIn: ['completed', 'cancelled'] },
       },
-      select: { id: true },
+      select: { id: true, operatedConsolidation: { select: { members: { select: { id: true } } } } },
     }) ?? []
     if (active.length > 0) {
       await tx.tripLocationPoint.createMany({
@@ -333,6 +355,7 @@ export async function updateMyLocation(
   emitToOps('driver:location', payload)
   for (const reservation of activeReservations) {
     emitToPassenger(reservation.id, 'driver:location', payload)
+    for (const member of reservation.operatedConsolidation?.members ?? []) emitToPassenger(member.id, 'driver:location', payload)
   }
 }
 
@@ -439,6 +462,7 @@ export async function registerDriverPayment(
     where: { id: reservationId, driverId: user.driverId },
     select: {
       id: true,
+      operatedConsolidation: { select: { id: true } },
       itineraryId: true,
       driverId: true,
       vehicleId: true,
@@ -459,6 +483,13 @@ export async function registerDriverPayment(
     },
   })
   if (!trip) throw statusError('Trip not found or not yours', 404)
+  if (trip.operatedConsolidation) {
+    if (data.tip || data.tipPercent) throw statusError('La consolidación ya tiene un total autorizado; no admite propina adicional', 422)
+    await closeConsolidation(trip.operatedConsolidation.id, userId, data.paymentMethod ?? asDirectPaymentMethod(trip.authorizedPaymentMethod) ?? 'cash', data.notes, user.driverId)
+    const closed = await getMyTrip(userId, reservationId)
+    if (!closed) throw statusError('Trip not found', 404)
+    return closed
+  }
   if (trip.paymentType !== 'direct') {
     throw statusError('Este viaje no requiere registrar cobro', 422)
   }

@@ -107,13 +107,14 @@ export function initSocketServer(httpServer: HttpServer, logger?: FastifyBaseLog
     try {
       const reservation = await prisma.reservation.findUnique({
         where: { passengerToken: token },
-        select: { id: true, mergedIntoId: true, passengerTokenExpiresAt: true },
+        select: { id: true, mergedIntoId: true, passengerTokenExpiresAt: true, consolidation: { select: { operationReservationId: true } } },
       })
       if (!reservation) return next(new Error('Unauthorized'))
       if (reservation.passengerTokenExpiresAt && reservation.passengerTokenExpiresAt < new Date()) {
         return next(new Error('Token expired'))
       }
       socket.data.reservationId = reservation.mergedIntoId ?? reservation.id
+      socket.data.operationId = reservation.consolidation?.operationReservationId
       next()
     } catch {
       next(new Error('Unauthorized'))
@@ -122,6 +123,7 @@ export function initSocketServer(httpServer: HttpServer, logger?: FastifyBaseLog
 
   passenger.on('connection', (socket) => {
     socket.join(`passenger:${socket.data.reservationId as string}`)
+    if (socket.data.operationId) socket.join(`passenger:${socket.data.operationId as string}`)
     socket.emit('connected', { reservationId: socket.data.reservationId })
     logger?.info({ namespace: '/passenger', reservationId: socket.data.reservationId }, 'realtime client connected')
     socket.on('disconnect', reason => logger?.info({ namespace: '/passenger', reservationId: socket.data.reservationId, reason }, 'realtime client disconnected'))

@@ -37,6 +37,7 @@ export async function getDashboardCalendar(range: DashboardCalendarRange): Promi
       where: {
         requestDraft: false,
         archivedAt: null,
+        consolidationId: null,
         status: { notIn: ['cancelled', 'merged'] },
         scheduledAt: { lte: to },
         OR: [

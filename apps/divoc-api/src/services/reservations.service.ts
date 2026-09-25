@@ -230,6 +230,8 @@ async function writeAuditLog(
 // ---- Selects ----
 
 const reservationSummarySelect = {
+  consolidationId: true,
+  operatedConsolidation: { select: { id: true } },
   registrationMode: true,
   historicalReason: true,
   id: true,
@@ -957,6 +959,7 @@ export async function listReservations(filters: ReservationFilters) {
   const { status, operationalStatus, driverId, clientId, from, to, page, limit } = filters
 
   const where: Prisma.ReservationWhereInput = {
+    ...(filters.operationalOnly ? { consolidationId: null } : { operationOnly: false }),
     requestDraft: false,
     archivedAt: null,
     ...(status && { status: status as never }),

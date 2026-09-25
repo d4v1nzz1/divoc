@@ -90,6 +90,7 @@ describe('dashboard-today.service — upcomingCollections', () => {
       where: {
         requestDraft: false,
         archivedAt: null,
+        consolidationId: null,
         scheduledAt: {
           gte: new Date('2026-08-25T06:00:00.000Z'),
           lte: new Date('2026-08-26T05:59:59.999Z'),
@@ -116,6 +117,7 @@ describe('dashboard-today.service — upcomingCollections', () => {
       where: {
         requestDraft: false,
         archivedAt: null,
+        consolidationId: null,
         scheduledAt: {
           gte: new Date('2026-09-08T06:00:00.000Z'),
           lte: new Date('2026-09-09T05:59:59.999Z'),

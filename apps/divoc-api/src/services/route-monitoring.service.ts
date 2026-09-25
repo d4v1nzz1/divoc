@@ -515,6 +515,7 @@ export async function getPassengerReservationRoute(token: string): Promise<Route
     select: {
       ...reservationRouteSelect,
       mergedIntoId: true,
+      consolidation: { select: { operation: { select: reservationRouteSelect } } },
       passengerTokenExpiresAt: true,
     },
   })
@@ -522,6 +523,7 @@ export async function getPassengerReservationRoute(token: string): Promise<Route
   if (tokenReservation.passengerTokenExpiresAt && tokenReservation.passengerTokenExpiresAt < new Date()) {
     throw Object.assign(new Error('Enlace expirado'), { statusCode: 410 })
   }
+  if (tokenReservation.consolidation) return buildRouteView({ ...tokenReservation, driver: tokenReservation.consolidation.operation.driver })
   if (!tokenReservation.mergedIntoId) return buildRouteView(tokenReservation)
 
   const target = await prisma.reservation.findUnique({

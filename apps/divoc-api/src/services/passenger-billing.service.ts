@@ -1,4 +1,5 @@
 import { prisma, Prisma } from '@divoc/db'
+import { allocateFinancials } from './consolidation-money'
 import type { PassengerBillingAllocationView, SegmentBillingView, UpdatePassengerAllocationPayload } from '@divoc/shared-types'
 
 const MONEY_FIELDS = [
@@ -56,7 +57,7 @@ function chargeMoneyData(values: MoneyRecord) {
 
 export async function createInitialPassengerAllocations(
   tx: Prisma.TransactionClient,
-  service: MoneyRecord & { id: string },
+  service: MoneyRecord & { id: string; consolidationCostCenter?: string | null },
   reservationId: string,
   userId: string,
 ) {
@@ -88,6 +89,18 @@ export async function createInitialPassengerAllocations(
         passengerName: reservation.passengerName,
       }]
   const split = splitFinancials(service, subjects.map(() => 1))
+  if (service.consolidationCostCenter) {
+    const shares = allocateFinancials({
+      total: service.total!.toFixed(2), fare: service.fare!.toFixed(2), tip: '0.00',
+      baseAmount: service.baseAmount!.toFixed(2), serviceAmount: service.serviceAmount!.toFixed(2),
+      nightAmount: service.nightAmount!.toFixed(2), taxBase: service.taxBase!.toFixed(2),
+      vatAmount: service.vatAmount!.toFixed(2), servicePercent: '0', nightPercent: '0',
+    }, subjects.map(() => 1))
+    shares.forEach((share, i) => {
+      for (const field of ['total', 'fare', 'tip', 'baseAmount', 'serviceAmount', 'nightAmount', 'taxBase', 'vatAmount'] as const) split[i]![field] = new Prisma.Decimal(share[field])
+      split[i]!.adjustmentAmount = split[i]!.fare!.sub(split[i]!.quoteSubtotal ?? 0).sub(split[i]!.waitingAmount ?? 0)
+    })
+  }
   const charges: Array<{ id: string; total: Prisma.Decimal }> = []
   for (const [index, subject] of subjects.entries()) {
     const allocation = await tx.passengerServiceAllocation.create({

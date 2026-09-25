@@ -37,7 +37,7 @@ export function queryTopicForPath(path: string): RealtimeTopic {
   if (/operational-notes?/.test(path)) return 'operational-notes'
   if (/service-quotes?|quotes?/.test(path)) return 'quotes'
   if (/service-notes?|notes?/.test(path)) return 'service-notes'
-  if (/itineraries?|merges?/.test(path)) return 'itineraries'
+  if (/itineraries?|merges?|consolidations?/.test(path)) return 'itineraries'
   if (/historical-services|reservations?|trips?|booking/.test(path)) return 'reservations'
   if (/passengers?/.test(path)) return 'passengers'
   if (/clients?|profile/.test(path)) return 'clients'

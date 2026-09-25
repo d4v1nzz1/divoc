@@ -33,6 +33,11 @@ export async function getFinancialCloseSnapshot(input: {
 export async function createFinancialCloseRecords(
   tx: Prisma.TransactionClient,
   input: {
+    approvedConsolidationFinancials?: {
+      consolidationId: string; costCenter: string; total: string; fare: string; baseAmount: string;
+      servicePercent: string; serviceAmount: string; nightPercent: string; nightAmount: string;
+      taxBase: string; vatAmount: string;
+    }
     historical?: { service: number; night: number }
     reservationId: string
     fare: Prisma.Decimal
@@ -84,6 +89,11 @@ export async function createFinancialCloseRecords(
     vatRate: input.vatRate,
     contractType: input.contractType,
   })
+  if (input.approvedConsolidationFinancials) {
+    const approved = input.approvedConsolidationFinancials
+    const fields = ['baseAmount', 'servicePercent', 'serviceAmount', 'nightPercent', 'nightAmount', 'taxBase', 'vatAmount', 'total'] as const
+    for (const field of fields) calculated[field] = new Prisma.Decimal(approved[field])
+  }
   if (foraneoPricing) {
     const discountAmount = foraneoFinancials?.discountAmount ?? new Prisma.Decimal(0)
     foraneoPricing.closeBreakdown = { discountAmount: discountAmount.toFixed(2), serviceAmount: calculated.serviceAmount.toFixed(2), vatAmount: calculated.vatAmount.toFixed(2), total: calculated.total.toFixed(2) }
@@ -100,6 +110,7 @@ export async function createFinancialCloseRecords(
   const service = await tx.service.create({
     data: {
       reservationId: input.reservationId,
+      consolidationCostCenter: input.approvedConsolidationFinancials?.costCenter,
       ...(foraneoPricing && { foraneoPricing: foraneoPricing as unknown as Prisma.InputJsonObject }),
       fare: input.fare,
       tip: input.tip,

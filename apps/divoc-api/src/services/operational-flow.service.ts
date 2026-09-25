@@ -65,6 +65,9 @@ export async function transitionOperationalStatus(options: TransitionOptions) {
     select: {
       id: true,
       requestDraft: true,
+      consolidationId: true,
+      operationOnly: true,
+      operatedConsolidation: { select: { status: true } },
       folio: true,
       status: true,
       operationalStatus: true,
@@ -92,6 +95,8 @@ export async function transitionOperationalStatus(options: TransitionOptions) {
     },
   })
   if (!existing) throw statusError('Reservation not found', 404)
+  if (existing.operatedConsolidation && existing.operatedConsolidation.status !== 'active') throw statusError('La consolidación está cerrada o deshecha', 409)
+  if (existing.consolidationId) throw statusError('Actualice el viaje consolidado, no sus reservaciones individuales', 409)
   if (existing.requestDraft) throw statusError('Una SOL no admite flujo operativo', 409)
   if (options.driverOwnedOnly && (!actor.driverId || existing.driverId !== actor.driverId)) {
     throw statusError('Trip not found or not yours', 404)
@@ -164,6 +169,10 @@ export async function transitionOperationalStatus(options: TransitionOptions) {
       throw error
     })
 
+    if (existing.operationOnly) {
+      await tx.$queryRaw`SELECT set_config('divoc.consolidation_write', 'on', true)`
+      await tx.reservation.updateMany({ where: { consolidation: { operationReservationId: existing.id } }, data: { status: nextAdministrativeStatus as never, operationalStatus: options.nextStatus as never, ...(options.nextStatus === 'en_route_pickup' ? { startedAt: now } : {}), ...(options.nextStatus === 'completed' ? { completedAt: now } : {}) } })
+    }
     await synchronizeResources(
       tx,
       existing.driverId,
@@ -253,6 +262,10 @@ export async function transitionOperationalStatus(options: TransitionOptions) {
     })
   }
 
+  if (existing.operationOnly) {
+    const members = await prisma.reservation.findMany({ where: { consolidation: { operationReservationId: existing.id } }, select: { id: true } })
+    for (const member of members) emitToPassenger(member.id, 'trip:status_changed', { status: nextAdministrativeStatus, timestamp: now.toISOString() })
+  }
   const withWaitingTime = await attachWaitingTimeState(updated)
   if (existing.paymentType === 'direct' && existing.itinerary?.directCollectionMode === 'at_end') {
     const { deferred } = await getDeferredCollectionPosition(existing.itineraryId, existing.id)

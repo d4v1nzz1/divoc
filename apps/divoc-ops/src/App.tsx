@@ -1,3 +1,4 @@
+import Consolidaciones from '@/pages/Consolidaciones'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { canAccessOpsModule } from '@divoc/shared-types'
 import { AuthProvider, useAuth } from '@/contexts/AuthContext'
@@ -47,6 +48,7 @@ function AppRoutes() {
         <Route path="/centro-control" element={<CentroControl />} />
         <Route path="/reservaciones" element={<Reservaciones />} />
         <Route path="/solicitudes" element={<Solicitudes />} />
+        <Route path="/reservaciones/consolidaciones" element={<Consolidaciones />} />
         <Route path="/reservaciones/nueva" element={<NuevaReservacion />} />
         <Route path="/reservaciones/extemporaneo" element={<ServicioExtemporaneo />} />
         <Route path="/operaciones" element={<Operaciones />} />

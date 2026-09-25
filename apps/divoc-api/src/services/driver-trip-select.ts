@@ -7,6 +7,7 @@
  */
 export const DRIVER_TRIP_SELECT = {
   id: true,
+  operatedConsolidation: { select: { id: true, status: true, total: true, financials: true, closedAt: true } },
   itineraryId: true,
   folio: true,
   passengerName: true,

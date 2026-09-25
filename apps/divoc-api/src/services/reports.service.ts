@@ -48,9 +48,10 @@ export interface ReportFilters {
 }
 
 export async function getTripsReport(filters: ReportFilters): Promise<TripsReport> {
-  const reservations = await prisma.reservation.findMany({
+  const rawReservations = await prisma.reservation.findMany({
     where: {
       requestDraft: false,
+      consolidationId: null,
       archivedAt: null,
       [filters.dateBasis === 'completed' ? 'completedAt' : 'scheduledAt']: { gte: filters.from, lte: filters.to },
       ...(filters.clientId ? { clientId: filters.clientId } : {}),
@@ -61,6 +62,7 @@ export async function getTripsReport(filters: ReportFilters): Promise<TripsRepor
     },
     select: {
       completedAt: true, createdAt: true, registrationMode: true,
+      operatedConsolidation: { select: { status: true, financials: true } },
       id: true,
       folio: true,
       passengerName: true,
@@ -79,10 +81,18 @@ export async function getTripsReport(filters: ReportFilters): Promise<TripsRepor
     orderBy: { scheduledAt: 'asc' },
   })
 
+  // Report-only aggregate; the operational reservation never owns a Service.
+  const reservations = rawReservations.map(r => {
+    if (r.operatedConsolidation?.status !== 'closed') return r
+    const f = r.operatedConsolidation.financials as Record<string, string>
+    return { ...r, service: { fare: f.fare, tip: '0.00', serviceAmount: f.serviceAmount,
+      nightAmount: f.nightAmount, vatAmount: f.vatAmount, total: f.total,
+      paymentMethod: f.closedPaymentMethod ?? null } }
+  })
   const total = reservations.length
   const completed = reservations.filter(r => r.status === 'completed').length
   const cancelled = reservations.filter(r => r.status === 'cancelled').length
-  const revenue = reservations.reduce((s, r) => s + (r.service ? Number(r.service.total) : 0), 0)
+  const revenue = reservations.reduce((s, r) => s + Number(r.service?.total ?? 0), 0)
   const byCategory = reservations.reduce<Record<string, number>>((acc, r) => {
     const key = r.category ?? 'sin_categoria'
     acc[key] = (acc[key] ?? 0) + 1

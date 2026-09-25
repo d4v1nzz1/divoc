@@ -1,3 +1,4 @@
+import type { ConsolidationCandidate, ConsolidationPayload, ConfirmConsolidationPayload, ConsolidationPreview, ConsolidationView } from '@divoc/shared-types'
 import type {
   AuthUser, KPIData, Paginated,
   ReservationSummary, ReservationDetail,
@@ -172,6 +173,14 @@ function qs(params: Record<string, string | number | boolean>): string {
 }
 
 export const api = {
+  consolidations: {
+    candidates: () => performReq<{ data: ConsolidationCandidate[] }>('/consolidations/candidates'),
+    list: () => performReq<{ data: ConsolidationView[] }>('/consolidations'),
+    preview: (proposal: ConsolidationPayload) => req<{ preview: ConsolidationPreview }>('/consolidations/preview', { method: 'POST', body: JSON.stringify(proposal) }),
+    confirm: (input: ConfirmConsolidationPayload) => req<{ consolidation: ConsolidationView }>('/consolidations', { method: 'POST', body: JSON.stringify(input) }),
+    reverse: (id: string) => req(`/consolidations/${id}/reverse`, { method: 'POST' }),
+    close: (id: string, paymentMethod: string) => req(`/consolidations/${id}/close`, { method: 'POST', body: JSON.stringify({ paymentMethod }) }),
+  },
   historicalServices: {
     preview: (data: import('@divoc/shared-types').HistoricalServicePayload) =>
       req<import('@divoc/shared-types').HistoricalServicePreview>('/historical-services/preview', { method: 'POST', body: JSON.stringify(data) }),

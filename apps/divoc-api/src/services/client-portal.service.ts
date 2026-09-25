@@ -224,6 +224,7 @@ export async function getMyReservations(
   // Include reservations linked to the client account OR made via public form with the same email
   const where = {
     requestDraft: false,
+    operationOnly: false,
     archivedAt: null,
     OR: [
       { clientId: ctx.clientId },
@@ -253,6 +254,7 @@ export async function getMyReservation(userId: string, reservationId: string) {
     where: {
       id: reservationId,
       requestDraft: false,
+    operationOnly: false,
       archivedAt: null,
       OR: [
         { clientId: ctx.clientId },
@@ -265,6 +267,7 @@ export async function getMyReservation(userId: string, reservationId: string) {
 
 function clientReservationWhere(clientId: string, email: string) {
   return {
+    operationOnly: false,
     OR: [
       { clientId },
       { passengerEmail: email, clientId: null },

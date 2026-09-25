@@ -13,6 +13,7 @@ type MutationDescriptor = {
 }
 
 const ROUTE_DOMAINS: Array<[RegExp, MutationDescriptor]> = [
+  [/\/consolidations?\b/, { entity: 'reservation', topics: ['reservations', 'itineraries', 'drivers', 'vehicles', 'dashboard', 'invoices', 'payments'] }],
   [/\/change-request\b/, { entity: 'notification', topics: ['notifications'] }],
   [/\/notifications?\b/, { entity: 'notification', topics: ['notifications'] }],
   [/\/operational-notes?\b/, { entity: 'operational-note', topics: ['operational-notes', 'reservations'] }],

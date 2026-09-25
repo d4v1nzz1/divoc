@@ -150,6 +150,7 @@ export async function getPerformanceContext(vehicleId: string, occurredAtValue: 
       where: {
         vehicleId,
         requestDraft: false,
+        consolidationId: null,
         status: { notIn: ['cancelled', 'no_show', 'merged'] },
         scheduledAt: { gte: intervalStart, lte: occurredAt },
       },

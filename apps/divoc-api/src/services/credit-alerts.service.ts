@@ -39,11 +39,13 @@ export async function calculateCreditExposure(clientId: string): Promise<CreditE
         archivedAt: null,
         clientId,
         paymentType: 'cxc',
+        consolidationId: null,
+        OR: [{ operationOnly: false }, { operatedConsolidation: { status: 'active' } }],
         budgetAmount: { not: null },
         service: null,
         status: { notIn: ['cancelled', 'no_show', 'merged'] },
       },
-      select: { budgetAmount: true },
+      select: { budgetAmount: true, operatedConsolidation: { select: { total: true } } },
     }),
   ])
   const invoiceBalance = invoices.reduce(
@@ -53,7 +55,7 @@ export async function calculateCreditExposure(clientId: string): Promise<CreditE
   const unbilledBalance = unbilledCharges.reduce((sum, charge) => sum.add(charge.total).sub((charge.paymentApplications ?? []).reduce((paid, a) => paid.add(a.amount), zero)), zero)
     .add(legacyUnbilledServices.reduce((sum, service) => sum.add(service.total), zero))
   const openBudgetBalance = openReservations.reduce(
-    (sum, reservation) => sum.add(reservation.budgetAmount ?? zero),
+    (sum, reservation) => sum.add(reservation.operatedConsolidation?.total ?? reservation.budgetAmount ?? zero),
     zero,
   )
   return {

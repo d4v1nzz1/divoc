@@ -28,12 +28,12 @@ export interface UseOperationsBoardResult {
 }
 
 async function fetchStatus(status: (typeof BOARD_STATUSES)[number]): Promise<ReservationSummary[]> {
-  const firstPage = await api.reservations.list({ status, page: 1, limit: PAGE_LIMIT })
+  const firstPage = await api.reservations.list({ status, page: 1, limit: PAGE_LIMIT, operationalOnly: 1 })
   if (firstPage.meta.totalPages <= 1) return firstPage.data
 
   const remainingRequests: Array<Promise<Paginated<ReservationSummary>>> = []
   for (let page = 2; page <= firstPage.meta.totalPages; page += 1) {
-    remainingRequests.push(api.reservations.list({ status, page, limit: PAGE_LIMIT }))
+    remainingRequests.push(api.reservations.list({ status, page, limit: PAGE_LIMIT, operationalOnly: 1 }))
   }
   const remainingPages = await Promise.all(remainingRequests)
   return [firstPage, ...remainingPages].flatMap(result => result.data)

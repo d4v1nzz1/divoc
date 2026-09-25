@@ -39,6 +39,7 @@ export function canAccessOpsModule(
   path: string,
 ): boolean {
   if (!actor || !['admin', 'ops', 'coordinador'].includes(actor.role)) return false
+  if (path.startsWith('/reservaciones/consolidaciones')) return actor.role === 'admin' || actor.role === 'ops'
   const module = path.split('/').filter(Boolean)[0] ?? ''
   if (module === 'talento' || module === 'auditoria') return actor.role === 'admin'
   if (['reportes', 'contabilidad', 'facturacion'].includes(module)) return actor.role !== 'coordinador'
@@ -959,6 +960,7 @@ export type CancelPayload = z.infer<typeof cancelSchema>
 
 // List query filters
 export const reservationFiltersSchema = z.object({
+  operationalOnly: z.coerce.boolean().optional(),
   status: z.enum(RESERVATION_STATUSES).optional(),
   operationalStatus: z.enum(OPERATIONAL_STATUSES).optional(),
   driverId: z.string().uuid().optional(),
@@ -2698,3 +2700,5 @@ export interface GlobalSearchResult {
   route: string
 }
 export * from './operations-gantt'
+
+export * from './consolidations'
