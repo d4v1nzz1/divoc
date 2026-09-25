@@ -2697,3 +2697,4 @@ export interface GlobalSearchResult {
   subtitle: string | null
   route: string
 }
+export * from './operations-gantt'
