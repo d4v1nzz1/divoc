@@ -271,3 +271,7 @@ Full schema in `packages/db/prisma/schema.prisma`.
 - LCP < 2.5s on cdivoc.com (public, SEO critical)
 - LCP < 1.5s on divochub.com (internal, warm cache)
 - Initial bundle < 250KB gzipped per app
+
+## Service schedule traceability (2026-09-25)
+
+Reservation stores immutable originalScheduledAt/source (trigger across all creation paths), mutable planned scheduledAt/EndAt before completion, and separately corrected actualServiceAt. The latter is customer service start, not the existing en-route startedAt. Legacy values are labeled migration_baseline. Dedicated serializable PATCH schedule writes time, ReservationEvent and AuditLog atomically with expectedUpdatedAt. Existing realtime mutation audiences refresh consumers. Financial snapshots are unchanged. See docs/SERVICE_SCHEDULES.md.

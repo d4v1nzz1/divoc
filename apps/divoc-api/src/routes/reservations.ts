@@ -1,5 +1,8 @@
 import { saveForaneoPricingSchema } from '@divoc/shared-types'
 import { saveForaneoPricing } from '../services/foraneo-pricing.service'
+import { updateServiceSchedule } from '../services/service-schedules.service'
+import { updateServiceScheduleSchema } from '@divoc/shared-types'
+import { z } from 'zod'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import {
   createReservationSchema,
@@ -479,6 +482,18 @@ export async function reservationRoutes(app: FastifyInstance): Promise<void> {
       }
     },
   )
+
+  app.patch('/api/reservations/:id/schedule', { preHandler: opsAdmin }, async (request, reply) => {
+    const params = z.object({ id: z.string().uuid() }).safeParse(request.params)
+    const parsed = updateServiceScheduleSchema.safeParse(request.body)
+    if (!params.success || !parsed.success) return reply.status(400).send({ error: 'Horario, motivo o identificador inválido' })
+    try {
+      return reply.send(await updateServiceSchedule(params.data.id, parsed.data, request.user.sub, request.ip ?? null))
+    } catch (error) {
+      if (isStatusError(error)) return reply.status(error.statusCode).send({ error: error.message })
+      throw error
+    }
+  })
 
   // ---- Update data fields ----
   app.patch(

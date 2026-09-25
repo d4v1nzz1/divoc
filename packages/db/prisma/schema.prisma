@@ -82,6 +82,7 @@ enum ReservationEventType {
   driver_reassigned
   vehicle_assigned
   vehicle_reassigned
+  actual_service_at_changed
   scheduled_at_changed
   destination_changed
   operational_status_changed
@@ -1086,6 +1087,9 @@ model Reservation {
   dropoffLng         Decimal?             @map("dropoff_lng") @db.Decimal(10, 7)
   dropoffPlaceId     String?              @map("dropoff_place_id") @db.VarChar(255)
   dropoffCountryCode LocationCountryCode? @map("dropoff_country_code")
+  originalScheduledAt DateTime @default(dbgenerated()) @map("original_scheduled_at")
+  originalScheduleSource String @default("captured") @map("original_schedule_source")
+  actualServiceAt DateTime? @map("actual_service_at")
   scheduledAt        DateTime             @map("scheduled_at")
   scheduledEndAt     DateTime?            @map("scheduled_end_at")
   isMultiDay         Boolean              @default(false) @map("is_multi_day")

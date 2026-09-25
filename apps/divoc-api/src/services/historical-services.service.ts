@@ -89,7 +89,7 @@ export async function createHistoricalService(input: HistoricalServicePayload, u
           folio: folios[i]!, itineraryId: itinerary.id, itinerarySequence: i + 1,
           clientId: data.clientId, passengerId: lead.passengerId, passengerName: lead.name,
           passengers: s.passengerKeys.length, pickup: s.pickup, dropoff: s.dropoff,
-          scheduledAt: new Date(s.scheduledAt), scheduledEndAt: new Date(s.completedAt), startedAt: new Date(s.startedAt), completedAt: new Date(s.completedAt),
+          scheduledAt: new Date(s.scheduledAt), scheduledEndAt: new Date(s.completedAt), actualServiceAt: new Date(s.startedAt), startedAt: new Date(s.startedAt), completedAt: new Date(s.completedAt),
           driverId: s.driverId, vehicleId: s.vehicleId, category: s.category, paymentType: s.paymentType,
           channel: 'in_person', status: 'completed', operationalStatus: 'completed', registrationMode: 'historical', historicalReason: data.reason,
           createdById: userId, budgetAmount: s.fare, pricingStatus: 'manual_override',

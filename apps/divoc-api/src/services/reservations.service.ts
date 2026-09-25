@@ -243,6 +243,10 @@ const reservationSummarySelect = {
   channel: true,
   passengerName: true,
   passengerPhone: true,
+  originalScheduledAt: true,
+  originalScheduleSource: true,
+  actualServiceAt: true,
+  updatedAt: true,
   scheduledAt: true,
   scheduledEndAt: true,
   isMultiDay: true,
@@ -1080,6 +1084,12 @@ export async function updateReservation(
   if (!existing) throw Object.assign(new Error('Reservation not found'), { statusCode: 404 })
   if (existing.requestDraft) throw Object.assign(new Error('Edite la SOL desde el módulo Solicitudes'), { statusCode: 409 })
 
+  if ((data.isMultiDay !== undefined && data.isMultiDay !== existing.isMultiDay)
+    || (data.scheduledAt !== undefined && new Date(data.scheduledAt).getTime() !== existing.scheduledAt.getTime())
+    || (data.scheduledEndAt !== undefined && (data.scheduledEndAt ? new Date(data.scheduledEndAt).getTime() : null) !== (existing.scheduledEndAt?.getTime() ?? null))) {
+    throw Object.assign(new Error('Utilice Cambiar horario programado para registrar el motivo y conservar la trazabilidad'), { statusCode: 422 })
+  }
+
   if (!['pending', 'confirmed'].includes(existing.status)) {
     throw Object.assign(new Error('La reservación solo puede editarse antes de asignarla'), { statusCode: 422 })
   }
@@ -1237,7 +1247,7 @@ export async function updateReservation(
           dropoffPlaceId: verifiedDropoff?.placeId ?? null,
           dropoffCountryCode: verifiedDropoff?.countryCode ?? null,
         }),
-        ...(data.scheduledAt && { scheduledAt: new Date(data.scheduledAt) }),
+
         ...(data.passengers !== undefined && { passengers: data.passengers }),
         ...(data.luggage !== undefined && { luggage: data.luggage }),
         ...(data.notes !== undefined && { notes: data.notes }),
@@ -1256,9 +1266,7 @@ export async function updateReservation(
         ...(data.budgetAmount !== undefined && !(data.category !== undefined && data.category !== existing.category && (data.category === 'foraneo' || existing.category === 'foraneo')) && {
           budgetAmount: data.budgetAmount === null ? null : new Prisma.Decimal(data.budgetAmount),
         }),
-        ...(data.scheduledEndAt !== undefined && {
-          scheduledEndAt: data.scheduledEndAt ? new Date(data.scheduledEndAt) : null,
-        }),
+
         ...(data.isMultiDay !== undefined && { isMultiDay: data.isMultiDay }),
         ...(selectedPassengers && primaryPassenger && {
           passengerId: primaryPassenger.passengerId,
@@ -1286,16 +1294,6 @@ export async function updateReservation(
       select: reservationDetailSelect,
     })
 
-    if (data.scheduledAt && new Date(data.scheduledAt).getTime() !== existing.scheduledAt.getTime()) {
-      await createReservationEvent(tx, {
-        reservationId: id,
-        type: 'scheduled_at_changed',
-        source: 'ops',
-        actorUserId: userId,
-        previousValue: existing.scheduledAt.toISOString(),
-        newValue: new Date(data.scheduledAt).toISOString(),
-      })
-    }
     if (data.dropoff && data.dropoff !== existing.dropoff) {
       await createReservationEvent(tx, {
         reservationId: id,

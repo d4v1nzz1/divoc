@@ -302,6 +302,8 @@ export const api = {
   },
 
   reservations: {
+    updateSchedule: (id: string, body: import('@divoc/shared-types').UpdateServiceSchedulePayload) =>
+      req<{ warnings: string[] }>(`/reservations/${id}/schedule`, { method: 'PATCH', body: JSON.stringify(body) }),
     saveForaneoPricing: (id: string, data: import('@divoc/shared-types').SaveForaneoPricingPayload) => req<{ itinerary: ItineraryView }>(`/reservations/${id}/foraneo-pricing`, { method: 'PUT', body: JSON.stringify(data) }),
     list: (params: Record<string, string | number> = {}) =>
       req<Paginated<ReservationSummary>>(`/reservations${qs(params)}`),

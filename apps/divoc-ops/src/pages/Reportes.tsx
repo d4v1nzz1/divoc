@@ -302,6 +302,11 @@ export default function Reportes() {
               <Stat label="Cancelados" value={String(tripsReport.summary.cancelled)} />
               <Stat label="Ingresos" value={fmt.currency(tripsReport.summary.revenue)} />
             </div>
+            <div className="overflow-x-auto rounded-xl bg-white p-4">
+              <table className="w-full text-left text-xs"><thead><tr><th className="p-2">Folio</th><th className="p-2">Programado original / base migrada</th><th className="p-2">Programado vigente</th><th className="p-2">Inicio real</th></tr></thead><tbody>
+                {tripsReport.reservations.map(trip => <tr key={trip.id} className="border-t border-slate-100"><td className="p-2">{trip.folio}</td><td className="p-2">{trip.originalScheduledAt ? fmt.datetime(trip.originalScheduledAt) : 'Sin registrar'}{trip.originalScheduleSource === 'migration_baseline' && <span className="block text-slate-500">Conocido al migrar</span>}</td><td className="p-2">{fmt.datetime(trip.scheduledAt)}</td><td className="p-2">{trip.actualServiceAt ? fmt.datetime(trip.actualServiceAt) : 'Sin registrar'}</td></tr>)}
+              </tbody></table>
+            </div>
             {categoryRows.length > 0 && (
               <div className="rounded-2xl bg-white p-5 shadow-lux">
                 <p className="mb-4 text-sm font-semibold text-divoc-ink">Por categoría</p>

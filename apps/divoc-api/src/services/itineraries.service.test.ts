@@ -43,6 +43,7 @@ function row(overrides: Record<string, unknown> = {}) {
   return {
     id: 'res-1', folio: 'DIV-1', itinerarySequence: 1,
     scheduledAt: new Date('2026-07-24T15:00:00.000Z'),
+    originalScheduledAt: new Date('2026-09-24T19:45:00Z'), originalScheduleSource: 'captured', actualServiceAt: null,
     status: 'pending', operationalStatus: null,
     pickup: 'A', dropoff: 'B', passengers: 1, luggage: 0,
     budgetAmount: new Prisma.Decimal(500), category: 'local',

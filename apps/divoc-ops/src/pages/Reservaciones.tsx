@@ -1,3 +1,4 @@
+import ServiceSchedulePanel from '@/components/reservations/ServiceSchedulePanel'
 import ForaneoPricingPanel from '@/components/reservations/ForaneoPricingPanel'
 import { DirectCollectionModeSelector } from '@/components/ui/DirectCollectionModeSelector'
 import { Fragment, useEffect, useMemo, useRef, useState, useCallback, useId } from 'react'
@@ -23,7 +24,7 @@ import {
   RATE_VEHICLE_CLASS_LABELS,
   TRIP_CATEGORY_LABELS,
   PAYMENT_METHODS, PAYMENT_METHOD_LABELS, PAYMENT_TYPE_LABELS,
-  businessDateKey, businessDayRange, businessDateTimeToInstant, businessTimeValue, classifyServicePeriod,
+  businessDateKey, businessDayRange, businessTimeValue, classifyServicePeriod,
   AVERAGE_SERVICE_DURATION_MIN,
   canManageOperationalAssignments,
   isPrepaidPaymentType,
@@ -130,7 +131,8 @@ const OPERATIONAL_EVENT_LABELS: Record<string, string> = {
   driver_reassigned: 'Chofer reasignado',
   vehicle_assigned: 'Unidad asignada',
   vehicle_reassigned: 'Unidad reasignada',
-  scheduled_at_changed: 'Hora modificada',
+  scheduled_at_changed: 'Horario programado modificado',
+  actual_service_at_changed: 'Horario real modificado',
   destination_changed: 'Destino modificado',
   operational_status_changed: 'Estado operativo actualizado',
   service_cancelled: 'Servicio cancelado',
@@ -1266,7 +1268,7 @@ function TramosTab({
                   </button>
                 </td>
                 <td className="px-2 py-2 font-mono text-xs text-divoc-ink">{seg.folio}</td>
-                <td className="px-2 py-2 text-slate-600 whitespace-nowrap">{fmt.datetime(seg.scheduledAt)}</td>
+                <td className="px-2 py-2 text-slate-600 whitespace-nowrap">{fmt.datetime(seg.scheduledAt)}<span className="block text-xs text-slate-500">Real: {seg.actualServiceAt ? fmt.datetime(seg.actualServiceAt) : 'Sin registrar'}</span></td>
                 <td className="px-2 py-2">
                   <BillingStateBadge label={seg.operationalStatus ? OPERATIONAL_STATUS_LABELS[seg.operationalStatus] : RESERVATION_STATUS_LABELS[seg.status] ?? seg.status}
                     tone={seg.status === 'completed' ? 'success' : ['cancelled', 'no_show'].includes(seg.status) ? 'neutral' : 'info'} />
@@ -1753,12 +1755,6 @@ function toDateTimeLocal(value: string | null): string {
   return `${businessDateKey(value)}T${businessTimeValue(value)}`
 }
 
-function fromDateTimeLocal(value: string): string {
-  const [date, time] = value.split('T')
-  if (!date || !time) throw new RangeError('Fecha y hora incompletas')
-  return businessDateTimeToInstant(date, time).toISOString()
-}
-
 function ReservationEditForm({
   reservation,
   clients,
@@ -1858,17 +1854,6 @@ function ReservationEditForm({
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    let scheduledAt = ''
-    let scheduledEndAt: string | null = null
-    try {
-      scheduledAt = values.scheduledAt ? fromDateTimeLocal(values.scheduledAt) : ''
-      scheduledEndAt = values.isMultiDay && values.scheduledEndAt
-        ? fromDateTimeLocal(values.scheduledEndAt)
-        : null
-    } catch {
-      setFieldErrors({ scheduledAt: 'La fecha u hora no existe en la zona de Ciudad Juárez.' })
-      return
-    }
     if (hasPassengerManifest && values.itineraryPassengerIds.length === 0) {
       setFieldErrors({ itineraryPassengerIds: 'Seleccione al menos un pasajero para el tramo.' })
       return
@@ -1886,9 +1871,6 @@ function ReservationEditForm({
           }),
       clientId: values.clientId || null,
       rateGroupId: values.rateGroupId || null,
-      scheduledAt,
-      scheduledEndAt,
-      isMultiDay: values.isMultiDay,
       pickup: values.pickup.trim(),
       pickupLat: values.pickupLat,
       pickupLng: values.pickupLng,
@@ -2051,24 +2033,7 @@ function ReservationEditForm({
           {rateGroupsError && <p className={errorClass}>{rateGroupsError}</p>}
           {fieldErrors.rateGroupId && <p className={errorClass}>{fieldErrors.rateGroupId}</p>}
         </div>
-        <div>
-          <label className={labelClass} htmlFor={`${fieldId}-fecha-y-hora-de`}>Fecha y hora de inicio * · Hora de Ciudad Juárez</label>
-          <input id={`${fieldId}-fecha-y-hora-de`} type="datetime-local" className={inputClass} value={values.scheduledAt} onChange={e => setField('scheduledAt', e.target.value)} />
-          {fieldErrors.scheduledAt && <p className={errorClass}>{fieldErrors.scheduledAt}</p>}
-        </div>
-        <div className="flex items-end pb-2">
-          <label className="flex items-center gap-2 text-sm font-medium text-divoc-ink">
-            <input type="checkbox" checked={values.isMultiDay} onChange={e => setField('isMultiDay', e.target.checked)} />
-            Servicio multidía
-          </label>
-        </div>
-        {values.isMultiDay && (
-          <div>
-            <label className={labelClass} htmlFor={`${fieldId}-scheduled-end`}>Fecha y hora final * · Hora de Ciudad Juárez</label>
-            <input id={`${fieldId}-scheduled-end`} type="datetime-local" className={inputClass} value={values.scheduledEndAt} onChange={e => setField('scheduledEndAt', e.target.value)} />
-            {fieldErrors.scheduledEndAt && <p className={errorClass}>{fieldErrors.scheduledEndAt}</p>}
-          </div>
-        )}
+        <p className="text-xs text-content-secondary md:col-span-2">Para ajustar las fechas, use Cambiar horario programado en el detalle del servicio.</p>
         <div className={values.isMultiDay ? '' : 'md:col-span-2'}>
           <label className={labelClass} htmlFor={`${fieldId}-categoria`}>Categoría</label>
           <select id={`${fieldId}-categoria`} className={inputClass} value={values.category} onChange={e => setField('category', e.target.value)}>
@@ -2244,6 +2209,7 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [isEditing, setIsEditing] = useState(false)
+  const [scheduleEditing, setScheduleEditing] = useState(false)
   const [cancelReason, setCancelReason] = useState('')
   const [showCancel, setShowCancel] = useState(false)
   const [showAssign, setShowAssign] = useState(false)
@@ -2294,7 +2260,7 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
     {
       connectionState,
       entityId: id,
-      dirty: isEditing || showCancel || showAssign || showComplete || correctionReason.trim().length > 0,
+      dirty: scheduleEditing || isEditing || showCancel || showAssign || showComplete || correctionReason.trim().length > 0,
     },
   )
 
@@ -2327,6 +2293,7 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
   // Switching between reservations shouldn't leave the previous one's tab/tramos state showing
   useEffect(() => {
     setActiveTab('detalles')
+    setScheduleEditing(false)
     setIsEditing(false)
     setItinerary(null)
     setItineraryError('')
@@ -2673,10 +2640,9 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
             </>
           )}
         </div>
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-0.5">Fecha y hora</p>
-          <p className="font-medium text-divoc-ink">{fmt.datetime(res.scheduledAt)}</p>
-        </div>
+        <ServiceSchedulePanel key={res.id} reservation={res} events={events}
+          canEdit={Boolean(user && ['admin', 'ops', 'coordinador'].includes(user.role))}
+          onEditing={setScheduleEditing} onSaved={async () => { await refreshReservation(); setItinerary(null); onUpdated() }} />
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-0.5">Origen</p>
           <p className="text-divoc-ink">{res.pickup}</p>
@@ -2903,6 +2869,12 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
                     {!waitingTransition && event.actorName && <span className="font-normal text-content-secondary"> · {event.actorName}</span>}
                   </p>
                   {waitingTransition && <p className="text-xs text-slate-500">{waitingTransition.detail}</p>}
+                  {['scheduled_at_changed', 'actual_service_at_changed'].includes(event.type) && <div className="text-xs text-slate-600">
+                    <p>{event.previousValue ? fmt.datetime(event.previousValue) : 'Sin registrar'} → {event.newValue ? fmt.datetime(event.newValue) : 'Sin registrar'}</p>
+                    {(() => { const meta = event.metadata as { status?: string; operationalStatus?: string; reference?: string; previousScheduledEndAt?: string; newScheduledEndAt?: string } | null
+                      return <>{meta?.status && <p>Estado al ajustar: {RESERVATION_STATUS_LABELS[meta.status] ?? meta.status}{meta.operationalStatus ? ` · ${OPERATIONAL_STATUS_LABELS[meta.operationalStatus as OperationalStatus] ?? meta.operationalStatus}` : ''}</p>}{meta?.reference && <p>Referencia: {meta.reference}</p>}{(meta?.previousScheduledEndAt || meta?.newScheduledEndAt) && <p>Fin programado: {meta.previousScheduledEndAt ? fmt.datetime(meta.previousScheduledEndAt) : 'Sin registrar'} → {meta.newScheduledEndAt ? fmt.datetime(meta.newScheduledEndAt) : 'Sin registrar'}</p>}</>
+                    })()}
+                  </div>}
                   {event.type === 'historical_registered' && (() => {
                     const meta = event.metadata as { startedAt?: string; completedAt?: string; total?: string; paid?: string; payments?: Array<{ kind: string; amount: number; method: keyof typeof PAYMENT_METHOD_LABELS; receivedAt: string; reference?: string }> } | null
                     return <div className="space-y-1 text-xs text-slate-600">

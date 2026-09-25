@@ -222,6 +222,7 @@ export const RESERVATION_EVENT_TYPES = [
   'driver_reassigned',
   'vehicle_assigned',
   'vehicle_reassigned',
+  'actual_service_at_changed',
   'scheduled_at_changed',
   'destination_changed',
   'operational_status_changed',
@@ -980,6 +981,9 @@ export type ReservationFilters = z.infer<typeof reservationFiltersSchema>
 // ============================================================
 
 export interface ItinerarySegmentView {
+  originalScheduledAt?: string
+  originalScheduleSource?: string
+  actualServiceAt?: string | null
   foraneoPricing?: ForaneoPricingView | null
   foraneoFinalPricing?: ForaneoPricingView | null
   id: string
@@ -2702,3 +2706,5 @@ export interface GlobalSearchResult {
 export * from './operations-gantt'
 
 export * from './consolidations'
+
+export * from './service-schedules'

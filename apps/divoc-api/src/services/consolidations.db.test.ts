@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { prisma } from '@divoc/db'
 import type { ConsolidationPayload } from '@divoc/shared-types'
 import { confirmConsolidation, previewConsolidation, closeConsolidation, reverseConsolidation } from './consolidations.service'
+import { updateServiceSchedule } from './service-schedules.service'
 import { getOperationsGantt } from './operations-gantt.service'
 import { getTripsReport, getRevenueReport } from './reports.service'
 import { getMyTrips, registerDriverPayment } from './driver-portal.service'
@@ -95,6 +96,13 @@ db('consolidation integration with isolated PostgreSQL', () => {
       expect(lines.every(l => l.reservationId === s.reservationId && l.consolidationCostCenter === s.consolidationCostCenter)).toBe(true)
       expect(lines.reduce((sum, l) => sum + Number(l.total), 0).toFixed(2)).toBe(s.total.toFixed(2))
     }
+    const beforeCorrections = await prisma.service.findMany({ where: { reservationId: { in: f.rows.map(r => r.id) } }, orderBy: { id: 'asc' } })
+    for (const id of [result.operation.id, ...f.rows.map(row => row.id)]) {
+      const r = await prisma.reservation.findUniqueOrThrow({ where: { id } })
+      await updateServiceSchedule(id, { kind: 'actual', actualServiceAt: '2026-09-24T11:00:00.000Z', expectedUpdatedAt: r.updatedAt.toISOString(), reason: 'Corrección documentada del cliente' }, f.user.id, null)
+      expect((await prisma.reservation.findUniqueOrThrow({ where: { id } })).scheduledAt).toEqual(r.scheduledAt)
+    }
+    expect(await prisma.service.findMany({ where: { reservationId: { in: f.rows.map(r => r.id) } }, orderBy: { id: 'asc' } })).toEqual(beforeCorrections)
     await expect(reverseConsolidation(result.id, f.user.id)).rejects.toThrow()
   })
   it('rejects stale authorization and incompatible capacity without partial writes', async () => {

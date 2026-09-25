@@ -217,3 +217,7 @@ Actualización `2026.09.2`: el usuario proporcionó `LOGOS-14.svg`. Se conserva 
 ## Nota de servicio PDF — plantilla 2026.09.2
 
 El usuario confirmó que «invoice» se refiere a la nota de servicio. Se adopta la identidad de la cotización: logotipo vectorial, encabezado azul marino, tarjetas de receptor e información del servicio, tabla de tramos y tarjetas de conciliación/composición del cobro con total azul claro. Se conservan presupuesto, espera, ajustes, tarifa, propinas, cargo de servicio, recargo fuera de horario, IVA, total, estado y trazabilidad del cierre. No se incorporan condiciones, contactos ni vigencias de cotización que no estén en la nota. La ruta de exportación y el dataset XLSX existentes permanecen iguales.
+
+## Service schedule panel (2026-09-25)
+
+Reservation details show original/known-at-migration, current planned and actual customer start times. Authorized users reschedule active regular reservations or correct actual start after completion with mandatory reason. History and export retain all corrections. Report trip rows show the three timestamps. Times use Ciudad Juarez; absent actual values say Sin registrar. Existing consolidated schedule approvals remain locked.

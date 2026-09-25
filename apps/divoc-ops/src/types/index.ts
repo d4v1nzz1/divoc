@@ -192,6 +192,10 @@ export interface ReservationSummary {
 }
 
 export interface ReservationDetail extends ReservationSummary {
+  originalScheduledAt: string
+  originalScheduleSource: 'captured' | 'migration_baseline'
+  actualServiceAt: string | null
+  updatedAt: string
   passengerAssignments: Array<{
     pickupStopId: string | null
     dropoffStopId: string | null
@@ -498,6 +502,7 @@ export interface ReportFilters {
 
 export interface TripsReport {
   reservations: {
+    originalScheduledAt: string; originalScheduleSource: string; actualServiceAt: string | null
     completedAt?: string | null; createdAt?: string; registrationMode?: string
     id: string; folio: string; passengerName: string; pickup: string; dropoff: string
     scheduledAt: string; status: string; channel: string; passengers: number

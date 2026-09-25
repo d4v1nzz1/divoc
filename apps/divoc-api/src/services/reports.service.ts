@@ -2,6 +2,7 @@ import { prisma } from '@divoc/db'
 import { getVehicleBalance } from './vehicles.service'
 
 interface TripRow {
+  originalScheduledAt: Date; originalScheduleSource: string; actualServiceAt: Date | null
   completedAt: Date | null; createdAt: Date; registrationMode: string
   id: string; folio: string; passengerName: string; pickup: string; dropoff: string
   scheduledAt: Date; status: string; channel: string; passengers: number
@@ -17,6 +18,7 @@ interface ServiceRow {
   total: unknown; paymentMethod: string | null; paidAt: Date | null
   reservation: {
     completedAt: Date | null; registrationMode: string
+    originalScheduledAt: Date; originalScheduleSource: string; actualServiceAt: Date | null
     folio: string; scheduledAt: Date
     client: { id: string; name: string } | null
     driver: { id: string; name: string } | null
@@ -68,6 +70,7 @@ export async function getTripsReport(filters: ReportFilters): Promise<TripsRepor
       passengerName: true,
       pickup: true,
       dropoff: true,
+      originalScheduledAt: true, originalScheduleSource: true, actualServiceAt: true,
       scheduledAt: true,
       status: true,
       channel: true,
@@ -126,7 +129,8 @@ export async function getRevenueReport(filters: ReportFilters): Promise<RevenueR
         select: {
           completedAt: true, registrationMode: true,
           folio: true,
-          scheduledAt: true,
+          originalScheduledAt: true, originalScheduleSource: true, actualServiceAt: true,
+      scheduledAt: true,
           client: { select: { id: true, name: true } },
           driver: { select: { id: true, name: true } },
         },

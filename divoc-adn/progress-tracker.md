@@ -1,3 +1,10 @@
+## 2026-09-25 — Service schedule traceability, validated locally
+
+- Original/known-at-migration schedule, current schedule and actual customer service start separated.
+- Authorized audited corrections, strict completed-service guard, concurrency handling, pending-stop shifts, reports and exports.
+- 812 general API tests passed; 11 isolated PostgreSQL schedule tests and 6 consolidation integration tests passed. Browser desktop/admin and mobile/coordinador passed with intercepted APIs. Workspace typecheck and build passed.
+- Release based on production a455f65 in isolated worktree divoc-schedules-20260925; deployment pending. User guide: docs/SERVICE_SCHEDULES.md.
+
 # Progress Tracker · DIVOC
 
 Update this file after every meaningful implementation change.

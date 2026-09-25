@@ -1,4 +1,4 @@
-import { prisma } from '@divoc/db'
+import { prisma, type Prisma } from '@divoc/db'
 import { AVERAGE_SERVICE_DURATION_MIN } from '@divoc/shared-types'
 
 const NON_BLOCKING_STATUSES = ['cancelled', 'completed', 'no_show', 'merged'] as const
@@ -28,6 +28,7 @@ export interface SchedulingConflict {
  */
 export async function findSchedulingConflicts(
   query: SchedulingConflictQuery,
+  db: Prisma.TransactionClient = prisma,
 ): Promise<SchedulingConflict[]> {
   const { driverId, vehicleId, scheduledAt, scheduledEndAt, excludeReservationId } = query
 
@@ -35,13 +36,13 @@ export async function findSchedulingConflicts(
   const windowEnd = scheduledEndAt
     ?? new Date(scheduledAt.getTime() + AVERAGE_SERVICE_DURATION_MIN * 60_000)
 
-  const conflicts = await prisma.reservation.findMany({
+  const conflicts = await db.reservation.findMany({
     where: {
       requestDraft: false,
       archivedAt: null,
       ...(excludeReservationId && { id: { not: excludeReservationId } }),
       status: { notIn: [...NON_BLOCKING_STATUSES] as never[] },
-      OR: [{ driverId }, { vehicleId }],
+      OR: [...(driverId ? [{ driverId }] : []), ...(vehicleId ? [{ vehicleId }] : [])],
       scheduledAt: { gte: windowStart, lte: windowEnd },
     },
     select: {

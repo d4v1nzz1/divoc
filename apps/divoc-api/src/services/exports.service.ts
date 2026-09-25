@@ -102,7 +102,7 @@ export async function buildExport(key: ExportReportKey, filters: Filters): Promi
       vehicleId: filters.vehicleId, category: filters.category, status: filters.status,
     })
     const rows = report.reservations.map(r => ({
-      Folio: r.folio, Fecha: r.scheduledAt, Pasajero: r.passengerName,
+      Folio: r.folio, Fecha: r.scheduledAt, 'Programado original / base migrada': r.originalScheduledAt, 'Origen del dato': r.originalScheduleSource, 'Inicio real': r.actualServiceAt, Pasajero: r.passengerName,
       Realizado: r.completedAt, Capturado: r.createdAt, Registro: r.registrationMode === 'historical' ? 'Extemporáneo' : 'Ordinario',
       Origen: r.pickup, Destino: r.dropoff, Categoría: r.category,
       Estatus: r.status, Canal: r.channel, Cliente: r.client?.name ?? null,
@@ -122,7 +122,7 @@ export async function buildExport(key: ExportReportKey, filters: Filters): Promi
       from, to, clientId: filters.clientId, driverId: filters.driverId, vehicleId: filters.vehicleId,
     })
     const rows = report.services.map(s => ({
-      Folio: s.reservation.folio, Fecha: s.reservation.scheduledAt,
+      Folio: s.reservation.folio, Fecha: s.reservation.scheduledAt, 'Programado original / base migrada': s.reservation.originalScheduledAt, 'Origen del dato': s.reservation.originalScheduleSource, 'Inicio real': s.reservation.actualServiceAt,
       Realizado: s.reservation.completedAt, Registro: s.reservation.registrationMode === 'historical' ? 'Extemporáneo' : 'Ordinario',
       Cliente: s.reservation.client?.name ?? null, Chofer: s.reservation.driver?.name ?? null,
       Tarifa: number(s.fare), Propina: number(s.tip), Servicio: number(s.serviceAmount),
@@ -361,22 +361,22 @@ export async function buildExport(key: ExportReportKey, filters: Filters): Promi
 export async function buildReservationLog(reservationId: string): Promise<ExportDataset> {
   const reservation = await prisma.reservation.findUnique({
     where: { id: reservationId },
-    select: { folio: true, passengerName: true, scheduledAt: true, pickup: true, dropoff: true, itineraryId: true },
+    select: { folio: true, passengerName: true, originalScheduledAt: true, originalScheduleSource: true, actualServiceAt: true, scheduledAt: true, pickup: true, dropoff: true, itineraryId: true },
   })
   if (!reservation) throw Object.assign(new Error('Reservación no encontrada'), { statusCode: 404 })
   const events = await prisma.reservationEvent.findMany({
     where: { reservationId },
-    select: { type: true, source: true, actorName: true, previousValue: true, newValue: true, reason: true, durationSeconds: true, createdAt: true },
+    select: { type: true, source: true, actorName: true, previousValue: true, newValue: true, reason: true, metadata: true, durationSeconds: true, createdAt: true },
     orderBy: { createdAt: 'asc' },
   })
   return assertLimit({
     title: `Bitácora del tramo ${reservation.folio}`,
     filename: `bitacora-${reservation.folio}`,
     filters: {},
-    summary: { Pasajero: reservation.passengerName, Fecha: reservation.scheduledAt, Origen: reservation.pickup, Destino: reservation.dropoff },
+    summary: { Pasajero: reservation.passengerName, Fecha: reservation.scheduledAt, 'Original / base migrada': reservation.originalScheduledAt, 'Origen del dato': reservation.originalScheduleSource, 'Inicio real': reservation.actualServiceAt, Origen: reservation.pickup, Destino: reservation.dropoff },
     sheets: [{ name: 'Bitácora', rows: events.map(e => ({
       Fecha: e.createdAt, Evento: e.type, Fuente: e.source, Actor: e.actorName,
-      Anterior: e.previousValue, Nuevo: e.newValue, Motivo: e.reason, 'Duración (seg)': e.durationSeconds,
+      Anterior: e.previousValue, Nuevo: e.newValue, Motivo: e.reason, 'Detalle del ajuste': e.metadata ? JSON.stringify(e.metadata) : null, 'Duración (seg)': e.durationSeconds,
     })) }],
   })
 }
@@ -390,7 +390,7 @@ export async function buildItineraryLog(itineraryId: string): Promise<ExportData
   const ids = itinerary.reservations.map(r => r.id)
   const events = await prisma.reservationEvent.findMany({
     where: { reservationId: { in: ids } },
-    select: { reservationId: true, type: true, source: true, actorName: true, previousValue: true, newValue: true, reason: true, durationSeconds: true, createdAt: true },
+    select: { reservationId: true, type: true, source: true, actorName: true, previousValue: true, newValue: true, reason: true, metadata: true, durationSeconds: true, createdAt: true },
     orderBy: { createdAt: 'asc' },
   })
   const reservations = new Map(itinerary.reservations.map(r => [r.id, r]))
@@ -404,7 +404,7 @@ export async function buildItineraryLog(itineraryId: string): Promise<ExportData
       return {
         Fecha: e.createdAt, Tramo: reservation.itinerarySequence, Folio: reservation.folio,
         Evento: e.type, Fuente: e.source, Actor: e.actorName, Anterior: e.previousValue,
-        Nuevo: e.newValue, Motivo: e.reason, 'Duración (seg)': e.durationSeconds,
+        Nuevo: e.newValue, Motivo: e.reason, 'Detalle del ajuste': e.metadata ? JSON.stringify(e.metadata) : null, 'Duración (seg)': e.durationSeconds,
       }
     }) }],
   })
