@@ -109,8 +109,8 @@ describeDatabase('deferred direct collection against migrated PostgreSQL', () =>
       directCollection: { segmentCount: 3, subtotal: '300.00', totalsByTipPercent: { 0: '348.00', 10: '382.80' } },
     })
     const responses = await Promise.all([
-      registerDriverPayment(user.id, last.id, { tip: 0, tipPercent: 10, experience: 'excellent' }),
-      registerDriverPayment(user.id, last.id, { tip: 0, tipPercent: 10, experience: 'excellent' }),
+      registerDriverPayment(user.id, last.id, { tip: 0, tipPercent: 10, experience: 'excellent', paymentMethod: 'transfer' }),
+      registerDriverPayment(user.id, last.id, { tip: 0, tipPercent: 10, experience: 'excellent', paymentMethod: 'transfer' }),
     ])
     expect(responses.every((row) => row.operationalStatus === 'completed')).toBe(true)
     const services = await prisma.service.findMany({
@@ -119,6 +119,10 @@ describeDatabase('deferred direct collection against migrated PostgreSQL', () =>
     })
     expect(services).toHaveLength(3)
     expect(services.every((service) => service.paidAt && service.payment != null)).toBe(true)
+    expect(services.every(service => service.paymentMethod === 'transfer' && service.payment?.method === 'transfer')).toBe(true)
+    expect(await prisma.reservationEvent.count({ where: { reservation: { itineraryId: first.itinerary.id },
+      type: 'direct_payment_method_set', previousValue: 'cash', newValue: 'transfer', source: 'driver' } })).toBe(3)
+    expect(await prisma.serviceQuoteLine.count({ where: { quote: { itineraryId: first.itinerary.id }, paymentMethod: 'cash' } })).toBe(3)
     expect(services.reduce((total, service) => total + Number(service.total), 0)).toBeCloseTo(382.8, 2)
     expect(await prisma.payment.count({ where: { recordedById: user.id } })).toBe(3)
     await registerDriverPayment(user.id, last.id, { tip: 0 })

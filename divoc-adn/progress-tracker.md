@@ -2,6 +2,14 @@
 
 Update this file after every meaningful implementation change.
 
+## 2026-09-25 — Driver actual payment method release
+
+- Driver collection accepts an optional actual payment method, stores it on the
+  service/receipt and preserves the accepted quote. Method changes are audited and
+  visible in Ops. Includes Todo al Final, early closure and idempotent retries.
+- Prepared in an isolated release worktree; unrelated local work and demo seeds
+  are excluded. Release record: `docs/RELEASE_20260925_DRIVER_PAYMENT_METHOD.md`.
+
 ## 2026-09-18 — Manual route endpoints in Operations
 
 - Operations trip details allow selecting pickup/dropoff on the map or entering coordinates, including reservations whose descriptions cannot be resolved by Google. Descriptions remain unchanged; endpoint coordinates and corresponding terminal stops are saved atomically with an audit record.

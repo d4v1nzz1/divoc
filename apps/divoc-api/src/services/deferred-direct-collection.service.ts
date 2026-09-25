@@ -206,6 +206,8 @@ export async function closeDeferredCollection(
     tipPercent?: 0 | 10 | 15 | 20
     notes?: string
     paidAt: Date
+    paymentMethod?: DirectPaymentMethod
+    paymentMethodChangeReason?: string
   },
 ) {
   for (const line of lines) {
@@ -224,7 +226,8 @@ export async function closeDeferredCollection(
       scheduledAt: line.segment.scheduledAt,
       vatRate: line.segment.vatRateSnapshot,
       contractType: line.segment.contractTypeSnapshot,
-      paymentMethod: line.paymentMethod,
+      paymentMethod: input.paymentMethod ?? line.paymentMethod,
+      paymentMethodChangeReason: input.paymentMethodChangeReason,
       paymentType: 'direct',
       paidAt: input.paidAt,
       scheduledCollectionAt: null,
@@ -232,7 +235,7 @@ export async function closeDeferredCollection(
       source: input.source,
       userId: input.userId,
       ip: input.ip,
-      snapshot: line.snapshot,
+      snapshot: { ...line.snapshot, quotedPaymentMethodAtClose: line.paymentMethod },
     })
   }
 }

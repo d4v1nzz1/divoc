@@ -70,6 +70,9 @@ describe('driver-portal.service', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(prisma.reservation.findMany).mockResolvedValue([] as never)
+    vi.mocked(prisma.reservation.findFirstOrThrow).mockResolvedValue({
+      id: 'res-1', paymentType: 'direct', operationalStatus: 'finishing', service: null,
+    } as never)
     vi.mocked(prisma.$transaction).mockImplementation(async value => {
       if (typeof value === 'function') return value(prisma as never)
       return Promise.all(value as never)
@@ -296,7 +299,13 @@ describe('driver-portal.service', () => {
     expect(createFinancialCloseRecords).not.toHaveBeenCalled()
   })
 
-  it.each([undefined, 'bad', 'good', 'excellent'] as const)('completes collection with optional experience %s', async experience => {
+  it.each([
+    { experience: undefined, paymentMethod: undefined },
+    { experience: 'bad', paymentMethod: 'cash' },
+    { experience: 'good', paymentMethod: 'transfer' },
+    { experience: 'excellent', paymentMethod: 'check' },
+    { experience: 'excellent', paymentMethod: 'card_zettle' },
+  ] as const)('completes collection with experience $experience and actual method $paymentMethod', async ({ experience, paymentMethod }) => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ driverId: 'driver-1', email: 'x@x.com' } as never)
     vi.mocked(prisma.reservation.findFirst).mockResolvedValue({
       id: 'res-1',
@@ -325,7 +334,7 @@ describe('driver-portal.service', () => {
       waitingTimeSessions: [],
     } as never)
 
-    await registerDriverPayment('user-1', 'res-1', { tip: 50, notes: 'Cobrado', experience })
+    await registerDriverPayment('user-1', 'res-1', { tip: 50, notes: 'Cobrado', experience, paymentMethod })
 
     expect(prisma.reservation.update).toHaveBeenCalledWith({ where: { id: 'res-1' }, data: { status: 'completed', operationalStatus: 'completed', completedAt: expect.any(Date) } })
     expect(synchronizeResources).toHaveBeenCalledWith(expect.anything(), undefined, undefined, 'completed')
@@ -333,13 +342,14 @@ describe('driver-portal.service', () => {
     expect(createFinancialCloseRecords).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
-        paymentMethod: 'card_zettle',
+        paymentMethod: paymentMethod ?? 'card_zettle',
         fare: expect.objectContaining({ val: 1025 }),
         notes: 'Cobrado',
         snapshot: expect.objectContaining({
           budgetAmountAtClose: '900.00',
           waitingCostAtClose: '125.00',
           acceptedQuoteFolioAtClose: 'COT-1',
+          quotedPaymentMethodAtClose: 'card_zettle',
         }),
       }),
     )
@@ -348,9 +358,28 @@ describe('driver-portal.service', () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ driverId: 'driver-1', email: 'x@x.com' } as never)
     vi.mocked(prisma.reservation.findFirst).mockResolvedValue({ id: 'res-1', paymentType: 'direct', operationalStatus: 'completed', service: { id: 'service-1' } } as never)
     vi.mocked(prisma.reservation.findFirstOrThrow).mockResolvedValue({ id: 'res-1', operationalStatus: 'completed' } as never)
-    await registerDriverPayment('user-1', 'res-1', { tip: 0 })
+    await registerDriverPayment('user-1', 'res-1', { tip: 0, paymentMethod: 'transfer' })
     expect(createFinancialCloseRecords).not.toHaveBeenCalled()
     expect(prisma.reservation.update).not.toHaveBeenCalled()
+  })
+
+  it('rejects a collection for another driver', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ driverId: 'driver-1', email: 'x@x.com' } as never)
+    vi.mocked(prisma.reservation.findFirst).mockResolvedValue(null)
+    await expect(registerDriverPayment('user-1', 'res-1', { tip: 0, paymentMethod: 'cash' }))
+      .rejects.toMatchObject({ statusCode: 404 })
+    expect(createFinancialCloseRecords).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { paymentType: 'credit', operationalStatus: 'finishing' },
+    { paymentType: 'direct', operationalStatus: 'in_transit' },
+  ])('rejects collection outside the direct finishing flow: %o', async state => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ driverId: 'driver-1', email: 'x@x.com' } as never)
+    vi.mocked(prisma.reservation.findFirst).mockResolvedValue({ id: 'res-1', ...state } as never)
+    await expect(registerDriverPayment('user-1', 'res-1', { tip: 0, paymentMethod: 'cash' }))
+      .rejects.toMatchObject({ statusCode: 422 })
+    expect(createFinancialCloseRecords).not.toHaveBeenCalled()
   })
 
 })

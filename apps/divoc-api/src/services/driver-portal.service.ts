@@ -6,6 +6,7 @@ import {
   businessDateTimeToInstant,
   DIRECT_PAYMENT_METHODS,
   type DirectPaymentMethod,
+  type DriverCollectPaymentPayload,
 } from '@divoc/shared-types'
 import { createReservationEvent } from './reservation-events.service'
 import { attachWaitingTimeState, attachWaitingTimeStateToMany } from './waiting-time.service'
@@ -411,7 +412,7 @@ export async function confirmTrip(userId: string, reservationId: string) {
 /**
  * Driver closes the financial record for a 'direct' payment trip on the spot —
  * fare is derived from the accepted quote line plus registered Waiting Time;
- * the driver only supplies tip/notes. The payment method is frozen on the quote.
+ * the driver may record the actual collection method without changing the quote.
  * This creates the Service row
  * directly, unlike CxC/courtesy trips whose financial close stays ops-only
  * (completeReservation, done later in back-office).
@@ -419,7 +420,7 @@ export async function confirmTrip(userId: string, reservationId: string) {
 export async function registerDriverPayment(
   userId: string,
   reservationId: string,
-  data: { tip: number; tipPercent?: 0 | 10 | 15 | 20; experience?: 'bad' | 'good' | 'excellent'; notes?: string; earlyClosureReason?: string },
+  data: DriverCollectPaymentPayload,
 ) {
   let completionNotification: CompletionNotification | null = null
   const user = await getDriverContext(userId)
@@ -451,6 +452,9 @@ export async function registerDriverPayment(
   if (!trip) throw statusError('Trip not found or not yours', 404)
   if (trip.paymentType !== 'direct') {
     throw statusError('Este viaje no requiere registrar cobro', 422)
+  }
+  if (data.paymentMethod !== undefined && !asDirectPaymentMethod(data.paymentMethod)) {
+    throw statusError('Seleccione una forma de pago válida para Cobro Directo', 422)
   }
   const earlyClosureReason = data.earlyClosureReason?.trim()
   if (data.earlyClosureReason !== undefined && (!earlyClosureReason || earlyClosureReason.length < 3 || earlyClosureReason.length > 500)) {
@@ -484,7 +488,8 @@ export async function registerDriverPayment(
       if (earlyClosureReason) {
         await cancelEarlyClosureSegments(tx, remaining, { reservationId, userId, reason: earlyClosureReason, now })
       }
-      await closeDeferredCollection(tx, lines, { userId, ip: null, source: 'driver', tipPercent: data.tipPercent, notes: data.notes, paidAt: now })
+      await closeDeferredCollection(tx, lines, { userId, ip: null, source: 'driver', tipPercent: data.tipPercent,
+        notes: data.notes, paidAt: now, paymentMethod: data.paymentMethod, paymentMethodChangeReason: data.paymentMethodChangeReason })
       await tx.reservation.update({ where: { id: reservationId, operationalStatus: current.operationalStatus },
         data: { status: 'completed', operationalStatus: 'completed', completedAt: current.completedAt ?? now } })
       await synchronizeResources(tx, trip.driverId, trip.vehicleId, 'completed')
@@ -536,8 +541,9 @@ export async function registerDriverPayment(
     }),
   ])
   if (!quoteLine) throw statusError('El tramo no tiene una cotización aceptada', 422)
-  const paymentMethod = asDirectPaymentMethod(quoteLine.paymentMethod ?? trip.authorizedPaymentMethod)
-  if (!paymentMethod) throw statusError('La cotización no tiene una forma de pago definida', 422)
+  const quotedPaymentMethod = asDirectPaymentMethod(quoteLine.paymentMethod ?? trip.authorizedPaymentMethod)
+  if (!quotedPaymentMethod) throw statusError('La cotización no tiene una forma de pago definida', 422)
+  const paymentMethod = data.paymentMethod ?? quotedPaymentMethod
   if (baseSnapshot.waitingMarksAtClose > 0 && baseSnapshot.waitingCostAtClose == null) {
     throw statusError('No hay una tarifa de Waiting Time configurada para este tramo', 422)
   }
@@ -557,12 +563,20 @@ export async function registerDriverPayment(
     budgetAmountAtClose: quoteLine.budgetAmount.toFixed(2),
     acceptedQuoteIdAtClose: quoteLine.quoteId,
     acceptedQuoteFolioAtClose: quoteLine.quoteFolio,
+    quotedPaymentMethodAtClose: quotedPaymentMethod,
   }
 
   let updated
   try {
     updated = await prisma.$transaction(async tx => {
       await lockCompletionItinerary(tx, trip.itineraryId)
+      const current = await tx.reservation.findFirstOrThrow({
+        where: { id: reservationId, driverId: user.driverId }, select: DRIVER_TRIP_SELECT,
+      })
+      if (current.service) return current
+      if (current.paymentType !== 'direct' || current.operationalStatus !== 'finishing') {
+        throw statusError('El viaje cambió. Recargue el servicio antes de confirmar el cobro.', 409)
+      }
       await createFinancialCloseRecords(tx, {
         reservationId,
         fare,
@@ -572,6 +586,7 @@ export async function registerDriverPayment(
         vatRate: trip.vatRateSnapshot ?? 'standard_16',
         contractType: trip.contractTypeSnapshot ?? 'without_service',
         paymentMethod,
+        paymentMethodChangeReason: data.paymentMethodChangeReason,
         paymentType: 'direct',
         paidAt: now,
         scheduledCollectionAt: null,

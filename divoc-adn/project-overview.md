@@ -52,9 +52,11 @@ client communication channels.
 1. Receives an assigned trip and opens its details.
 2. Advances through: assigned, on the way to pickup, passenger on board and in transit.
 3. Can enter and leave waiting time repeatedly while the trip is in progress.
-4. Moves to finishing and, for direct payment, registers the tip and confirms collection.
+4. Moves to finishing and, for direct payment, registers the tip, optionally changes the actual
+   payment method at the passenger's request, and confirms collection.
 5. The server derives the collectible fare from the accepted quote line plus registered Waiting
-   Time and uses the payment method frozen with that quote; the driver cannot enter the fare.
+   Time. The quote preserves the agreed method; the receipt stores the actual method and an
+   immutable event records any change. The driver cannot enter the fare.
 
 ### Real-time Coordination
 - New reservation appears instantly in divochub.com via Socket.io (no page refresh).

@@ -2854,7 +2854,9 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
                   )}
                   {event.type === 'direct_payment_method_set' && event.newValue && (
                     <p className="text-xs text-slate-500">
+                      {event.previousValue ? `${PAYMENT_METHOD_LABELS[event.previousValue as keyof typeof PAYMENT_METHOD_LABELS] ?? event.previousValue} → ` : ''}
                       {PAYMENT_METHOD_LABELS[event.newValue as keyof typeof PAYMENT_METHOD_LABELS] ?? event.newValue}
+                      {event.source === 'driver' ? ' · Registrado al cobrar' : ''}
                     </p>
                   )}
                   {event.type === 'waiting_time_registered' && (

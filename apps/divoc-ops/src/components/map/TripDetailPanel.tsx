@@ -511,7 +511,9 @@ function EventsTab({ res, detail, driver, availability, logs }: {
                 )}
                 {log.type === 'direct_payment_method_set' && log.newValue && (
                   <p className="text-xs text-slate-500">
+                    {log.previousValue ? `${PAYMENT_METHOD_LABELS[log.previousValue as keyof typeof PAYMENT_METHOD_LABELS] ?? log.previousValue} → ` : ''}
                     {PAYMENT_METHOD_LABELS[log.newValue as keyof typeof PAYMENT_METHOD_LABELS] ?? log.newValue}
+                    {log.source === 'driver' ? ' · Registrado al cobrar' : ''}
                   </p>
                 )}
                 {log.type === 'waiting_time_registered' && (

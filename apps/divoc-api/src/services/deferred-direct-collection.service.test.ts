@@ -146,4 +146,20 @@ describe('Todo al Final', () => {
       { paymentMethod: 'cash', totalsByTipPercent: { 0: '145.00', 10: '159.50' } },
     ])
   })
+
+  it('uses one actual method for all collected segments and retains each original method', async () => {
+    vi.mocked(prisma.serviceQuote.findFirst).mockResolvedValueOnce({
+      id: 'quote', folio: 'COT', lines: [{ budgetAmount: new Prisma.Decimal(100), paymentMethod: 'card_zettle' }],
+    } as never)
+    const lines = await prepareDeferredCollection('itinerary', 'last')
+    await closeDeferredCollection(prisma, lines, {
+      userId: 'user', source: 'driver', ip: null, paidAt: new Date(), paymentMethod: 'transfer',
+      paymentMethodChangeReason: 'Solicitud del pasajero',
+    })
+    const inputs = vi.mocked(createFinancialCloseRecords).mock.calls.map(call => call[1])
+    expect(inputs.map(input => input.paymentMethod)).toEqual(['transfer', 'transfer', 'transfer'])
+    expect(inputs.map(input => input.snapshot.quotedPaymentMethodAtClose)).toEqual(['card_zettle', 'cash', 'cash'])
+    expect(inputs.every(input => input.fare.equals(125))).toBe(true)
+    expect(lines.map(line => line.paymentMethod)).toEqual(['card_zettle', 'cash', 'cash'])
+  })
 })

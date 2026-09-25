@@ -26,8 +26,16 @@ describe('direct payment authorization contracts', () => {
     expect(authorizeAmountSchema.safeParse({ amount: 900, paymentMethod: 'credit' }).success).toBe(false)
   })
 
-  it('does not accept a payment method selected by the driver', () => {
+  it('accepts direct collection methods while keeping older driver clients compatible', () => {
     expect(driverCollectPaymentSchema.safeParse({ tip: 0, notes: 'Cobrado' }).success).toBe(true)
-    expect(driverCollectPaymentSchema.safeParse({ tip: 0, paymentMethod: 'cash' }).success).toBe(false)
+    for (const paymentMethod of DIRECT_PAYMENT_METHODS) {
+      expect(driverCollectPaymentSchema.safeParse({ tip: 0, paymentMethod }).success).toBe(true)
+    }
+    for (const paymentMethod of ['credit', 'courtesy', 'unknown']) {
+      expect(driverCollectPaymentSchema.safeParse({ tip: 0, paymentMethod }).success).toBe(false)
+    }
+    expect(driverCollectPaymentSchema.safeParse({ tip: 0, fare: 1, paymentMethod: 'cash' }).success).toBe(false)
+    expect(driverCollectPaymentSchema.safeParse({ tip: 0, paymentMethodChangeReason: '  ' }).success).toBe(false)
+    expect(driverCollectPaymentSchema.safeParse({ tip: 0, paymentMethodChangeReason: 'x'.repeat(501) }).success).toBe(false)
   })
 })

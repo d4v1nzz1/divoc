@@ -39,6 +39,7 @@ export async function createFinancialCloseRecords(
     vatRate: VatRate
     contractType: ClientContractType
     paymentMethod: PaymentMethod
+    paymentMethodChangeReason?: string
     paymentType: PaymentType
     paidAt: Date | null
     scheduledCollectionAt: Date | null
@@ -54,6 +55,7 @@ export async function createFinancialCloseRecords(
       waitingMarksAtClose: number
       acceptedQuoteIdAtClose?: string
       acceptedQuoteFolioAtClose?: string
+      quotedPaymentMethodAtClose?: PaymentMethod
     }
   },
 ) {
@@ -100,6 +102,26 @@ export async function createFinancialCloseRecords(
       scheduledCollectionAt: input.scheduledCollectionAt,
     },
   })
+  const quotedPaymentMethod = input.snapshot.quotedPaymentMethodAtClose
+  if (input.source === 'driver' && quotedPaymentMethod && quotedPaymentMethod !== input.paymentMethod) {
+    const reason = input.paymentMethodChangeReason?.trim() || 'Solicitud del pasajero'
+    await createReservationEvent(tx, {
+      reservationId: input.reservationId,
+      type: 'direct_payment_method_set',
+      source: 'driver',
+      actorUserId: input.userId,
+      previousValue: quotedPaymentMethod,
+      newValue: input.paymentMethod,
+      reason,
+      metadata: { scope: 'collection', serviceId: service.id, acceptedQuoteId: input.snapshot.acceptedQuoteIdAtClose ?? null },
+    })
+    await tx.auditLog.create({ data: {
+      action: 'UPDATE', resource: 'reservation', resourceId: input.reservationId,
+      userId: input.userId, ip: input.ip ?? undefined,
+      payload: { source: 'driver', scope: 'collection', previousPaymentMethod: quotedPaymentMethod,
+        paymentMethod: input.paymentMethod, reason, serviceId: service.id },
+    } })
+  }
   if (input.paymentType === 'direct' && input.paidAt) {
     const payment = await tx.payment.create({
       data: {

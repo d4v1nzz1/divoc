@@ -238,6 +238,13 @@ Full schema in `packages/db/prisma/schema.prisma`.
 - `PATCH /api/driver/me/trips/:id/status` — avance operativo del viaje propio:
   `assigned → en_route_pickup → passenger_on_board → in_transit ↔ waiting → finishing → completed`
 - `GET  /api/driver/me/profile` — mi perfil de chofer (solo lectura)
+- `POST /api/driver/me/trips/:id/collect-payment` — atomic direct collection with optional
+  actual `paymentMethod` and `paymentMethodChangeReason`. Omission preserves the quoted
+  method. Quotes/authorizations remain unchanged; Service and Payment use the effective
+  method. `quotedPaymentMethodAtClose` is retained in financial events/audits, and changes
+  create a `direct_payment_method_set` event with driver, previous/new values and reason.
+  An explicit method applies to every collected leg of Todo al Final, including early
+  closure. Concurrent submissions and retries return the first committed receipt.
 
 ## Operational Reservation State
 
