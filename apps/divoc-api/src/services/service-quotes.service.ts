@@ -399,6 +399,7 @@ function fingerprintDesign(
       vatPercent: quotePricing.vatPercent,
       vatAmount: quotePricing.vatAmount,
       invoiceTotal: quotePricing.invoiceTotal,
+      ...(quotePricing.discount.type !== 'none' ? { discount: quotePricing.discount } : {}),
     } : null,
     lines: lines.map(line => ({
       sequence: line.sequence,
@@ -555,8 +556,8 @@ function buildDocumentSnapshot(
       pricingSnapshot: line.pricingSnapshot as Record<string, unknown> | null,
     })),
     totals: {
-      subtotal: draft.quotePricing?.preTaxSubtotal ?? draft.budgetTotal.toFixed(2),
-      discount: '0.00',
+      subtotal: draft.quotePricing?.preDiscountSubtotal ?? draft.budgetTotal.toFixed(2),
+      discount: draft.quotePricing?.discount.amount ?? '0.00',
       taxes: draft.quotePricing ? [{
         label: 'IVA',
         rate: `${draft.quotePricing.vatPercent}%`,
@@ -574,6 +575,8 @@ function buildDocumentSnapshot(
         additionalPurchases: draft.quotePricing.additionalPurchases,
         additionalCostsSubtotal: draft.quotePricing.additionalCostsSubtotal,
         waitingTime: draft.quotePricing.waitingTime,
+        preDiscountSubtotal: draft.quotePricing.preDiscountSubtotal,
+        discount: draft.quotePricing.discount,
         preTaxSubtotal: draft.quotePricing.preTaxSubtotal,
         vatPercent: draft.quotePricing.vatPercent,
         vatAmount: draft.quotePricing.vatAmount,

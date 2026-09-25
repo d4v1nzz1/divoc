@@ -205,14 +205,14 @@ describe('official quote document renderer', () => {
   it('renders the complete saved financial structure in the immutable PDF', async () => {
     const document = quoteDocument(1)
     document.totals = {
-      subtotal: '1600.00', discount: '0.00',
-      taxes: [{ label: 'IVA', rate: '16.00%', amount: '256.00' }],
-      total: '1856.00', taxDisclosure: 'IVA desglosado.',
+      subtotal: '1625.00', discount: '0.00',
+      taxes: [{ label: 'IVA', rate: '16.00%', amount: '260.00' }],
+      total: '1885.00', taxDisclosure: 'IVA desglosado.',
       financialBreakdown: {
-        baseTariffCost: '1000.00', servicePercent: '10.00', serviceAmount: '100.00',
-        serviceSubtotal: '1100.00', tolls: '100.00', floorFee: '50.00', pets: '25.00',
-        additionalPurchases: '75.00', additionalCostsSubtotal: '1350.00', waitingTime: '250.00',
-        preTaxSubtotal: '1600.00', vatPercent: '16.00', vatAmount: '256.00', invoiceTotal: '1856.00',
+        baseTariffCost: '1000.00', servicePercent: '10.00', serviceAmount: '125.00',
+        serviceSubtotal: '1375.00', tolls: '100.00', floorFee: '50.00', pets: '25.00',
+        additionalPurchases: '75.00', additionalCostsSubtotal: '1250.00', waitingTime: '250.00',
+        preTaxSubtotal: '1625.00', vatPercent: '16.00', vatAmount: '260.00', invoiceTotal: '1885.00',
       },
     }
 
@@ -220,11 +220,30 @@ describe('official quote document renderer', () => {
     const text = inspectPdf(buffer).pageTexts.join(' ')
 
     expect(text).toContain('Costo base tarifario')
-    expect(text).toContain('Subtotal con adicionales')
+    expect(text).toContain('Subtotal sin servicio')
     expect(text).toContain('Waiting Time')
     expect(text).toContain('IVA (16.00%)')
     expect(text).toContain('TOTAL A PAGAR')
-    expect(text).toContain('$1,856.00 MXN')
+    expect(text).toContain('$1,885.00 MXN')
+    const labels = ['Costo base tarifario', 'Peaje', 'Derecho de piso', 'Mascotas', 'Compras adicionales', 'Subtotal sin servicio', 'Servicio (10.00%)', 'Subtotal del servicio', 'WT', 'Subtotal antes de impuestos', 'IVA (16.00%)', 'TOTAL A PAGAR']
+    const positions = labels.map(label => text.indexOf(label))
+    expect(positions.every(position => position >= 0)).toBe(true)
+    expect(positions).toEqual([...positions].sort((a, b) => a - b))
+
+    // Published snapshots retain their original amounts and row order.
+    document.templateVersion = '2026.09.2'
+    document.totals.financialBreakdown = {
+      ...document.totals.financialBreakdown!, serviceAmount: '100.00', serviceSubtotal: '1100.00',
+      additionalCostsSubtotal: '1350.00', preTaxSubtotal: '1600.00', vatAmount: '256.00', invoiceTotal: '1856.00',
+    }
+    document.totals.subtotal = '1600.00'
+    document.totals.taxes[0]!.amount = '256.00'
+    document.totals.total = '1856.00'
+    const oldText = inspectPdf(await renderQuoteDocument(document)).pageTexts.join(' ')
+    expect(oldText).toContain('Subtotal con adicionales')
+    expect(oldText).not.toContain('Subtotal sin servicio')
+    expect(oldText.indexOf('Servicio (10.00%)')).toBeLessThan(oldText.indexOf('Peaje'))
+    expect(oldText).toContain('$1,856.00 MXN')
   })
 
   it('paginates long quotes with continuation context and a complete numbered footer', async () => {
@@ -240,6 +259,29 @@ describe('official quote document renderer', () => {
       if (index > 0) expect(text).toContain('continuación')
     })
     expect(pdf.pageTexts.join(' ')).toContain('DIV-018')
+  })
+
+  it.each(['percentage', 'fixed'] as const)('renders a saved %s discount between WT and the taxable subtotal', async (type) => {
+    const document = quoteDocument(1)
+    document.totals = {
+      subtotal: '2000.00', discount: '200.00', total: '2088.00',
+      taxes: [{ label: 'IVA', rate: '16.00%', amount: '288.00' }], taxDisclosure: 'IVA desglosado.',
+      financialBreakdown: {
+        baseTariffCost: '1500.00', tolls: '100.00', floorFee: '50.00', pets: '25.00', additionalPurchases: '25.00',
+        additionalCostsSubtotal: '1700.00', servicePercent: '10.00', serviceAmount: '170.00', serviceSubtotal: '1870.00',
+        waitingTime: '130.00', preDiscountSubtotal: '2000.00',
+        discount: { type, value: type === 'percentage' ? '10.00' : '200.00', amount: '200.00', reason: 'Convenio' },
+        preTaxSubtotal: '1800.00', vatPercent: '16.00', vatAmount: '288.00', invoiceTotal: '2088.00',
+      },
+    }
+    const pdf = inspectPdf(await renderQuoteDocument(document))
+    const text = pdf.pageTexts.join(' ')
+    expect(text).toContain(type === 'percentage' ? 'Descuento (10.00%)' : 'Descuento (monto fijo)')
+    for (const amount of ['$2,000.00', '-$200.00', '$1,800.00', '$288.00', '$2,088.00 MXN']) expect(text).toContain(amount)
+    const positions = ['WT', 'Subtotal antes de descuento', 'Descuento (', 'Subtotal antes de impuestos', 'IVA (16.00%)', 'TOTAL A PAGAR'].map(label => text.indexOf(label))
+    expect(positions.every(position => position >= 0)).toBe(true)
+    expect(positions).toEqual([...positions].sort((a, b) => a - b))
+    pdf.pageTexts.forEach((page, index) => expect(page).toContain(`Página ${index + 1} de ${pdf.pages.length}`))
   })
 
   it('embeds metadata that identifies the immutable official snapshot', async () => {

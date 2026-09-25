@@ -1,10 +1,12 @@
 import { prisma, Prisma } from '@divoc/db'
+import { quoteDiscountSchema } from '@divoc/shared-types'
 import type {
   ClientContractType,
   QuoteContractTermsView,
   QuotePricingBreakdownView,
   UpdateQuotePricingPayload,
   VatRate,
+  QuoteDiscount,
 } from '@divoc/shared-types'
 import { emitDashboardUpdate, emitToOps } from '../realtime/socket'
 
@@ -16,6 +18,7 @@ type StoredQuotePricing = {
   additionalPurchases: number
   waitingTime: number
   vatPercent: number
+  discount?: QuoteDiscount
   updatedAt: string
   updatedByName: string
 }
@@ -119,14 +122,26 @@ export function calculateQuotePricing(
   const pets = decimal(input.pets)
   const additionalPurchases = decimal(input.additionalPurchases)
   const waitingTime = decimal(input.waitingTime)
-  const serviceAmount = money(baseTariffCost.mul(servicePercent).div(100))
-  const serviceSubtotal = baseTariffCost.add(serviceAmount)
-  const additionalCostsSubtotal = serviceSubtotal
+  const additionalCostsSubtotal = baseTariffCost
     .add(tolls)
     .add(floorFee)
     .add(pets)
     .add(additionalPurchases)
-  const preTaxSubtotal = additionalCostsSubtotal.add(waitingTime)
+  const serviceAmount = money(additionalCostsSubtotal.mul(servicePercent).div(100))
+  const serviceSubtotal = additionalCostsSubtotal.add(serviceAmount)
+  const preDiscountSubtotal = serviceSubtotal.add(waitingTime)
+  const parsedDiscount = quoteDiscountSchema.safeParse(input.discount ?? { type: 'none', value: 0, reason: '' })
+  if (!parsedDiscount.success) {
+    throw Object.assign(new Error('Descuento inválido: revise el tipo, valor y motivo'), { statusCode: 422 })
+  }
+  const discount = parsedDiscount.data
+  const discountAmount = discount.type === 'percentage'
+    ? money(preDiscountSubtotal.mul(discount.value).div(100))
+    : decimal(discount.value)
+  if (discountAmount.greaterThan(preDiscountSubtotal)) {
+    throw Object.assign(new Error('El descuento no puede exceder el subtotal antes del descuento'), { statusCode: 422 })
+  }
+  const preTaxSubtotal = preDiscountSubtotal.sub(discountAmount)
   const vatAmount = money(preTaxSubtotal.mul(vatPercent).div(100))
 
   return {
@@ -140,6 +155,8 @@ export function calculateQuotePricing(
     additionalPurchases: additionalPurchases.toFixed(2),
     additionalCostsSubtotal: additionalCostsSubtotal.toFixed(2),
     waitingTime: waitingTime.toFixed(2),
+    preDiscountSubtotal: preDiscountSubtotal.toFixed(2),
+    discount: { ...discount, value: decimal(discount.value).toFixed(2), amount: discountAmount.toFixed(2) },
     preTaxSubtotal: preTaxSubtotal.toFixed(2),
     vatPercent: vatPercent.toFixed(2),
     vatAmount: vatAmount.toFixed(2),
@@ -186,6 +203,7 @@ export async function updateItineraryQuotePricing(
       where: { id: itineraryId },
       select: {
         id: true,
+        quotePricing: true,
         client: { select: { contractType: true, vatRate: true } },
         serviceQuotes: { where: { status: 'accepted' }, take: 1, select: { id: true } },
         reservations: {
@@ -223,6 +241,7 @@ export async function updateItineraryQuotePricing(
       additionalPurchases: data.additionalPurchases,
       waitingTime: Number(registeredWaitingTime.total.toFixed(2)),
       vatPercent: data.vatPercent ?? Number(contractTerms.vatPercent),
+      discount: data.discount ?? storedPricing(itinerary.quotePricing)?.discount ?? { type: 'none', value: 0, reason: '' },
       updatedAt: updatedAt.toISOString(),
       updatedByName: actor?.name ?? 'DIVOC Operaciones',
     }

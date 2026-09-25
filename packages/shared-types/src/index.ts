@@ -1097,6 +1097,21 @@ export interface ItineraryView {
   segments: ItinerarySegmentView[]
 }
 
+export const quoteDiscountSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('none'), value: z.literal(0), reason: z.literal('') }).strict(),
+  z.object({
+    type: z.literal('percentage'),
+    value: z.number().finite().min(0).max(100).multipleOf(0.01),
+    reason: z.string().trim().min(1, 'Capture el motivo del descuento').max(1000),
+  }).strict(),
+  z.object({
+    type: z.literal('fixed'),
+    value: z.number().finite().min(0).max(9999999999.99).multipleOf(0.01),
+    reason: z.string().trim().min(1, 'Capture el motivo del descuento').max(1000),
+  }).strict(),
+])
+export type QuoteDiscount = z.infer<typeof quoteDiscountSchema>
+
 export const updateQuotePricingSchema = z.object({
   // Optional only for transitional compatibility with already-open tabs. When
   // omitted, the server uses the client's current contract as the default.
@@ -1109,6 +1124,8 @@ export const updateQuotePricingSchema = z.object({
   // ignores it and links Waiting Time from each tramo's financial close.
   waitingTime: z.number().min(0).max(999999999.99).optional(),
   vatPercent: z.union([z.literal(8), z.literal(16)]).optional(),
+  // Older tabs omit this field; preserve the saved discount in that case.
+  discount: quoteDiscountSchema.optional(),
 }).strict()
 export type UpdateQuotePricingPayload = z.infer<typeof updateQuotePricingSchema>
 
@@ -1131,8 +1148,11 @@ export interface QuotePricingBreakdownView {
   floorFee: string
   pets: string
   additionalPurchases: string
+  /** Base tariff plus additional costs, before service and Waiting Time. */
   additionalCostsSubtotal: string
   waitingTime: string
+  preDiscountSubtotal: string
+  discount: { type: QuoteDiscount['type']; value: string; reason: string; amount: string }
   preTaxSubtotal: string
   vatPercent: string
   vatAmount: string

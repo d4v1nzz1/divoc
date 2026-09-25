@@ -1252,3 +1252,12 @@ Not blocking development, blocking demo/delivery.
 - Verificación en navegador a 320, 375, 390, 430 y 768 px: sin desbordamiento; textos largos, sin vehículo, listas vacías y errores; confirmación fallida/reintento, apertura con teclado y navegación a Próximos aprobados con API simulada.
 - Publicación en Hetzner en preparación; solo cambia el frontend de Conductores.
 - Publicado y verificado en Hetzner a las 17:49 UTC: `release-20260918-driver-cards`, commit `220fd00208071408b27778235f3f6b00ffa376db`. Backup previo validado, frontend recreado, assets exactos y pruebas de navegador sobre producción aprobadas. API/base sanas y cinco portales HTTP 200. Evidencia y reversión: `docs/RELEASE_20260918_DRIVER_CARDS.md`.
+
+
+## Sesi?n 2026-09-25 ? ecuaci?n y descuentos de cotizaci?n
+
+- Servicio calculado sobre base m?s adicionales; WT despu?s del servicio.
+- Descuento manual ?nico en porcentaje o monto fijo despu?s de WT y antes de IVA, con motivo, auditor?a, vista previa y PDF versionado 2026.09.4.
+- Cotizaciones aceptadas bloqueadas; cambios de descuento publicado se detectan antes de aceptar.
+- Release aislada sobre 20284f3; conserva servicios extempor?neos y forma de pago efectiva. No requiere migraci?n.
+- Validaci?n para publicaci?n en Hetzner en curso; registro en docs/RELEASE_20260925_QUOTE_DISCOUNTS.md.

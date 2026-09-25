@@ -6,6 +6,8 @@ vi.mock('@divoc/db', () => {
     value: number
     constructor(value: number | string | Decimal) { this.value = value instanceof Decimal ? value.value : Number(value) }
     add(value: number | string | Decimal) { return new Decimal(this.value + Number(value instanceof Decimal ? value.value : value)) }
+    sub(value: number | string | Decimal) { return new Decimal(this.value - Number(value instanceof Decimal ? value.value : value)) }
+    greaterThan(value: number | string | Decimal) { return this.value > Number(value instanceof Decimal ? value.value : value) }
     mul(value: number | string | Decimal) { return new Decimal(this.value * Number(value instanceof Decimal ? value.value : value)) }
     div(value: number | string | Decimal) { return new Decimal(this.value / Number(value instanceof Decimal ? value.value : value)) }
     toDecimalPlaces(digits: number) {
@@ -222,10 +224,10 @@ describe('service-quotes.service', () => {
 
     const preview = await previewServiceQuote('itin-1')
     expect(preview.pricingBreakdown).toMatchObject({
-      baseTariffCost: '1000.00', serviceAmount: '100.00',
-      additionalCostsSubtotal: '1350.00', preTaxSubtotal: '1600.00', vatAmount: '128.00',
+      baseTariffCost: '1000.00', serviceAmount: '125.00', serviceSubtotal: '1375.00',
+      additionalCostsSubtotal: '1250.00', preTaxSubtotal: '1625.00', vatAmount: '130.00',
     })
-    expect(preview.budgetTotal).toBe('1728.00')
+    expect(preview.budgetTotal).toBe('1755.00')
   })
 
   it('rejects a public itinerary header that contains a corporate tramo', async () => {
@@ -358,6 +360,35 @@ describe('service-quotes.service', () => {
       statusCode: 422,
       message: 'Guarde la estructura financiera antes de publicar la cotización',
     })
+  })
+
+  it('freezes the discount in the document and detects reason or type changes with the same total', async () => {
+    const draft = {
+      id: 'itin-1', folio: 'ITN-1', clientId: 'client-1', client: { name: 'Cliente' },
+      quotePricing: { ...quotePricing(), discount: { type: 'percentage', value: 10, reason: 'Convenio original' } },
+      reservations: [segment()],
+    }
+    vi.mocked(prisma.itinerary.findUnique).mockResolvedValue(draft as never)
+    vi.mocked(prisma.serviceQuote.findFirst).mockResolvedValue(null)
+    const create = vi.fn().mockResolvedValue(quoteRow())
+    vi.mocked(prisma.$transaction).mockImplementation(async (callback: unknown) => (callback as (tx: unknown) => Promise<unknown>)({
+      serviceQuote: { create }, quoteDelivery: { updateMany: vi.fn() }, reservationRequest: { updateMany: vi.fn() }, auditLog: { create: vi.fn() },
+    }))
+    const quote = await publishServiceQuote('itin-1', 'user-1', null)
+    const saved = create.mock.calls[0]![0].data
+    expect(saved.snapshot.totals).toMatchObject({
+      subtotal: '1000.00', discount: '100.00', total: '1044.00',
+      financialBreakdown: { preDiscountSubtotal: '1000.00', preTaxSubtotal: '900.00', discount: { type: 'percentage', value: '10.00', amount: '100.00', reason: 'Convenio original' } },
+    })
+    vi.mocked(prisma.serviceQuote.findUnique).mockResolvedValue({ designFingerprint: saved.designFingerprint, schemaVersion: 2 } as never)
+    expect(await currentQuoteHasUnpublishedChanges('itin-1', quote)).toBe(false)
+    for (const discount of [
+      { type: 'percentage', value: 10, reason: 'Motivo diferente' },
+      { type: 'fixed', value: 100, reason: 'Convenio original' },
+    ]) {
+      vi.mocked(prisma.itinerary.findUnique).mockResolvedValue({ ...draft, quotePricing: { ...draft.quotePricing, discount } } as never)
+      expect(await currentQuoteHasUnpublishedChanges('itin-1', quote)).toBe(true)
+    }
   })
 
   it('accepts a client-owned published quote', async () => {

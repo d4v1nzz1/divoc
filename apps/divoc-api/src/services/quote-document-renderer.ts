@@ -3,7 +3,7 @@ import { renderLegacyQuoteDocument } from './quote-document-renderer-legacy'
 import { drawDivocLogo } from '../assets/divoc-logo'
 
 export const QUOTE_DOCUMENT_SCHEMA_VERSION = 'quote-document.v1' as const
-export const QUOTE_DOCUMENT_TEMPLATE_VERSION = '2026.09.2' as const
+export const QUOTE_DOCUMENT_TEMPLATE_VERSION = '2026.09.4' as const
 
 export interface QuotePartySnapshot {
   legalName: string
@@ -70,6 +70,8 @@ export interface QuoteDocumentV1 {
       additionalPurchases: string
       additionalCostsSubtotal: string
       waitingTime: string
+      preDiscountSubtotal?: string
+      discount?: { type: 'none' | 'percentage' | 'fixed'; value: string; reason: string; amount: string }
       preTaxSubtotal: string
       vatPercent: string
       vatAmount: string
@@ -112,8 +114,10 @@ const statusLabels: Record<string, string> = {
 
 export async function renderQuoteDocument(document: QuoteDocumentV1): Promise<Buffer> {
   // Previously issued snapshots keep their original versioned presentation, including acceptance copies.
-  if (document.templateVersion !== QUOTE_DOCUMENT_TEMPLATE_VERSION && document.templateVersion !== '2026.09.1') return renderLegacyQuoteDocument(document)
-  const useOfficialLogo = document.templateVersion === QUOTE_DOCUMENT_TEMPLATE_VERSION
+  if (![QUOTE_DOCUMENT_TEMPLATE_VERSION, '2026.09.3', '2026.09.2', '2026.09.1'].includes(document.templateVersion)) return renderLegacyQuoteDocument(document)
+  const useOfficialLogo = document.templateVersion !== '2026.09.1'
+  const additionalCostsBeforeService = document.templateVersion === QUOTE_DOCUMENT_TEMPLATE_VERSION || document.templateVersion === '2026.09.3'
+  const showDiscount = document.templateVersion === QUOTE_DOCUMENT_TEMPLATE_VERSION
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
       size: 'LETTER', margins: { top: LEFT, left: LEFT, right: LEFT, bottom: 78 },
@@ -297,7 +301,19 @@ export async function renderQuoteDocument(document: QuoteDocumentV1): Promise<Bu
     })
     cursor += 12
     const b = document.totals.financialBreakdown
-    const totals: Array<[string, string]> = b ? [
+    const totals: Array<[string, string]> = b && additionalCostsBeforeService ? [
+      ['Costo base tarifario', b.baseTariffCost],
+      ['Peaje', b.tolls], ['Derecho de piso', b.floorFee], ['Mascotas', b.pets], ['Compras adicionales', b.additionalPurchases],
+      ['Subtotal sin servicio', b.additionalCostsSubtotal],
+      [`Servicio (${b.servicePercent}%)`, b.serviceAmount],
+      ['Subtotal del servicio', b.serviceSubtotal],
+      ['WT · Waiting Time', b.waitingTime],
+      ...(showDiscount && b.discount && b.discount.type !== 'none' ? [
+        ['Subtotal antes de descuento', b.preDiscountSubtotal!],
+        [b.discount.type === 'percentage' ? `Descuento (${b.discount.value}%)` : 'Descuento (monto fijo)', `-${b.discount.amount}`],
+      ] as Array<[string, string]> : []),
+      ['Subtotal antes de impuestos', b.preTaxSubtotal], [`IVA (${b.vatPercent}%)`, b.vatAmount],
+    ] : b ? [
       ['Costo base tarifario', b.baseTariffCost], [`Servicio (${b.servicePercent}%)`, b.serviceAmount], ['Subtotal de servicio', b.serviceSubtotal],
       ...([['Peaje', b.tolls], ['Derecho de piso', b.floorFee], ['Mascotas', b.pets], ['Compras adicionales', b.additionalPurchases]] as Array<[string, string]>).filter(([, value]) => Number(value) !== 0),
       ['Subtotal con adicionales', b.additionalCostsSubtotal], ...(Number(b.waitingTime) ? [['Waiting Time', b.waitingTime] as [string, string]] : []),
