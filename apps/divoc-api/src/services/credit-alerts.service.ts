@@ -21,7 +21,7 @@ export async function calculateCreditExposure(clientId: string): Promise<CreditE
         activeInvoiceId: null,
         allocation: { service: { reservation: { clientId, paymentType: 'cxc' } } },
       },
-      select: { total: true },
+      select: { total: true, paymentApplications: { select: { amount: true } } },
     }),
     // Compatibility for financial closes created before the granular ledger.
     prisma.service.findMany({
@@ -50,7 +50,7 @@ export async function calculateCreditExposure(clientId: string): Promise<CreditE
     (sum, invoice) => sum.add(invoice.amount.sub(invoice.amountPaid)),
     zero,
   )
-  const unbilledBalance = unbilledCharges.reduce((sum, charge) => sum.add(charge.total), zero)
+  const unbilledBalance = unbilledCharges.reduce((sum, charge) => sum.add(charge.total).sub((charge.paymentApplications ?? []).reduce((paid, a) => paid.add(a.amount), zero)), zero)
     .add(legacyUnbilledServices.reduce((sum, service) => sum.add(service.total), zero))
   const openBudgetBalance = openReservations.reduce(
     (sum, reservation) => sum.add(reservation.budgetAmount ?? zero),

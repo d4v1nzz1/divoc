@@ -581,7 +581,7 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
   const input = 'w-full text-sm border border-line-control rounded-xl px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 text-divoc-ink'
   const label = 'block text-xs font-medium text-slate-500 mb-1'
   const balance = Number(invoice.amount) - Number(invoice.amountPaid)
-  const advanceApplications = invoice.paymentApplications.filter(application => application.payment.kind === 'advance')
+  const advanceApplications = invoice.paymentApplications.filter(application => ['advance', 'historical'].includes(application.payment.kind))
   const responsibleName = invoice.client?.name ?? invoice.responsiblePassenger?.name ?? invoice.recipientName ?? 'Cuenta personal'
   type ConsolidatedInvoiceLine = {
     id: string; serviceId: string; reservationFolio: string; scheduledAt: string
@@ -759,7 +759,7 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
             {advanceApplications.map(application => (
               <div key={application.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-100 bg-amber-50/60 px-3 py-2 text-sm">
                 <div>
-                  <span className="text-amber-900">Anticipo aplicado · {fmt.datetime(application.payment.receivedAt)} · {PAYMENT_LABELS[application.payment.method] ?? application.payment.method}</span>
+                  <span className="text-amber-900">{application.payment.kind === 'historical' ? 'Cobro histórico aplicado' : 'Anticipo aplicado'} · {fmt.datetime(application.payment.receivedAt)} · {PAYMENT_LABELS[application.payment.method] ?? application.payment.method}</span>
                   {application.payment.paymentRequest && <span className="ml-2 font-mono text-xs text-amber-700">{application.payment.paymentRequest.folio}</span>}
                   {application.payment.reference && <span className="ml-2 font-mono text-xs text-content-secondary">{application.payment.reference}</span>}
                 </div>

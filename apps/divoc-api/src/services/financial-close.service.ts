@@ -31,6 +31,7 @@ export async function getFinancialCloseSnapshot(input: {
 export async function createFinancialCloseRecords(
   tx: Prisma.TransactionClient,
   input: {
+    historical?: { service: number; night: number }
     reservationId: string
     fare: Prisma.Decimal
     tip: Prisma.Decimal
@@ -60,6 +61,7 @@ export async function createFinancialCloseRecords(
   },
 ) {
   const calculated = calculateServiceFinancials({
+    historicalPercentages: input.historical,
     subtotalBeforeTip: input.fare,
     tip: input.tip,
     tipPercent: input.tipPercent,
@@ -166,7 +168,8 @@ export async function createFinancialCloseRecords(
   })
   if (input.paymentType === 'prepaid_50' || input.paymentType === 'prepaid_100') {
     effectivePaidAt = advanceApplication.paidAt
-    effectiveScheduledCollectionAt = advanceApplication.scheduledCollectionAt
+    effectiveScheduledCollectionAt = input.historical && !advanceApplication.paidAt
+      ? input.scheduledCollectionAt : advanceApplication.scheduledCollectionAt
     await tx.service.update({
       where: { id: service.id },
       data: { paidAt: effectivePaidAt, scheduledCollectionAt: effectiveScheduledCollectionAt },

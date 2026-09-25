@@ -14,10 +14,11 @@ import {
 
 const opsAdmin = requireRole('admin', 'ops')
 
-function toReportFilters(query: { from?: string; to?: string; clientId?: string; driverId?: string; vehicleId?: string; category?: string; status?: string }): ReportFilters {
+function toReportFilters(query: { dateBasis?: 'scheduled' | 'completed'; from?: string; to?: string; clientId?: string; driverId?: string; vehicleId?: string; category?: string; status?: string }): ReportFilters {
   const from = query.from ? new Date(query.from) : businessDateTimeToInstant(`${businessDateKey().slice(0, 7)}-01`, '00:00')
   const to = query.to ? new Date(query.to) : new Date()
   return {
+    dateBasis: query.dateBasis,
     from,
     to,
     clientId: query.clientId,
@@ -31,7 +32,8 @@ function toReportFilters(query: { from?: string; to?: string; clientId?: string;
 export async function reportRoutes(app: FastifyInstance): Promise<void> {
   // ---- Trips report (JSON + CSV) ----
   app.get('/api/reports/trips', { preHandler: opsAdmin }, async (request, reply) => {
-    const parsed = reportFiltersSchema.safeParse(request.query)
+    const { format: _format, ...query } = request.query as Record<string, string>
+    const parsed = reportFiltersSchema.safeParse(query)
     if (!parsed.success) {
       return reply.status(400).send({ error: 'Invalid filters', details: parsed.error.flatten() })
     }
@@ -41,6 +43,9 @@ export async function reportRoutes(app: FastifyInstance): Promise<void> {
     if ((request.query as Record<string, string>).format === 'csv') {
       const rows = data.reservations.map(r => ({
         folio: r.folio,
+        origen_registro: r.registrationMode === 'historical' ? 'Extemporáneo' : 'Ordinario',
+        realizado: r.completedAt ? formatBusinessDate(r.completedAt) : '',
+        capturado: formatBusinessDate(r.createdAt),
         fecha: formatBusinessDate(r.scheduledAt),
         hora: formatBusinessTime(r.scheduledAt),
         pasajero: r.passengerName,
@@ -68,7 +73,8 @@ export async function reportRoutes(app: FastifyInstance): Promise<void> {
 
   // ---- Revenue report (JSON + CSV) ----
   app.get('/api/reports/revenue', { preHandler: opsAdmin }, async (request, reply) => {
-    const parsed = reportFiltersSchema.safeParse(request.query)
+    const { format: _format, ...query } = request.query as Record<string, string>
+    const parsed = reportFiltersSchema.safeParse(query)
     if (!parsed.success) {
       return reply.status(400).send({ error: 'Invalid filters', details: parsed.error.flatten() })
     }
@@ -78,6 +84,8 @@ export async function reportRoutes(app: FastifyInstance): Promise<void> {
     if ((request.query as Record<string, string>).format === 'csv') {
       const rows = data.services.map(s => ({
         folio: s.reservation.folio,
+        origen_registro: s.reservation.registrationMode === 'historical' ? 'Extemporáneo' : 'Ordinario',
+        realizado: s.reservation.completedAt ? formatBusinessDate(s.reservation.completedAt) : '',
         fecha: formatBusinessDate(s.reservation.scheduledAt),
         cliente: s.reservation.client?.name ?? '',
         chofer: s.reservation.driver?.name ?? '',

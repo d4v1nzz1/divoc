@@ -76,6 +76,7 @@ enum OperationalStatus {
 }
 
 enum ReservationEventType {
+  historical_registered
   service_created
   driver_assigned
   driver_reassigned
@@ -228,6 +229,7 @@ enum FiscalTreatment {
 }
 
 enum PaymentKind {
+  historical
   invoice
   direct
   advance
@@ -952,6 +954,7 @@ enum DirectCollectionMode {
 }
 
 model Itinerary {
+  historicalRegistration HistoricalRegistration?
   directCollectionMode DirectCollectionMode @default(per_segment) @map("direct_collection_mode")
   id    String @id @default(uuid()) @db.Uuid
   folio String @unique
@@ -1022,6 +1025,8 @@ model ItineraryPassenger {
 }
 
 model Reservation {
+  registrationMode String @default("regular") @map("registration_mode")
+  historicalReason String? @map("historical_reason")
   id    String @id @default(uuid()) @db.Uuid
   folio String @unique
 
@@ -2312,6 +2317,19 @@ model AuditLog {
 // ============================================================
 // SERVICE CATALOG (catálogo público de servicios)
 // ============================================================
+
+// One durable command per historical intake. Committed together with its itinerary.
+model HistoricalRegistration {
+  id String @id @db.Uuid
+  requestHash String @map("request_hash")
+  createdById String @map("created_by_id") @db.Uuid
+  itineraryId String @unique @map("itinerary_id") @db.Uuid
+  itinerary Itinerary @relation(fields: [itineraryId], references: [id], onDelete: Restrict)
+  result Json
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("historical_registrations")
+}
 
 model ServiceCatalog {
   id              String        @id @default(uuid()) @db.Uuid

@@ -276,6 +276,7 @@ const invoiceAllocationSelect = {
           id: true,
           folio: true,
           status: true,
+          paymentType: true,
           clientId: true,
           scheduledAt: true,
           pickup: true,
@@ -389,7 +390,7 @@ async function createGranularInvoice(data: CreateInvoicePayload, userId: string,
   const advanceApplications = documentType === 'invoice'
     ? await prisma.paymentApplication.groupBy({
         by: ['passengerChargeId'],
-        where: { passengerChargeId: { in: chargeIds }, payment: { kind: 'advance' } },
+        where: { passengerChargeId: { in: chargeIds }, payment: { kind: { in: ['advance', 'historical'] } } },
         _sum: { amount: true },
       })
     : []
@@ -408,7 +409,7 @@ async function createGranularInvoice(data: CreateInvoicePayload, userId: string,
     const created = await tx.invoice.create({
       data: {
         documentType,
-        purpose: documentType === 'invoice' && advanceApplications.length > 0 ? 'final' : 'standard',
+        purpose: documentType === 'invoice' && advanceApplications.length > 0 && allocations.some(a => a.service.reservation.paymentType?.startsWith('prepaid_')) ? 'final' : 'standard',
         billingScope,
         clientId: responsibleClientId,
         responsiblePassengerId,
@@ -468,7 +469,7 @@ async function createGranularInvoice(data: CreateInvoicePayload, userId: string,
     if (claimed.count !== entries.length) throw Object.assign(new Error('Otro usuario facturó uno de los cargos; actualiza la vista'), { statusCode: 409 })
     if (advanceApplications.length > 0) {
       await tx.paymentApplication.updateMany({
-        where: { passengerChargeId: { in: chargeIds }, invoiceId: null, payment: { kind: 'advance' } },
+        where: { passengerChargeId: { in: chargeIds }, invoiceId: null, payment: { kind: { in: ['advance', 'historical'] } } },
         data: { invoiceId: created.id },
       })
     }
@@ -698,7 +699,7 @@ export async function updateInvoice(
       await tx.serviceNote.updateMany({ where: { invoiceId: id }, data: { invoiceId: null } })
       await tx.passengerCharge.updateMany({ where: { activeInvoiceId: id }, data: { activeInvoiceId: null } })
       await tx.paymentApplication.updateMany({
-        where: { invoiceId: id, payment: { kind: 'advance' } },
+        where: { invoiceId: id, payment: { kind: { in: ['advance', 'historical'] } } },
         data: { invoiceId: null },
       })
     }

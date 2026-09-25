@@ -125,6 +125,8 @@ export interface UpcomingReservation {
 // Reservations
 
 export interface ReservationSummary {
+  registrationMode?: 'regular' | 'historical'
+  historicalReason?: string | null
   id: string
   folio: string
   requestDraft: boolean
@@ -494,6 +496,7 @@ export interface ReportFilters {
 
 export interface TripsReport {
   reservations: {
+    completedAt?: string | null; createdAt?: string; registrationMode?: string
     id: string; folio: string; passengerName: string; pickup: string; dropoff: string
     scheduledAt: string; status: string; channel: string; passengers: number
     category: string | null
@@ -511,6 +514,7 @@ export interface RevenueReport {
     fare: string; tip: string; serviceAmount: string; nightAmount: string; vatAmount: string;
     total: string; paymentMethod: string | null; paidAt: string | null
     reservation: {
+      completedAt?: string | null; registrationMode?: string
       folio: string; scheduledAt: string
       client: { id: string; name: string } | null
       driver: { id: string; name: string } | null
@@ -982,7 +986,7 @@ export interface InvoiceDetail extends InvoiceSummary {
     createdAt: string
     payment: {
       id: string
-      kind: 'invoice' | 'direct' | 'advance' | 'refund'
+      kind: 'invoice' | 'direct' | 'advance' | 'refund' | 'historical'
       amount: string
       method: string
       reference: string | null

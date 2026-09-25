@@ -121,6 +121,7 @@ const PAYMENT_TYPE_CLASSES: Record<PaymentType, string> = {
 }
 
 const OPERATIONAL_EVENT_LABELS: Record<string, string> = {
+  historical_registered: 'Servicio extemporáneo registrado',
   service_created: 'Servicio creado',
   driver_assigned: 'Chofer asignado',
   driver_reassigned: 'Chofer reasignado',
@@ -2481,6 +2482,7 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
       activeTab={activeTab}
       onTabChange={setActiveTab}
     >
+      {res.registrationMode === 'historical' && <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"><strong>Servicio extemporáneo</strong><p>{res.historicalReason}</p><p>Capturado: {fmt.datetime(res.createdAt)}. Consulte las fechas y pagos originales en la bitácora.</p></div>}
       {externalUpdate.updateAvailable && (
         <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
           <span>Hay una versión más reciente. Tus cambios locales se conservaron.</span>
@@ -2836,6 +2838,15 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
                     {!waitingTransition && event.actorName && <span className="font-normal text-content-secondary"> · {event.actorName}</span>}
                   </p>
                   {waitingTransition && <p className="text-xs text-slate-500">{waitingTransition.detail}</p>}
+                  {event.type === 'historical_registered' && (() => {
+                    const meta = event.metadata as { startedAt?: string; completedAt?: string; total?: string; paid?: string; payments?: Array<{ kind: string; amount: number; method: keyof typeof PAYMENT_METHOD_LABELS; receivedAt: string; reference?: string }> } | null
+                    return <div className="space-y-1 text-xs text-slate-600">
+                      {meta?.startedAt && <p>Inicio real: {fmt.datetime(meta.startedAt)}</p>}
+                      {meta?.completedAt && <p>Fin real: {fmt.datetime(meta.completedAt)}</p>}
+                      <p>Al registrar: total ${meta?.total} · recibido ${meta?.paid}</p>
+                      {meta?.payments?.map((p, index) => <p key={index}>{p.kind === 'advance' ? 'Pago previo' : 'Cobro / liquidación'}: {fmt.currency(p.amount)} · {fmt.datetime(p.receivedAt)} · {PAYMENT_METHOD_LABELS[p.method]}{p.reference ? ` · ${p.reference}` : ''}</p>)}
+                    </div>
+                  })()}
                   {!waitingTransition && event.type === 'operational_status_changed' && event.newValue && (
                     <p className="text-xs text-slate-500">
                       {event.previousValue ? `${OPERATIONAL_STATUS_LABELS[event.previousValue as OperationalStatus]} → ` : ''}
@@ -3379,6 +3390,7 @@ function AgendaDateNavigator({ selectedDate, onChange }: {
 }
 
 export default function Reservaciones() {
+  const { user: historicalUser } = useAuth()
   const connectionState = useOpsConnectionState()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -3490,6 +3502,8 @@ export default function Reservaciones() {
             <RefreshCw className="w-4 h-4" />
           </button>
           {result && <span className="text-xs text-content-secondary">{result.meta.total} reservaciones</span>}
+          {historicalUser && ['admin', 'ops'].includes(historicalUser.role) && <button onClick={() => navigate('/reservaciones/extemporaneo')}
+            className="rounded-xl border border-line-control bg-white px-4 py-2 text-sm font-medium text-divoc-ink hover:bg-slate-50">Servicio extemporáneo</button>}
           <button onClick={() => navigate('/reservaciones/nueva')}
             className="ml-auto flex items-center gap-2 px-5 py-2 rounded-xl bg-gradient-to-r from-divoc-gold to-divoc-gold-2 text-divoc-navy font-semibold text-sm hover:opacity-90 transition shadow-gold">
             <Plus className="w-4 h-4" /> Nueva Reservación
@@ -3541,6 +3555,7 @@ export default function Reservaciones() {
                       <span className="font-medium text-teal-700">{fmt.time(reservation.scheduledAt)}</span>
                       <span aria-hidden="true">·</span>
                       <span className="font-mono">{reservation.folio}</span>
+                      {reservation.registrationMode === 'historical' && <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900">Extemporáneo</span>}
                       {reservation.itinerary.rateGroupName && (
                         <span className="rounded bg-amber-100 px-1.5 py-0.5 font-semibold leading-none text-amber-800">
                           {reservation.itinerary.rateGroupName}

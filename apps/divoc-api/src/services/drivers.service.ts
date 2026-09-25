@@ -53,6 +53,7 @@ const driverDetailSelect = {
 
 export async function listDrivers(filters: DriverFilters) {
   const where: Prisma.DriverWhereInput = {
+    ...(filters.search && { name: { contains: filters.search, mode: 'insensitive' as const } }),
     ...(filters.status && { status: filters.status as never }),
     ...(filters.modality && { modality: filters.modality as never }),
   }

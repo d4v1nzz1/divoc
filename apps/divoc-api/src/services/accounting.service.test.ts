@@ -12,6 +12,7 @@ vi.mock('@divoc/db', () => ({
     },
     service: { findMany: vi.fn(), findUnique: vi.fn() },
     payment: { findMany: vi.fn() },
+    passengerCharge: { findMany: vi.fn().mockResolvedValue([]) },
     vehicleExpense: { findMany: vi.fn() },
     fuelLog: { findMany: vi.fn() },
     patrimonialRecord: { findMany: vi.fn() },

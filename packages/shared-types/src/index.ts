@@ -1,4 +1,5 @@
 import { z } from 'zod'
+export * from './historical-services'
 export * from './public-fleet'
 
 export * from './business-time'
@@ -212,6 +213,7 @@ export const OPERATIONAL_FORWARD_TRANSITIONS: Record<OperationalStatus, Operatio
 }
 
 export const RESERVATION_EVENT_TYPES = [
+  'historical_registered',
   'service_created',
   'driver_assigned',
   'driver_reassigned',
@@ -1712,6 +1714,7 @@ export const updateDriverSchema = createDriverSchema.partial()
 export type UpdateDriverPayload = z.infer<typeof updateDriverSchema>
 
 export const driverFiltersSchema = z.object({
+  search: z.string().trim().max(100).optional(),
   status: z.enum(DRIVER_STATUSES).optional(),
   modality: z.enum(DRIVER_MODALITIES).optional(),
   page: z.coerce.number().int().min(1).default(1),
@@ -1817,6 +1820,7 @@ export const reorderVehiclePhotosSchema = z.object({
 export type ReorderVehiclePhotosPayload = z.infer<typeof reorderVehiclePhotosSchema>
 
 export const vehicleFiltersSchema = z.object({
+  search: z.string().trim().max(100).optional(),
   status: z.enum(VEHICLE_STATUSES).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
@@ -2056,6 +2060,7 @@ export type AccountingBalanceSheetFilters = z.infer<typeof accountingBalanceShee
 // ============================================================
 
 export const reportFiltersSchema = z.object({
+  dateBasis: z.enum(['scheduled', 'completed']).optional(),
   from: z.string().datetime().optional(),
   to: z.string().datetime().optional(),
   clientId: z.string().uuid().optional(),

@@ -12,6 +12,7 @@ export function isNightScheduled(scheduledAt: Date): boolean {
 }
 
 export type FinancialCalculationInput = {
+  historicalPercentages?: { service: number; night: number }
   subtotalBeforeTip: Prisma.Decimal
   tip: Prisma.Decimal
   tipPercent?: Prisma.Decimal | null
@@ -21,8 +22,8 @@ export type FinancialCalculationInput = {
 }
 
 export function calculateServiceFinancials(input: FinancialCalculationInput) {
-  const servicePercent = new Prisma.Decimal(input.contractType === 'service_included' ? 10 : 0)
-  const nightPercent = new Prisma.Decimal(isNightScheduled(input.scheduledAt) ? 15 : 0)
+  const servicePercent = new Prisma.Decimal(input.historicalPercentages?.service ?? (input.contractType === 'service_included' ? 10 : 0))
+  const nightPercent = new Prisma.Decimal(input.historicalPercentages?.night ?? (isNightScheduled(input.scheduledAt) ? 15 : 0))
   const vatPercent = new Prisma.Decimal(input.vatRate === 'reduced_8' ? 8 : 16)
   const baseAmount = input.subtotalBeforeTip.add(input.tip)
   const serviceAmount = truncateMoney(baseAmount.mul(servicePercent).div(100))

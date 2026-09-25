@@ -87,6 +87,7 @@ const vehicleDetailSelect = {
 
 export async function listVehicles(filters: VehicleFilters) {
   const where: Prisma.VehicleWhereInput = {
+    ...(filters.search && { OR: ['plate', 'brand', 'model'].map(field => ({ [field]: { contains: filters.search, mode: 'insensitive' } })) }),
     ...(filters.status && { status: filters.status as never }),
   }
 

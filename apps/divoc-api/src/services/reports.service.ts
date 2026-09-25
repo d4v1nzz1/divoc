@@ -2,6 +2,7 @@ import { prisma } from '@divoc/db'
 import { getVehicleBalance } from './vehicles.service'
 
 interface TripRow {
+  completedAt: Date | null; createdAt: Date; registrationMode: string
   id: string; folio: string; passengerName: string; pickup: string; dropoff: string
   scheduledAt: Date; status: string; channel: string; passengers: number
   category: string | null
@@ -15,6 +16,7 @@ interface ServiceRow {
   fare: unknown; tip: unknown; serviceAmount: unknown; nightAmount: unknown; vatAmount: unknown
   total: unknown; paymentMethod: string | null; paidAt: Date | null
   reservation: {
+    completedAt: Date | null; registrationMode: string
     folio: string; scheduledAt: Date
     client: { id: string; name: string } | null
     driver: { id: string; name: string } | null
@@ -35,6 +37,7 @@ export interface RevenueReport {
 }
 
 export interface ReportFilters {
+  dateBasis?: 'scheduled' | 'completed'
   from: Date
   to: Date
   clientId?: string
@@ -49,7 +52,7 @@ export async function getTripsReport(filters: ReportFilters): Promise<TripsRepor
     where: {
       requestDraft: false,
       archivedAt: null,
-      scheduledAt: { gte: filters.from, lte: filters.to },
+      [filters.dateBasis === 'completed' ? 'completedAt' : 'scheduledAt']: { gte: filters.from, lte: filters.to },
       ...(filters.clientId ? { clientId: filters.clientId } : {}),
       ...(filters.driverId ? { driverId: filters.driverId } : {}),
       ...(filters.vehicleId ? { vehicleId: filters.vehicleId } : {}),
@@ -57,6 +60,7 @@ export async function getTripsReport(filters: ReportFilters): Promise<TripsRepor
       ...(filters.status ? { status: filters.status as never } : {}),
     },
     select: {
+      completedAt: true, createdAt: true, registrationMode: true,
       id: true,
       folio: true,
       passengerName: true,
@@ -92,7 +96,7 @@ export async function getRevenueReport(filters: ReportFilters): Promise<RevenueR
   const services = await prisma.service.findMany({
     where: {
       reservation: {
-        scheduledAt: { gte: filters.from, lte: filters.to },
+        [filters.dateBasis === 'completed' ? 'completedAt' : 'scheduledAt']: { gte: filters.from, lte: filters.to },
         ...(filters.clientId ? { clientId: filters.clientId } : {}),
         ...(filters.driverId ? { driverId: filters.driverId } : {}),
         ...(filters.vehicleId ? { vehicleId: filters.vehicleId } : {}),
@@ -110,6 +114,7 @@ export async function getRevenueReport(filters: ReportFilters): Promise<RevenueR
       paidAt: true,
       reservation: {
         select: {
+          completedAt: true, registrationMode: true,
           folio: true,
           scheduledAt: true,
           client: { select: { id: true, name: true } },

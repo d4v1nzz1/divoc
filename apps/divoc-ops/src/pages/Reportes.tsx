@@ -66,6 +66,7 @@ export default function Reportes() {
   const { user } = useAuth()
   const [catalog, setCatalog] = useState<ExportCatalogItem[]>([])
   const [type, setType] = useState<ReportType>('trips')
+  const [dateBasis, setDateBasis] = useState('completed')
   const [preset, setPreset] = useState<Preset>('monthly')
   const [from, setFrom] = useState(rangeForPreset('monthly').from)
   const [to, setTo] = useState(rangeForPreset('monthly').to)
@@ -107,6 +108,7 @@ export default function Reportes() {
   async function generate() {
     setLoading(true); setError(''); clearReports()
     const params: Record<string, string> = { from: toIso(from), to: toIso(to, true) }
+    if (type === 'trips' || type === 'revenue') params.dateBasis = dateBasis
     if (driverId) params.driverId = driverId
     if (vehicleId && type !== 'vehicle') params.vehicleId = vehicleId
     if (category && type === 'trips') params.category = category
@@ -131,6 +133,7 @@ export default function Reportes() {
 
   async function downloadCSV() {
     const params: Record<string, string> = { from: toIso(from), to: toIso(to, true) }
+    params.dateBasis = dateBasis
     if (driverId) params.driverId = driverId
     if (vehicleId) params.vehicleId = vehicleId
     if (category) params.category = category
@@ -154,6 +157,7 @@ export default function Reportes() {
   const input = 'rounded-xl border border-line-control bg-white px-4 py-2 text-sm text-divoc-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2'
   function exportParamsFor(item: ExportCatalogItem): Record<string, string> {
     const params: Record<string, string> = {}
+    if (item.key === 'trips' || item.key === 'revenue') params.dateBasis = dateBasis
     if (item.filters.includes('from')) params.from = toIso(from)
     if (item.filters.includes('to')) params.to = toIso(to, true)
     if (driverId && item.filters.includes('driverId')) params.driverId = driverId
@@ -241,6 +245,7 @@ export default function Reportes() {
               </div>
             )}
 
+            {(type === 'trips' || type === 'revenue') && <label className="block text-xs text-slate-500">Fecha del período<select className={`${input} mt-1 block`} value={dateBasis} onChange={e => { setDateBasis(e.target.value); clearReports() }}><option value="completed">Realización (finalización)</option><option value="scheduled">Programación</option></select></label>}
             {(type === 'trips' || type === 'revenue' || type === 'fuel') && (
               <div>
                 <label className="mb-1 block text-xs text-slate-500" htmlFor={`${fieldId}-chofer`}>Chofer</label>

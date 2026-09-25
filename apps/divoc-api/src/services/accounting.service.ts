@@ -350,10 +350,11 @@ export async function getBalanceSheet(asOf: Date): Promise<BalanceSheet> {
     openInvoices,
     collectedTips,
     settledTips,
+    historicalUnbilled,
   ] = await prisma.$transaction([
     prisma.payment.findMany({ where: { receivedAt: upTo }, select: { amount: true, kind: true } }),
     prisma.service.findMany({
-      where: { paidAt: { not: null, lte: asOf }, payment: null },
+      where: { paidAt: { not: null, lte: asOf }, payment: null, reservation: { registrationMode: 'regular' } },
       select: { total: true },
     }),
     prisma.accountingEntry.findMany({ where: { type: 'income', occurredAt: upTo }, select: { amount: true } }),
@@ -367,6 +368,11 @@ export async function getBalanceSheet(asOf: Date): Promise<BalanceSheet> {
     }),
     prisma.service.findMany({ where: { paidAt: { not: null, lte: asOf }, tip: { gt: 0 } }, select: { tip: true } }),
     prisma.tipSettlement.findMany({ where: { settledAt: upTo }, select: { amount: true } }),
+    prisma.passengerCharge.findMany({
+      where: { allocation: { service: { reservation: { registrationMode: 'historical', completedAt: upTo } } },
+        OR: [{ activeInvoiceId: null }, { activeInvoice: { issuedAt: { gt: asOf } } }] },
+      select: { total: true, paymentApplications: { where: { payment: { receivedAt: upTo } }, select: { amount: true } } },
+    }),
   ])
 
   const paymentCash = receivedPayments.reduce(
@@ -387,7 +393,8 @@ export async function getBalanceSheet(asOf: Date): Promise<BalanceSheet> {
   const accountsReceivable = openInvoices.reduce(
     (sum, inv) => sum + (Number(inv.amount) - Number(inv.amountPaid)),
     0,
-  )
+  ) + historicalUnbilled.reduce((sum, charge) => sum + Number(charge.total)
+    - charge.paymentApplications.reduce((paid, a) => paid + Number(a.amount), 0), 0)
 
   const fixedAssets = 0 // DIVOC no captura valor de adquisición ni depreciación de la flota
   const totalAssets = cash + accountsReceivable + fixedAssets
@@ -430,7 +437,7 @@ export async function getCashFlowStatement(from: Date, to: Date): Promise<CashFl
     await prisma.$transaction([
       prisma.payment.findMany({ where: { receivedAt: dateRangePaid }, select: { amount: true, kind: true } }),
       prisma.service.findMany({
-        where: { paidAt: dateRangePaid, payment: null },
+        where: { paidAt: dateRangePaid, payment: null, reservation: { registrationMode: 'regular' } },
         select: { total: true },
       }),
       prisma.accountingEntry.findMany({ where: { type: 'income', occurredAt: dateRangePaid }, select: { amount: true } }),

@@ -38,7 +38,7 @@ export function queryTopicForPath(path: string): RealtimeTopic {
   if (/service-quotes?|quotes?/.test(path)) return 'quotes'
   if (/service-notes?|notes?/.test(path)) return 'service-notes'
   if (/itineraries?|merges?/.test(path)) return 'itineraries'
-  if (/reservations?|trips?|booking/.test(path)) return 'reservations'
+  if (/historical-services|reservations?|trips?|booking/.test(path)) return 'reservations'
   if (/passengers?/.test(path)) return 'passengers'
   if (/clients?|profile/.test(path)) return 'clients'
   if (/drivers?/.test(path)) return 'drivers'
@@ -86,6 +86,9 @@ export async function completeServerMutation<T>(path: string, mutation: Promise<
   const result = await mutation
   const root = queryTopicForPath(path)
   const topics = new Set(MUTATION_DEPENDENCIES[root] ?? [root])
+  if (path.includes('historical-services')) {
+    for (const topic of ['payments', 'invoices', 'accounting', 'clients'] as const) topics.add(topic)
+  }
   await divocQueryClient.invalidateQueries({
     predicate: query => queryMatchesTopics(query.queryKey, topics),
     refetchType: 'none',

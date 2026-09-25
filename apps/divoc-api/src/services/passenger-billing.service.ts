@@ -283,9 +283,16 @@ export async function updateServicePassengerAllocations(
       vatAmount: true,
       total: true,
       passengerAllocations: { select: allocationSelect },
+      reservation: { select: { registrationMode: true } },
     },
   })
   if (!service) throw Object.assign(new Error('Cierre financiero no encontrado'), { statusCode: 404 })
+  // Historical receipts already belong to concrete charges. Moving their value
+  // requires a payment reallocation, not merely editing the passenger split.
+  const historicalReceipts = service.reservation?.registrationMode === 'historical' ? await prisma.paymentApplication.count({ where: {
+    passengerCharge: { allocation: { serviceId, service: { reservation: { registrationMode: 'historical' } } } },
+  } }) : 0
+  if (historicalReceipts > 0) throw Object.assign(new Error('La distribución del servicio extemporáneo tiene pagos aplicados y no puede modificarse'), { statusCode: 409 })
   const segmentDocumentCount = await prisma.passengerCharge.count({
     where: {
       allocation: { serviceId },

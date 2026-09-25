@@ -229,6 +229,8 @@ async function writeAuditLog(
 // ---- Selects ----
 
 const reservationSummarySelect = {
+  registrationMode: true,
+  historicalReason: true,
   id: true,
   folio: true,
   requestDraft: true,

@@ -89,7 +89,7 @@ function paymentLabel(row: TripRow): string {
 const SCHEDULED_COLLECTION_SELECT = {
   id: true, total: true, scheduledCollectionAt: true,
   passengerAllocations: {
-    select: { charges: { where: { activeInvoiceId: null }, select: { total: true } } },
+    select: { charges: { where: { activeInvoiceId: null }, select: { total: true, paymentApplications: { select: { amount: true } } } } },
   },
   reservation: { select: { id: true, folio: true, client: { select: { name: true, commercialName: true } } } },
 } as const
@@ -98,11 +98,11 @@ function mapScheduledCollection(svc: {
   id: string
   total: Prisma.Decimal
   scheduledCollectionAt: Date | null
-  passengerAllocations?: Array<{ charges: Array<{ total: Prisma.Decimal }> }>
+  passengerAllocations?: Array<{ charges: Array<{ total: Prisma.Decimal; paymentApplications?: Array<{ amount: Prisma.Decimal }> }> }>
   reservation: { id: string; folio: string; client: { name: string; commercialName: string | null } | null }
 }) {
   const granularTotal = svc.passengerAllocations?.flatMap(allocation => allocation.charges)
-    .reduce((sum, charge) => sum.add(charge.total), new Prisma.Decimal(0))
+    .reduce((sum, charge) => sum.add(charge.total).sub((charge.paymentApplications ?? []).reduce((paid, a) => paid.add(a.amount), new Prisma.Decimal(0))), new Prisma.Decimal(0))
   return {
     id: svc.reservation.id,
     serviceId: svc.id,

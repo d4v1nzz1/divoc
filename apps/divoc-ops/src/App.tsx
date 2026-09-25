@@ -8,6 +8,7 @@ import CentroControl from '@/pages/CentroControl'
 import Reservaciones from '@/pages/Reservaciones'
 import Solicitudes from '@/pages/Solicitudes'
 import NuevaReservacion from '@/pages/NuevaReservacion'
+import ServicioExtemporaneo from '@/pages/ServicioExtemporaneo'
 import Operaciones from '@/pages/Operaciones'
 import Flotilla from '@/pages/Flotilla'
 import FleetPerformance from '@/pages/FleetPerformance'
@@ -47,6 +48,7 @@ function AppRoutes() {
         <Route path="/reservaciones" element={<Reservaciones />} />
         <Route path="/solicitudes" element={<Solicitudes />} />
         <Route path="/reservaciones/nueva" element={<NuevaReservacion />} />
+        <Route path="/reservaciones/extemporaneo" element={<ServicioExtemporaneo />} />
         <Route path="/operaciones" element={<Operaciones />} />
         <Route path="/flotilla" element={<Flotilla />} />
         <Route path="/flotilla/:vehicleId/rendimiento" element={<FleetPerformance />} />

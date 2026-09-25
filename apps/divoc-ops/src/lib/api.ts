@@ -172,6 +172,12 @@ function qs(params: Record<string, string | number | boolean>): string {
 }
 
 export const api = {
+  historicalServices: {
+    preview: (data: import('@divoc/shared-types').HistoricalServicePayload) =>
+      req<import('@divoc/shared-types').HistoricalServicePreview>('/historical-services/preview', { method: 'POST', body: JSON.stringify(data) }),
+    create: (data: import('@divoc/shared-types').HistoricalServicePayload) =>
+      req<import('@divoc/shared-types').HistoricalServiceResult>('/historical-services', { method: 'POST', body: JSON.stringify(data) }),
+  },
   maps: {
     config: () => req<MapsRuntimeConfig>('/public/maps/config'),
     reservationRoute: (id: string) => req<RouteView>(`/routes/reservations/${id}`),
