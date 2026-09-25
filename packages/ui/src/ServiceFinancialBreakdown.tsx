@@ -1,3 +1,5 @@
+import ForaneoPricingDetails from './ForaneoPricingDetails'
+import type { ForaneoPricingView } from '@divoc/shared-types'
 import type { ReactNode } from 'react'
 import { CheckCircle2, Download, FileText, MapPin, TrendingDown, TrendingUp } from 'lucide-react'
 import { formatBusinessDateTime } from '@divoc/shared-types'
@@ -17,6 +19,7 @@ type QuoteLine = {
 }
 
 type NoteLine = {
+  foraneoPricing?: ForaneoPricingView | null
   id?: string
   sequence: number
   reservationFolio: string
@@ -38,6 +41,7 @@ type NoteLine = {
 }
 
 type Quote = {
+  foraneoSegments?: Array<{ reservationId: string; folio: string; pricing: ForaneoPricingView }>
   folio: string
   version: number
   status: string
@@ -249,6 +253,8 @@ export default function ServiceFinancialBreakdown({
       </div>
 
       <div className="px-5 py-4">
+        {quote?.foraneoSegments?.map(row => <ForaneoPricingDetails key={row.reservationId} title={`COT · ${row.folio}`} pricing={row.pricing} />)}
+        {note?.lines.filter((row, index, all) => row.foraneoPricing && all.findIndex(other => other.reservationFolio === row.reservationFolio) === index).map(row => <ForaneoPricingDetails key={row.reservationFolio} title={`Nota final · desglose total del tramo ${row.reservationFolio}`} pricing={row.foraneoPricing} />)}
         <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
           <div>
             <p className="text-sm font-semibold text-slate-950">Detalle comparativo por tramo</p>

@@ -1,3 +1,4 @@
+import { getForaneoClosePricing, calculateForaneoFinancials } from './foraneo-pricing.service'
 import { Prisma } from '@divoc/db'
 import type { PaymentMethod, PaymentType, ReservationEventSource } from '@divoc/shared-types'
 import { createReservationEvent } from './reservation-events.service'
@@ -22,6 +23,7 @@ export async function getFinancialCloseSnapshot(input: {
     marksCount: waitingMarksAtClose,
   })
   return {
+    ...(input.category === 'foraneo' ? { foraneoPricing: await getForaneoClosePricing(input.reservationId) } : {}),
     budgetAmountAtClose: input.budgetAmount?.toString() ?? null,
     waitingCostAtClose: waitingCostAtClose?.toString() ?? null,
     waitingMarksAtClose,
@@ -51,6 +53,7 @@ export async function createFinancialCloseRecords(
     userId: string
     ip: string | null
     snapshot: {
+      foraneoPricing?: import('@divoc/shared-types').ForaneoPricingView | null
       budgetAmountAtClose: string | null
       waitingCostAtClose: string | null
       waitingMarksAtClose: number
@@ -60,7 +63,19 @@ export async function createFinancialCloseRecords(
     }
   },
 ) {
-  const calculated = calculateServiceFinancials({
+  if (input.snapshot.foraneoPricing) {
+    const row = await tx.reservation.findUniqueOrThrow({ where: { id: input.reservationId }, select: { itineraryId: true } })
+    await tx.itinerary.update({ where: { id: row.itineraryId }, data: { updatedAt: new Date() } })
+  }
+  const foraneoPricing = input.snapshot.foraneoPricing ? await getForaneoClosePricing(input.reservationId, tx) : null
+  if (input.snapshot.foraneoPricing && (!foraneoPricing || input.snapshot.foraneoPricing.updatedAt !== foraneoPricing.updatedAt)) {
+    throw Object.assign(new Error('El desglose foráneo cambió; recargue antes de cobrar'), { statusCode: 409 })
+  }
+  if (foraneoPricing && !input.fare.equals(foraneoPricing.chargeSubtotal ?? foraneoPricing.subtotal)) {
+    throw Object.assign(new Error('El importe foráneo cambió; recargue el desglose antes de cobrar'), { statusCode: 409 })
+  }
+  const foraneoFinancials = foraneoPricing ? calculateForaneoFinancials(foraneoPricing, input.tip, input.tipPercent) : null
+  const calculated = foraneoFinancials ?? calculateServiceFinancials({
     historicalPercentages: input.historical,
     subtotalBeforeTip: input.fare,
     tip: input.tip,
@@ -69,6 +84,10 @@ export async function createFinancialCloseRecords(
     vatRate: input.vatRate,
     contractType: input.contractType,
   })
+  if (foraneoPricing) {
+    const discountAmount = foraneoFinancials?.discountAmount ?? new Prisma.Decimal(0)
+    foraneoPricing.closeBreakdown = { discountAmount: discountAmount.toFixed(2), serviceAmount: calculated.serviceAmount.toFixed(2), vatAmount: calculated.vatAmount.toFixed(2), total: calculated.total.toFixed(2) }
+  }
   const quoteSubtotal = input.snapshot.budgetAmountAtClose == null
     ? null
     : new Prisma.Decimal(input.snapshot.budgetAmountAtClose)
@@ -81,6 +100,7 @@ export async function createFinancialCloseRecords(
   const service = await tx.service.create({
     data: {
       reservationId: input.reservationId,
+      ...(foraneoPricing && { foraneoPricing: foraneoPricing as unknown as Prisma.InputJsonObject }),
       fare: input.fare,
       tip: input.tip,
       quoteSubtotal,
@@ -187,7 +207,7 @@ export async function createFinancialCloseRecords(
       tipPercent: input.tipPercent == null ? null : Number(input.tipPercent.toString()),
       serviceAmount: Number(calculated.serviceAmount.toString()),
       nightAmount: Number(calculated.nightAmount.toString()),
-      vatRate: input.vatRate,
+      vatRate: calculated.vatRate,
       vatAmount: Number(calculated.vatAmount.toString()),
       total: Number(calculated.total.toString()),
       paymentMethod: input.paymentMethod,
@@ -196,6 +216,7 @@ export async function createFinancialCloseRecords(
       scheduledCollectionAt: effectiveScheduledCollectionAt?.toISOString() ?? null,
       advanceApplied: advanceApplication.appliedAmount.toString(),
       ...input.snapshot,
+      ...(foraneoPricing ? { foraneoPricing: foraneoPricing as unknown as Prisma.InputJsonObject } : { foraneoPricing: undefined }),
       registeredBy: input.source,
     },
   })
@@ -214,7 +235,7 @@ export async function createFinancialCloseRecords(
         tipPercent: input.tipPercent == null ? null : Number(input.tipPercent.toString()),
         serviceAmount: Number(calculated.serviceAmount.toString()),
         nightAmount: Number(calculated.nightAmount.toString()),
-        vatRate: input.vatRate,
+        vatRate: calculated.vatRate,
         vatAmount: Number(calculated.vatAmount.toString()),
         total: Number(calculated.total.toString()),
         paymentMethod: input.paymentMethod,
@@ -223,6 +244,7 @@ export async function createFinancialCloseRecords(
         scheduledCollectionAt: effectiveScheduledCollectionAt?.toISOString() ?? null,
         advanceApplied: advanceApplication.appliedAmount.toString(),
         ...input.snapshot,
+      ...(foraneoPricing ? { foraneoPricing: foraneoPricing as unknown as Prisma.InputJsonObject } : { foraneoPricing: undefined }),
       },
     },
   })

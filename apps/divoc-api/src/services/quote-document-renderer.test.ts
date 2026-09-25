@@ -1,3 +1,6 @@
+import { calculateForaneoPricing } from './foraneo-pricing.service'
+import { calculateQuotePricing } from './quote-pricing.service'
+import { Prisma } from '@divoc/db'
 import { inflateSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -173,6 +176,22 @@ function quoteDocument(lineCount = 2): QuoteDocumentV1 {
 }
 
 describe('official quote document renderer', () => {
+  it('prints all negotiated concepts across pages and replaces the tariff base', async () => {
+    const document = quoteDocument(1)
+    const pricing = calculateForaneoPricing({ distanceKm: 700, ratePerKm: 12,
+      concepts: Array.from({ length: 40 }, (_, i) => ({ description: `Concepto ${i + 1} hospedaje y vi?ticos confirmados`, amount: 10 })) }, 'ops')
+    const b = calculateQuotePricing(new Prisma.Decimal(pricing.subtotal), { servicePercent: 0, vatPercent: 16, tolls: 0, floorFee: 0, pets: 0, additionalPurchases: 0, waitingTime: 0, updatedAt: pricing.updatedAt, updatedByName: 'Ops' })
+    document.totals.financialBreakdown = { ...b, tariffOnlyCost: '0.00', distanceTotal: pricing.distanceAmount, foraneoConceptsTotal: pricing.conceptsTotal,
+      foraneoSegments: [{ reservationId: 'test', folio: document.lines[0]!.reservationFolio, pricing }] }
+    document.totals.total = b.invoiceTotal
+    const pdf = inspectPdf(await renderQuoteDocument(document))
+    const text = pdf.pageTexts.join(' ')
+    expect(text).toContain('Distancia recorrida')
+    expect(text).toContain('Concepto 40')
+    expect(text).not.toContain('Costo base tarifario')
+    expect(pdf.pages.length).toBeGreaterThan(1)
+  })
+
   afterEach(() => vi.useRealTimers())
 
   it('renders the official identity, parties, service, totals, terms and traceability', async () => {

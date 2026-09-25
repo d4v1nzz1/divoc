@@ -958,6 +958,7 @@ export interface InvoiceDetail extends InvoiceSummary {
   services: InvoiceServiceLine[]
   lines: Array<{
     id: string
+    foraneoPricing?: import('@divoc/shared-types').ForaneoPricingView | null
     allocationId: string
     serviceId: string
     reservationId: string

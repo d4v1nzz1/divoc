@@ -1,9 +1,10 @@
+import type { QuotePricingBreakdownView } from '@divoc/shared-types'
 import PDFDocument from 'pdfkit'
 import { renderLegacyQuoteDocument } from './quote-document-renderer-legacy'
 import { drawDivocLogo } from '../assets/divoc-logo'
 
 export const QUOTE_DOCUMENT_SCHEMA_VERSION = 'quote-document.v1' as const
-export const QUOTE_DOCUMENT_TEMPLATE_VERSION = '2026.09.4' as const
+export const QUOTE_DOCUMENT_TEMPLATE_VERSION = '2026.09.5' as const
 
 export interface QuotePartySnapshot {
   legalName: string
@@ -60,6 +61,10 @@ export interface QuoteDocumentV1 {
     total: string
     taxDisclosure: string
     financialBreakdown?: {
+      foraneoSegments?: QuotePricingBreakdownView['foraneoSegments']
+      distanceTotal?: string
+      foraneoConceptsTotal?: string
+      tariffOnlyCost?: string
       baseTariffCost: string
       servicePercent: string
       serviceAmount: string
@@ -114,10 +119,10 @@ const statusLabels: Record<string, string> = {
 
 export async function renderQuoteDocument(document: QuoteDocumentV1): Promise<Buffer> {
   // Previously issued snapshots keep their original versioned presentation, including acceptance copies.
-  if (![QUOTE_DOCUMENT_TEMPLATE_VERSION, '2026.09.3', '2026.09.2', '2026.09.1'].includes(document.templateVersion)) return renderLegacyQuoteDocument(document)
+  if (![QUOTE_DOCUMENT_TEMPLATE_VERSION, '2026.09.4', '2026.09.3', '2026.09.2', '2026.09.1'].includes(document.templateVersion)) return renderLegacyQuoteDocument(document)
   const useOfficialLogo = document.templateVersion !== '2026.09.1'
-  const additionalCostsBeforeService = document.templateVersion === QUOTE_DOCUMENT_TEMPLATE_VERSION || document.templateVersion === '2026.09.3'
-  const showDiscount = document.templateVersion === QUOTE_DOCUMENT_TEMPLATE_VERSION
+  const additionalCostsBeforeService = ['2026.09.5', '2026.09.4', '2026.09.3'].includes(document.templateVersion)
+  const showDiscount = ['2026.09.5', '2026.09.4'].includes(document.templateVersion)
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
       size: 'LETTER', margins: { top: LEFT, left: LEFT, right: LEFT, bottom: 78 },
@@ -277,7 +282,9 @@ export async function renderQuoteDocument(document: QuoteDocumentV1): Promise<Bu
     }
     tableHeader()
     document.lines.forEach(line => {
-      const description = `${line.description}${line.vehicleClass ? ` · ${vehicleLabels[line.vehicleClass] ?? line.vehicleClass}` : ''}\nOrigen: ${line.pickup}\nDestino: ${line.dropoff}\n${line.passengerName} · ${line.passengers} pasajero${line.passengers === 1 ? '' : 's'}\n${line.reservationFolio}`
+      const foraneo = document.totals.financialBreakdown?.foraneoSegments?.find(row => row.folio === line.reservationFolio)?.pricing
+      const detail = foraneo ? `\nDistancia recorrida: ${foraneo.distanceKm} km × ${amount(String(foraneo.ratePerKm))}/km = ${amount(foraneo.distanceAmount)}${foraneo.concepts.map(item => `\n${item.description}: ${amount(String(item.amount))}`).join('')}` : ''
+      const description = `${line.description}${detail}${line.vehicleClass ? ` · ${vehicleLabels[line.vehicleClass] ?? line.vehicleClass}` : ''}\nOrigen: ${line.pickup}\nDestino: ${line.dropoff}\n${line.passengerName} · ${line.passengers} pasajero${line.passengers === 1 ? '' : 's'}\n${line.reservationFolio}`
       const cells = [String(line.sequence), date(line.scheduledAt, true), description, `${line.quantity}\n${line.unit}`, amount(line.unitPrice), amount(line.amount)]
         .map((value, index) => wrap(value, widths[index]! - 12, 8, index === 5))
       let remaining = Math.max(...cells.map(cell => cell.length))
@@ -302,7 +309,7 @@ export async function renderQuoteDocument(document: QuoteDocumentV1): Promise<Bu
     cursor += 12
     const b = document.totals.financialBreakdown
     const totals: Array<[string, string]> = b && additionalCostsBeforeService ? [
-      ['Costo base tarifario', b.baseTariffCost],
+      ...(b.foraneoSegments?.length ? [...(Number(b.tariffOnlyCost) ? [['Costo base tarifario · otros tramos', b.tariffOnlyCost!] as [string, string]] : []), ['Distancia recorrida', b.distanceTotal!] as [string, string], ['Conceptos foráneos', b.foraneoConceptsTotal!] as [string, string]] : [['Costo base tarifario', b.baseTariffCost] as [string, string]]),
       ['Peaje', b.tolls], ['Derecho de piso', b.floorFee], ['Mascotas', b.pets], ['Compras adicionales', b.additionalPurchases],
       ['Subtotal sin servicio', b.additionalCostsSubtotal],
       [`Servicio (${b.servicePercent}%)`, b.serviceAmount],
@@ -314,7 +321,7 @@ export async function renderQuoteDocument(document: QuoteDocumentV1): Promise<Bu
       ] as Array<[string, string]> : []),
       ['Subtotal antes de impuestos', b.preTaxSubtotal], [`IVA (${b.vatPercent}%)`, b.vatAmount],
     ] : b ? [
-      ['Costo base tarifario', b.baseTariffCost], [`Servicio (${b.servicePercent}%)`, b.serviceAmount], ['Subtotal de servicio', b.serviceSubtotal],
+      ...(b.foraneoSegments?.length ? [...(Number(b.tariffOnlyCost) ? [['Costo base tarifario · otros tramos', b.tariffOnlyCost!] as [string, string]] : []), ['Distancia recorrida', b.distanceTotal!] as [string, string], ['Conceptos foráneos', b.foraneoConceptsTotal!] as [string, string]] : [['Costo base tarifario', b.baseTariffCost] as [string, string]]), [`Servicio (${b.servicePercent}%)`, b.serviceAmount], ['Subtotal de servicio', b.serviceSubtotal],
       ...([['Peaje', b.tolls], ['Derecho de piso', b.floorFee], ['Mascotas', b.pets], ['Compras adicionales', b.additionalPurchases]] as Array<[string, string]>).filter(([, value]) => Number(value) !== 0),
       ['Subtotal con adicionales', b.additionalCostsSubtotal], ...(Number(b.waitingTime) ? [['Waiting Time', b.waitingTime] as [string, string]] : []),
       ['Subtotal antes de IVA', b.preTaxSubtotal], [`IVA (${b.vatPercent}%)`, b.vatAmount],

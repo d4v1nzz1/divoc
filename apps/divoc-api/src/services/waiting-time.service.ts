@@ -116,6 +116,7 @@ interface EstimatedWaitingCostInput {
 export async function getEstimatedWaitingCost(
   input: EstimatedWaitingCostInput,
 ): Promise<Prisma.Decimal | null> {
+  if (input.category === 'foraneo') return new Prisma.Decimal(0)
   if (input.marksCount <= 0 || !input.rateGroupId) return null
   const vehicleClass = resolveVehicleClass(input.vehicleCapacity)
   if (!vehicleClass) return null

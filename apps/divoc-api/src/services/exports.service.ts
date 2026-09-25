@@ -1,3 +1,9 @@
+import { readForaneoPricing } from '@divoc/shared-types'
+
+function foraneoDescription(value: unknown): string {
+  const p = readForaneoPricing(value)
+  return p ? `Distancia recorrida: ${p.distanceKm} km × $${p.ratePerKm}/km = $${p.distanceAmount}\n${p.concepts.map(line => `${line.description}: $${line.amount.toFixed(2)}`).join('\n')}${p.settlement ? `\nAdicionales COT: $${(p.settlement.tolls + p.settlement.floorFee + p.settlement.pets + p.settlement.additionalPurchases).toFixed(2)}` : ''}${p.closeBreakdown ? `\nDescuento COT: -$${p.closeBreakdown.discountAmount}` : ''}` : ''
+}
 import { prisma, Prisma } from '@divoc/db'
 import { businessDateKey, businessDateTimeToInstant, type ExportCatalogItem, type ExportQuery, type ExportReportKey, type JwtPayload } from '@divoc/shared-types'
 import { getIncomeStatement, getBalanceSheet, getCashFlowStatement } from './accounting.service'
@@ -439,6 +445,7 @@ export async function buildServiceNote(noteId: string): Promise<ExportDataset> {
           pickup: true,
           dropoff: true,
           terminalStatus: true,
+          foraneoPricing: true,
           budgetAmount: true,
           waitingCost: true,
           adjustment: true,
@@ -517,6 +524,7 @@ export async function buildServiceNote(noteId: string): Promise<ExportDataset> {
           WT: number(line.waitingCost),
           Ajuste: number(line.adjustment),
           Tarifa: number(line.fare),
+          'Desglose foráneo del tramo': foraneoDescription(line.foraneoPricing),
           Propina: number(line.tip),
           '% Propina': number(line.tipPercent),
           Servicio: number(line.serviceAmount),
@@ -552,6 +560,7 @@ export async function buildServiceQuote(quoteId: string): Promise<ExportDataset>
       acceptedAt: true,
       currency: true,
       budgetTotal: true,
+      snapshot: true,
       itinerary: { select: { folio: true } },
       client: { select: { name: true, rfc: true } },
       publishedBy: { select: { name: true } },
@@ -575,6 +584,8 @@ export async function buildServiceQuote(quoteId: string): Promise<ExportDataset>
     },
   })
   if (!quote) throw Object.assign(new Error('Cotización no encontrada'), { statusCode: 404 })
+  const document = quote.snapshot as unknown as { totals?: { financialBreakdown?: { foraneoSegments?: Array<{ folio: string; pricing: unknown }> } } } | null
+  const foraneoSegments = document?.totals?.financialBreakdown?.foraneoSegments ?? []
   return assertLimit({
     title: `Cotización de servicio ${quote.folio}`,
     filename: `cotizacion-${quote.folio}`,
@@ -604,6 +615,7 @@ export async function buildServiceQuote(quoteId: string): Promise<ExportDataset>
           'Clase unidad': line.vehicleClass,
           Unidad: line.vehiclePlate,
           Presupuesto: number(line.budgetAmount),
+          ...(foraneoSegments.length ? { 'Desglose foráneo del tramo': foraneoDescription(foraneoSegments.find(row => row.folio === line.reservationFolio)?.pricing) } : {}),
         })),
       },
       {

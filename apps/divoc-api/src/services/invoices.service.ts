@@ -67,6 +67,7 @@ const invoiceDetailSelect = {
     select: {
       id: true,
       total: true,
+      foraneoPricing: true,
       paidAt: true,
       fare: true,
       tip: true,
@@ -89,6 +90,7 @@ const invoiceDetailSelect = {
       passengerName: true,
       pickup: true,
       dropoff: true,
+      foraneoPricing: true,
       quoteSubtotal: true,
       waitingAmount: true,
       adjustmentAmount: true,
@@ -217,6 +219,7 @@ export async function listUninvoicedServices(clientId: string) {
     select: {
       id: true,
       total: true,
+      foraneoPricing: true,
       paidAt: true,
       fare: true,
       tip: true,
@@ -270,6 +273,7 @@ const invoiceAllocationSelect = {
   service: {
     select: {
       id: true,
+      foraneoPricing: true,
       paidAt: true,
       reservation: {
         select: {
@@ -440,6 +444,7 @@ async function createGranularInvoice(data: CreateInvoicePayload, userId: string,
               passengerChargeId: charge.id,
               allocationId: allocation.id,
               serviceId: service.id,
+              foraneoPricing: service.foraneoPricing ?? Prisma.DbNull,
               reservationId: reservation.id,
               reservationFolio: reservation.folio,
               itineraryFolio: reservation.itinerary.folio,

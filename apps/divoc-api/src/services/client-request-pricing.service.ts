@@ -49,6 +49,7 @@ export function deriveClientTripCategory(input: Pick<
   ClientRequestPricingInput,
   'requestedCategory' | 'pickupCountryCode' | 'dropoffCountryCode'
 >): { category: TripCategory | undefined; source: ClientRequestPricingResult['metadata']['categorySource'] } {
+  if (input.requestedCategory === 'foraneo') return { category: 'foraneo', source: 'explicit_override' }
   if (input.requestedCategory === 'disposicion') return { category: 'disposicion', source: 'explicit_override' }
   if (!input.pickupCountryCode || !input.dropoffCountryCode) {
     return input.requestedCategory

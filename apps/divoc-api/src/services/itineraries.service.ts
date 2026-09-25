@@ -1,3 +1,4 @@
+import { readForaneoPricing } from '@divoc/shared-types'
 import crypto from 'crypto'
 import { prisma, Prisma } from '@divoc/db'
 import type {
@@ -67,6 +68,8 @@ const itinerarySegmentSelect = {
   passengers: true,
   luggage: true,
   budgetAmount: true,
+  foraneoPricing: true,
+  foraneoFinalPricing: true,
   category: true,
   paymentType: true,
   authorizedPaymentMethod: true,
@@ -231,6 +234,8 @@ async function buildItineraryView(
       directPaymentMethod: row.paymentType === 'direct' && row.authorizedPaymentMethod !== 'credit'
         ? row.authorizedPaymentMethod
         : null,
+      foraneoPricing: readForaneoPricing(row.foraneoPricing),
+      foraneoFinalPricing: readForaneoPricing(row.foraneoFinalPricing),
       budgetAmount: row.budgetAmount?.toString() ?? null,
       waitingCost: waitingCost?.toString() ?? null,
       adjustment: adjustment?.toString() ?? null,
@@ -382,6 +387,7 @@ async function buildItineraryView(
           itinerary.quotePricing,
           quoteContractTerms,
           waitingCostTotal,
+          rows.filter(row => !['cancelled', 'no_show', 'merged'].includes(row.status)),
         ),
     quoteHasUnpublishedChanges,
     manifestLocked,

@@ -27,6 +27,8 @@ const mergeReservationSelect = {
   category: true,
   dispositionHours: true,
   budgetAmount: true,
+  foraneoPricing: true,
+  foraneoFinalPricing: true,
   waitingHours: true,
   luggage: true,
   passengerId: true,
@@ -471,6 +473,7 @@ export async function executeMerge(payload: ExecuteMergePayload, userId: string,
         data: {
           budgetAmount: new Prisma.Decimal(pair.budgetAmount),
           category: pair.category as never,
+          foraneoPricing: Prisma.DbNull, foraneoFinalPricing: Prisma.DbNull,
           vehicleId: pair.vehicleId,
           driverId: pair.driverId ?? null,
           status: targetStatus as never,
@@ -602,6 +605,8 @@ interface SnapshotReservation {
   itinerarySequence: number
   status: string
   operationalStatus: string | null
+  foraneoPricing?: Prisma.InputJsonValue | null
+  foraneoFinalPricing?: Prisma.InputJsonValue | null
   budgetAmount: string | null
   category: string | null
   luggage: number
@@ -702,6 +707,8 @@ export async function reverseMerge(operationId: string, userId: string, ip: stri
             status: reservation.status as never,
             operationalStatus: reservation.operationalStatus as never,
             budgetAmount: reservation.budgetAmount,
+            foraneoPricing: reservation.foraneoPricing ?? Prisma.DbNull,
+            foraneoFinalPricing: reservation.foraneoFinalPricing ?? Prisma.DbNull,
             category: reservation.category as never,
             luggage: reservation.luggage,
             passengerId: reservation.passengerId,

@@ -1,3 +1,4 @@
+export { default as ForaneoPricingDetails } from './ForaneoPricingDetails'
 // Shared React components for cdivoc-web, divoc-ops and midivoc-client.
 // Add components here as they are needed across multiple apps.
 

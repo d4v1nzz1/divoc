@@ -1,3 +1,4 @@
+import { ForaneoPricingDetails } from '@divoc/ui'
 import { useEffect, useMemo, useState } from 'react'
 import { CheckCircle2, Download, Loader2, ShieldCheck, TriangleAlert } from 'lucide-react'
 import { useParams } from 'react-router-dom'
@@ -120,6 +121,7 @@ export default function AceptarCotizacion() {
 
               <div className="p-6 sm:p-8">
                 <div className="space-y-3">
+                  {quote.foraneoSegments?.map(row => <ForaneoPricingDetails key={row.reservationId} title={`Foráneo · ${row.folio}`} pricing={row.pricing} />)}
                   {quote.lines.map(line => (
                     <article key={`${line.sequence}-${line.scheduledAt}`} className="rounded-xl border border-slate-200 p-4">
                       <div className="flex flex-wrap justify-between gap-2">

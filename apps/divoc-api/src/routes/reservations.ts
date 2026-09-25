@@ -1,3 +1,5 @@
+import { saveForaneoPricingSchema } from '@divoc/shared-types'
+import { saveForaneoPricing } from '../services/foraneo-pricing.service'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import {
   createReservationSchema,
@@ -209,6 +211,19 @@ export async function reservationRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/itineraries/:id/billing-allocations', { preHandler: opsAdmin }, async (request, reply) => {
     const { id } = request.params as { id: string }
     return reply.send({ allocations: await listItineraryBillingAllocations(id) })
+  })
+
+  app.put('/api/reservations/:id/foraneo-pricing', { preHandler: opsAdmin }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const parsed = saveForaneoPricingSchema.safeParse(request.body)
+    if (!parsed.success) return reply.status(400).send({ error: 'Revise el desglose foráneo', details: parsed.error.flatten() })
+    try {
+      const itineraryId = await saveForaneoPricing(id, parsed.data, request.user.sub, request.ip ?? null)
+      return reply.send({ itinerary: await getItinerary(itineraryId) })
+    } catch (err) {
+      if (isStatusError(err)) return reply.status(err.statusCode).send({ error: err.message })
+      throw err
+    }
   })
 
   app.put('/api/itineraries/:id/quote-pricing', { preHandler: opsAdmin }, async (request, reply) => {

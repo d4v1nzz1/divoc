@@ -1,3 +1,4 @@
+import { readForaneoPricing } from '@divoc/shared-types'
 import { prisma, Prisma } from '@divoc/db'
 import type { IssueServiceNotePayload, PaymentType, ServiceNoteView } from '@divoc/shared-types'
 import { businessDateKey } from '@divoc/shared-types'
@@ -66,6 +67,7 @@ const noteSelect = {
       fare: true,
       adjustment: true,
       tip: true,
+      foraneoPricing: true,
       tipPercent: true,
       baseAmount: true,
       servicePercent: true,
@@ -133,6 +135,7 @@ export function serializeServiceNote(note: NoteRow): ServiceNoteView {
       paymentType: line.paymentType,
       paymentMethod: line.paymentMethod,
       terminalStatus: line.terminalStatus,
+      foraneoPricing: readForaneoPricing(line.foraneoPricing),
       budgetAmount: line.budgetAmount?.toFixed(2) ?? null,
       waitingCost: line.waitingCost?.toFixed(2) ?? null,
       fare: line.fare.toFixed(2),
@@ -191,6 +194,7 @@ type DraftLine = {
   terminalStatus: 'completed' | 'cancelled' | 'no_show'
   budgetAmount: Prisma.Decimal | null
   waitingCost: Prisma.Decimal | null
+  foraneoPricing?: Prisma.JsonValue
   fare: Prisma.Decimal
   adjustment: Prisma.Decimal | null
   tip: Prisma.Decimal
@@ -233,7 +237,7 @@ async function buildDraft(itineraryId: string) {
           driver: { select: { name: true } },
           vehicle: { select: { capacity: true } },
           service: { select: {
-            id: true, fare: true, tip: true, tipPercent: true, baseAmount: true,
+            id: true, foraneoPricing: true, fare: true, tip: true, tipPercent: true, baseAmount: true,
             servicePercent: true, serviceAmount: true, nightPercent: true, nightAmount: true,
             taxBase: true, vatRate: true, vatAmount: true, total: true, paymentMethod: true,
           } },
@@ -328,6 +332,7 @@ async function buildDraft(itineraryId: string) {
       paymentType: row.paymentType,
       paymentMethod: row.service?.paymentMethod ?? null,
       terminalStatus: row.status as DraftLine['terminalStatus'],
+      foraneoPricing: row.service?.foraneoPricing ?? null,
       budgetAmount: row.budgetAmount,
       waitingCost,
       fare,
@@ -400,6 +405,7 @@ export async function previewServiceNote(itineraryId: string) {
     lines: draft.lines.map(line => ({
       ...line,
       scheduledAt: line.scheduledAt.toISOString(),
+      foraneoPricing: readForaneoPricing(line.foraneoPricing),
       budgetAmount: line.budgetAmount?.toFixed(2) ?? null,
       waitingCost: line.waitingCost?.toFixed(2) ?? null,
       fare: line.fare.toFixed(2),
@@ -435,6 +441,7 @@ const granularAllocationSelect = {
     select: {
       id: true,
       paymentMethod: true,
+      foraneoPricing: true,
       tipPercent: true,
       servicePercent: true,
       nightPercent: true,
@@ -587,6 +594,7 @@ async function issueGranularServiceNote(
               return {
                 reservationId: reservation.id,
                 serviceId: service.id,
+                foraneoPricing: service.foraneoPricing ?? Prisma.DbNull,
                 passengerChargeId: charge.id,
                 itineraryPassengerId: allocation.itineraryPassengerId,
                 passengerId: allocation.passengerId,
@@ -718,6 +726,7 @@ export async function issueServiceNote(
               paymentType: line.paymentType,
               paymentMethod: line.paymentMethod,
               terminalStatus: line.terminalStatus,
+              foraneoPricing: line.foraneoPricing ?? Prisma.DbNull,
               budgetAmount: line.budgetAmount,
               waitingCost: line.waitingCost,
               fare: line.fare,

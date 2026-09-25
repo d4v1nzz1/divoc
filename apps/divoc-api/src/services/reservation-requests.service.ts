@@ -234,7 +234,7 @@ export async function designReservationRequest(
     throw Object.assign(new Error('Solo quien tomó la solicitud puede diseñarla'), { statusCode: 409 })
   }
 
-  let rateGroup: { id: string; name: string; systemKey: string | null }
+  let rateGroup: { id: string; name: string; systemKey: string | null } | null
   if (data.clientId) {
     const client = await prisma.client.findFirst({
       where: { id: data.clientId, active: true },
@@ -242,23 +242,29 @@ export async function designReservationRequest(
     })
     if (!client) throw Object.assign(new Error('Cliente registrado no encontrado o inactivo'), { statusCode: 404 })
   }
-  const selectedRateGroup = await prisma.rateGroup.findUnique({
+  const selectedRateGroup = data.rateGroupId ? await prisma.rateGroup.findUnique({
     where: { id: data.rateGroupId },
     select: { id: true, name: true, systemKey: true, _count: { select: { rates: { where: { currency: 'MXN' } } } } },
-  })
-  if (!selectedRateGroup) throw Object.assign(new Error('El CORP seleccionado no existe'), { statusCode: 422 })
-  if (data.clientId && selectedRateGroup.systemKey === STANDARD_RATE_GROUP_KEY) {
+  }) : null
+  if (!data.rateGroupId && data.reservations.some(row => row.category !== 'foraneo')) throw Object.assign(new Error('Seleccione CORP para los tramos tarifados'), { statusCode: 422 })
+  if (data.rateGroupId && !selectedRateGroup) throw Object.assign(new Error('El CORP seleccionado no existe'), { statusCode: 422 })
+  if (data.clientId && selectedRateGroup?.systemKey === STANDARD_RATE_GROUP_KEY) {
     throw Object.assign(new Error('Un cliente registrado debe usar un CORP, no el tarifario estándar'), { statusCode: 422 })
   }
-  if (selectedRateGroup.systemKey === STANDARD_RATE_GROUP_KEY && selectedRateGroup._count.rates !== 48) {
+  if (selectedRateGroup?.systemKey === STANDARD_RATE_GROUP_KEY && selectedRateGroup._count.rates !== 48) {
     throw Object.assign(new Error('El tarifario estándar está incompleto; Administración debe regenerarlo'), { statusCode: 422 })
   }
   rateGroup = selectedRateGroup
 
   const priced = []
   for (const reservation of data.reservations) {
+    if (reservation.category === 'foraneo') {
+      priced.push({ ...reservation, clientId: data.clientId ?? undefined, budgetAmount: undefined,
+        pricingStatus: 'requires_review' as const, pricingSnapshot: { mode: 'foraneo' } })
+      continue
+    }
     const pricing = await priceClientRequestSegment({
-      rateGroupId: rateGroup.id,
+      rateGroupId: rateGroup?.id ?? null,
       requestedVehicleClass: reservation.requestedVehicleClass,
       pickupCountryCode: reservation.pickupCountryCode ?? undefined,
       pickupPlaceId: reservation.pickupPlaceId ?? undefined,
@@ -285,7 +291,7 @@ export async function designReservationRequest(
       pricingStatus: adjusted ? 'manual_override' as const : 'calculated' as const,
       pricingSnapshot: {
         ...pricing.metadata,
-        rateGroupName: rateGroup.name,
+        rateGroupName: rateGroup?.name,
         tariffCalculatedAmount: pricing.budgetAmount,
         appliedAmount,
         adjustmentReason: adjusted ? reservation.pricingAdjustmentReason : null,
@@ -307,7 +313,7 @@ export async function designReservationRequest(
       customerEmail: data.customerEmail,
       customerPhone: data.customerPhone,
       customerCompany: data.customerCompany,
-      rateGroupId: rateGroup.id,
+      rateGroupId: rateGroup?.id ?? null,
       quoteTermsAddendum: data.quoteTermsAddendum as unknown as Prisma.InputJsonValue,
     },
   }, actor.id, ip, 'ops')

@@ -1,3 +1,4 @@
+import { getForaneoClosePricing } from './foraneo-pricing.service'
 import crypto from 'crypto'
 import { prisma, Prisma } from '@divoc/db'
 import {
@@ -588,7 +589,7 @@ export async function createReservationsBulk(
       customerEmail: string
       customerPhone: string
       customerCompany?: string | null
-      rateGroupId: string
+      rateGroupId: string | null
       quoteTermsAddendum?: Prisma.InputJsonValue
     }
   },
@@ -1016,7 +1017,8 @@ export async function getReservation(id: string) {
   // Default fare suggestion for the financial-close form — presupuesto + WT
   // cost. Null (never guessed) when no budgetAmount was set, so ops types the
   // fare manually just like today.
-  const suggestedFare = reservation.budgetAmount != null
+  const foraneoClosePricing = reservation.category === 'foraneo' ? await getForaneoClosePricing(id).catch(() => null) : null
+  const suggestedFare = foraneoClosePricing ? foraneoClosePricing.chargeSubtotal ?? foraneoClosePricing.subtotal : reservation.budgetAmount != null
     ? reservation.budgetAmount.add(estimatedWaitingCost ?? new Prisma.Decimal(0))
     : null
 
@@ -1122,6 +1124,14 @@ export async function updateReservation(
       throw Object.assign(new Error('El tarifario seleccionado no es un CORP'), { statusCode: 422 })
     }
   }
+  if (existing.category === 'foraneo' && data.budgetAmount !== undefined
+      && String(data.budgetAmount ?? '') !== String(existing.budgetAmount ?? '')) {
+    throw Object.assign(new Error('Edite el presupuesto desde Distancia recorrida y conceptos'), { statusCode: 422 })
+  }
+  if (data.category !== undefined && data.category !== existing.category && (data.category === 'foraneo' || existing.category === 'foraneo')) {
+    const accepted = await prisma.serviceQuote.findFirst({ where: { itineraryId: existing.itineraryId, status: 'accepted' }, select: { id: true } })
+    if (accepted) throw Object.assign(new Error('La categoría de una COT aceptada no puede cambiar'), { statusCode: 409 })
+  }
   const rateGroupChanged = data.rateGroupId !== undefined
     && data.rateGroupId !== existing.itinerary.rateGroupId
   const primaryPassenger = selectedPassengers?.[0]
@@ -1204,6 +1214,9 @@ export async function updateReservation(
     const reservation = await tx.reservation.update({
       where: { id },
       data: {
+        ...(data.category !== undefined && data.category !== existing.category && (data.category === 'foraneo' || existing.category === 'foraneo') && {
+          budgetAmount: null, foraneoPricing: Prisma.DbNull, foraneoFinalPricing: Prisma.DbNull, pricingSnapshot: Prisma.DbNull, pricingStatus: 'requires_review' as const,
+        }),
         ...(data.passengerName && { passengerName: data.passengerName }),
         ...(data.passengerPhone !== undefined && { passengerPhone: data.passengerPhone }),
         ...(data.passengerEmail !== undefined && { passengerEmail: data.passengerEmail }),
@@ -1237,7 +1250,7 @@ export async function updateReservation(
         ...(data.dispositionHours !== undefined && { dispositionHours: data.dispositionHours }),
         ...(data.waitingHours !== undefined && { waitingHours: data.waitingHours }),
         ...(data.paymentType !== undefined && { paymentType: data.paymentType as never }),
-        ...(data.budgetAmount !== undefined && {
+        ...(data.budgetAmount !== undefined && !(data.category !== undefined && data.category !== existing.category && (data.category === 'foraneo' || existing.category === 'foraneo')) && {
           budgetAmount: data.budgetAmount === null ? null : new Prisma.Decimal(data.budgetAmount),
         }),
         ...(data.scheduledEndAt !== undefined && {
@@ -1766,7 +1779,9 @@ export async function completeReservation(
     throw Object.assign(new Error('Financial close already exists for this service'), { statusCode: 409 })
   }
 
-  const fare = new Prisma.Decimal(data.fare)
+  const foraneoClose = existing.category === 'foraneo' ? await getForaneoClosePricing(id) : null
+  const fare = new Prisma.Decimal(foraneoClose?.chargeSubtotal ?? foraneoClose?.subtotal ?? data.fare)
+  if (foraneoClose && !fare.equals(data.fare)) throw Object.assign(new Error('El importe foráneo cambió; recargue antes de confirmar el cierre'), { statusCode: 409 })
   const hasFinancialSnapshot = existing.contractTypeSnapshot != null && existing.vatRateSnapshot != null
   const tipSelection = resolveTipSelection({
     subtotal: fare,

@@ -1,3 +1,4 @@
+import { readForaneoPricing } from '@divoc/shared-types'
 import { prisma, Prisma } from '@divoc/db'
 import { quoteDiscountSchema } from '@divoc/shared-types'
 import type {
@@ -171,12 +172,13 @@ export function resolveQuotePricing(
   value: Prisma.JsonValue | null,
   contractTerms: QuoteContractTermsView,
   registeredWaitingTime?: Prisma.Decimal,
+  reservations?: Array<{ id: string; folio: string; category?: string | null; foraneoPricing?: unknown }>,
 ): QuotePricingBreakdownView | null {
   const stored = storedPricing(value)
   if (!stored) return null
   const validServicePercent = stored.servicePercent === 0 || stored.servicePercent === 10
   const validVatPercent = stored.vatPercent === 8 || stored.vatPercent === 16
-  return calculateQuotePricing(baseTariffCost, {
+  const result = calculateQuotePricing(baseTariffCost, {
     ...stored,
     // Pricing saved by earlier releases could contain unrestricted values.
     // Preserve valid explicit selections; safely repair legacy percentages.
@@ -187,6 +189,19 @@ export function resolveQuotePricing(
       ? stored.waitingTime
       : Number(registeredWaitingTime.toFixed(2)),
   })
+  const foraneoSegments = (reservations ?? []).filter(row => row.category === 'foraneo').map(row => {
+    const pricing = readForaneoPricing(row.foraneoPricing)
+    if (!pricing) throw Object.assign(new Error(`Capture distancia y conceptos del tramo ${row.folio}`), { statusCode: 422 })
+    return { reservationId: row.id, folio: row.folio, pricing }
+  })
+  if (foraneoSegments.length) {
+    const sum = (key: 'distanceAmount' | 'conceptsTotal' | 'subtotal') => foraneoSegments.reduce((total, row) => total.add(row.pricing[key]), new Prisma.Decimal(0))
+    result.foraneoSegments = foraneoSegments
+    result.distanceTotal = sum('distanceAmount').toFixed(2)
+    result.foraneoConceptsTotal = sum('conceptsTotal').toFixed(2)
+    result.tariffOnlyCost = baseTariffCost.sub(sum('subtotal')).toFixed(2)
+  }
+  return result
 }
 
 export async function updateItineraryQuotePricing(

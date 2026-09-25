@@ -291,6 +291,7 @@ export const api = {
   },
 
   reservations: {
+    saveForaneoPricing: (id: string, data: import('@divoc/shared-types').SaveForaneoPricingPayload) => req<{ itinerary: ItineraryView }>(`/reservations/${id}/foraneo-pricing`, { method: 'PUT', body: JSON.stringify(data) }),
     list: (params: Record<string, string | number> = {}) =>
       req<Paginated<ReservationSummary>>(`/reservations${qs(params)}`),
     get: (id: string) =>
@@ -395,7 +396,7 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(data),
       }),
-    createBulk: (data: { directCollectionMode?: 'per_segment' | 'at_end'; passengers: unknown[]; reservations: unknown[]; rateGroupId: string; customerCompany?: string | null }) =>
+    createBulk: (data: { directCollectionMode?: 'per_segment' | 'at_end'; passengers: unknown[]; reservations: unknown[]; rateGroupId?: string; customerCompany?: string | null }) =>
       req<{ reservations: ReservationDetail[] }>('/reservations/bulk', {
         method: 'POST',
         body: JSON.stringify(data),

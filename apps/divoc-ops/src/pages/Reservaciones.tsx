@@ -1,3 +1,4 @@
+import ForaneoPricingPanel from '@/components/reservations/ForaneoPricingPanel'
 import { DirectCollectionModeSelector } from '@/components/ui/DirectCollectionModeSelector'
 import { Fragment, useEffect, useMemo, useRef, useState, useCallback, useId } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -641,6 +642,10 @@ function QuotePricingStructure({ itinerary, busy, setBusy, setError, onChanged }
   const vatPercent = draft.vatPercent === '' ? null : Number(draft.vatPercent)
   const quotedSegments = itinerary.segments.filter(segment => !['cancelled', 'no_show', 'merged'].includes(segment.status))
   const quotedSegmentCount = quotedSegments.length
+  const foraneos = quotedSegments.filter(row => row.category === 'foraneo')
+  const distanceTotal = foraneos.reduce((sum, row) => sum + Number(row.foraneoPricing?.distanceAmount ?? 0), 0)
+  const foraneoExtras = foraneos.reduce((sum, row) => sum + Number(row.foraneoPricing?.conceptsTotal ?? 0), 0)
+  const tariffOnly = (baseTariffCost ?? 0) - distanceTotal - foraneoExtras
   const registeredWaitingSegments = quotedSegments.filter(segment => segment.isClosed)
   const pendingWaitingSegments = quotedSegments.filter(segment => !segment.isClosed)
   const missingWaitingSnapshots = registeredWaitingSegments.filter(segment => segment.waitingCost == null)
@@ -739,9 +744,10 @@ function QuotePricingStructure({ itinerary, busy, setBusy, setError, onChanged }
         </div>
       </div>
 
+      <ForaneoPricingPanel itinerary={itinerary} onChanged={onChanged} />
       {baseTariffCost == null ? (
         <div className="m-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          <p className="font-semibold">Falta el costo tarifario de uno o más tramos.</p>
+          <p className="font-semibold">Falta el presupuesto de uno o más tramos.</p>
           <p className="mt-1 text-xs">Complete todos los presupuestos para habilitar el cálculo. El sistema no asumirá importes faltantes.</p>
         </div>
       ) : contractTerms == null ? (
@@ -755,10 +761,10 @@ function QuotePricingStructure({ itinerary, busy, setBusy, setError, onChanged }
             <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Costo base tarifario · vinculado</p>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">{foraneos.length ? 'Distancia recorrida' : 'Costo base tarifario · vinculado'}</p>
                   <p className="mt-1 text-xs text-emerald-700">Suma automática de {quotedSegmentCount} tramo{quotedSegmentCount === 1 ? '' : 's'} vigente{quotedSegmentCount === 1 ? '' : 's'}.</p>
                 </div>
-                <p className="text-2xl font-bold tabular-nums text-emerald-800">{fmt.currencyDecimal(baseTariffCost)}</p>
+                <p className="text-2xl font-bold tabular-nums text-emerald-800">{fmt.currencyDecimal(foraneos.length ? distanceTotal : baseTariffCost)}</p>
               </div>
             </div>
 
@@ -863,7 +869,11 @@ function QuotePricingStructure({ itinerary, busy, setBusy, setError, onChanged }
 
           <div className="flex flex-col bg-slate-50 p-5">
             <div className="overflow-hidden rounded-xl border border-slate-200 shadow-sm">
-              <QuoteResultRow operator="" label="Costo base tarifario" value={baseTariffCost} />
+              {foraneos.length ? <>
+                {tariffOnly > 0 && <QuoteResultRow operator="" label="Costo tarifario · otros tramos" value={tariffOnly} />}
+                <QuoteResultRow operator="+" label="Distancia recorrida" value={distanceTotal} />
+                <QuoteResultRow operator="+" label="Conceptos foráneos" value={foraneoExtras} />
+              </> : <QuoteResultRow operator="" label="Costo base tarifario" value={baseTariffCost} />}
               <QuoteResultRow operator="+" label="Peaje" value={Number(draft.tolls || 0)} />
               <QuoteResultRow operator="+" label="Derecho de piso" value={Number(draft.floorFee || 0)} />
               <QuoteResultRow operator="+" label="Mascotas" value={Number(draft.pets || 0)} />
@@ -1821,7 +1831,7 @@ function ReservationEditForm({
     },
   ) {
     setValues(current => {
-      const nextCategory = current.category === 'disposicion' || current.category === 'cruce_express'
+      const nextCategory = current.category === 'foraneo' || current.category === 'disposicion' || current.category === 'cruce_express'
         ? current.category
         : inferGeographicTripCategory(
             prefix === 'pickup' ? location.countryCode : current.pickupCountryCode,
@@ -2174,6 +2184,7 @@ function ReservationEditForm({
             step="0.01"
             className={inputClass}
             value={values.budgetAmount}
+            disabled={reservation.category === 'foraneo'}
             onChange={e => setField('budgetAmount', e.target.value)}
             placeholder="Capture la cotización para evaluar el límite de crédito"
           />
@@ -2479,7 +2490,8 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
   }
 
   function reviewFinancialClose() {
-    if (!fare) {
+    if (res?.category === 'foraneo') { setFare(res.suggestedFare ?? '') }
+    else if (!fare) {
       if (res?.suggestedFare) setFare(res.suggestedFare)
       else if (res?.paymentType === 'courtesy') setFare('0')
     }
@@ -3034,7 +3046,7 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs text-slate-500 mb-1" htmlFor={`${fieldId}-tarifa`}>Tarifa *</label>
-              <input id={`${fieldId}-tarifa`} type="number" min="0" step="0.01" value={fare} onChange={e => setFare(e.target.value)}
+              <input id={`${fieldId}-tarifa`} type="number" min="0" step="0.01" value={fare} disabled={res.category === 'foraneo'} onChange={e => setFare(e.target.value)}
                 placeholder="0.00"
                 className="w-full text-sm border border-line-control rounded-lg px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2" />
             </div>

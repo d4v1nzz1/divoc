@@ -364,7 +364,7 @@ export default function NuevaReservacion() {
       reportPassengerError('Agregue al menos un pasajero al servicio.')
       return
     }
-    if (!tariff.rateGroupId) {
+    if (!tariff.rateGroupId && segments.some(segment => segment.category !== 'foraneo')) {
       setError('Seleccione el CORP que regirá este servicio antes de crear el itinerario.')
       return
     }
@@ -437,7 +437,7 @@ export default function NuevaReservacion() {
           passengers: manifest,
           reservations,
           directCollectionMode: paymentType === 'direct' ? directCollectionMode : 'per_segment',
-          rateGroupId: tariff.rateGroupId,
+          rateGroupId: tariff.rateGroupId ?? undefined,
           customerCompany: clientName.trim() || null,
         })
         navigate('/reservaciones')
@@ -579,7 +579,7 @@ export default function NuevaReservacion() {
                 )}
               </div>
               <div>
-                <label className={labelClass} htmlFor="reservation-corp">CORP *</label>
+                <label className={labelClass} htmlFor="reservation-corp">CORP (opcional para Foráneo)</label>
                 <select
                   id="reservation-corp"
                   className={inputClass}

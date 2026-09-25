@@ -1,3 +1,4 @@
+import { getForaneoClosePricing, calculateForaneoFinancials } from './foraneo-pricing.service'
 import { cancelEarlyClosureSegments, closeDeferredCollection, deferredCollectionPreview, getDeferredCollectionPosition, getEarlyClosureSegments, prepareDeferredCollection } from './deferred-direct-collection.service'
 import { prisma, Prisma } from '@divoc/db'
 import {
@@ -71,6 +72,7 @@ async function attachDirectCollectionPreview<T extends {
   service: unknown | null
   budgetAmount: Prisma.Decimal | null
   category: string | null
+  contractTypeSnapshot?: 'service_included' | 'without_service'
   authorizedPaymentMethod?: string | null
   itineraryId?: string
   itinerary: { rateGroupId: string | null; directCollectionMode?: string }
@@ -115,7 +117,8 @@ async function attachDirectCollectionPreview<T extends {
     return { ...trip, directCollection: null, directCollectionBlockReason: 'No hay una tarifa de Waiting Time configurada para este tramo.' }
   }
   const waitingAmount = new Prisma.Decimal(snapshot.waitingCostAtClose ?? 0)
-  const subtotal = quoteLine.budgetAmount.plus(waitingAmount)
+  const foraneoPricing = trip.category === 'foraneo' ? await getForaneoClosePricing(trip.id) : null
+  const subtotal = foraneoPricing ? new Prisma.Decimal(foraneoPricing.chargeSubtotal ?? foraneoPricing.subtotal) : quoteLine.budgetAmount.plus(waitingAmount)
   return {
     ...trip,
     directCollection: {
@@ -125,6 +128,12 @@ async function attachDirectCollectionPreview<T extends {
       waitingAmount: waitingAmount.toFixed(2),
       waitingMarks: snapshot.waitingMarksAtClose,
       subtotal: subtotal.toFixed(2),
+      ...(foraneoPricing ? {
+        allowsTip: foraneoPricing.settlement?.servicePercent !== 10 && trip.contractTypeSnapshot !== 'service_included',
+        totalsByTipPercent: Object.fromEntries(([0, 10, 15, 20] as const).map(percent => [percent,
+          calculateForaneoFinancials(foraneoPricing, foraneoPricing.settlement?.servicePercent === 10 || trip.contractTypeSnapshot === 'service_included'
+            ? new Prisma.Decimal(0) : subtotal.mul(percent).div(100).toDecimalPlaces(2, Prisma.Decimal.ROUND_DOWN)).total.toFixed(2)])),
+      } : {}),
       paymentMethod,
     },
     directCollectionBlockReason: null,
@@ -548,7 +557,8 @@ export async function registerDriverPayment(
     throw statusError('No hay una tarifa de Waiting Time configurada para este tramo', 422)
   }
   const waitingAmount = new Prisma.Decimal(baseSnapshot.waitingCostAtClose ?? 0)
-  const fare = quoteLine.budgetAmount.plus(waitingAmount)
+  const foraneoPricing = trip.category === 'foraneo' ? await getForaneoClosePricing(reservationId) : null
+  const fare = foraneoPricing ? new Prisma.Decimal(foraneoPricing.chargeSubtotal ?? foraneoPricing.subtotal) : quoteLine.budgetAmount.plus(waitingAmount)
   const tipSelection = resolveTipSelection({
     subtotal: fare,
     submittedTip: data.tip,

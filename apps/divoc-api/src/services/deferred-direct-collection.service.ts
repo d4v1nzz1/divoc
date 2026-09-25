@@ -1,3 +1,4 @@
+import { getForaneoClosePricing, calculateForaneoFinancials } from './foraneo-pricing.service'
 import { prisma, Prisma } from '@divoc/db'
 import { DIRECT_PAYMENT_METHODS, type DirectPaymentMethod } from '@divoc/shared-types'
 import { createFinancialCloseRecords, getFinancialCloseSnapshot } from './financial-close.service'
@@ -121,10 +122,12 @@ export async function prepareDeferredCollection(
     if (snapshot.waitingMarksAtClose > 0 && snapshot.waitingCostAtClose == null)
       throw conflict(`Falta la tarifa de Waiting Time del tramo ${segment.folio}.`)
     const waitingAmount = new Prisma.Decimal(snapshot.waitingCostAtClose ?? 0)
+    const foraneoPricing = snapshot.foraneoPricing ?? null
     lines.push({
       segment,
       paymentMethod: method as DirectPaymentMethod,
-      fare: quoteLine.budgetAmount.plus(waitingAmount),
+      foraneoPricing,
+      fare: foraneoPricing ? new Prisma.Decimal(foraneoPricing.chargeSubtotal ?? foraneoPricing.subtotal) : quoteLine.budgetAmount.plus(waitingAmount),
       waitingAmount,
       quotedAmount: quoteLine.budgetAmount,
       snapshot: {
@@ -151,18 +154,18 @@ function collectionTotals(lines: CollectionLines) {
           const tip = resolveTipSelection({
             subtotal: line.fare,
             submittedTip: 0,
-            tipPercent: line.segment.contractTypeSnapshot === 'service_included' ? 0 : percent,
-            contractType: line.segment.contractTypeSnapshot,
+            tipPercent: (line.foraneoPricing?.settlement?.servicePercent === 10 || line.segment.contractTypeSnapshot === 'service_included') ? 0 : percent,
+            contractType: line.foraneoPricing?.settlement?.servicePercent === 10 ? 'service_included' : line.segment.contractTypeSnapshot,
             tipAllowed: line.segment.tipAllowedSnapshot,
             requiresPercent: true,
           })
-          return calculateServiceFinancials({
+          return (line.foraneoPricing ? calculateForaneoFinancials(line.foraneoPricing, tip.tip, tip.tipPercent) : calculateServiceFinancials({
             subtotalBeforeTip: line.fare,
             ...tip,
             scheduledAt: line.segment.scheduledAt,
             vatRate: line.segment.vatRateSnapshot,
             contractType: line.segment.contractTypeSnapshot,
-          }).total
+          })).total
         }),
       ),
     ]),
@@ -188,7 +191,7 @@ export function deferredCollectionPreview(lines: CollectionLines) {
       paymentMethod,
       totalsByTipPercent: collectionTotals(lines.filter((line) => line.paymentMethod === paymentMethod)),
     })),
-    allowsTip: lines.some((line) => line.segment.contractTypeSnapshot !== 'service_included'),
+    allowsTip: lines.some((line) => line.foraneoPricing?.settlement?.servicePercent !== 10 && line.segment.contractTypeSnapshot !== 'service_included'),
     segments: lines.map(line => ({
       id: line.segment.id, folio: line.segment.folio, sequence: line.segment.itinerarySequence,
       quotedAmount: line.quotedAmount.toFixed(2), waitingAmount: line.waitingAmount.toFixed(2), subtotal: line.fare.toFixed(2),
@@ -214,8 +217,8 @@ export async function closeDeferredCollection(
     const tip = resolveTipSelection({
       subtotal: line.fare,
       submittedTip: 0,
-      tipPercent: line.segment.contractTypeSnapshot === 'service_included' ? 0 : (input.tipPercent ?? 0),
-      contractType: line.segment.contractTypeSnapshot,
+      tipPercent: (line.foraneoPricing?.settlement?.servicePercent === 10 || line.segment.contractTypeSnapshot === 'service_included') ? 0 : (input.tipPercent ?? 0),
+      contractType: line.foraneoPricing?.settlement?.servicePercent === 10 ? 'service_included' : line.segment.contractTypeSnapshot,
       tipAllowed: line.segment.tipAllowedSnapshot,
       requiresPercent: true,
     })
@@ -225,7 +228,7 @@ export async function closeDeferredCollection(
       ...tip,
       scheduledAt: line.segment.scheduledAt,
       vatRate: line.segment.vatRateSnapshot,
-      contractType: line.segment.contractTypeSnapshot,
+      contractType: line.foraneoPricing?.settlement?.servicePercent === 10 ? 'service_included' : line.segment.contractTypeSnapshot,
       paymentMethod: input.paymentMethod ?? line.paymentMethod,
       paymentMethodChangeReason: input.paymentMethodChangeReason,
       paymentType: 'direct',

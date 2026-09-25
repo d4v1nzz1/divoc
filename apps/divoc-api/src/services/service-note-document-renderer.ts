@@ -220,7 +220,7 @@ export async function renderServiceNotePdf(dataset: ExportDataset): Promise<Buff
     for (const financial of financialRows) {
       const route = routesByLine.get(rowKey(financial)) ?? {}
       const terminal = asText(financial.Estado)
-      const description = `${asText(financial.Folio)} · ${terminalStatusLabels[terminal] ?? terminal}\nPasajero: ${asText(route.Pasajero, asText(financial.Pasajero))}\nOrigen: ${asText(route.Origen)}\nDestino: ${asText(route.Destino)}\nEspera: ${amount(financial.WT)} · Ajuste: ${amount(financial.Ajuste)}`
+      const description = `${asText(financial['Desglose foráneo del tramo'], '')}${financial['Desglose foráneo del tramo'] ? '\n' : ''}${asText(financial.Folio)} · ${terminalStatusLabels[terminal] ?? terminal}\nPasajero: ${asText(route.Pasajero, asText(financial.Pasajero))}\nOrigen: ${asText(route.Origen)}\nDestino: ${asText(route.Destino)}\nEspera: ${amount(financial.WT)} · Ajuste: ${amount(financial.Ajuste)}`
       const cells = [asText(financial.Tramo), dateTime(route.Fecha), description, amount(financial.Tarifa), amount(financial.IVA), amount(financial.Total)]
         .map((value, index) => wrap(value, widths[index]! - 12, 8, index === 5))
       let remaining = Math.max(...cells.map(cell => cell.length))

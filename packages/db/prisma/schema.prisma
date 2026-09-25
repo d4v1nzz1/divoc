@@ -109,6 +109,7 @@ enum TripCategory {
   patrimonial
   cruce_express
   especial_multidia
+  foraneo
 }
 
 enum ReservationEventSource {
@@ -1049,6 +1050,8 @@ model Reservation {
   // financial close, where it becomes the base of the suggested fare
   // (budgetAmount + accumulated WT cost) — see completeReservation.
   budgetAmount          Decimal?                 @map("budget_amount") @db.Decimal(10, 2)
+  foraneoPricing        Json?                    @map("foraneo_pricing") @db.JsonB
+  foraneoFinalPricing   Json?                    @map("foraneo_final_pricing") @db.JsonB
   pricingStatus         ReservationPricingStatus @default(requires_review) @map("pricing_status")
   pricingSnapshot       Json?                    @map("pricing_snapshot")
   requestedVehicleClass RateVehicleClass?        @map("requested_vehicle_class")
@@ -1621,6 +1624,7 @@ model OperationalNote {
 // ============================================================
 
 model Service {
+  foraneoPricing Json? @map("foraneo_pricing") @db.JsonB
   id            String      @id @default(uuid()) @db.Uuid
   reservationId String      @unique @map("reservation_id") @db.Uuid
   // Restrict, not Cascade — a trip's financial close (fare, payment, invoice link)
@@ -1749,6 +1753,7 @@ model ServiceNote {
 }
 
 model ServiceNoteLine {
+  foraneoPricing Json? @map("foraneo_pricing") @db.JsonB
   id                   String              @id @default(uuid()) @db.Uuid
   noteId               String              @map("note_id") @db.Uuid
   note                 ServiceNote         @relation(fields: [noteId], references: [id], onDelete: Cascade)
@@ -2129,6 +2134,7 @@ model PaymentRequest {
 }
 
 model InvoiceLine {
+  foraneoPricing Json? @map("foraneo_pricing") @db.JsonB
   id                String          @id @default(uuid()) @db.Uuid
   invoiceId         String          @map("invoice_id") @db.Uuid
   invoice           Invoice         @relation(fields: [invoiceId], references: [id], onDelete: Cascade)

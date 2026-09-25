@@ -91,7 +91,7 @@ export default function SegmentFormModal({
     nextPickupCountry: LocationCountryCode | null,
     nextDropoffCountry: LocationCountryCode | null,
   ) {
-    if (category === 'disposicion' || category === 'cruce_express') return
+    if (category === 'foraneo' || category === 'disposicion' || category === 'cruce_express') return
     setCategory(inferGeographicTripCategory(nextPickupCountry, nextDropoffCountry) ?? '')
   }
 

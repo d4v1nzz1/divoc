@@ -1,3 +1,4 @@
+import { ForaneoPricingDetails } from '@divoc/ui'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   AlertCircle,
@@ -676,6 +677,7 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
           {invoice.lines.length === 0 && invoice.serviceNotes.length === 0 && invoice.services.length === 0 && (
             <p className="text-xs text-content-secondary">Esta factura no tiene Notas ni servicios vinculados.</p>
           )}
+          {invoice.lines.filter((row, index, all) => row.foraneoPricing && all.findIndex(other => other.serviceId === row.serviceId) === index).map(row => <ForaneoPricingDetails key={row.id} pricing={row.foraneoPricing} title={`Desglose total del tramo ${row.reservationFolio}`} />)}
           {(invoice.billingScope === 'segment' ? consolidatedLines : invoice.lines).map(line => (
             <div key={line.id} className="flex items-center justify-between gap-3 text-sm">
               <span className="min-w-0 text-slate-600">

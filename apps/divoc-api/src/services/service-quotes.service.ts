@@ -1,3 +1,4 @@
+import { readForaneoPricing } from '@divoc/shared-types'
 import crypto from 'crypto'
 import { prisma, Prisma } from '@divoc/db'
 import type {
@@ -45,7 +46,13 @@ function asDirectPaymentMethod(value: string | null): DirectPaymentMethod | null
     : null
 }
 
+function foraneoSegmentsFromSnapshot(snapshot: unknown): NonNullable<ServiceQuoteView['foraneoSegments']> {
+  const document = snapshot as { totals?: { financialBreakdown?: { foraneoSegments?: NonNullable<ServiceQuoteView['foraneoSegments']> } } } | null
+  return (document?.totals?.financialBreakdown?.foraneoSegments ?? []).filter(row => readForaneoPricing(row.pricing))
+}
+
 const quoteSelect = {
+  snapshot: true,
   id: true,
   folio: true,
   version: true,
@@ -107,7 +114,7 @@ const quoteSelect = {
 
 type QuoteRow = Prisma.ServiceQuoteGetPayload<{ select: typeof quoteSelect }>
 
-export function serializeServiceQuote(quote: QuoteRow): ServiceQuoteView {
+export function serializeServiceQuote(quote: Omit<QuoteRow, 'snapshot'> & { snapshot?: Prisma.JsonValue }): ServiceQuoteView {
   return {
     id: quote.id,
     folio: quote.folio,
@@ -119,6 +126,7 @@ export function serializeServiceQuote(quote: QuoteRow): ServiceQuoteView {
     clientName: quote.client?.name ?? quote.itinerary.customerName ?? 'Público general',
     currency: quote.currency,
     budgetTotal: quote.budgetTotal.toFixed(2),
+    foraneoSegments: foraneoSegmentsFromSnapshot(quote.snapshot),
     publishedAt: quote.publishedAt.toISOString(),
     validUntil: quote.validUntil.toISOString(),
     publishedByName: quote.publishedBy.name,
@@ -241,6 +249,7 @@ async function buildDraft(itineraryId: string, db: QuoteDraftDb = prisma) {
           dropoff: true,
           status: true,
           category: true,
+          foraneoPricing: true,
           passengers: true,
           budgetAmount: true,
           paymentType: true,
@@ -308,6 +317,8 @@ async function buildDraft(itineraryId: string, db: QuoteDraftDb = prisma) {
   } else if (active.some(row => row.clientId)) {
     throw Object.assign(new Error('Los tramos de público general no deben mezclar clientes corporativos'), { statusCode: 422 })
   }
+  const incompleteForaneo = active.find(row => row.category === 'foraneo' && !readForaneoPricing(row.foraneoPricing))
+  if (incompleteForaneo) throw Object.assign(new Error(`Capture distancia y conceptos del tramo ${incompleteForaneo.folio}`), { statusCode: 422 })
   const missing = active.find(row => row.budgetAmount == null)
   if (missing) throw Object.assign(new Error(`El tramo ${missing.folio} no tiene presupuesto capturado`), { statusCode: 422 })
 
@@ -345,6 +356,7 @@ async function buildDraft(itineraryId: string, db: QuoteDraftDb = prisma) {
     itinerary.quotePricing,
     contractTerms,
     registeredWaitingTime.total,
+    active,
   )
   const budgetTotal = quotePricing ? new Prisma.Decimal(quotePricing.invoiceTotal) : baseTariffTotal
   const termsTemplate = await getQuoteTermsForSnapshot()
@@ -389,6 +401,7 @@ function fingerprintDesign(
     budgetTotal: new Prisma.Decimal(budgetTotal).toFixed(2),
     quotePricing: quotePricing ? {
       baseTariffCost: quotePricing.baseTariffCost,
+      ...(quotePricing.foraneoSegments?.length ? { foraneoSegments: quotePricing.foraneoSegments.map(row => ({ reservationId: row.reservationId, distanceKm: row.pricing.distanceKm, ratePerKm: row.pricing.ratePerKm, concepts: row.pricing.concepts })) } : {}),
       servicePercent: quotePricing.servicePercent,
       serviceAmount: quotePricing.serviceAmount,
       tolls: quotePricing.tolls,
@@ -489,6 +502,7 @@ function configuredList(value: string | undefined, fallback: string[]): string[]
 
 function lineDescription(line: DraftLine): string {
   const labels: Partial<Record<TripCategory, string>> = {
+    foraneo: 'Servicio foráneo',
     local: 'Traslado corporativo local',
     cruce: 'Traslado de cruce fronterizo',
     local_el_paso: 'Traslado local en El Paso',
@@ -566,6 +580,10 @@ function buildDocumentSnapshot(
       total: draft.budgetTotal.toFixed(2),
       financialBreakdown: draft.quotePricing ? {
         baseTariffCost: draft.quotePricing.baseTariffCost,
+        foraneoSegments: draft.quotePricing.foraneoSegments,
+        distanceTotal: draft.quotePricing.distanceTotal,
+        foraneoConceptsTotal: draft.quotePricing.foraneoConceptsTotal,
+        tariffOnlyCost: draft.quotePricing.tariffOnlyCost,
         servicePercent: draft.quotePricing.servicePercent,
         serviceAmount: draft.quotePricing.serviceAmount,
         serviceSubtotal: draft.quotePricing.serviceSubtotal,
@@ -1424,6 +1442,7 @@ function publicAcceptanceView(
       itinerary: { folio: string; customerName: string | null }
       client: { name: string } | null
       currency: string
+      snapshot?: Prisma.JsonValue
       budgetTotal: Prisma.Decimal
       publishedAt: Date
       validUntil: Date
@@ -1449,6 +1468,7 @@ function publicAcceptanceView(
     customerName: delivery.quote.client?.name ?? delivery.quote.itinerary.customerName ?? 'Cliente',
     currency: delivery.quote.currency,
     budgetTotal: delivery.quote.budgetTotal.toFixed(2),
+    foraneoSegments: foraneoSegmentsFromSnapshot(delivery.quote.snapshot),
     publishedAt: delivery.quote.publishedAt.toISOString(),
     validUntil: delivery.quote.validUntil.toISOString(),
     acceptedAt: delivery.quote.acceptedAt?.toISOString() ?? null,
@@ -1482,6 +1502,7 @@ const publicAcceptanceDeliverySelect = {
       client: { select: { name: true } },
       currency: true,
       budgetTotal: true,
+      snapshot: true,
       publishedAt: true,
       validUntil: true,
       acceptedAt: true,

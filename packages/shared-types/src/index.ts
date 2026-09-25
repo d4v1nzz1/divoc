@@ -1,3 +1,5 @@
+export * from './foraneo'
+import type { ForaneoPricingView } from './foraneo'
 import { z } from 'zod'
 export * from './historical-services'
 export * from './public-fleet'
@@ -247,6 +249,7 @@ export const TRIP_CATEGORIES = [
   'patrimonial',
   'cruce_express',
   'especial_multidia',
+  'foraneo',
 ] as const
 export type TripCategory = (typeof TRIP_CATEGORIES)[number]
 
@@ -258,6 +261,7 @@ export const BOOKABLE_TRIP_CATEGORIES = [
   'local_el_paso',
   'disposicion',
   'cruce_express',
+  'foraneo',
 ] as const satisfies readonly TripCategory[]
 export type BookableTripCategory = (typeof BOOKABLE_TRIP_CATEGORIES)[number]
 
@@ -274,6 +278,7 @@ export function inferGeographicTripCategory(
 }
 
 export const TRIP_CATEGORY_LABELS: Record<TripCategory, string> = {
+  foraneo: 'Foráneo',
   local: 'Local',
   cruce: 'Cruce',
   local_el_paso: 'Local El Paso',
@@ -600,7 +605,7 @@ export type QuoteTermsAddendum = z.infer<typeof quoteTermsAddendumSchema>
 export const designReservationRequestSchema = z.object({
   directCollectionMode: z.enum(DIRECT_COLLECTION_MODES).optional(),
   clientId: z.string().uuid().nullable(),
-  rateGroupId: z.string().uuid(),
+  rateGroupId: z.string().uuid().nullable(),
   customerName: z.string().trim().min(2).max(200),
   customerEmail: z.string().trim().email().max(254),
   customerPhone: z.string().trim().min(7).max(20),
@@ -973,6 +978,8 @@ export type ReservationFilters = z.infer<typeof reservationFiltersSchema>
 // ============================================================
 
 export interface ItinerarySegmentView {
+  foraneoPricing?: ForaneoPricingView | null
+  foraneoFinalPricing?: ForaneoPricingView | null
   id: string
   folio: string
   sequence: number
@@ -1140,6 +1147,10 @@ export interface QuoteContractTermsView {
 /** Server-calculated quotation structure. Amounts are strings so decimal money
  * never crosses the API boundary as imprecise floating-point data. */
 export interface QuotePricingBreakdownView {
+  foraneoSegments?: Array<{ reservationId: string; folio: string; pricing: ForaneoPricingView }>
+  tariffOnlyCost?: string
+  distanceTotal?: string
+  foraneoConceptsTotal?: string
   baseTariffCost: string
   servicePercent: string
   serviceAmount: string
@@ -1207,6 +1218,7 @@ export interface ServiceQuoteLineView {
 }
 
 export interface ServiceQuoteView {
+  foraneoSegments?: Array<{ reservationId: string; folio: string; pricing: ForaneoPricingView }>
   id: string
   folio: string
   version: number
@@ -1247,6 +1259,7 @@ export type PublicQuoteAcceptancePayload = z.infer<typeof publicQuoteAcceptanceS
 export type PublicQuoteAcceptanceState = 'available' | 'accepted' | 'expired' | 'superseded' | 'revoked'
 
 export interface PublicQuoteAcceptanceView {
+  foraneoSegments?: Array<{ reservationId: string; folio: string; pricing: ForaneoPricingView }>
   state: PublicQuoteAcceptanceState
   folio: string
   version: number
@@ -1269,6 +1282,7 @@ export interface PublicQuoteAcceptanceView {
 }
 
 export interface ServiceNoteLineView {
+  foraneoPricing?: ForaneoPricingView | null
   id: string
   reservationId: string
   serviceId: string | null
