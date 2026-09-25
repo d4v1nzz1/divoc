@@ -230,6 +230,8 @@ export const api = {
   },
 
   dashboard: {
+    // The Gantt owns an observed query; avoid a second imperative cache layer.
+    operationsGantt: (date: string) => performReq<OperationsGanttView>(`/dashboard/operations-gantt${qs({ date })}`),
     kpis: () => req<KPIData>('/dashboard/kpis'),
     calendar: (from: string, to: string) =>
       req<DashboardCalendarView>(`/dashboard/calendar${qs({ from, to })}`),
@@ -785,3 +787,4 @@ export const api = {
       downloadFile(`/backups/${encodeURIComponent(filename)}/download`, filename),
   },
 }
+import type { OperationsGanttView } from '@divoc/shared-types'

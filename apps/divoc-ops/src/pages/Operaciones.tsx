@@ -4,6 +4,8 @@ import TopBar from '@/components/layout/TopBar'
 import OperationsMap from '@/components/map/OperationsMap'
 import TripDetailPanel from '@/components/map/TripDetailPanel'
 import OperationsQueue from '@/components/operations/OperationsQueue'
+import OperationsGantt from '@/components/operations/OperationsGantt'
+import { useSearchParams } from 'react-router-dom'
 import { useOperationsBoard } from '@/hooks/useOperationsBoard'
 
 type OpenPanel = 'queue' | 'detail' | null
@@ -16,6 +18,8 @@ function syncLabel(value: string | null): string {
 }
 
 export default function Operaciones() {
+  const [params, setParams] = useSearchParams()
+  const gantt = params.get('view') === 'gantt'
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [openPanel, setOpenPanel] = useState<OpenPanel>(null)
   const board = useOperationsBoard()
@@ -45,7 +49,7 @@ export default function Operaciones() {
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-slate-100">
       <TopBar title="Operaciones" subtitle="Seguimiento operativo en Ciudad Juárez y El Paso">
-        <div className="hidden items-center gap-2 xl:flex" aria-live="polite">
+        <div className={`${gantt ? 'hidden' : 'hidden xl:flex'} items-center gap-2`} aria-live="polite">
           <span className="rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700">
             {board.reservations.length} servicios
           </span>
@@ -65,6 +69,11 @@ export default function Operaciones() {
           </button>
         </div>
       </TopBar>
+
+      <nav aria-label="Vistas de operaciones" className="flex shrink-0 gap-1 border-b border-slate-200 bg-white px-4 py-2">
+        {[['queue', 'Cola operativa'], ['gantt', 'Gantt']].map(([value, label]) => <button key={value} type="button" aria-pressed={gantt === (value === 'gantt')} onClick={() => setParams(current => { const next = new URLSearchParams(current); next.set('view', value); return next }, { replace: true })} className={`min-h-10 rounded-lg px-5 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-divoc-navy ${gantt === (value === 'gantt') ? 'bg-divoc-navy text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{label}</button>)}
+      </nav>
+      {gantt ? <OperationsGantt /> : <>
 
       <div className="flex min-h-11 shrink-0 items-center gap-2 border-b border-slate-200 bg-white px-3 xl:hidden" aria-live="polite">
         <span className="shrink-0 text-xs font-semibold text-slate-700">{board.reservations.length} servicios</span>
@@ -183,6 +192,7 @@ export default function Operaciones() {
           </aside>
         )}
       </main>
+      </>}
     </div>
   )
 }
