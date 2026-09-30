@@ -99,11 +99,12 @@ function req<T>(path: string, options: RequestInit = {}): Promise<T> {
     : completeServerMutation(path, performReq<T>(path, options))
 }
 
-async function fetchBlob(path: string): Promise<Blob> {
+async function fetchBlob(path: string, options: { signal?: AbortSignal; errorMessage?: string } = {}): Promise<Blob> {
   const token = localStorage.getItem('divoc_token')
   const res = await fetch(`/api${path}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
     credentials: 'include',
+    signal: options.signal,
   })
   if (res.status === 401 || res.status === 403) {
     localStorage.removeItem('divoc_token')
@@ -111,7 +112,10 @@ async function fetchBlob(path: string): Promise<Blob> {
     window.location.href = '/login'
     throw new ApiError(res.status, 'No autorizado')
   }
-  if (!res.ok) throw new ApiError(res.status, 'No se pudo cargar la imagen')
+  if (!res.ok) {
+    const body = await res.json().catch(() => null)
+    throw new ApiError(res.status, body?.error || options.errorMessage || 'No se pudo cargar la imagen')
+  }
   return res.blob()
 }
 
@@ -181,6 +185,7 @@ export const api = {
     calculate: (data: import('@divoc/shared-types').QuotationDraft) => req<{ pricing: import('@divoc/shared-types').QuotePricingBreakdownView }>('/quotations/calculate', { method: 'POST', body: JSON.stringify(data) }),
     reject: (id: string, revision: number, reason: string) => req<{ quotation: import('@divoc/shared-types').QuotationDetail }>(`/quotations/${id}/reject`, { method: 'POST', body: JSON.stringify({ revision, reason }) }),
     preview: (id: string) => downloadFile(`/quotations/${id}/preview.pdf`, 'cotizacion-vista-previa.pdf'),
+    pdf: (id: string, quoteId?: string, signal?: AbortSignal) => fetchBlob(quoteId ? `/service-quotes/${quoteId}/pdf` : `/quotations/${id}/preview.pdf`, { signal, errorMessage: 'No se pudo cargar el PDF de la cotización' }),
   },
 
   regularization: {

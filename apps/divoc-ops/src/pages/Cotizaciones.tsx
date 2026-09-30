@@ -2,6 +2,7 @@ import { cloneElement, useEffect, useId, useState, type ReactElement } from 'rea
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import QuotePricingStructure from '@/components/quotations/QuotePricingStructure'
+import QuotationPdfPreview from '@/components/quotations/QuotationPdfPreview'
 import LegacyQuotation from '@/components/quotations/LegacyQuotation'
 import type { ItineraryView } from '@divoc/shared-types'
 import { ArrowRight, Check, Copy, FileText, Mail, Plus, Search, Trash2 } from 'lucide-react'
@@ -94,7 +95,6 @@ function QuotationEditor({ initial, onClose, onChange }: { initial: QuotationDet
   const closed = detail?.state === 'accepted' || detail?.state === 'rejected'
   const dirty = JSON.stringify(draft) !== baseline
   const total = parsed.success && calculation.data ? calculation.data.pricing.invoiceTotal : null
-  const price = parsed.success ? calculation.data?.pricing : undefined
   function set<K extends keyof QuotationDraft>(key: K, value: QuotationDraft[K]) { setDraft(current => ({ ...current, [key]: value })); setNotice('') }
   function segment(index: number, changes: Partial<QuotationDraft['segments'][number]>) { set('segments', draft.segments.map((row, i) => i === index ? { ...row, ...changes } : row)) }
   function validate() {
@@ -129,10 +129,10 @@ function QuotationEditor({ initial, onClose, onChange }: { initial: QuotationDet
   }
   function duplicate() { setId(crypto.randomUUID()); setDetail(null); setDraft({ ...draft, sourceRequestId: undefined, validUntil: new Date(Date.now() + 7 * 86400000).toISOString(), segments: draft.segments.map(row => ({ ...row, key: crypto.randomUUID() })) }); setBaseline('null'); setStep(0); setAction(null); setNotice('Copia lista para editar. Guárdela para obtener un nuevo folio.') }
   return <Modal title={detail ? `${detail.folio} · Cotización` : 'Nueva cotización'} size="full" onClose={() => { if (!busy) { if (dirty) setAction('close'); else onClose() } }}>
-    <div className="mx-auto max-w-6xl space-y-5">
+    <div className="mx-auto max-w-[1440px] space-y-5">
       <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white py-2 text-sm lg:hidden"><span className="text-slate-500">Total MXN</span><strong className="text-divoc-navy">{total ? fmt.currencyDecimal(total) : '—'}</strong></div>
       <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex flex-wrap gap-2">{['Cliente y servicio', 'Importes', 'Condiciones y envío'].map((label, index) => <button key={label} className={`rounded-lg px-3 py-2 text-xs font-semibold ${step === index ? 'bg-divoc-navy text-white' : 'bg-slate-100 text-slate-500'}`} onClick={() => setStep(index)}>{index + 1}. {label}</button>)}</div>{detail && <State state={detail.state} />}</div>
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_420px]">
         <fieldset disabled={busy || closed} className="min-w-0 space-y-5">
           {draft.serviceDesign && step === 0 && <div className="space-y-4">
             <h3 className="font-semibold text-divoc-navy">Diseño del servicio</h3>
@@ -167,7 +167,7 @@ function QuotationEditor({ initial, onClose, onChange }: { initial: QuotationDet
             <Field label="Incluye"><textarea rows={3} className={input} placeholder="Un concepto por renglón" value={draft.inclusions} onChange={e => set('inclusions', e.target.value)} /></Field><Field label="No incluye"><textarea rows={3} className={input} value={draft.exclusions} onChange={e => set('exclusions', e.target.value)} /></Field><Field label="Condiciones particulares de pago"><textarea rows={2} className={input} value={draft.paymentConditions} onChange={e => set('paymentConditions', e.target.value)} /></Field>
           </>}
         </fieldset>
-        <aside className="space-y-4"><div className="rounded-2xl bg-divoc-navy p-5 text-white lg:sticky lg:top-0"><p className="text-xs font-semibold uppercase tracking-wider text-white/60">Resumen de cotización</p><p className="mt-3 break-words text-lg font-semibold">{draft.customerCompany || draft.customerName || 'Nuevo cliente'}</p><p className="mt-1 text-xs text-white/60">{draft.segments.length} tramo(s) · MXN</p><div className="my-5 space-y-3 border-y border-white/15 py-4 text-sm"><div className="flex justify-between"><span className="text-white/60">Base tarifaria</span><span>{price ? fmt.currencyDecimal(price.baseTariffCost) : '—'}</span></div><div className="flex justify-between"><span className="text-white/60">Servicio y adicionales</span><span>{price ? fmt.currencyDecimal(Number(price.serviceSubtotal) - Number(price.baseTariffCost)) : '—'}</span></div><div className="flex justify-between"><span className="text-white/60">Descuento</span><span>{price ? fmt.currencyDecimal(price.discount.amount) : '—'}</span></div><div className="flex justify-between"><span className="text-white/60">IVA {draft.vatPercent}%</span><span>{price ? fmt.currencyDecimal(price.vatAmount) : '—'}</span></div></div><p className="text-xs text-white/60">Total de la propuesta</p><p aria-live="polite" className="mt-1 text-3xl font-semibold">{total ? fmt.currencyDecimal(total) : '—'}</p><p className="mt-4 text-xs leading-relaxed text-white/60">La aceptación genera la reservación. Los pasajeros y tramos del diseño se conservan al reservar.</p></div>
+        <aside className="min-w-0 space-y-4 self-start lg:sticky lg:top-0"><QuotationPdfPreview detail={detail} dirty={dirty} />
           {detail?.state === 'accepted' && <div className="rounded-xl bg-emerald-50 p-4 text-sm text-emerald-800"><p className="font-semibold">Reservación generada</p><p className="mt-1 text-xs">Administre los tramos, chofer y unidad desde Reservaciones.</p>{detail.reservationId && <button className={`${secondary} mt-3 w-full`} onClick={() => navigate(`/reservaciones?open=${detail.reservationId}`)}>Abrir reservación<ArrowRight className="h-4 w-4" /></button>}</div>}
           {detail?.rejectionReason && <p className="rounded-xl bg-red-50 p-4 text-sm text-red-700">Motivo: {detail.rejectionReason}</p>}
         </aside>
