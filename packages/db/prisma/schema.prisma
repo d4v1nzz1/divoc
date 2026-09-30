@@ -957,6 +957,9 @@ enum DirectCollectionMode {
 }
 
 model Itinerary {
+  commercialDraft Json? @map("commercial_draft") @db.JsonB
+  commercialRevision Int @default(0) @map("commercial_revision")
+  quotationRejectionReason String? @map("quotation_rejection_reason")
   historicalRegistration HistoricalRegistration?
   directCollectionMode DirectCollectionMode @default(per_segment) @map("direct_collection_mode")
   id    String @id @default(uuid()) @db.Uuid

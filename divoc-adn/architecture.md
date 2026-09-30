@@ -1,5 +1,8 @@
 # Architecture Context · DIVOC
 
+Commercial quotations use validated Itinerary.commercialDraft JSON, an optimistic commercialRevision and an optional rejection reason. Draft Reservation rows remain requestDraft=true and allocate no RSV folios until the existing quote acceptance transaction converts them. Immutable ServiceQuote PDFs and delivery/acceptance remain shared. See docs/COTIZACIONES.md.
+
+
 ## Stack
 
 | Layer | Technology | Role |

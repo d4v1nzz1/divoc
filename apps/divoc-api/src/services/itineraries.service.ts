@@ -120,13 +120,14 @@ async function buildItineraryView(
     customerCompany: string | null
     quoteTermsAddendum: Prisma.JsonValue | null
     quotePricing: Prisma.JsonValue | null
+    commercialDraft?: Prisma.JsonValue | null
     client: { contractType: 'service_included' | 'without_service'; vatRate: 'reduced_8' | 'standard_16' } | null
     rateGroup: { id: string; name: string } | null
     mergedInto?: { id: string; folio: string } | null
   },
 ): Promise<ItineraryView> {
   const rows = await prisma.reservation.findMany({
-    where: { itineraryId: itinerary.id },
+    where: { itineraryId: itinerary.id, ...(itinerary.commercialDraft ? { archivedAt: null } : {}) },
     orderBy: { itinerarySequence: 'asc' },
     select: itinerarySegmentSelect,
   })
@@ -446,12 +447,13 @@ export async function updateItineraryManifest(
       customerCompany: true,
       quoteTermsAddendum: true,
       quotePricing: true,
+      commercialDraft: true,
       client: { select: { contractType: true, vatRate: true } },
       rateGroup: { select: { id: true, name: true } },
       mergedInto: { select: { id: true, folio: true } },
       reservations: {
         select: {
-          id: true,
+          id: true, archivedAt: true, passengers: true,
           stops: { orderBy: { sequence: 'asc' }, select: { id: true } },
         },
       },
@@ -461,6 +463,15 @@ export async function updateItineraryManifest(
   if (!itinerary) throw Object.assign(new Error('Servicio no encontrado'), { statusCode: 404 })
   if (itinerary.serviceNotes[0]?.status === 'issued') {
     throw Object.assign(new Error('Cancele la Nota emitida antes de modificar los pasajeros'), { statusCode: 409 })
+  }
+  if (itinerary.commercialDraft) {
+    itinerary.reservations = itinerary.reservations.filter(row => !row.archivedAt)
+    for (const segment of payload.segments) {
+      const quoted = itinerary.reservations.find(row => row.id === segment.reservationId)
+      if (quoted && segment.passengerKeys.length !== quoted.passengers) {
+        throw Object.assign(new Error('Complete la cantidad de pasajeros acordada en cada tramo'), { statusCode: 422 })
+      }
+    }
   }
   const expectedIds = new Set(itinerary.reservations.map(reservation => reservation.id))
   const receivedIds = new Set(payload.segments.map(segment => segment.reservationId))
@@ -534,7 +545,7 @@ export async function updateItineraryManifest(
 export async function getItinerary(itineraryId: string): Promise<ItineraryView> {
   const itinerary = await prisma.itinerary.findUnique({
     where: { id: itineraryId },
-    select: { id: true, folio: true, createdAt: true, directCollectionMode: true, designStatus: true, clientId: true, customerName: true, customerEmail: true, customerPhone: true, customerCompany: true, quoteTermsAddendum: true, quotePricing: true, client: { select: { contractType: true, vatRate: true } }, rateGroup: { select: { id: true, name: true } }, mergedInto: { select: { id: true, folio: true } } },
+    select: { id: true, folio: true, createdAt: true, directCollectionMode: true, designStatus: true, clientId: true, customerName: true, customerEmail: true, customerPhone: true, customerCompany: true, quoteTermsAddendum: true, quotePricing: true, commercialDraft: true, client: { select: { contractType: true, vatRate: true } }, rateGroup: { select: { id: true, name: true } }, mergedInto: { select: { id: true, folio: true } } },
   })
   if (!itinerary) throw Object.assign(new Error('Itinerary not found'), { statusCode: 404 })
   return buildItineraryView(itinerary)
@@ -543,7 +554,7 @@ export async function getItinerary(itineraryId: string): Promise<ItineraryView> 
 export async function getItineraryForReservation(reservationId: string): Promise<ItineraryView> {
   const reservation = await prisma.reservation.findUnique({
     where: { id: reservationId },
-    select: { itinerary: { select: { id: true, folio: true, createdAt: true, directCollectionMode: true, designStatus: true, clientId: true, customerName: true, customerEmail: true, customerPhone: true, customerCompany: true, quoteTermsAddendum: true, quotePricing: true, client: { select: { contractType: true, vatRate: true } }, rateGroup: { select: { id: true, name: true } }, mergedInto: { select: { id: true, folio: true } } } } },
+    select: { itinerary: { select: { id: true, folio: true, createdAt: true, directCollectionMode: true, designStatus: true, clientId: true, customerName: true, customerEmail: true, customerPhone: true, customerCompany: true, quoteTermsAddendum: true, quotePricing: true, commercialDraft: true, client: { select: { contractType: true, vatRate: true } }, rateGroup: { select: { id: true, name: true } }, mergedInto: { select: { id: true, folio: true } } } } },
   })
   if (!reservation) throw Object.assign(new Error('Reservation not found'), { statusCode: 404 })
   return buildItineraryView(reservation.itinerary)

@@ -1466,7 +1466,7 @@ export async function assignReservation(
     where: { id },
     select: {
       requestDraft: true,
-      itinerary: { select: { directCollectionMode: true } },
+      itinerary: { select: { directCollectionMode: true, commercialDraft: true } },
       status: true,
       operationalStatus: true,
       scheduledAt: true,
@@ -1485,6 +1485,9 @@ export async function assignReservation(
   })
   if (!existing) throw Object.assign(new Error('Reservation not found'), { statusCode: 404 })
   if (existing.requestDraft) throw Object.assign(new Error('Una SOL no puede recibir asignación operativa'), { statusCode: 409 })
+  if (existing.itinerary?.commercialDraft && existing.passengerAssignments.length !== existing.passengers) {
+    throw Object.assign(new Error('Complete el manifiesto de pasajeros antes de asignar esta cotización aceptada'), { statusCode: 422 })
+  }
 
   const firstAssignment = existing.status === 'confirmed'
   const reassignment = existing.status === 'assigned'

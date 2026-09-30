@@ -18,7 +18,7 @@ const ROUTE_DOMAINS: Array<[RegExp, MutationDescriptor]> = [
   [/\/change-request\b/, { entity: 'notification', topics: ['notifications'] }],
   [/\/notifications?\b/, { entity: 'notification', topics: ['notifications'] }],
   [/\/operational-notes?\b/, { entity: 'operational-note', topics: ['operational-notes', 'reservations'] }],
-  [/\/service-quotes?\b|\/quotes?\b/, { entity: 'service-quote', topics: ['quotes', 'itineraries', 'reservations', 'dashboard'] }],
+  [/\/service-quotes?\b|\/quotes?\b|\/quotations?\b/, { entity: 'service-quote', topics: ['quotes', 'itineraries', 'reservations', 'dashboard'] }],
   [/\/service-notes?\b|\/notes?\b/, { entity: 'service-note', topics: ['service-notes', 'itineraries', 'invoices', 'dashboard'] }],
   [/\/payments?\b|mark-collected|collect-payment/, { entity: 'payment', topics: ['payments', 'invoices', 'clients', 'accounting', 'dashboard'] }],
   [/\/itineraries?\b|\/merges?\b/, { entity: 'itinerary', topics: ['itineraries', 'reservations', 'quotes', 'service-notes', 'dashboard'] }],
@@ -42,6 +42,7 @@ export function describeMutationRoute(url: string): MutationDescriptor | null {
 }
 
 export function shouldPublishMutationRoute(url: string): boolean {
+  if (url.endsWith('/calculate')) return false
   if (url.startsWith('/api/auth/') || url.startsWith('/api/backups')) return false
   if (url.startsWith('/api/public/reservation')) return false
   if (url.includes('/preview') || url.includes('/send-email') || url === '/api/driver/me/location') return false

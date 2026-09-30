@@ -2738,3 +2738,62 @@ export * from './operations-gantt'
 export * from './consolidations'
 
 export * from './service-schedules'
+
+// Commercial intake: quantities may be quoted before the passenger manifest exists.
+export const quotationSegmentSchema = z.object({
+  key: z.string().uuid(),
+  pickup: z.string().trim().min(3).max(500),
+  dropoff: z.string().trim().min(3).max(500),
+  scheduledAt: z.string().datetime(),
+  passengers: z.number().int().min(1).max(100),
+  vehicleClass: z.enum(RATE_VEHICLE_CLASSES),
+  amount: z.number().finite().min(0).max(99999999.99).multipleOf(0.01),
+}).strict()
+export const quotationDraftSchema = z.object({
+  clientId: z.string().uuid().nullable(),
+  customerName: z.string().trim().min(2).max(200),
+  customerCompany: z.string().trim().max(200),
+  customerEmail: z.union([z.string().trim().email().max(254), z.literal('')]),
+  customerPhone: z.string().trim().max(40),
+  channel: z.enum(['whatsapp', 'phone', 'email', 'in_person']),
+  paymentType: z.enum(['direct', 'cxc']),
+  paymentMethod: z.enum(['cash', 'card_zettle', 'transfer', 'check']),
+  validUntil: z.string().datetime(),
+  segments: z.array(quotationSegmentSchema).min(1).max(30),
+  servicePercent: z.union([z.literal(0), z.literal(10)]),
+  vatPercent: z.union([z.literal(8), z.literal(16)]),
+  tolls: z.number().finite().min(0).max(99999999.99).multipleOf(0.01),
+  floorFee: z.number().finite().min(0).max(99999999.99).multipleOf(0.01),
+  pets: z.number().finite().min(0).max(99999999.99).multipleOf(0.01),
+  additionalPurchases: z.number().finite().min(0).max(99999999.99).multipleOf(0.01),
+  discount: quoteDiscountSchema,
+  inclusions: z.string().trim().max(3000),
+  exclusions: z.string().trim().max(3000),
+  paymentConditions: z.string().trim().max(2000),
+}).strict().superRefine((data, ctx) => {
+  if (new Set(data.segments.map(s => s.key)).size !== data.segments.length) ctx.addIssue({ code: 'custom', path: ['segments'], message: 'Los tramos deben ser únicos' })
+  if (data.paymentType === 'cxc' && !data.clientId) ctx.addIssue({ code: 'custom', path: ['clientId'], message: 'Seleccione un cliente registrado para crédito' })
+})
+export type QuotationDraft = z.infer<typeof quotationDraftSchema>
+export const saveQuotationSchema = z.object({ id: z.string().uuid(), revision: z.number().int().min(0), draft: quotationDraftSchema }).strict()
+export type SaveQuotationPayload = z.infer<typeof saveQuotationSchema>
+export const quotationIdSchema = z.object({ id: z.string().uuid() })
+export const rejectQuotationSchema = z.object({ revision: z.number().int().min(1), reason: z.string().trim().min(3).max(1000) }).strict()
+export const QUOTATION_STATES = ['draft', 'published', 'sent', 'accepted', 'expired', 'rejected'] as const
+export type QuotationState = (typeof QUOTATION_STATES)[number]
+export const quotationFiltersSchema = z.object({
+  state: z.enum(QUOTATION_STATES).optional(), search: z.string().trim().max(200).optional(),
+  page: z.coerce.number().int().min(1).default(1), limit: z.coerce.number().int().min(1).max(100).default(25),
+})
+export interface QuotationSummary {
+  id: string; folio: string; revision: number; state: QuotationState;
+  customerName: string; customerCompany: string | null; clientName: string | null;
+  scheduledAt: string | null; route: string; segmentCount: number; total: string;
+  validUntil: string | null; updatedAt: string; reservationId: string | null;
+}
+export interface QuotationDetail extends QuotationSummary {
+  draft: QuotationDraft; rejectionReason: string | null;
+  pricing: QuotePricingBreakdownView;
+  quote: ServiceQuoteView | null;
+  history: Array<{ id: string; folio: string; version: number; status: ServiceQuoteStatus; publishedAt: string }>;
+}

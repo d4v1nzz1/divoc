@@ -1,3 +1,5 @@
+import { convertCommercialQuotation } from './quotation-conversion.service'
+import { quotationDraftSchema } from '@divoc/shared-types'
 import { readForaneoPricing } from '@divoc/shared-types'
 import crypto from 'crypto'
 import { prisma, Prisma } from '@divoc/db'
@@ -221,6 +223,7 @@ async function buildDraft(itineraryId: string, db: QuoteDraftDb = prisma) {
       customerPhone: true,
       customerCompany: true,
       quoteTermsAddendum: true,
+      commercialDraft: true, commercialRevision: true, quotationRejectionReason: true,
       quotePricing: true,
       client: {
         select: {
@@ -326,7 +329,7 @@ async function buildDraft(itineraryId: string, db: QuoteDraftDb = prisma) {
     reservationId: row.id,
     requestSegmentId: row.requestSegment?.id ?? null,
     sequence: row.itinerarySequence,
-    reservationFolio: row.sourceRequest && row.requestSegment
+    reservationFolio: itinerary.commercialDraft ? `${itinerary.folio}/T${String(row.itinerarySequence).padStart(2, '0')}` : row.sourceRequest && row.requestSegment
       ? `${row.sourceRequest.folio}/T${String(row.requestSegment.sequence).padStart(2, '0')}`
       : row.folio,
     scheduledAt: row.scheduledAt,
@@ -525,6 +528,7 @@ function buildDocumentSnapshot(
     ? draft.itinerary.quoteTermsAddendum
     : {}) as { inclusions?: string[]; exclusions?: string[]; additionalCharges?: string; cancellationPolicy?: string }
   const template = draft.termsTemplate
+  const commercial = draft.itinerary.commercialDraft ? quotationDraftSchema.parse(draft.itinerary.commercialDraft) : null
   return {
     schemaVersion: QUOTE_DOCUMENT_SCHEMA_VERSION,
     templateVersion: QUOTE_DOCUMENT_TEMPLATE_VERSION,
@@ -546,9 +550,9 @@ function buildDocumentSnapshot(
       commercialName: draft.client?.commercialName ?? draft.itinerary.customerCompany ?? null,
       rfc: draft.client?.rfc ?? null,
       address: draft.client?.address ?? null,
-      contactName: draft.client?.contactName ?? null,
+      contactName: commercial?.customerName ?? draft.client?.contactName ?? null,
       contactRole: draft.client?.contactRole ?? null,
-      email: draft.client?.email ?? draft.itinerary.customerEmail ?? null,
+      email: commercial?.customerEmail || draft.client?.email || draft.itinerary.customerEmail || null,
       phone: draft.client?.phone ?? draft.itinerary.customerPhone ?? null,
     },
     lines: draft.lines.map(line => ({
@@ -605,7 +609,7 @@ function buildDocumentSnapshot(
         ?? 'Impuestos no desglosados. El tratamiento aplicable se confirmará antes de la aceptación.',
     },
     terms: {
-      paymentTerms: draft.client?.paymentTerms ?? null,
+      paymentTerms: commercial?.paymentConditions || draft.client?.paymentTerms || null,
       inclusions: [...configuredList(process.env.QUOTE_INCLUSIONS, template.inclusions), ...(addendum.inclusions ?? [])],
       exclusions: [...configuredList(process.env.QUOTE_EXCLUSIONS, template.exclusions), ...(addendum.exclusions ?? [])],
       additionalCharges: [process.env.QUOTE_ADDITIONAL_CHARGES ?? template.additionalCharges, addendum.additionalCharges]
@@ -650,6 +654,13 @@ export async function publishServiceQuote(
   ip: string | null,
 ): Promise<ServiceQuoteView> {
   const draft = await buildDraft(itineraryId)
+  const commercial = draft.itinerary.commercialDraft ? quotationDraftSchema.parse(draft.itinerary.commercialDraft) : null
+  if (draft.itinerary.quotationRejectionReason) throw Object.assign(new Error('La cotización fue rechazada'), { statusCode: 409 })
+  if (commercial && new Date(commercial.validUntil) <= new Date()) throw Object.assign(new Error('Actualice la vigencia antes de publicar'), { statusCode: 422 })
+  if (commercial) {
+    const current = await getLatestQuoteForItinerary(itineraryId)
+    if (current) return current
+  }
   const missingPaymentMethod = draft.lines.find(line => line.paymentType === 'direct' && !line.paymentMethod)
   if (missingPaymentMethod) {
     throw Object.assign(
@@ -673,7 +684,7 @@ export async function publishServiceQuote(
   const quoteId = crypto.randomUUID()
   const folio = generateQuoteFolio(version)
   const publishedAt = new Date()
-  const validUntil = addDays(publishedAt, quoteValidityDays())
+  const validUntil = commercial ? new Date(commercial.validUntil) : addDays(publishedAt, quoteValidityDays())
   const snapshot = buildDocumentSnapshot(draft, {
     id: quoteId,
     folio,
@@ -686,6 +697,10 @@ export async function publishServiceQuote(
   const publishedPdfSha256 = pdfHash(publishedPdf)
   const designFingerprint = fingerprintDesign(draft.lines, draft.budgetTotal, true, draft.quotePricing)
   const quote = await prisma.$transaction(async tx => {
+    if (commercial) {
+      const locked = await tx.itinerary.updateMany({ where: { id: itineraryId, commercialRevision: draft.itinerary.commercialRevision, quotationRejectionReason: null, serviceQuotes: { none: { status: { in: ['published', 'accepted'] } } } }, data: { updatedAt: new Date() } })
+      if (locked.count !== 1) throw Object.assign(new Error('La cotización cambió. Recargue antes de publicar'), { statusCode: 409 })
+    }
     await tx.quoteDelivery.updateMany({
       where: {
         quote: { itineraryId },
@@ -1114,7 +1129,8 @@ async function acceptPublishedQuote(command: AcceptanceCommand): Promise<Service
       where: { itineraryId: existing.itineraryId, status: { in: ['in_design', 'quote_sent'] } },
       data: { status: 'quote_approved' },
     })
-    const convertedReservations = await convertApprovedRequestToReservations(
+    const commercialConverted = currentDraft.itinerary.commercialDraft ? await convertCommercialQuotation(tx, existing.itineraryId, command.actorUserId, command.ip, command.acceptedAt) : []
+    const convertedReservations = commercialConverted.length ? commercialConverted : await convertApprovedRequestToReservations(
       tx, existing.itineraryId, command.actorUserId, command.ip, command.acceptedAt,
     )
     const confirmedReservations = convertedReservations.length === 0
@@ -1778,4 +1794,12 @@ export async function canClientAccessServiceQuote(userId: string, quoteId: strin
     select: quoteSelect,
   })
   return quote ? { clientId: user.clientId, quote: serializeServiceQuote(quote) } : null
+}
+
+export async function previewCommercialQuotationPdf(itineraryId: string): Promise<Buffer> {
+  const draft = await buildDraft(itineraryId)
+  if (!draft.itinerary.commercialDraft) throw Object.assign(new Error('Cotización no encontrada'), { statusCode: 404 })
+  const commercial = quotationDraftSchema.parse(draft.itinerary.commercialDraft)
+  const document = buildDocumentSnapshot(draft, { id: itineraryId, folio: `${draft.itinerary.folio} · BORRADOR`, version: draft.itinerary.commercialRevision, publishedAt: new Date(), publishedByName: 'DIVOC · Vista previa sin publicar', validUntil: new Date(commercial.validUntil) })
+  return renderQuoteDocument(document)
 }
