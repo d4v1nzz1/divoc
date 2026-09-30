@@ -2268,21 +2268,48 @@ function validatePatrimonialChronology(
 export const createPatrimonialRecordSchema = z.object({
   vehicleId: z.string().uuid(),
   type: z.enum(PATRIMONIAL_TYPES),
-  status: z.enum(ACTIVE_PATRIMONIAL_STATUSES).default('scheduled'),
+  status: z.enum([...ACTIVE_PATRIMONIAL_STATUSES, 'released']).default('scheduled'),
   priority: z.enum(PATRIMONIAL_PRIORITIES).default('medium'),
   availabilityMode: z.enum(PATRIMONIAL_AVAILABILITY_MODES),
   startedAt: z.string().datetime(),
   estimatedEndAt: z.string().datetime().optional(),
+  completedAt: z.string().datetime().optional(),
   ...patrimonialLocationFields,
-  dropoffDriverId: z.string().uuid(),
+  dropoffDriverId: z.string().uuid().optional(),
   dropoffDurationMinutes: z.number().int().min(1).max(1440).default(75),
   pickupDriverId: z.string().uuid().nullable().optional(),
   pickupDurationMinutes: z.number().int().min(1).max(1440).default(75),
   provider: z.string().max(200).optional(),
   responsible: z.string().max(200).optional(),
   estimatedCost: z.number().min(0).optional(),
+  finalCost: z.number().min(0).optional(),
   notes: z.string().max(3000).optional(),
-}).strict().superRefine(validatePatrimonialWindow)
+}).strict().superRefine((data, ctx) => {
+  if (data.status === 'released') {
+    const now = Date.now()
+    if (!data.completedAt) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['completedAt'], message: 'La salida real es requerida para una intervención realizada' })
+    } else {
+      if (new Date(data.completedAt).getTime() < new Date(data.startedAt).getTime()) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['completedAt'], message: 'La salida real no puede ser anterior al ingreso' })
+      }
+      if (new Date(data.completedAt).getTime() > now) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['completedAt'], message: 'La salida real no puede estar en el futuro' })
+      }
+    }
+    if (new Date(data.startedAt).getTime() > now) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['startedAt'], message: 'El ingreso real no puede estar en el futuro' })
+    }
+    return
+  }
+  validatePatrimonialWindow(data, ctx)
+  if (!data.dropoffDriverId) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['dropoffDriverId'], message: 'Asigne el chofer que llevará la unidad' })
+  }
+  if (data.completedAt !== undefined || data.finalCost !== undefined) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['status'], message: 'La salida real y el costo final requieren el estado Realizado' })
+  }
+})
 export type CreatePatrimonialRecordPayload = z.infer<typeof createPatrimonialRecordSchema>
 
 export const updatePatrimonialRecordSchema = z.object({

@@ -41,7 +41,7 @@ export const PATRIMONIAL_STATUS_LABELS: Record<PatrimonialStatus, string> = {
   in_cleaning: 'En limpieza',
   in_review: 'En revisión',
   ready_for_release: 'Listo para liberar',
-  released: 'Liberado',
+  released: 'Realizado',
   cancelled: 'Cancelado',
 }
 

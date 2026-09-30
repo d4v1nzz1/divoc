@@ -36,6 +36,7 @@ vi.mock('@divoc/db', () => ({
 }))
 
 import { prisma } from '@divoc/db'
+import { createPatrimonialRecordSchema } from '@divoc/shared-types'
 import {
   createPatrimonialRecord,
   releasePatrimonialRecord,
@@ -81,6 +82,17 @@ const record = {
 }
 
 describe('patrimonial-records.service', () => {
+  const historicalInput = {
+    vehicleId: record.vehicle.id,
+    type: 'mechanical_review' as const,
+    status: 'released' as const,
+    availabilityMode: 'immediate_hold' as const,
+    startedAt: '2025-06-18T12:00:00.000Z',
+    completedAt: '2025-06-18T16:00:00.000Z',
+    destination: 'Taller Central',
+    finalCost: 1500,
+  }
+
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(prisma.$transaction).mockImplementation(async callback =>
@@ -126,6 +138,73 @@ describe('patrimonial-records.service', () => {
         }),
       }),
     )
+  })
+
+  it.each(['available', 'in_service', 'maintenance', 'cleaning', 'inactive'])(
+    'records past work without changing a %s vehicle or its active intervention', async status => {
+      vi.mocked(prisma.vehicle.findUnique).mockResolvedValue({ id: record.vehicle.id, status } as never)
+      vi.mocked(prisma.patrimonialRecord.findFirst).mockResolvedValue({ id: 'active-other-record' } as never)
+      vi.mocked(prisma.patrimonialRecord.create).mockResolvedValue({ ...record, status: 'released' } as never)
+      const data = createPatrimonialRecordSchema.parse(historicalInput)
+      await createPatrimonialRecord(data, 'user-1', '127.0.0.1')
+
+      expect(prisma.patrimonialRecord.create).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({
+          status: 'released', availabilityMode: 'scheduled_window',
+          startedAt: new Date(data.startedAt), completedAt: new Date(data.completedAt!),
+          estimatedEndAt: new Date(data.completedAt!), finalCost: expect.objectContaining({ value: 1500 }),
+        }),
+      }))
+      expect(prisma.vehicle.update).not.toHaveBeenCalled()
+      expect(prisma.driver.findUnique).not.toHaveBeenCalled()
+      expect(prisma.patrimonialRecord.update).not.toHaveBeenCalled()
+      expect(prisma.patrimonialRecord.findFirst).not.toHaveBeenCalled()
+      expect(prisma.reservation.findMany).not.toHaveBeenCalled()
+      expect(prisma.operationalNote.create).not.toHaveBeenCalled()
+      expect(prisma.auditLog.create).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ userId: 'user-1', ip: '127.0.0.1',
+          payload: expect.objectContaining({ registrationMode: 'historical',
+            startedAt: data.startedAt, completedAt: data.completedAt, recordedAt: expect.any(String) }),
+        }),
+      }))
+    },
+  )
+
+  it.each([
+    { completedAt: undefined },
+    { completedAt: '2025-06-18T11:59:00.000Z' },
+    { completedAt: '2999-06-18T16:00:00.000Z' },
+    { startedAt: '2999-06-18T12:00:00.000Z', completedAt: '2999-06-18T16:00:00.000Z' },
+  ])('rejects invalid historical dates in schema and service: %j', async override => {
+    const input = { ...historicalInput, ...override }
+    expect(createPatrimonialRecordSchema.safeParse(input).success).toBe(false)
+    await expect(createPatrimonialRecord({ ...input, priority: 'medium', dropoffDurationMinutes: 75, pickupDurationMinutes: 75 }, 'user-1', null))
+      .rejects.toMatchObject({ statusCode: 422 })
+    expect(prisma.patrimonialRecord.create).not.toHaveBeenCalled()
+    expect(prisma.vehicle.update).not.toHaveBeenCalled()
+  })
+
+  it('accepts equal real entry/exit times without requiring transport drivers', () => {
+    expect(createPatrimonialRecordSchema.safeParse({ ...historicalInput, completedAt: historicalInput.startedAt }).success).toBe(true)
+  })
+
+  it('keeps operational creation requirements and disallows final data on active intake', () => {
+    const result = createPatrimonialRecordSchema.safeParse({ ...historicalInput, status: 'scheduled', availabilityMode: 'scheduled_window' })
+    expect(result.success).toBe(false)
+    if (!result.success) {
+      expect(result.error.flatten().fieldErrors).toMatchObject({
+        status: expect.any(Array), dropoffDriverId: expect.any(Array),
+        pickupDriverId: expect.any(Array), estimatedEndAt: expect.any(Array),
+      })
+    }
+  })
+
+  it('cannot release or reopen a historical record after intake', async () => {
+    vi.mocked(prisma.patrimonialRecord.findUnique).mockResolvedValue({ ...record, status: 'released' } as never)
+    await expect(releasePatrimonialRecord(record.id, {}, 'user-1', null)).rejects.toMatchObject({ statusCode: 422 })
+    await expect(updatePatrimonialRecord(record.id, { status: 'scheduled' }, 'user-1', null)).rejects.toMatchObject({ statusCode: 422 })
+    expect(prisma.vehicle.update).not.toHaveBeenCalled()
+    expect(prisma.patrimonialRecord.update).not.toHaveBeenCalled()
   })
 
   it('blocks the vehicle immediately for an unscheduled hold', async () => {

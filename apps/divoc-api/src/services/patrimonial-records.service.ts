@@ -108,43 +108,58 @@ export async function createPatrimonialRecord(
   try {
     return await prisma.$transaction(async tx => {
       const now = new Date()
-      const startedAt = data.availabilityMode === 'immediate_hold' ? now : new Date(data.startedAt)
-      const estimatedEndAt = data.estimatedEndAt ? new Date(data.estimatedEndAt) : null
-      validateSchedule(data.availabilityMode, startedAt, estimatedEndAt, data.pickupDriverId)
+      const historical = data.status === 'released'
+      // Historical intake never enters the operational hold/release lifecycle.
+      const availabilityMode = historical ? 'scheduled_window' : data.availabilityMode
+      const startedAt = availabilityMode === 'immediate_hold' ? now : new Date(data.startedAt)
+      const completedAt = historical && data.completedAt ? new Date(data.completedAt) : null
+      const estimatedEndAt = historical ? completedAt : data.estimatedEndAt ? new Date(data.estimatedEndAt) : null
+      if (historical) {
+        if (!completedAt || !Number.isFinite(completedAt.getTime()) || !Number.isFinite(startedAt.getTime())) {
+          throw statusError('Capture las fechas reales de ingreso y salida', 422)
+        }
+        if (completedAt < startedAt) throw statusError('La salida real no puede ser anterior al ingreso', 422)
+        if (startedAt > now || completedAt > now) throw statusError('Las fechas reales no pueden estar en el futuro', 422)
+      } else {
+        validateSchedule(availabilityMode, startedAt, estimatedEndAt, data.pickupDriverId)
+      }
 
       const vehicle = await tx.vehicle.findUnique({
         where: { id: data.vehicleId },
         select: { id: true, status: true },
       })
       if (!vehicle) throw statusError('Vehicle not found', 404)
-      if (vehicle.status === 'inactive'
-        || (data.availabilityMode === 'immediate_hold' && vehicle.status === 'in_service')) {
+      if (!historical && (vehicle.status === 'inactive'
+        || (availabilityMode === 'immediate_hold' && vehicle.status === 'in_service'))) {
         throw statusError('Vehicle is not eligible for a patrimonial intervention', 409)
       }
 
-      await assertDriverEligible(tx, data.dropoffDriverId, data.availabilityMode === 'immediate_hold')
-      if (data.pickupDriverId) await assertDriverEligible(tx, data.pickupDriverId, false)
+      if (!historical) {
+        if (!data.dropoffDriverId) throw statusError('Asigne el chofer que llevará la unidad', 422)
+        await assertDriverEligible(tx, data.dropoffDriverId, availabilityMode === 'immediate_hold')
+        if (data.pickupDriverId) await assertDriverEligible(tx, data.pickupDriverId, false)
 
-      const activeRecord = await tx.patrimonialRecord.findFirst({
-        where: {
+        const activeRecord = await tx.patrimonialRecord.findFirst({
+          where: {
+            vehicleId: data.vehicleId,
+            status: { in: activeStatuses as never[] },
+          },
+          select: { id: true },
+        })
+        if (activeRecord) throw statusError('Vehicle already has an active patrimonial record', 409)
+
+        await assertPatrimonialResourceAvailability(tx, {
           vehicleId: data.vehicleId,
-          status: { in: activeStatuses as never[] },
-        },
-        select: { id: true },
-      })
-      if (activeRecord) throw statusError('Vehicle already has an active patrimonial record', 409)
-
-      await assertPatrimonialResourceAvailability(tx, {
-        vehicleId: data.vehicleId,
-        availabilityMode: data.availabilityMode,
-        startedAt,
-        estimatedEndAt,
-        dropoffDriverId: data.dropoffDriverId,
-        dropoffDurationMinutes: data.dropoffDurationMinutes,
-        pickupDriverId: data.pickupDriverId ?? null,
-        pickupDurationMinutes: data.pickupDurationMinutes,
-      })
-      const futureVehicleConflict = data.availabilityMode === 'immediate_hold'
+          availabilityMode: data.availabilityMode,
+          startedAt,
+          estimatedEndAt,
+          dropoffDriverId: data.dropoffDriverId,
+          dropoffDurationMinutes: data.dropoffDurationMinutes,
+          pickupDriverId: data.pickupDriverId ?? null,
+          pickupDurationMinutes: data.pickupDurationMinutes,
+        })
+      }
+      const futureVehicleConflict = !historical && availabilityMode === 'immediate_hold'
         ? await findReservationResourceConflict(
             { vehicleId: data.vehicleId },
             { start: startedAt, end: new Date(startedAt.getTime() + 10 * 365 * 24 * 60 * 60 * 1000) },
@@ -168,9 +183,10 @@ export async function createPatrimonialRecord(
           type: data.type as never,
           status: data.status as never,
           priority: data.priority as never,
-          availabilityMode: data.availabilityMode as never,
+          availabilityMode: availabilityMode as never,
           startedAt,
           estimatedEndAt,
+          completedAt,
           destination: data.destination.trim(),
           destinationLat: verifiedDestination && data.destinationLat !== null && data.destinationLat !== undefined
             ? new Prisma.Decimal(data.destinationLat)
@@ -189,12 +205,13 @@ export async function createPatrimonialRecord(
           estimatedCost: data.estimatedCost === undefined
             ? undefined
             : new Prisma.Decimal(data.estimatedCost),
+          ...(historical && data.finalCost !== undefined && { finalCost: new Prisma.Decimal(data.finalCost) }),
           notes: clean(data.notes),
         },
         select: recordSelect,
       })
 
-      if (data.availabilityMode === 'immediate_hold') {
+      if (!historical && availabilityMode === 'immediate_hold') {
         await tx.vehicle.update({
           where: { id: data.vehicleId },
           data: { status: vehicleStatusForPatrimonialType(data.type) },
@@ -211,7 +228,13 @@ export async function createPatrimonialRecord(
             vehicleId: data.vehicleId,
             type: data.type,
             status: data.status,
-            availabilityMode: data.availabilityMode,
+            availabilityMode,
+            ...(historical && {
+              registrationMode: 'historical',
+              startedAt: startedAt.toISOString(),
+              completedAt: completedAt!.toISOString(),
+              recordedAt: now.toISOString(),
+            }),
             destination: data.destination,
             dropoffDriverId: data.dropoffDriverId,
             pickupDriverId: data.pickupDriverId ?? null,
