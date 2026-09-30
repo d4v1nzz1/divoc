@@ -86,11 +86,22 @@ export async function saveQuotation(input: SaveQuotationPayload, userId: string,
       serviceQuotes: { where: { status: 'accepted' }, take: 1, select: { id: true } },
     } })
     if (previous && (!previous.commercialDraft || previous.serviceQuotes.length || previous.quotationRejectionReason)) throw fail('La cotización está cerrada; duplíquela para preparar otra propuesta')
+    const previousDraft = previous?.commercialDraft ? quotationDraftSchema.parse(previous.commercialDraft) : null
+    if (previousDraft?.sourceRequestId !== draft.sourceRequestId && previousDraft) throw fail('La solicitud de origen no puede cambiar', 422)
+    if (draft.sourceRequestId && !await tx.reservationRequest.findFirst({ where: { id: draft.sourceRequestId, itineraryId: id, status: { notIn: ['cancelled', 'rejected', 'converted'] } }, select: { id: true } })) throw fail('La solicitud está cerrada o no corresponde a esta cotización', 422)
     // Retrying creation with the same command ID never creates another proposal.
     if (previous && (revision === 0 || revision === previous.commercialRevision) && isDeepStrictEqual(previous.commercialDraft, draft)) return
     if ((previous?.commercialRevision ?? 0) !== revision || (!previous && revision !== 0)) throw fail('La cotización cambió. Recargue antes de guardar')
     const client = draft.clientId ? await tx.client.findUnique({ where: { id: draft.clientId }, select: { id: true, rateGroupId: true, contractType: true, vatRate: true, tipAllowed: true } }) : null
     if (draft.clientId && !client) throw fail('Cliente no encontrado', 422)
+    const design = draft.serviceDesign
+    const rateGroupId = design?.rateGroupId ?? client?.rateGroupId ?? null
+    if (rateGroupId && !await tx.rateGroup.findUnique({ where: { id: rateGroupId }, select: { id: true } })) throw fail('El CORP seleccionado no existe', 422)
+    if (design?.directCollectionMode === 'at_end' && draft.paymentType !== 'direct') throw fail('Todo al final requiere cobro directo', 422)
+    if (design) {
+      const passengerIds = [...new Set(design.passengers.flatMap(p => p.passengerId ? [p.passengerId] : []))]
+      if (await tx.passenger.count({ where: { id: { in: passengerIds } } }) !== passengerIds.length) throw fail('Pasajero no encontrado', 422)
+    }
     const quotePricing = { servicePercent: draft.servicePercent, vatPercent: draft.vatPercent, tolls: draft.tolls, floorFee: draft.floorFee,
       pets: draft.pets, additionalPurchases: draft.additionalPurchases, waitingTime: 0, discount: draft.discount,
       updatedAt: pricing.updatedAt, updatedByName: actor.name }
@@ -98,8 +109,10 @@ export async function saveQuotation(input: SaveQuotationPayload, userId: string,
       commercialDraft: draft as unknown as Prisma.InputJsonObject, commercialRevision: revision + 1,
       clientId: draft.clientId, customerName: draft.customerName, customerEmail: draft.customerEmail || null,
       customerPhone: draft.customerPhone || null, customerCompany: draft.customerCompany || null,
-      rateGroupId: client?.rateGroupId ?? null, quotePricing,
-      quoteTermsAddendum: { inclusions: draft.inclusions.split('\n').filter(Boolean), exclusions: draft.exclusions.split('\n').filter(Boolean) },
+      rateGroupId, quotePricing, directCollectionMode: design?.directCollectionMode ?? 'per_segment' as const,
+      quoteTermsAddendum: { inclusions: draft.inclusions.split('\n').filter(Boolean), exclusions: draft.exclusions.split('\n').filter(Boolean),
+        ...(draft.cancellationPolicy ? { cancellationPolicy: draft.cancellationPolicy } : {}),
+        ...(draft.additionalCharges ? { additionalCharges: draft.additionalCharges } : {}) },
     }
     if (previous) {
       const claimed = await tx.itinerary.updateMany({ where: { id, commercialRevision: revision, quotationRejectionReason: null }, data })
@@ -113,27 +126,62 @@ export async function saveQuotation(input: SaveQuotationPayload, userId: string,
     await tx.serviceQuote.updateMany({ where: { itineraryId: id, status: 'published' }, data: { status: 'cancelled', cancelledAt: new Date(), cancelledById: userId, cancellationReason: 'Propuesta modificada; requiere una nueva publicación' } })
     const priorRows = await tx.reservation.findMany({ where: { itineraryId: id }, select: { id: true, itinerarySequence: true, requestDraft: true } })
     if (priorRows.some(row => !row.requestDraft)) throw fail('El servicio ya fue convertido a reservación')
+    const roster = new Map<string, { id: string; name: string; passengerId: string | null; phone: string | null; email: string | null }>()
+    if (design) {
+      await tx.reservationPassenger.deleteMany({ where: { reservation: { itineraryId: id } } })
+      await tx.itineraryPassenger.deleteMany({ where: { itineraryId: id } })
+      for (const [sequence, passenger] of design.passengers.entries()) {
+        const { key, ...details } = passenger
+        roster.set(key, await tx.itineraryPassenger.create({ data: { ...details, itineraryId: id, sequence: sequence + 1 } }))
+      }
+    }
     await tx.reservation.updateMany({ where: { itineraryId: id }, data: { status: 'cancelled', archivedAt: new Date(), archiveReason: 'Tramo retirado de la propuesta' } })
+    // Free sequence positions so moving/removing a segment cannot swap its foráneo budget.
+    const retiredSequence = Math.min(0, ...priorRows.map(row => row.itinerarySequence)) - priorRows.length - 1
+    for (const [index, row] of priorRows.entries()) await tx.reservation.update({ where: { id: row.id }, data: { itinerarySequence: retiredSequence - index } })
     for (const [index, segment] of draft.segments.entries()) {
-      const segmentId = priorRows.find(row => row.itinerarySequence === index + 1)?.id
+      const priorIndex = previousDraft?.serviceDesign ? previousDraft.segments.findIndex(row => row.key === segment.key) : index
+      const segmentId = priorIndex >= 0 ? priorRows.find(row => row.itinerarySequence === priorIndex + 1)?.id : undefined
+      const full = design?.reservations[index]
+      const assigned = full?.passengerKeys.map(key => roster.get(key)!) ?? []
+      const primary = assigned[0]
       const values = {
-        itineraryId: id, itinerarySequence: index + 1, passengerName: 'Pasajeros por confirmar',
+        itineraryId: id, itinerarySequence: index + 1, passengerName: primary?.name ?? 'Pasajeros por confirmar',
+        ...(full ? {
+          passengerId: primary?.passengerId, passengerPhone: primary?.phone, passengerEmail: primary?.email,
+          category: full.category, dispositionHours: full.dispositionHours ?? null, waitingHours: full.waitingHours ?? null,
+          luggage: full.luggage, notes: full.notes ?? null, internalNotes: full.internalNotes ?? null,
+          pickupLat: full.pickupLat ?? null, pickupLng: full.pickupLng ?? null, pickupPlaceId: full.pickupPlaceId ?? null, pickupCountryCode: full.pickupCountryCode ?? null,
+          dropoffLat: full.dropoffLat ?? null, dropoffLng: full.dropoffLng ?? null, dropoffPlaceId: full.dropoffPlaceId ?? null, dropoffCountryCode: full.dropoffCountryCode ?? null,
+          scheduledEndAt: full.scheduledEndAt ? new Date(full.scheduledEndAt) : null, isMultiDay: full.isMultiDay ?? false,
+          pricingSnapshot: { rateGroupId, source: 'quotation_designer' },
+          ...(full.category !== 'foraneo' ? { foraneoPricing: Prisma.DbNull } : {}),
+        } : {}),
         pickup: segment.pickup, dropoff: segment.dropoff, scheduledAt: new Date(segment.scheduledAt),
         passengers: segment.passengers, requestedVehicleClass: segment.vehicleClass, budgetAmount: new Prisma.Decimal(segment.amount),
         paymentType: draft.paymentType, authorizedPaymentMethod: draft.paymentType === 'direct' ? draft.paymentMethod : null,
         channel: draft.channel, clientId: draft.clientId, status: 'pending' as const, requestDraft: true,
+        sourceRequestId: draft.sourceRequestId,
         archivedAt: null, archiveReason: null, pricingStatus: 'manual_override' as const,
         vatRateSnapshot: draft.vatPercent === 8 ? 'reduced_8' as const : 'standard_16' as const,
         contractTypeSnapshot: draft.servicePercent === 10 ? 'service_included' as const : 'without_service' as const,
         tipAllowedSnapshot: client?.tipAllowed ?? true,
       }
       const row = segmentId ? await tx.reservation.update({ where: { id: segmentId }, data: values })
-        : await tx.reservation.create({ data: { ...values, folio: `DRF-COT-${id}-${index + 1}`, createdById: userId } })
+        : await tx.reservation.create({ data: { ...values, folio: `DRF-COT-${id}-${segment.key}`, createdById: userId } })
       await tx.reservationStop.deleteMany({ where: { reservationId: row.id } })
-      await tx.reservationStop.createMany({ data: [
-        { reservationId: row.id, sequence: 1, address: segment.pickup, plannedAt: new Date(segment.scheduledAt) },
-        { reservationId: row.id, sequence: 2, address: segment.dropoff, plannedAt: new Date(new Date(segment.scheduledAt).getTime() + 75 * 60000) },
-      ] })
+      const pickupStop = await tx.reservationStop.create({ data: {
+        reservationId: row.id, sequence: 1, address: segment.pickup, plannedAt: new Date(segment.scheduledAt),
+        lat: full?.pickupLat, lng: full?.pickupLng, placeId: full?.pickupPlaceId, countryCode: full?.pickupCountryCode,
+      } })
+      const dropoffStop = await tx.reservationStop.create({ data: {
+        reservationId: row.id, sequence: 2, address: segment.dropoff,
+        plannedAt: full?.scheduledEndAt ? new Date(full.scheduledEndAt) : new Date(new Date(segment.scheduledAt).getTime() + 75 * 60000),
+        lat: full?.dropoffLat, lng: full?.dropoffLng, placeId: full?.dropoffPlaceId, countryCode: full?.dropoffCountryCode,
+      } })
+      if (assigned.length) await tx.reservationPassenger.createMany({ data: assigned.map(passenger => ({
+        reservationId: row.id, itineraryPassengerId: passenger.id, pickupStopId: pickupStop.id, dropoffStopId: dropoffStop.id,
+      })) })
       await tx.auditLog.create({ data: { resource: 'reservation', resourceId: row.id, action: segmentId ? 'UPDATE' : 'CREATE', userId, ip: ip ?? undefined, payload: { operation: 'commercial_draft', itineraryId: id, revision: revision + 1 } } })
     }
     await tx.auditLog.create({ data: { resource: 'quotation', resourceId: id, action: previous ? 'UPDATE' : 'CREATE', userId, ip: ip ?? undefined, payload: { revision: revision + 1, draft: draft as unknown as Prisma.InputJsonObject, total: pricing.invoiceTotal } } })
@@ -148,6 +196,7 @@ export async function rejectQuotation(id: string, revision: number, reason: stri
     await tx.serviceQuote.updateMany({ where: { itineraryId: id, status: 'published' }, data: { status: 'cancelled', cancelledAt: new Date(), cancelledById: userId, cancellationReason: reason } })
     await tx.quoteDelivery.updateMany({ where: { quote: { itineraryId: id }, acceptanceTokenUsedAt: null, acceptanceTokenRevokedAt: null }, data: { acceptanceTokenRevokedAt: new Date() } })
     await tx.reservation.updateMany({ where: { itineraryId: id, requestDraft: true }, data: { status: 'cancelled' } })
+    await tx.reservationRequest.updateMany({ where: { itineraryId: id, status: { in: ['in_design', 'quote_sent', 'quote_approved'] } }, data: { status: 'rejected', rejectedAt: new Date(), rejectionReason: reason } })
     await tx.auditLog.create({ data: { resource: 'quotation', resourceId: id, action: 'UPDATE', userId, ip: ip ?? undefined, payload: { operation: 'reject', reason } } })
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
   return getQuotation(id)

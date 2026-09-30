@@ -9,6 +9,7 @@ export async function convertCommercialQuotation(tx: Prisma.TransactionClient, i
   if (claim.count !== 1) throw Object.assign(new Error('La cotización ya fue convertida o rechazada'), { statusCode: 409 })
   const drafts = await tx.reservation.findMany({ where: { itineraryId, requestDraft: true, status: 'pending', archivedAt: null }, orderBy: { itinerarySequence: 'asc' }, select: { id: true, folio: true } })
   if (!drafts.length) throw Object.assign(new Error('La cotización no tiene tramos vigentes'), { statusCode: 422 })
+  await tx.reservationRequest.updateMany({ where: { itineraryId, status: 'quote_approved' }, data: { status: 'converted' } })
   const folios = await allocateReservationFolios(tx, drafts.length, confirmedAt)
   const converted: Array<{ id: string; folio: string }> = []
   for (const [index, draft] of drafts.entries()) {

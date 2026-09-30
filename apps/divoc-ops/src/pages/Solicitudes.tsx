@@ -198,9 +198,9 @@ export default function Solicitudes() {
             </div>
             <div className="mt-6 flex flex-wrap gap-3 border-t border-slate-200 pt-5">
               {canManage && selected.status === 'received' && <button disabled={busy || !notification} onClick={() => void takeRequest()} className="rounded-xl bg-divoc-navy px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">Tomar solicitud</button>}
-              {canDesign && <button onClick={() => navigate(`/reservaciones/nueva?request=${selected.id}`)} className="rounded-xl bg-divoc-gold px-4 py-2 text-sm font-semibold text-divoc-navy">Diseñar y cotizar</button>}
+              {canDesign && <button onClick={() => navigate(`/cotizaciones/nueva?request=${selected.id}`)} className="rounded-xl bg-divoc-gold px-4 py-2 text-sm font-semibold text-divoc-navy">Diseñar y cotizar</button>}
               {canDesign && <button disabled={busy} onClick={() => void rejectRequest()} className="rounded-xl border border-red-300 px-4 py-2 text-sm font-semibold text-red-600">Rechazar</button>}
-              {draftId && <button onClick={() => navigate(`/reservaciones?open=${draftId}`)} className="flex items-center gap-2 rounded-xl bg-divoc-gold px-4 py-2 text-sm font-semibold text-divoc-navy">Abrir diseño y cotización <ExternalLink className="h-4 w-4" /></button>}
+              {draftId && <button onClick={() => navigate(`/cotizaciones?open=${selected.itineraryId}`)} className="flex items-center gap-2 rounded-xl bg-divoc-gold px-4 py-2 text-sm font-semibold text-divoc-navy">Abrir diseño y cotización <ExternalLink className="h-4 w-4" /></button>}
               {selected.resultReservations.map(reservation => <button key={reservation.id} onClick={() => navigate(`/reservaciones?open=${reservation.id}`)} className="flex items-center gap-2 rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold">{reservation.folio} <ExternalLink className="h-4 w-4" /></button>)}
               {canManage && !['converted', 'rejected', 'cancelled'].includes(selected.status) && <button disabled={busy} onClick={() => void cancelRequest()} className="ml-auto rounded-xl border border-red-300 px-4 py-2 text-sm font-semibold text-red-600">Cancelar solicitud</button>}
             </div>

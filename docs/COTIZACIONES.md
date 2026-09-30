@@ -3,10 +3,12 @@
 Acceso: **Cotizaciones**, arriba de Reservaciones en el menú de Operaciones.
 Disponible para Administración, Operaciones y Coordinación.
 
-1. Seleccione **Nueva cotización**. Capture cliente registrado o prospecto,
-   contacto, ruta, horario de Ciudad Juárez, cantidad de pasajeros y categoría
-   de unidad. Puede incluir varios tramos; los nombres se completan después.
-2. Capture la tarifa base por tramo y los adicionales en MXN. El cálculo usa
+1. Seleccione **Nueva cotización**. Se abre el diseñador completo que antes
+   estaba en Nueva Reservación: padrón de pasajeros, cliente, CORP, forma de
+   pago, notas internas, calendario y tramos con sus ocupantes, ubicaciones,
+   categoría, vehículo, equipaje y espera. **Guardar diseño y cotizar** conserva
+   el borrador y abre sus importes. Se puede reabrir el diseño para editarlo.
+2. Revise las tarifas CORP, presupuestos foráneos y adicionales en MXN. El cálculo usa
    la misma ecuación financiera de DIVOC, servicio, descuento con motivo e IVA.
    Seleccionar un cliente aplica sus porcentajes contractuales como valores iniciales.
 3. Revise vigencia, forma de pago, inclusiones, exclusiones y condiciones.
@@ -15,12 +17,18 @@ Disponible para Administración, Operaciones y Coordinación.
    **Publicar y enviar** envía el correo y el enlace seguro de aceptación.
 4. El cliente acepta desde su enlace o el equipo registra la aceptación con
    canal, fecha y evidencia. La aceptación genera los folios RSV una sola vez.
-5. Use **Abrir reservación**, complete el manifiesto con la cantidad de pasajeros
-   acordada por tramo y continúe con asignación de chofer y unidad.
+5. Use **Abrir reservación**. El padrón y las asignaciones por tramo ya están
+   conservados. Continúe con la asignación de chofer y unidad.
+
+Reservaciones conserva las tarjetas, filtros y administración operativa:
+asignación, horarios, estados, cierre, cobro y documentos. La creación del
+servicio y la emisión/aceptación de cotizaciones se administran en Cotizaciones.
+El acceso antiguo a Nueva Reservación redirige al nuevo diseñador.
 
 La bandeja incluye las propuestas creadas en este apartado, con búsqueda,
 estados y paginación. Las cotizaciones anteriores de servicios ya capturados
-siguen disponibles en sus reservaciones.
+siguen disponibles desde **Ver cotización del servicio** en su reservación,
+que abre sus controles comerciales en Cotizaciones sin alterar documentos históricos.
 
 Los estados son Borrador, Publicada, Enviada, Aceptada, Vencida y Rechazada.
 Una descarga de PDF no certifica entrega por WhatsApp: conserva estado Publicada.
@@ -46,8 +54,13 @@ su vigencia y publicar otra versión.
   cálculo, envío y auditoría. Los nuevos endpoints validan entradas con Zod.
 - El cálculo preliminar no emite eventos de mutación. Guardados/aceptaciones
   invalidan las consultas de cotizaciones, itinerarios y reservaciones.
-- No se crean pasajeros ficticios en el directorio. La cantidad cotizada debe
-  completarse en el manifiesto antes de asignar la reservación.
+- Los nombres y asignaciones del diseñador se guardan en el manifiesto del
+  itinerario; no se crean pasajeros ficticios en el directorio. Las propuestas
+  anteriores que solo tienen cantidades siguen exigiendo completar su manifiesto.
+- El diseño completo se conserva en commercialDraft.serviceDesign, sin una
+  migración adicional. Las ediciones financieras actualizan la misma revisión
+  y retiran versiones publicadas anteriores. Los identificadores estables de
+  tramo conservan los presupuestos foráneos al reordenar el calendario.
 
 ## Validación
 

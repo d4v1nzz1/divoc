@@ -22,7 +22,7 @@ const ROUTE_DOMAINS: Array<[RegExp, MutationDescriptor]> = [
   [/\/service-notes?\b|\/notes?\b/, { entity: 'service-note', topics: ['service-notes', 'itineraries', 'invoices', 'dashboard'] }],
   [/\/payments?\b|mark-collected|collect-payment/, { entity: 'payment', topics: ['payments', 'invoices', 'clients', 'accounting', 'dashboard'] }],
   [/\/itineraries?\b|\/merges?\b/, { entity: 'itinerary', topics: ['itineraries', 'reservations', 'quotes', 'service-notes', 'dashboard'] }],
-  [/\/reservations?\b|\/trips?\b|\/booking\b/, { entity: 'reservation', topics: ['reservations', 'itineraries', 'drivers', 'vehicles', 'dashboard'] }],
+  [/\/reservations?\b|\/trips?\b|\/booking\b/, { entity: 'reservation', topics: ['reservations', 'itineraries', 'quotes', 'drivers', 'vehicles', 'dashboard'] }],
   [/\/passengers?\b/, { entity: 'passenger', topics: ['passengers', 'reservations'] }],
   [/\/clients?\b/, { entity: 'client', topics: ['clients', 'invoices', 'dashboard'] }],
   [/\/drivers?\b/, { entity: 'driver', topics: ['drivers', 'reservations', 'dashboard'] }],

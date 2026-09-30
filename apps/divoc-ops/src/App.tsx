@@ -11,7 +11,7 @@ import Dashboard from '@/pages/Dashboard'
 import CentroControl from '@/pages/CentroControl'
 import Reservaciones from '@/pages/Reservaciones'
 import Solicitudes from '@/pages/Solicitudes'
-import NuevaReservacion from '@/pages/NuevaReservacion'
+import NuevaCotizacion from '@/pages/NuevaCotizacion'
 import ServicioExtemporaneo from '@/pages/ServicioExtemporaneo'
 import Operaciones from '@/pages/Operaciones'
 import Flotilla from '@/pages/Flotilla'
@@ -35,6 +35,11 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>
 }
 
+function LegacyDesignerRedirect() {
+  const { search } = useLocation()
+  return <Navigate to={`/cotizaciones/nueva${search}`} replace />
+}
+
 function AppRoutes() {
   const { user } = useAuth()
   return (
@@ -53,7 +58,8 @@ function AppRoutes() {
         <Route path="/reservaciones" element={<Reservaciones />} />
         <Route path="/solicitudes" element={<Solicitudes />} />
         <Route path="/reservaciones/consolidaciones" element={<Consolidaciones />} />
-        <Route path="/reservaciones/nueva" element={<NuevaReservacion />} />
+        <Route path="/reservaciones/nueva" element={<LegacyDesignerRedirect />} />
+        <Route path="/cotizaciones/nueva" element={<NuevaCotizacion />} />
         <Route path="/reservaciones/:id/regularizar" element={<RegularizarServicio />} />
         <Route path="/reportes/comisiones" element={<Comisiones />} />
         <Route path="/reservaciones/extemporaneo" element={<ServicioExtemporaneo />} />

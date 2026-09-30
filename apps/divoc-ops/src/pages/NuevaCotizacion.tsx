@@ -4,9 +4,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import TopBar from '@/components/layout/TopBar'
 import { ItineraryBuilder, type SegmentDraft, type SegmentWithEstimate, type TariffRateLike } from '@divoc/ui'
 import {
-  RATE_VEHICLE_CLASS_LABELS,
   PAYMENT_TYPES, PAYMENT_TYPE_LABELS,
-  businessDateKey, businessDateTimeToInstant,
+  businessDateKey, businessTimeValue, businessDateTimeToInstant, quotationDraftSchema, type QuotationDetail,
   type PaymentType,
 } from '@divoc/shared-types'
 import { InlineError } from '@/components/ui/ErrorState'
@@ -37,10 +36,16 @@ function manifestKey(): string {
     : `passenger-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 }
 
-export default function NuevaReservacion() {
+export default function NuevaCotizacion() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const requestId = searchParams.get('request')
+  const editId = searchParams.get('edit')
+  const [quotation, setQuotation] = useState<QuotationDetail | null>(null)
+  const [commandId] = useState(() => crypto.randomUUID())
+  const [loadingDesign, setLoadingDesign] = useState(Boolean(editId))
+  const [contractTerms, setContractTerms] = useState<{ servicePercent: 0 | 10; vatPercent: 8 | 16 }>({ servicePercent: 0, vatPercent: 16 })
+
 
   const [passengerName, setPassengerName] = useState('')
   const [passengerPhone, setPassengerPhone] = useState('')
@@ -50,7 +55,7 @@ export default function NuevaReservacion() {
   const [clientName, setClientName] = useState('')
   const [channel, setChannel] = useState('phone')
   const [directCollectionMode, setDirectCollectionMode] = useState<'per_segment' | 'at_end'>('per_segment')
-  const [paymentType, setPaymentType] = useState<PaymentType>('cxc')
+  const [paymentType, setPaymentType] = useState<PaymentType>('direct')
   const [internalNotes, setInternalNotes] = useState('')
   const [manifest, setManifest] = useState<ManifestPassengerDraft[]>([])
   const [sourceFolio, setSourceFolio] = useState('')
@@ -161,6 +166,42 @@ export default function NuevaReservacion() {
     }).catch((e: Error) => setError(e.message))
     return () => { cancelled = true }
   }, [requestId])
+
+  useEffect(() => {
+    if (!editId) return
+    let cancelled = false
+    setLoadingDesign(true)
+    api.quotations.get(editId).then(async ({ quotation: saved }) => {
+      if (cancelled) return
+      if (saved.state === 'accepted' || saved.state === 'rejected') throw new Error('Esta cotización está cerrada.')
+      const draft = saved.draft
+      const design = draft.serviceDesign
+      if (!design) throw new Error('Abra esta propuesta desde la bandeja de Cotizaciones.')
+      setQuotation(saved)
+      setManifest(design.passengers)
+      setCustomerName(draft.customerName); setCustomerEmail(draft.customerEmail); setCustomerPhone(draft.customerPhone); setCustomerCompany(draft.customerCompany)
+      setClientId(draft.clientId ?? ''); setClientName(draft.customerCompany)
+      setChannel(draft.channel); setPaymentType(draft.paymentType)
+      setDirectCollectionMode(design.directCollectionMode ?? 'per_segment')
+      setInternalNotes(design.reservations[0]?.internalNotes ?? '')
+      setParticularInclusions(draft.inclusions); setParticularExclusions(draft.exclusions)
+      setParticularCharges(draft.additionalCharges ?? ''); setParticularCancellation(draft.cancellationPolicy ?? '')
+      setContractTerms({ servicePercent: draft.servicePercent, vatPercent: draft.vatPercent })
+      if (design.rateGroupId) {
+        const { group } = await api.rateGroups.get(design.rateGroupId)
+        if (cancelled) return
+        setTariff({ rateGroupId: group.id, rateGroupName: group.name, rates: group.rates })
+      }
+      setInitialSegments(design.reservations.map((segment, index) => ({
+        ...segment, localId: draft.segments[index]!.key,
+        date: businessDateKey(segment.scheduledAt), time: businessTimeValue(segment.scheduledAt),
+        vehicleClass: segment.requestedVehicleClass ?? '', category: segment.category ?? '',
+        dispositionHours: segment.dispositionHours === 8 || segment.dispositionHours === 12 ? segment.dispositionHours : '',
+        waitingHours: segment.waitingHours ?? 0, notes: segment.notes ?? '',
+      })))
+    }).catch((e: Error) => setError(e.message)).finally(() => { if (!cancelled) setLoadingDesign(false) })
+    return () => { cancelled = true }
+  }, [editId])
 
   async function selectPublicCustomer() {
     setClientId('')
@@ -292,6 +333,7 @@ export default function NuevaReservacion() {
     setCustomerDecision('client')
     try {
       const { client } = await api.clients.get(id)
+      setContractTerms({ servicePercent: client.contractType === 'service_included' ? 10 : 0, vatPercent: client.vatRate === 'reduced_8' ? 8 : 16 })
       if (client.rateGroupId) {
         const { group } = await api.rateGroups.get(client.rateGroupId)
         setContractRateGroupId(group.id)
@@ -369,6 +411,10 @@ export default function NuevaReservacion() {
       return
     }
     const manifestKeys = new Set(manifest.map(passenger => passenger.key))
+    if (segments.some(segment => segment.category !== 'foraneo' && segment.estimatedAmount == null)) {
+      setError('Seleccione categoría, vehículo y una tarifa CORP disponible para cada tramo.')
+      return
+    }
     if (segments.some(segment => segment.passengerKeys.length === 0
       || segment.passengerKeys.some(key => !manifestKeys.has(key)))) {
       setError('Todos los tramos deben tener al menos un pasajero vigente asignado.')
@@ -378,8 +424,7 @@ export default function NuevaReservacion() {
     try {
       const reservations = segments.map(seg => {
         const primary = manifest.find(passenger => passenger.key === seg.passengerKeys[0])!
-        const vehicleNote = seg.vehicleClass ? `Vehículo solicitado: ${RATE_VEHICLE_CLASS_LABELS[seg.vehicleClass]}` : ''
-        const notesParts = [internalNotes.trim(), vehicleNote].filter(Boolean)
+        const notesParts = [internalNotes.trim()].filter(Boolean)
         return {
           passengerId: primary.passengerId,
           passengerName: primary.name,
@@ -431,19 +476,42 @@ export default function NuevaReservacion() {
             ...(particularCancellation.trim() ? { cancellationPolicy: particularCancellation.trim() } : {}),
           },
         })
-        navigate(itinerary.segments[0] ? `/reservaciones?open=${itinerary.segments[0].id}` : '/reservaciones')
+        navigate(`/cotizaciones?open=${itinerary.id}`)
       } else {
-        await api.reservations.createBulk({
-          passengers: manifest,
-          reservations,
-          directCollectionMode: paymentType === 'direct' ? directCollectionMode : 'per_segment',
-          rateGroupId: tariff.rateGroupId ?? undefined,
-          customerCompany: clientName.trim() || null,
+        const draft = quotationDraftSchema.parse({
+          ...(quotation?.draft ?? {}),
+          clientId: clientId || null,
+          customerName: customerName.trim() || manifest[0]!.name,
+          customerEmail: customerEmail.trim() || manifest[0]!.email || '',
+          customerPhone: customerPhone.trim() || manifest[0]!.phone || '',
+          customerCompany: customerCompany.trim() || clientName.trim(),
+          channel, paymentType, paymentMethod: quotation?.draft.paymentMethod ?? 'transfer',
+          validUntil: quotation?.draft.validUntil ?? new Date(Date.now() + 7 * 86400000).toISOString(),
+          segments: reservations.map((row, index) => ({
+            key: segments[index]!.localId,
+            pickup: row.pickup, dropoff: row.dropoff, scheduledAt: row.scheduledAt, passengers: row.passengers,
+            vehicleClass: row.requestedVehicleClass || 'sedan',
+            amount: row.category === 'foraneo' ? quotation?.draft.segments.find(segment => segment.key === segments[index]!.localId)?.amount ?? 0 : row.budgetAmount ?? 0,
+          })),
+          serviceDesign: {
+            passengers: manifest, reservations,
+            directCollectionMode: paymentType === 'direct' ? directCollectionMode : 'per_segment',
+            ...(tariff.rateGroupId ? { rateGroupId: tariff.rateGroupId } : {}),
+            customerCompany: customerCompany.trim() || clientName.trim() || null,
+          },
+          ...contractTerms,
+          tolls: quotation?.draft.tolls ?? 0, floorFee: quotation?.draft.floorFee ?? 0,
+          pets: quotation?.draft.pets ?? 0, additionalPurchases: quotation?.draft.additionalPurchases ?? 0,
+          discount: quotation?.draft.discount ?? { type: 'none', value: 0, reason: '' },
+          inclusions: particularInclusions, exclusions: particularExclusions, paymentConditions: quotation?.draft.paymentConditions ?? '',
+          additionalCharges: particularCharges, cancellationPolicy: particularCancellation,
         })
-        navigate('/reservaciones')
+        const { quotation: saved } = await api.quotations.save({ id: quotation?.id ?? commandId, revision: quotation?.revision ?? 0, draft })
+        navigate(`/cotizaciones?open=${saved.id}`)
+
       }
     } catch (e) {
-      setError((e as Error).message)
+      setError(e instanceof Error && 'issues' in e ? 'Revise los datos del cliente, pasajeros y tramos antes de guardar.' : (e as Error).message)
     } finally {
       setBusy(false)
     }
@@ -455,7 +523,7 @@ export default function NuevaReservacion() {
 
   return (
     <>
-      <TopBar title="Nueva Reservación" subtitle="Construir itinerario" />
+      <TopBar title={editId ? "Editar cotización" : "Nueva cotización"} subtitle="Diseñar servicio, pasajeros y tramos" />
       <div className="p-8">
         <div className="space-y-6">
           {requestId && (
@@ -471,7 +539,7 @@ export default function NuevaReservacion() {
                 {passengerError}
               </div>
             )}
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="col-span-2 relative">
                 <label className={labelClass} htmlFor="passenger-name">Nombre del pasajero *</label>
                 <input
@@ -623,7 +691,7 @@ export default function NuevaReservacion() {
                   </button>
                 </div>
               )}
-              {requestId && (
+              {(
                 <>
                   <div>
                     <label className={labelClass} htmlFor="customer-name">Contacto de la cotización *</label>
@@ -665,10 +733,10 @@ export default function NuevaReservacion() {
             </div>
           </div>
 
-          {requestId && (
+          {(
             <div className="rounded-2xl border border-slate-200 p-4">
               <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Condiciones particulares</p>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label className={labelClass} htmlFor="particular-inclusions">Inclusiones adicionales (una por línea)</label>
                   <textarea id="particular-inclusions" rows={3} className={`${inputClass} resize-y`} value={particularInclusions} onChange={e => setParticularInclusions(e.target.value)} />
@@ -691,14 +759,14 @@ export default function NuevaReservacion() {
 
           <ItineraryBuilder
             onConfirm={handleConfirm}
-            onCancel={() => navigate('/reservaciones')}
+            onCancel={() => navigate('/cotizaciones')}
             tariff={tariff}
             minDate={today}
-            busy={busy}
+            busy={busy || loadingDesign}
             errorMessage={error}
             passengers={manifest.map(passenger => ({ key: passenger.key, name: passenger.name }))}
             initialSegments={initialSegments}
-            confirmLabel={requestId ? 'Crear reservación en diseño' : undefined}
+            confirmLabel="Guardar diseño y cotizar"
           />
         </div>
       </div>

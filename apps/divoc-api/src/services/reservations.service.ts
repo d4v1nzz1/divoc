@@ -3,6 +3,7 @@ import crypto from 'crypto'
 import { prisma, Prisma } from '@divoc/db'
 import {
   businessDateKey,
+  quotationDraftSchema,
   type ReservationEventSource,
   type ReservationStatus,
   type DirectPaymentMethod,
@@ -679,6 +680,30 @@ export async function createReservationsBulk(
       rateGroupId: selectedRateGroup?.id ?? null,
     })
     const requestDraft = Boolean(payload.designContext)
+    if (payload.designContext) {
+      const context = payload.designContext
+      const terms = context.quoteTermsAddendum as { inclusions?: string[]; exclusions?: string[]; additionalCharges?: string; cancellationPolicy?: string } | undefined
+      const commercialDraft = quotationDraftSchema.parse({
+        clientId: context.clientId, customerName: context.customerName, customerEmail: context.customerEmail,
+        customerPhone: context.customerPhone, customerCompany: context.customerCompany ?? '',
+        sourceRequestId: context.requestId, channel: 'web', paymentType: items[0]!.paymentType,
+        paymentMethod: 'transfer', validUntil: new Date(Date.now() + 7 * 86400000).toISOString(),
+        serviceDesign: {
+          passengers: roster,
+          reservations: items.map(({ pricingMetadata: _metadata, pricingStatus: _status, pricingSnapshot: _snapshot, ...item }) => item),
+          directCollectionMode: payload.directCollectionMode,
+          ...(selectedRateGroupId ? { rateGroupId: selectedRateGroupId } : {}),
+        },
+        segments: items.map(item => ({ key: crypto.randomUUID(), pickup: item.pickup, dropoff: item.dropoff, scheduledAt: item.scheduledAt,
+          passengers: item.passengerKeys.length, vehicleClass: item.requestedVehicleClass ?? 'sedan', amount: item.budgetAmount ?? 0 })),
+        servicePercent: batchFinancialTerms.contractType === 'service_included' ? 10 : 0,
+        vatPercent: batchFinancialTerms.vatRate === 'reduced_8' ? 8 : 16,
+        tolls: 0, floorFee: 0, pets: 0, additionalPurchases: 0, discount: { type: 'none', value: 0, reason: '' },
+        inclusions: terms?.inclusions?.join('\n') ?? '', exclusions: terms?.exclusions?.join('\n') ?? '',
+        additionalCharges: terms?.additionalCharges ?? '', cancellationPolicy: terms?.cancellationPolicy ?? '', paymentConditions: '',
+      })
+      await tx.itinerary.update({ where: { id: itinerary.id }, data: { commercialDraft: commercialDraft as unknown as Prisma.InputJsonObject, commercialRevision: 1 } })
+    }
     const folios = requestDraft
       ? items.map((_, index) => `DRF-${itinerary.folio}-${String(index + 1).padStart(2, '0')}`)
       : await allocateReservationFolios(tx, items.length)
@@ -777,6 +802,7 @@ export async function createReservationsBulk(
           dispositionHours: data.dispositionHours ?? undefined,
           waitingHours: data.waitingHours ?? undefined,
           paymentType: (data.paymentType ?? 'cxc') as never,
+          authorizedPaymentMethod: payload.designContext && data.paymentType === 'direct' ? 'transfer' : undefined,
           passengers: assigned.length,
           luggage: data.luggage,
           notes: data.notes,

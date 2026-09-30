@@ -1,4 +1,5 @@
 import { readForaneoPricing } from '@divoc/shared-types'
+import { syncCommercialDraft } from './quotation-draft-sync'
 import { prisma, Prisma } from '@divoc/db'
 import { quoteDiscountSchema } from '@divoc/shared-types'
 import type {
@@ -219,6 +220,7 @@ export async function updateItineraryQuotePricing(
       select: {
         id: true,
         quotePricing: true,
+        commercialDraft: true,
         client: { select: { contractType: true, vatRate: true } },
         serviceQuotes: { where: { status: 'accepted' }, take: 1, select: { id: true } },
         reservations: {
@@ -272,6 +274,7 @@ export async function updateItineraryQuotePricing(
       where: { id: itineraryId },
       data: { quotePricing: stored as unknown as Prisma.InputJsonObject },
     })
+    if (itinerary.commercialDraft) await syncCommercialDraft(tx, itineraryId, userId)
     await tx.auditLog.create({
       data: {
         action: 'UPDATE',

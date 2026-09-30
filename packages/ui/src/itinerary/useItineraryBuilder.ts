@@ -38,10 +38,10 @@ export function useItineraryBuilder() {
 
   const selectDay = useCallback((day: IsoDate) => setSelectedDayState(day), [])
 
-  const addSegment = useCallback((day: IsoDate, segment: Omit<SegmentDraft, 'localId' | 'date'>) => {
+  const addSegment = useCallback((day: IsoDate, segment: Omit<SegmentDraft, 'localId' | 'date'> & { localId?: string }) => {
     setSegmentsByDay(prev => ({
       ...prev,
-      [day]: [...(prev[day] ?? []), { ...segment, localId: makeLocalId(), date: day }]
+      [day]: [...(prev[day] ?? []), { ...segment, localId: segment.localId ?? makeLocalId(), date: day }]
         .sort((a, b) => a.time.localeCompare(b.time)),
     }))
   }, [])

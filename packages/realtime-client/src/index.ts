@@ -65,7 +65,7 @@ export function fetchServerQuery<T>(path: string, queryFn: () => Promise<T>): Pr
 const MUTATION_DEPENDENCIES: Partial<Record<RealtimeTopic, RealtimeTopic[]>> = {
   // Claim/release also changes the linked request; refresh it before the next read.
   notifications: ['notifications', 'reservations', 'dashboard'],
-  reservations: ['reservations', 'itineraries', 'drivers', 'vehicles', 'dashboard'],
+  reservations: ['reservations', 'itineraries', 'quotes', 'drivers', 'vehicles', 'dashboard'],
   itineraries: ['itineraries', 'reservations', 'quotes', 'service-notes', 'dashboard'],
   passengers: ['passengers', 'reservations', 'clients'],
   clients: ['clients', 'invoices', 'dashboard'],

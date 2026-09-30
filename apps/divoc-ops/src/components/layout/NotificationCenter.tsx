@@ -245,7 +245,7 @@ export function NotificationCard({ notification }: { notification: OpsNotificati
               {(isPublicRequest || isClientRequest) && notification.reservationRequest && (
                 <button disabled={busy} onClick={() => {
                   setDrawerOpen(false)
-                  navigate(`/reservaciones/nueva?request=${notification.reservationRequest!.id}`)
+                  navigate(`/cotizaciones/nueva?request=${notification.reservationRequest!.id}`)
                 }} className="rounded-lg bg-divoc-gold px-3 py-1.5 text-xs font-semibold text-divoc-navy disabled:opacity-50">
                   Diseñar y cotizar
                 </button>

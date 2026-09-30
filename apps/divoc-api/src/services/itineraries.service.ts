@@ -363,6 +363,7 @@ async function buildItineraryView(
     id: itinerary.id,
     folio: itinerary.folio,
     designStatus: itinerary.designStatus,
+    commercialQuotation: Boolean(itinerary.commercialDraft),
     directCollectionMode: itinerary.directCollectionMode ?? 'per_segment',
     customer: {
       clientId: itinerary.clientId,
@@ -387,7 +388,7 @@ async function buildItineraryView(
     quote,
     quoteContractTerms,
     quoteContractTermsIssue,
-    quotePricing: budgetTotal == null
+    quotePricing: budgetTotal == null || rows.some(row => row.category === 'foraneo' && !['cancelled', 'no_show', 'merged'].includes(row.status) && !readForaneoPricing(row.foraneoPricing))
       ? null
       : resolveQuotePricing(
           budgetTotal,

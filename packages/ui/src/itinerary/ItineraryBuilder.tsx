@@ -86,7 +86,7 @@ export default function ItineraryBuilder({
     const dates = initialSegments.map(segment => segment.date).sort()
     b.setRange(dates[0] ?? null, dates[dates.length - 1] ?? null)
     for (const segment of initialSegments) {
-      const { localId: _localId, date: _date, ...payload } = segment
+      const { date: _date, ...payload } = segment
       b.addSegment(segment.date, payload)
     }
   }, [initialSegments, b.setRange, b.addSegment])

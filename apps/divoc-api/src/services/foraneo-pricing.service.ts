@@ -2,6 +2,7 @@ import { prisma, Prisma } from '@divoc/db'
 import { foraneoPricingSchema, quoteDiscountSchema, readForaneoPricing, type ForaneoPricingInput, type ForaneoPricingView, type SaveForaneoPricingPayload } from '@divoc/shared-types'
 import { emitDashboardUpdate, emitToOps } from '../realtime/socket'
 import { calculateQuotePricing } from './quote-pricing.service'
+import { syncCommercialDraft } from './quotation-draft-sync'
 
 const fail = (message: string, statusCode = 422) => Object.assign(new Error(message), { statusCode })
 
@@ -26,7 +27,7 @@ export async function saveForaneoPricing(reservationId: string, data: SaveForane
     await tx.itinerary.update({ where: { id: reference.itineraryId }, data: { updatedAt: new Date() } })
     const row = await tx.reservation.findUniqueOrThrow({ where: { id: reservationId }, select: {
       category: true, status: true, foraneoPricing: true, foraneoFinalPricing: true,
-      service: { select: { id: true } }, itinerary: { select: { serviceQuotes: { where: { status: 'accepted' }, take: 1, select: { id: true } } } },
+      service: { select: { id: true } }, itinerary: { select: { commercialDraft: true, serviceQuotes: { where: { status: 'accepted' }, take: 1, select: { id: true } } } },
     } })
     if (row.category !== 'foraneo') throw fail('El tramo debe tener categoría Foráneo')
     if (row.service || ['cancelled', 'no_show', 'merged'].includes(row.status)) throw fail('El tramo ya no admite cambios de importes', 409)
@@ -38,6 +39,7 @@ export async function saveForaneoPricing(reservationId: string, data: SaveForane
         pricingStatus: 'manual_override', pricingSnapshot: { mode: 'foraneo', pricing: pricing as unknown as Prisma.InputJsonObject },
         foraneoFinalPricing: Prisma.DbNull }
       : { foraneoFinalPricing: pricing as unknown as Prisma.InputJsonObject } })
+    if (data.phase === 'quote' && row.itinerary.commercialDraft) await syncCommercialDraft(tx, reference.itineraryId, userId)
     await tx.auditLog.create({ data: { action: 'UPDATE', resource: 'foraneo_pricing', resourceId: reservationId, userId, ip: ip ?? undefined,
       payload: { phase: data.phase, previous: data.phase === 'quote' ? row.foraneoPricing : row.foraneoFinalPricing,
         pricing } as unknown as Prisma.InputJsonObject } })

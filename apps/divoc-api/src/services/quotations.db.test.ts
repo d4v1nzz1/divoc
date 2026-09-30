@@ -4,8 +4,10 @@ import { prisma } from '@divoc/db'
 import { quotationDraftSchema, type QuotationDraft } from '@divoc/shared-types'
 import { getQuotation, listQuotations, rejectQuotation, saveQuotation } from './quotations.service'
 import { acceptServiceQuoteFromEmail, acceptServiceQuoteManually, getServiceQuotePdf, previewCommercialQuotationPdf, publishServiceQuote } from './service-quotes.service'
-import { assignReservation } from './reservations.service'
+import { assignReservation, createReservationsBulk } from './reservations.service'
 import { getItinerary, updateItineraryManifest } from './itineraries.service'
+import { updateItineraryQuotePricing } from './quote-pricing.service'
+import { saveForaneoPricing } from './foraneo-pricing.service'
 
 const database = process.env.RUN_QUOTATION_DB === '1' ? describe : describe.skip
 export function quotationFixture(): QuotationDraft {
@@ -27,6 +29,114 @@ database('commercial quotations against isolated PostgreSQL', () => {
   })
   async function create(draft = quotationFixture()) { return saveQuotation({ id: randomUUID(), revision: 0, draft }, userId, null) }
   const accept = (id: string) => acceptServiceQuoteManually(id, { channel: 'whatsapp', note: 'Cliente confirma por WhatsApp', acceptedAt: new Date().toISOString() }, userId, null)
+
+  function designedFixture() {
+    const draft = quotationFixture()
+    draft.segments.push({ ...draft.segments[0]!, key: randomUUID(), passengers: 1, pickup: 'Hotel de prueba', dropoff: 'Oficinas cliente', amount: 600 })
+    draft.serviceDesign = {
+      passengers: [{ key: 'ana', name: 'Ana Prueba', email: 'ana@example.test', phone: '6565550101' }, { key: 'luis', name: 'Luis Prueba' }],
+      directCollectionMode: 'at_end',
+      reservations: draft.segments.map((segment, index) => ({
+        passengerName: 'Ana Prueba', pickup: segment.pickup, dropoff: segment.dropoff,
+        scheduledAt: segment.scheduledAt, passengers: segment.passengers, passengerKeys: index ? ['ana'] : ['ana', 'luis'],
+        category: 'local', paymentType: 'direct', channel: 'whatsapp', luggage: 2, isMultiDay: false,
+        requestedVehicleClass: 'sedan', waitingHours: 2, internalNotes: 'Nota privada del servicio',
+        pickupLat: 31.7, pickupLng: -106.4, pickupCountryCode: 'MX', budgetAmount: segment.amount,
+      })),
+    }
+    return quotationDraftSchema.parse(draft)
+  }
+
+  it('moves the complete passenger design into a quotation and preserves it when accepting', async () => {
+    const saved = await create(designedFixture())
+    const before = await prisma.reservation.findMany({ where: { itineraryId: saved.id }, orderBy: { itinerarySequence: 'asc' }, include: { passengerAssignments: { include: { itineraryPassenger: true } }, stops: true } })
+    expect(before.every(row => row.requestDraft && row.folio.startsWith('DRF-'))).toBe(true)
+    expect(before[0]).toMatchObject({ passengerName: 'Ana Prueba', luggage: 2, category: 'local', internalNotes: 'Nota privada del servicio' })
+    expect(before[0]!.passengerAssignments.map(p => p.itineraryPassenger.name).sort()).toEqual(['Ana Prueba', 'Luis Prueba'])
+    expect(before[1]!.passengerAssignments).toHaveLength(1)
+    expect(before[0]!.stops.find(s => s.sequence === 1)?.lat?.toString()).toBe('31.7')
+    expect((await getItinerary(saved.id)).directCollectionMode).toBe('at_end')
+    const published = await publishServiceQuote(saved.id, userId, null)
+    await accept(published.id)
+    const after = await prisma.reservation.findMany({ where: { itineraryId: saved.id }, include: { passengerAssignments: true } })
+    expect(after.every(row => !row.requestDraft && row.status === 'confirmed' && row.folio.startsWith('RSV-'))).toBe(true)
+    expect(after.reduce((sum, row) => sum + row.passengerAssignments.length, 0)).toBe(3)
+  })
+
+  it('reopens and revises full designs, withdraws stale PDFs, and synchronizes financial changes', async () => {
+    const saved = await create(designedFixture())
+    const published = await publishServiceQuote(saved.id, userId, null)
+    const edited = structuredClone(saved.draft)
+    edited.serviceDesign!.passengers[0]!.name = 'Ana Nombre actualizado'
+    edited.segments.pop()
+    edited.serviceDesign!.reservations.pop()
+    await saveQuotation({ id: saved.id, revision: saved.revision, draft: edited }, userId, null)
+    await expect(accept(published.id)).rejects.toMatchObject({ statusCode: 409 })
+    expect((await getItinerary(saved.id)).segmentCount).toBe(1)
+    expect((await getItinerary(saved.id)).passengerManifest.map(p => p.name)).toContain('Ana Nombre actualizado')
+    await updateItineraryQuotePricing(saved.id, { servicePercent: 0, vatPercent: 8, tolls: 75, floorFee: 0, pets: 0, additionalPurchases: 0, discount: { type: 'none', value: 0, reason: '' } }, userId, null)
+    const updated = await getQuotation(saved.id)
+    expect(updated.draft).toMatchObject({ tolls: 75, servicePercent: 0, vatPercent: 8 })
+    expect(updated.total).toBe('1161.00')
+    expect((await publishServiceQuote(saved.id, userId, null)).budgetTotal).toBe('1161.00')
+  })
+
+  it.each(['courtesy', 'prepaid_50', 'prepaid_100'] as const)('keeps the full designer payment type %s', async paymentType => {
+    const draft = designedFixture()
+    draft.paymentType = paymentType
+    draft.serviceDesign!.directCollectionMode = 'per_segment'
+    draft.serviceDesign!.reservations.forEach(row => { row.paymentType = paymentType })
+    const saved = await create(quotationDraftSchema.parse(draft))
+    const rows = await prisma.reservation.findMany({ where: { itineraryId: saved.id }, select: { paymentType: true, requestDraft: true } })
+    expect(rows.every(row => row.paymentType === paymentType && row.requestDraft)).toBe(true)
+  })
+
+  it('opens incomplete foráneos and preserves each budget when reordering designed segments', async () => {
+    const draft = designedFixture()
+    draft.serviceDesign!.reservations.forEach(row => { row.category = 'foraneo' })
+    const saved = await create(draft)
+    const itinerary = await getItinerary(saved.id)
+    expect(itinerary.quotePricing).toBeNull()
+    await expect(publishServiceQuote(saved.id, userId, null)).rejects.toMatchObject({ statusCode: 422 })
+    await saveForaneoPricing(itinerary.segments[0]!.id, { phase: 'quote', pricing: { distanceKm: 100, ratePerKm: 10, concepts: [] } }, userId, null)
+    await saveForaneoPricing(itinerary.segments[1]!.id, { phase: 'quote', pricing: { distanceKm: 200, ratePerKm: 10, concepts: [] } }, userId, null)
+    const current = await getQuotation(saved.id)
+    current.draft.segments.reverse()
+    current.draft.serviceDesign!.reservations.reverse()
+    await saveQuotation({ id: saved.id, revision: current.revision, draft: current.draft }, userId, null)
+    const reordered = await getItinerary(saved.id)
+    expect(reordered.segments.map(row => row.id)).toEqual([...itinerary.segments].reverse().map(row => row.id))
+    expect(reordered.segments.map(row => row.foraneoPricing?.subtotal)).toEqual(['2000.00', '1000.00'])
+    expect((await publishServiceQuote(saved.id, userId, null)).status).toBe('published')
+  })
+
+  it('routes an incoming request through Cotizaciones and marks it converted only on acceptance', async () => {
+    const draft = designedFixture()
+    const request = await prisma.reservationRequest.create({ data: {
+      folio: 'SOL-TEST-' + randomUUID(), submissionId: randomUUID(), status: 'in_review', passengerName: draft.customerName,
+      passengerEmail: draft.customerEmail, passengerPhone: draft.customerPhone,
+      pickup: draft.segments[0]!.pickup, dropoff: draft.segments[0]!.dropoff, scheduledAt: new Date(draft.segments[0]!.scheduledAt),
+    } })
+    const notification = await prisma.notification.create({ data: {
+      type: 'public_reservation_request', status: 'in_progress', title: 'Solicitud de prueba', message: 'Prueba local',
+      reservationRequestId: request.id, claimedById: userId,
+    } })
+    const rows = await createReservationsBulk({ ...draft.serviceDesign!, designContext: {
+      requestId: request.id, notificationId: notification.id, clientId: null, rateGroupId: null,
+      customerName: draft.customerName, customerEmail: draft.customerEmail, customerPhone: draft.customerPhone,
+    } }, userId, null)
+    const saved = await getQuotation(rows[0]!.itinerary.id)
+    expect(saved.draft.sourceRequestId).toBe(request.id)
+    expect(saved.state).toBe('draft')
+    await updateItineraryQuotePricing(saved.id, { servicePercent: 0, vatPercent: 16, tolls: 0, floorFee: 0, pets: 0, additionalPurchases: 0 }, userId, null)
+    // Complete the direct payment requirement through the same commercial save.
+    const current = await getQuotation(saved.id)
+    await saveQuotation({ id: saved.id, revision: current.revision, draft: current.draft }, userId, null)
+    const quote = await publishServiceQuote(saved.id, userId, null)
+    await accept(quote.id)
+    expect((await prisma.reservationRequest.findUniqueOrThrow({ where: { id: request.id } })).status).toBe('converted')
+    expect(await prisma.reservation.count({ where: { itineraryId: saved.id, sourceRequestId: request.id, requestDraft: false } })).toBe(2)
+  })
 
   it('saves quantities without passenger identities or operational RSVs, and previews without publishing', async () => {
     const saved = await create()

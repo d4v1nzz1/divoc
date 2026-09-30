@@ -110,15 +110,15 @@ export default function Sidebar() {
       {/* Nueva reservación */}
       <div className={`mt-4 ${collapsed ? 'px-2' : 'px-3'}`}>
         <button
-          onClick={() => navigate('/reservaciones/nueva')}
-          title="Nueva Reservación"
+          onClick={() => navigate('/cotizaciones/nueva')}
+          title="Nueva cotización"
           className={`flex w-full items-center justify-center gap-2 rounded-xl py-2.5
                      bg-gradient-to-r from-divoc-gold to-divoc-gold-2 text-divoc-navy
                      text-ops-control hover:opacity-90 transition shadow-gold
                      ${collapsed ? 'px-0' : 'px-4'}`}
         >
           <Plus className="w-4 h-4 shrink-0" />
-          {!collapsed && 'Nueva Reservación'}
+          {!collapsed && 'Nueva cotización'}
         </button>
       </div>
 

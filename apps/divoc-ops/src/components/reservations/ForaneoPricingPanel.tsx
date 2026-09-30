@@ -61,17 +61,17 @@ function Editor({ reservationId, pricing, locked, phase, onChanged }: {
   </div>
 }
 
-export default function ForaneoPricingPanel({ itinerary, onChanged }: { itinerary: ItineraryView; onChanged: () => Promise<void> }) {
-  const [phase, setPhase] = useState<'quote' | 'final'>('quote')
+export default function ForaneoPricingPanel({ itinerary, onChanged, mode }: { itinerary: ItineraryView; onChanged: () => Promise<void>; mode?: 'quotation' | 'administration' }) {
+  const [phase, setPhase] = useState<'quote' | 'final'>(mode === 'administration' ? 'final' : 'quote')
   const segments = itinerary.segments.filter(row => row.category === 'foraneo' && !['cancelled', 'no_show', 'merged'].includes(row.status))
   if (!segments.length) return null
   const accepted = itinerary.quote?.status === 'accepted'
   return <div className="space-y-4 border-b border-slate-200 p-5">
     <div className="flex flex-wrap items-center justify-between gap-3"><div><h4 className="font-bold text-slate-950">Foráneo · Distancia recorrida</h4><p className="text-xs text-slate-500">Cotización particular por tramo, sin tarifa CORP.</p></div>
-      <div className="flex gap-2">{(['quote', 'final'] as const).map(value => <button type="button" key={value} onClick={() => setPhase(value)} className={`rounded-lg px-3 py-2 text-xs font-semibold ${phase === value ? 'bg-blue-900 text-white' : 'bg-slate-100 text-slate-700'}`}>{value === 'quote' ? 'Presupuesto COT' : 'Importe definitivo'}</button>)}</div></div>
+      {!mode && <div className="flex gap-2">{(['quote', 'final'] as const).map(value => <button type="button" key={value} onClick={() => setPhase(value)} className={`rounded-lg px-3 py-2 text-xs font-semibold ${phase === value ? 'bg-blue-900 text-white' : 'bg-slate-100 text-slate-700'}`}>{value === 'quote' ? 'Presupuesto COT' : 'Importe definitivo'}</button>)}</div>}</div>
     {phase === 'final' && <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">Los importes definitivos se usarán en el cierre y cobro. La cotización aceptada conserva sus importes originales.</p>}
     {segments.map(segment => <div key={`${segment.id}-${phase}`} className="space-y-3 rounded-xl border border-slate-200 p-4">
-      <p className="text-sm font-semibold text-slate-800">Tramo {segment.sequence} · {segment.folio}</p><p className="text-xs text-slate-500">{segment.pickup} → {segment.dropoff}</p>
+      <p className="text-sm font-semibold text-slate-800">Tramo {segment.sequence}{!itinerary.commercialQuotation && ` · ${segment.folio}`}</p><p className="text-xs text-slate-500">{segment.pickup} → {segment.dropoff}</p>
       <Editor reservationId={segment.id} pricing={phase === 'quote' ? segment.foraneoPricing : segment.foraneoFinalPricing ?? segment.foraneoPricing} phase={phase}
         locked={segment.isClosed || (phase === 'quote' && accepted)} onChanged={onChanged} />
     </div>)}

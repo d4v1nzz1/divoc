@@ -3,16 +3,15 @@ import ForaneoPricingPanel from '@/components/reservations/ForaneoPricingPanel'
 import { DirectCollectionModeSelector } from '@/components/ui/DirectCollectionModeSelector'
 import { Fragment, useEffect, useMemo, useRef, useState, useCallback, useId } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Plus, RefreshCw, X, Loader2, UserCheck, Play, Flag, Ban, AlertCircle, Link2, Copy, Clock, Pencil, Save, ChevronDown, ChevronLeft, ChevronRight, CalendarDays, MapPin, Car, Mail, Calculator, ShieldCheck } from 'lucide-react'
+import { RefreshCw, X, Loader2, UserCheck, Play, Flag, Ban, AlertCircle, Link2, Copy, Clock, Pencil, Save, ChevronDown, ChevronLeft, ChevronRight, CalendarDays, MapPin, Car } from 'lucide-react'
 import TopBar from '@/components/layout/TopBar'
 import StatusBadge, { RESERVATION_STATUS_LABELS } from '@/components/ui/StatusBadge'
 import Spinner from '@/components/ui/Spinner'
 import Drawer from '@/components/ui/Drawer'
-import Modal from '@/components/ui/Modal'
 import DirectPaymentMethodEditor from '@/components/ui/DirectPaymentMethodEditor'
 import ExportButtons from '@/components/ui/ExportButtons'
 import MergeWizard, { type MergeCandidate } from '@/components/reservations/MergeWizard'
-import { ActionButton, LocationAutocomplete, PdfButton } from '@divoc/ui'
+import { LocationAutocomplete, PdfButton } from '@divoc/ui'
 import {
   DISPOSITION_HOURS_OPTIONS,
   DIRECT_PAYMENT_METHODS,
@@ -30,15 +29,12 @@ import {
   isPrepaidPaymentType,
   inferGeographicTripCategory,
   updateReservationSchema,
-  quoteDiscountSchema,
-  type QuoteDiscount,
   type LocationCountryCode,
   type PaymentType,
   type RateVehicleClass,
   type PaymentMethod,
   type PaymentRequestView,
   type FiscalTreatment,
-  type UpdateQuotePricingPayload,
   type UpdateReservationPayload,
 } from '@divoc/shared-types'
 import { useRealtimeRefresh } from '@divoc/realtime-client'
@@ -497,424 +493,9 @@ function PassengerBillingPanel({ itinerary, busy, setBusy, setError, onChanged, 
   )
 }
 
-function localDateTimeInput(date = new Date()): string {
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
-}
-
-type QuotePricingDraft = {
-  servicePercent: string
-  tolls: string
-  floorFee: string
-  pets: string
-  additionalPurchases: string
-  waitingTime: string
-  vatPercent: string
-}
-
-const EMPTY_QUOTE_PRICING: QuotePricingDraft = {
-  servicePercent: '',
-  tolls: '0.00',
-  floorFee: '0.00',
-  pets: '0.00',
-  additionalPurchases: '0.00',
-  waitingTime: '0.00',
-  vatPercent: '',
-}
-
-type QuoteMoneyField = 'tolls' | 'floorFee' | 'pets' | 'additionalPurchases'
-
-const QUOTE_AMOUNT_FIELDS: Array<{ key: QuoteMoneyField; label: string; help: string }> = [
-  { key: 'tolls', label: 'Peaje', help: 'Casetas y cruces aplicables' },
-  { key: 'floorFee', label: 'Derecho de piso', help: 'Accesos, terminales o recintos' },
-  { key: 'pets', label: 'Mascotas', help: 'Cargo por traslado de mascotas' },
-  { key: 'additionalPurchases', label: 'Compras adicionales', help: 'Gastos autorizados para el servicio' },
-]
-
-const QUOTE_INPUT_CLASS = 'w-full rounded-lg border border-line-control bg-white py-2 pl-7 pr-3 text-right text-sm font-semibold tabular-nums text-divoc-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:bg-slate-100 disabled:text-slate-500'
-
-function QuoteMoneyInput({ field, label, help, fieldId, value, disabled, onChange }: {
-  field: QuoteMoneyField
-  label: string
-  help: string
-  fieldId: string
-  value: string
-  disabled: boolean
-  onChange: (field: QuoteMoneyField, value: string) => void
-}) {
-  return (
-    <label className="block rounded-xl border border-slate-200 bg-slate-50/70 p-3" htmlFor={`${fieldId}-${field}`}>
-      <span className="flex items-center justify-between gap-2 text-xs font-semibold text-divoc-ink">
-        {label}<span className="font-normal text-slate-400">MXN</span>
-      </span>
-      <span className="relative mt-2 block">
-        <span className="pointer-events-none absolute left-3 top-2 text-sm text-slate-400">$</span>
-        <input id={`${fieldId}-${field}`} type="number" min="0" max="999999999.99" step="0.01"
-          value={value} disabled={disabled} onChange={event => onChange(field, event.target.value)} className={QUOTE_INPUT_CLASS} />
-      </span>
-      <span className="mt-1.5 block text-[11px] leading-4 text-slate-500">{help}</span>
-    </label>
-  )
-}
-
-function QuotePercentageSelector({ field, label, options, contractValue, contractDescription, value, disabled, onChange }: {
-  field: 'servicePercent' | 'vatPercent'
-  label: string
-  options: number[]
-  contractValue: number
-  contractDescription: string
-  value: string
-  disabled: boolean
-  onChange: (field: 'servicePercent' | 'vatPercent', value: string) => void
-}) {
-  const selectedValue = Number(value)
-  const matchesContract = selectedValue === contractValue
-  return (
-    <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <p className="text-xs font-semibold text-emerald-950">{label}</p>
-          <p className="mt-1 text-[11px] leading-4 text-emerald-700">{contractDescription}</p>
-        </div>
-        <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-[10px] font-bold text-emerald-800">Contrato: {contractValue}%</span>
-      </div>
-      <div className="mt-3 flex gap-2" role="group" aria-label={`${label}: seleccione un porcentaje`}>
-        {options.map(option => {
-          const selected = selectedValue === option
-          return (
-            <button key={option} type="button" aria-pressed={selected} disabled={disabled}
-              onClick={() => onChange(field, String(option))}
-              className={`min-w-16 rounded-full border px-4 py-2 text-sm font-bold tabular-nums transition focus:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50 ${selected ? 'border-divoc-gold bg-divoc-navy text-white shadow-sm' : 'border-slate-300 bg-white text-slate-600 hover:border-divoc-gold hover:text-divoc-navy'}`}>
-              {option}%
-            </button>
-          )
-        })}
-      </div>
-      <div className={`mt-3 flex flex-wrap items-center gap-2 text-[11px] font-medium ${matchesContract ? 'text-emerald-700' : 'text-amber-700'}`}>
-        <span className="inline-flex items-center gap-1.5">
-          <ShieldCheck className="h-3.5 w-3.5" />
-          {matchesContract ? 'Aplicando contrato vigente' : 'Excepción para esta cotización'}
-        </span>
-        {!matchesContract && (
-          <button type="button" disabled={disabled} onClick={() => onChange(field, String(contractValue))}
-            className="rounded-full border border-amber-300 bg-white px-2 py-1 font-semibold text-amber-800 hover:bg-amber-50 disabled:opacity-50">
-            Usar contrato
-          </button>
-        )}
-      </div>
-    </div>
-  )
-}
-
-function QuoteResultRow({ operator, label, value, displayValue, strong = false }: {
-  operator: string
-  label: string
-  value: number | null
-  displayValue?: string
-  strong?: boolean
-}) {
-  return (
-    <div className={`grid grid-cols-[24px_1fr_auto] items-center gap-2 border-t px-4 py-3 ${strong ? 'border-divoc-gold/40 bg-divoc-navy text-white' : 'border-slate-100 bg-white'}`}>
-      <span className={`text-center text-sm font-bold ${strong ? 'text-divoc-gold' : 'text-slate-400'}`}>{operator}</span>
-      <span className={`text-sm ${strong ? 'font-semibold' : 'font-medium text-slate-600'}`}>{label}</span>
-      <span className={`text-right tabular-nums ${strong ? 'text-xl font-bold' : 'font-semibold text-divoc-ink'}`}>{displayValue ?? (value == null ? '—' : fmt.currencyDecimal(value))}</span>
-    </div>
-  )
-}
-
-function truncateQuoteMoney(value: number): number {
-  return Math.floor((value + Number.EPSILON) * 100) / 100
-}
-
-function QuotePricingStructure({ itinerary, busy, setBusy, setError, onChanged }: {
-  itinerary: ItineraryView
-  busy: boolean
-  setBusy: (value: boolean) => void
-  setError: (value: string) => void
-  onChanged: () => Promise<void>
-}) {
-  const fieldId = useId()
-  const [draft, setDraft] = useState<QuotePricingDraft>(EMPTY_QUOTE_PRICING)
-  const [discountDraft, setDiscountDraft] = useState<{ type: QuoteDiscount['type']; value: string; reason: string }>({ type: 'none', value: '0', reason: '' })
-  const [saved, setSaved] = useState(false)
-  const locked = itinerary.quote?.status === 'accepted'
-  const baseTariffCost = itinerary.totals.budgetTotal == null ? null : Number(itinerary.totals.budgetTotal)
-  const contractTerms = itinerary.quoteContractTerms
-  const contractServicePercent = contractTerms == null ? null : Number(contractTerms.servicePercent)
-  const contractVatPercent = contractTerms == null ? null : Number(contractTerms.vatPercent)
-  const servicePercent = draft.servicePercent === '' ? null : Number(draft.servicePercent)
-  const vatPercent = draft.vatPercent === '' ? null : Number(draft.vatPercent)
-  const quotedSegments = itinerary.segments.filter(segment => !['cancelled', 'no_show', 'merged'].includes(segment.status))
-  const quotedSegmentCount = quotedSegments.length
-  const foraneos = quotedSegments.filter(row => row.category === 'foraneo')
-  const distanceTotal = foraneos.reduce((sum, row) => sum + Number(row.foraneoPricing?.distanceAmount ?? 0), 0)
-  const foraneoExtras = foraneos.reduce((sum, row) => sum + Number(row.foraneoPricing?.conceptsTotal ?? 0), 0)
-  const tariffOnly = (baseTariffCost ?? 0) - distanceTotal - foraneoExtras
-  const registeredWaitingSegments = quotedSegments.filter(segment => segment.isClosed)
-  const pendingWaitingSegments = quotedSegments.filter(segment => !segment.isClosed)
-  const missingWaitingSnapshots = registeredWaitingSegments.filter(segment => segment.waitingCost == null)
-
-  useEffect(() => {
-    const pricing = itinerary.quotePricing
-    setDraft({
-      servicePercent: pricing?.servicePercent ?? contractTerms?.servicePercent ?? '',
-      tolls: pricing?.tolls ?? EMPTY_QUOTE_PRICING.tolls,
-      floorFee: pricing?.floorFee ?? EMPTY_QUOTE_PRICING.floorFee,
-      pets: pricing?.pets ?? EMPTY_QUOTE_PRICING.pets,
-      additionalPurchases: pricing?.additionalPurchases ?? EMPTY_QUOTE_PRICING.additionalPurchases,
-      waitingTime: pricing?.waitingTime ?? itinerary.totals.waitingCostTotal,
-      vatPercent: pricing?.vatPercent ?? contractTerms?.vatPercent ?? '',
-    })
-    setDiscountDraft({ type: pricing?.discount?.type ?? 'none', value: pricing?.discount?.value ?? '0', reason: pricing?.discount?.reason ?? '' })
-    setSaved(false)
-  }, [itinerary.id, itinerary.quotePricing, itinerary.totals.waitingCostTotal, contractTerms?.servicePercent, contractTerms?.vatPercent])
-
-  const calculation = useMemo(() => {
-    const parsed = Object.fromEntries(Object.entries(draft).map(([key, value]) => [key, value === '' ? null : Number(value)])) as Record<keyof QuotePricingDraft, number | null>
-    const values = Object.values(parsed)
-    const servicePercent = parsed.servicePercent
-    const vatPercent = parsed.vatPercent
-    const valid = baseTariffCost != null && (servicePercent === 0 || servicePercent === 10) && (vatPercent === 8 || vatPercent === 16)
-      && values.every(value => value != null && Number.isFinite(value) && value >= 0 && value <= 999999999.99)
-    if (!valid || baseTariffCost == null || servicePercent == null || vatPercent == null) return null
-    const additionalCostsSubtotal = baseTariffCost
-      + parsed.tolls! + parsed.floorFee! + parsed.pets! + parsed.additionalPurchases!
-    const serviceAmount = truncateQuoteMoney(additionalCostsSubtotal * servicePercent / 100)
-    const serviceSubtotal = additionalCostsSubtotal + serviceAmount
-    const preDiscountSubtotal = Math.round((serviceSubtotal + parsed.waitingTime!) * 100) / 100
-    const discount = quoteDiscountSchema.safeParse(discountDraft.type === 'none'
-      ? { type: 'none', value: 0, reason: '' }
-      : { ...discountDraft, value: discountDraft.value === '' ? NaN : Number(discountDraft.value) })
-    // Work in centavos and hundredths of a percent to avoid floating-point truncation errors.
-    const discountValue = Number(discountDraft.value)
-    const discountAmount = discountDraft.type === 'none' ? 0
-      : discountDraft.type === 'percentage'
-        ? Math.floor(Math.round(preDiscountSubtotal * 100) * Math.round(discountValue * 100) / 10000) / 100
-        : discountValue
-    const discountIssue = !discount.success ? 'Capture un valor válido (máximo dos decimales) y el motivo del descuento.'
-      : discountAmount > preDiscountSubtotal ? 'El descuento no puede exceder el subtotal disponible.' : null
-    const preTaxSubtotal = discountIssue ? null : Math.round((preDiscountSubtotal - discountAmount) * 100) / 100
-    const vatAmount = preTaxSubtotal == null ? null : Math.floor(Math.round(preTaxSubtotal * 100) * vatPercent / 100) / 100
-    return { parsed, serviceAmount, serviceSubtotal, additionalCostsSubtotal, preDiscountSubtotal, discountAmount: discountIssue ? null : discountAmount, discount: discount.success ? discount.data : null, discountIssue, preTaxSubtotal, vatAmount, invoiceTotal: preTaxSubtotal == null || vatAmount == null ? null : Math.round((preTaxSubtotal + vatAmount) * 100) / 100 }
-  }, [baseTariffCost, draft, discountDraft])
-
-  function setField(field: keyof QuotePricingDraft, value: string) {
-    setSaved(false)
-    setDraft(current => ({ ...current, [field]: value }))
-  }
-
-  async function savePricing() {
-    if (!calculation || calculation.discountIssue || !calculation.discount) {
-      setError(calculation?.discountIssue ?? itinerary.quoteContractTermsIssue ?? 'Complete montos válidos antes de guardar la estructura de cotización.')
-      return
-    }
-    setBusy(true)
-    setError('')
-    try {
-      const payload: UpdateQuotePricingPayload = {
-        servicePercent: calculation.parsed.servicePercent as 0 | 10,
-        tolls: calculation.parsed.tolls!,
-        floorFee: calculation.parsed.floorFee!,
-        pets: calculation.parsed.pets!,
-        additionalPurchases: calculation.parsed.additionalPurchases!,
-        vatPercent: calculation.parsed.vatPercent as 8 | 16,
-        discount: calculation.discount,
-      }
-      await api.reservations.updateQuotePricing(itinerary.id, payload)
-      await onChanged()
-      setSaved(true)
-    } catch (reason) {
-      setError((reason as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <section className="overflow-hidden rounded-2xl border-2 border-divoc-gold/40 bg-white shadow-sm" aria-labelledby={`${fieldId}-title`}>
-      <div className="border-b border-divoc-gold/20 bg-gradient-to-r from-divoc-navy to-[#1c426b] px-5 py-4 text-white">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex gap-3">
-            <span className="mt-0.5 rounded-xl bg-white/10 p-2"><Calculator className="h-5 w-5 text-divoc-gold" /></span>
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-divoc-gold">Estructura de cotización</p>
-              <h3 id={`${fieldId}-title`} className="mt-1 text-lg font-bold">Cálculo controlado del monto a emitir</h3>
-              <p className="mt-1 max-w-2xl text-xs leading-5 text-blue-100">El contrato vigente propone los porcentajes. Puede elegir una excepción para esta cotización antes de guardarla.</p>
-            </div>
-          </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-300" /> Cálculo protegido
-          </span>
-        </div>
-      </div>
-
-      <ForaneoPricingPanel itinerary={itinerary} onChanged={onChanged} />
-      {baseTariffCost == null ? (
-        <div className="m-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          <p className="font-semibold">Falta el presupuesto de uno o más tramos.</p>
-          <p className="mt-1 text-xs">Complete todos los presupuestos para habilitar el cálculo. El sistema no asumirá importes faltantes.</p>
-        </div>
-      ) : contractTerms == null ? (
-        <div className="m-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-          <p className="font-semibold">No fue posible vincular los términos del contrato.</p>
-          <p className="mt-1 text-xs">{itinerary.quoteContractTermsIssue ?? 'Revise el cliente y las condiciones contractuales de los tramos vigentes.'}</p>
-        </div>
-      ) : (
-        <div className="grid lg:grid-cols-[minmax(0,1.15fr)_minmax(340px,.85fr)]">
-          <div className="space-y-5 p-5 lg:border-r lg:border-slate-200">
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">{foraneos.length ? 'Distancia recorrida' : 'Costo base tarifario · vinculado'}</p>
-                  <p className="mt-1 text-xs text-emerald-700">Suma automática de {quotedSegmentCount} tramo{quotedSegmentCount === 1 ? '' : 's'} vigente{quotedSegmentCount === 1 ? '' : 's'}.</p>
-                </div>
-                <p className="text-2xl font-bold tabular-nums text-emerald-800">{fmt.currencyDecimal(foraneos.length ? distanceTotal : baseTariffCost)}</p>
-              </div>
-            </div>
-
-            <div>
-              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Costos adicionales</p>
-              <div className="grid gap-3 sm:grid-cols-2">{QUOTE_AMOUNT_FIELDS.map(field => (
-                <QuoteMoneyInput key={field.key} field={field.key} label={field.label} help={field.help}
-                  fieldId={fieldId} value={draft[field.key]} disabled={locked || busy} onChange={setField} />
-              ))}</div>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <QuotePercentageSelector field="servicePercent" label="Porcentaje de servicio" options={[0, 10]}
-                contractValue={contractServicePercent!}
-                contractDescription={contractTerms.contractType === 'service_included' ? 'Contrato vigente con servicio incluido' : 'Contrato vigente sin servicio incluido'}
-                value={draft.servicePercent} disabled={locked || busy} onChange={setField} />
-              <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-3">
-                <p className="text-xs font-semibold text-blue-800">Costo del servicio · automático</p>
-                <p className="mt-3 text-right text-xl font-bold tabular-nums text-blue-900">{calculation ? fmt.currencyDecimal(calculation.serviceAmount) : '—'}</p>
-                <p className="mt-2 text-[11px] text-blue-700">(Costo base + costos adicionales) × porcentaje de servicio</p>
-              </div>
-            </div>
-
-            <div className="overflow-hidden rounded-xl border border-emerald-200 bg-emerald-50/70">
-              <div className="flex flex-wrap items-start justify-between gap-3 p-4">
-                <div>
-                  <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-emerald-800">
-                    <Link2 className="h-3.5 w-3.5" /> Waiting Time · vinculado
-                  </p>
-                  <p className="mt-1 max-w-md text-[11px] leading-4 text-emerald-700">
-                    Suma automática de los importes confirmados al cierre financiero de cada tramo.
-                  </p>
-                </div>
-                <p className="text-2xl font-bold tabular-nums text-emerald-900">{fmt.currencyDecimal(Number(draft.waitingTime || 0))}</p>
-              </div>
-              <div className="border-t border-emerald-200 bg-white/80">
-                {quotedSegments.map(segment => (
-                  <div key={segment.id} className="grid grid-cols-[1fr_auto] items-center gap-3 border-b border-emerald-100 px-4 py-2.5 last:border-b-0">
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-semibold text-slate-700">Tramo {segment.sequence} · {segment.folio}</p>
-                      <p className={`mt-0.5 text-[10px] font-medium ${segment.isClosed ? (segment.waitingCost == null ? 'text-amber-700' : 'text-emerald-700') : 'text-slate-500'}`}>
-                        {segment.isClosed
-                          ? (segment.waitingCost == null ? 'Cierre sin importe WT registrado' : 'Importe confirmado al cierre')
-                          : 'Pendiente de cierre financiero'}
-                      </p>
-                    </div>
-                    <span className={`text-xs font-bold tabular-nums ${segment.isClosed && segment.waitingCost != null ? 'text-emerald-900' : 'text-slate-500'}`}>
-                      {segment.isClosed && segment.waitingCost != null ? fmt.currencyDecimal(Number(segment.waitingCost)) : '—'}
-                    </span>
-                  </div>
-                ))}
-              </div>
-              <div className="border-t border-emerald-200 px-4 py-2.5 text-[11px] leading-4 text-emerald-800">
-                {registeredWaitingSegments.length} de {quotedSegmentCount} tramo{quotedSegmentCount === 1 ? '' : 's'} con cierre financiero.
-                {pendingWaitingSegments.length > 0 && ` Los ${pendingWaitingSegments.length} pendiente${pendingWaitingSegments.length === 1 ? '' : 's'} no se suman hasta quedar confirmados.`}
-                {missingWaitingSnapshots.length > 0 && (
-                  <span className="mt-1 block font-semibold text-amber-700">
-                    {missingWaitingSnapshots.length} cierre{missingWaitingSnapshots.length === 1 ? '' : 's'} histórico{missingWaitingSnapshots.length === 1 ? '' : 's'} sin desglose de Waiting Time; no se asumió ningún monto.
-                  </span>
-                )}
-              </div>
-            </div>
-
-            <div className="space-y-3 rounded-xl border border-blue-200 bg-blue-50/50 p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-blue-900">Descuento manual</p>
-              <p className="text-xs text-slate-600">Se aplica al subtotal completo, incluido WT, antes del IVA.</p>
-              <label className="block text-xs font-semibold text-divoc-ink" htmlFor={`${fieldId}-discount-type`}>
-                Tipo de descuento
-                <select id={`${fieldId}-discount-type`} value={discountDraft.type} disabled={locked || busy}
-                  className="mt-1 w-full rounded-lg border border-line-control bg-white p-2 text-sm"
-                  onChange={event => { setSaved(false); setDiscountDraft({ type: event.target.value as QuoteDiscount['type'], value: '0', reason: '' }) }}>
-                  <option value="none">Sin descuento</option>
-                  <option value="percentage">Porcentaje (%)</option>
-                  <option value="fixed">Monto fijo (MXN)</option>
-                </select>
-              </label>
-              {discountDraft.type !== 'none' && <>
-                <label className="block text-xs font-semibold text-divoc-ink" htmlFor={`${fieldId}-discount-value`}>
-                  {discountDraft.type === 'percentage' ? 'Descuento (%)' : 'Descuento (MXN)'}
-                  <input id={`${fieldId}-discount-value`} type="number" min="0" step="0.01"
-                    max={discountDraft.type === 'percentage' ? 100 : calculation?.preDiscountSubtotal ?? 9999999999.99}
-                    value={discountDraft.value} disabled={locked || busy} className={`${QUOTE_INPUT_CLASS} mt-1`}
-                    onChange={event => { setSaved(false); setDiscountDraft(current => ({ ...current, value: event.target.value })) }} />
-                </label>
-                <label className="block text-xs font-semibold text-divoc-ink" htmlFor={`${fieldId}-discount-reason`}>
-                  Motivo del descuento
-                  <textarea id={`${fieldId}-discount-reason`} required maxLength={1000} rows={2}
-                    value={discountDraft.reason} disabled={locked || busy}
-                    className="mt-1 w-full rounded-lg border border-line-control bg-white p-2 text-sm font-normal"
-                    onChange={event => { setSaved(false); setDiscountDraft(current => ({ ...current, reason: event.target.value })) }} />
-                </label>
-                {calculation?.discountIssue && <p role="alert" className="text-xs text-red-700">{calculation.discountIssue}</p>}
-                <p className="text-sm font-semibold text-blue-900">Importe descontado: {calculation?.discountAmount == null ? '—' : fmt.currencyDecimal(calculation.discountAmount)}</p>
-              </>}
-            </div>
-
-            <QuotePercentageSelector field="vatPercent" label="IVA a seleccionar" options={[8, 16]}
-              contractValue={contractVatPercent!}
-              contractDescription={`${contractTerms.vatRate === 'reduced_8' ? 'IVA reducido' : 'IVA estándar'} · contrato vigente de ${itinerary.customer.company ?? itinerary.customer.name ?? 'cliente'}`}
-              value={draft.vatPercent} disabled={locked || busy} onChange={setField} />
-          </div>
-
-          <div className="flex flex-col bg-slate-50 p-5">
-            <div className="overflow-hidden rounded-xl border border-slate-200 shadow-sm">
-              {foraneos.length ? <>
-                {tariffOnly > 0 && <QuoteResultRow operator="" label="Costo tarifario · otros tramos" value={tariffOnly} />}
-                <QuoteResultRow operator="+" label="Distancia recorrida" value={distanceTotal} />
-                <QuoteResultRow operator="+" label="Conceptos foráneos" value={foraneoExtras} />
-              </> : <QuoteResultRow operator="" label="Costo base tarifario" value={baseTariffCost} />}
-              <QuoteResultRow operator="+" label="Peaje" value={Number(draft.tolls || 0)} />
-              <QuoteResultRow operator="+" label="Derecho de piso" value={Number(draft.floorFee || 0)} />
-              <QuoteResultRow operator="+" label="Mascotas" value={Number(draft.pets || 0)} />
-              <QuoteResultRow operator="+" label="Compras adicionales" value={Number(draft.additionalPurchases || 0)} />
-              <QuoteResultRow operator="=" label="Subtotal sin costo de servicio (base + adicionales)" value={calculation?.additionalCostsSubtotal ?? null} />
-              <QuoteResultRow operator="×" label="Porcentaje de servicio" value={null} displayValue={servicePercent == null ? '—' : `${servicePercent}%`} />
-              <QuoteResultRow operator="=" label="Costo del servicio" value={calculation?.serviceAmount ?? null} />
-              <QuoteResultRow operator="+" label="Subtotal sin costo de servicio (base + adicionales)" value={calculation?.additionalCostsSubtotal ?? null} />
-              <QuoteResultRow operator="=" label="Subtotal del servicio" value={calculation?.serviceSubtotal ?? null} />
-              <QuoteResultRow operator="+" label="WT · Waiting Time" value={Number(draft.waitingTime || 0)} />
-              <QuoteResultRow operator="=" label="Subtotal antes del descuento" value={calculation?.preDiscountSubtotal ?? null} />
-              <QuoteResultRow operator="−" label={discountDraft.type === 'percentage' ? `Descuento manual (${discountDraft.value || '0'}%)` : 'Descuento manual'} value={calculation?.discountAmount ?? null} />
-              <QuoteResultRow operator="=" label="Subtotal antes de impuestos" value={calculation?.preTaxSubtotal ?? null} />
-              <QuoteResultRow operator="×" label="Porcentaje de IVA" value={null} displayValue={vatPercent == null ? '—' : `${vatPercent}%`} />
-              <QuoteResultRow operator="=" label="IVA" value={calculation?.vatAmount ?? null} />
-              <QuoteResultRow operator="+" label="Subtotal antes de impuestos" value={calculation?.preTaxSubtotal ?? null} />
-              <QuoteResultRow operator="=" label="Total neto · Invoice" value={calculation?.invoiceTotal ?? null} strong />
-            </div>
-            <p className="mt-3 text-[11px] leading-4 text-slate-500">El contrato vigente define la selección inicial; cualquier excepción elegida aquí se guarda y audita para esta cotización. Waiting Time proviene de los cierres financieros de los tramos. Los importes porcentuales se truncan a centavos y el servidor vuelve a calcular todo.</p>
-            <div className="mt-auto pt-5">
-              {locked && <p className="mb-3 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">Estructura bloqueada porque la cotización ya fue aceptada.</p>}
-              {itinerary.quotePricing && !locked && <p className="mb-3 text-xs text-slate-500">Último guardado por {itinerary.quotePricing.updatedByName} · {fmt.datetime(itinerary.quotePricing.updatedAt)}</p>}
-              <button type="button" onClick={() => void savePricing()} disabled={busy || locked || !calculation || !!calculation.discountIssue}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-divoc-gold px-4 py-3 text-sm font-bold text-divoc-navy transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-40">
-                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                {saved ? 'Estructura guardada' : itinerary.quotePricing ? 'Guardar cambios de cálculo' : 'Guardar estructura de cotización'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </section>
-  )
-}
-
 function TramosTab({
   itinerary, loading, error, currentReservationId, onChanged, vehicles, drivers,
-  isDigitalRequest = false, onGoToAssignment, onOpenSegment, onReviewFinancialClose, onGoToBilling,
+  onGoToAssignment, onOpenSegment, onReviewFinancialClose, onGoToBilling,
 }: {
   itinerary: ItineraryView | null
   loading: boolean
@@ -923,7 +504,6 @@ function TramosTab({
   onChanged: () => Promise<void>
   vehicles: VehicleSummary[]
   drivers: DriverSummary[]
-  isDigitalRequest?: boolean
   onGoToAssignment: () => void
   onOpenSegment?: (reservationId: string) => void
   onReviewFinancialClose?: () => void
@@ -931,7 +511,6 @@ function TramosTab({
 }) {
   const fieldId = useId()
   const { user } = useAuth()
-  const canFinalizeDesign = user?.role === 'admin' || user?.role === 'ops' || user?.role === 'coordinador'
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState('')
   const [expandedSegments, setExpandedSegments] = useState<Set<string>>(new Set())
@@ -944,82 +523,16 @@ function TramosTab({
   const [mergeCandidates, setMergeCandidates] = useState<MergeCandidate[]>([])
   const [mergeOpen, setMergeOpen] = useState(false)
   const [mergeTargetSegmentId, setMergeTargetSegmentId] = useState<string | null>(null)
-  const [emailModalOpen, setEmailModalOpen] = useState(false)
-  const [emailWillPublish, setEmailWillPublish] = useState(false)
-  const [emailRecipient, setEmailRecipient] = useState('')
-  const [manualModalOpen, setManualModalOpen] = useState(false)
-  const [manualChannel, setManualChannel] = useState<'email' | 'phone' | 'whatsapp' | 'in_person' | 'other'>('email')
-  const [manualAcceptedAt, setManualAcceptedAt] = useState(localDateTimeInput())
-  const [manualNote, setManualNote] = useState('')
   if (loading) return <Spinner className="py-12" />
   if (error) return <p className="text-red-500 text-sm">{error}</p>
   if (!itinerary) return null
   const quote = itinerary.quote
-  const pricingReady = Boolean(itinerary.quotePricing)
-  const latestDelivery = quote?.deliveries[0] ?? null
   const quoteExpired = quote ? new Date(quote.validUntil).getTime() < Date.now() : false
   const canManageAssignments = canManageOperationalAssignments(user)
   const directPaymentSegments = itinerary.segments.filter(segment => (
     segment.paymentType === 'direct' && !['cancelled', 'no_show', 'merged'].includes(segment.status)
   ))
   const paymentMethodsReady = directPaymentSegments.every(segment => segment.directPaymentMethod)
-
-  function openEmailModal(willPublish: boolean) {
-    setEmailWillPublish(willPublish)
-    setEmailRecipient(itinerary!.customer.email ?? '')
-    setActionError('')
-    setEmailModalOpen(true)
-  }
-
-  async function publishOrSendQuote() {
-    const recipient = emailRecipient.trim()
-    if (!recipient) {
-      setActionError('Capture el correo al que se enviará la cotización.')
-      return
-    }
-    setBusy(true); setActionError('')
-    try {
-      const quoteId = emailWillPublish
-        ? (await api.reservations.publishQuote(itinerary!.id)).quote.id
-        : itinerary!.quote!.id
-      await api.reservations.sendQuoteEmail(quoteId, recipient)
-      setEmailModalOpen(false)
-      await onChanged()
-    } catch (e) {
-      setActionError((e as Error).message)
-      await onChanged()
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function submitManualAcceptance() {
-    if (!itinerary!.quote) return
-    if (manualNote.trim().length < 3) {
-      setActionError('La nota de evidencia debe tener al menos 3 caracteres.')
-      return
-    }
-    setBusy(true); setActionError('')
-    try {
-      await api.reservations.acceptQuoteManually(
-        itinerary!.quote.id,
-        manualChannel,
-        manualNote.trim(),
-        new Date(manualAcceptedAt).toISOString(),
-      )
-      setManualModalOpen(false)
-      await onChanged()
-    } catch (e) { setActionError((e as Error).message) } finally { setBusy(false) }
-  }
-
-  async function confirmDesignedItinerary() {
-    if (!window.confirm('¿Confirmar todos los tramos y aceptar la cotización para habilitar la asignación y el cobro? Si aún no existe una cotización, se generará con la estructura financiera guardada.')) return
-    setBusy(true); setActionError('')
-    try {
-      await api.reservations.confirmItinerary(itinerary!.id)
-      await onChanged()
-    } catch (e) { setActionError((e as Error).message) } finally { setBusy(false) }
-  }
 
   function beginManifestEdit() {
     setDraftPassengers(itinerary!.passengerManifest.map(passenger => ({
@@ -1415,81 +928,15 @@ function TramosTab({
         </section>
       )}
 
-      <QuotePricingStructure
-        itinerary={itinerary}
-        busy={busy}
-        setBusy={setBusy}
-        setError={setActionError}
-        onChanged={onChanged}
-      />
+      <a href={`/cotizaciones?open=${itinerary.id}`} className="inline-flex rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-divoc-navy">
+        Ver cotización del servicio
+      </a>
+      <ForaneoPricingPanel itinerary={itinerary} onChanged={onChanged} mode="administration" />
 
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 px-5 py-4">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary">Cotización de referencia</p>
-            <h3 className="mt-1 text-lg font-bold text-divoc-ink">
-              {quote ? `${quote.folio} · v${quote.version}` : 'Sin cotización publicada'}
-            </h3>
-            <p className="mt-1 text-sm text-slate-500">
-              Monto de cotización: {fmt.currencyDecimal(quote?.budgetTotal ?? itinerary.quotePricing?.invoiceTotal ?? itinerary.totals.budgetTotal ?? 0)}. Los documentos financieros se administran arriba y no modifican esta versión.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {!quote && (
-              <ActionButton onClick={() => openEmailModal(true)} disabled={busy || !pricingReady || !paymentMethodsReady}>
-                Publicar y enviar cotización
-              </ActionButton>
-            )}
-            {quote && quote.status !== 'accepted' && (itinerary.quoteHasUnpublishedChanges || quoteExpired) && (
-              <ActionButton onClick={() => openEmailModal(true)} disabled={busy || !pricingReady || !paymentMethodsReady}>
-                {quoteExpired ? 'Publicar nueva versión y enviar' : 'Publicar cambios como nueva versión y enviar'}
-              </ActionButton>
-            )}
-            {quote && quote.status !== 'accepted' && !itinerary.quoteHasUnpublishedChanges && !quoteExpired && (
-              <>
-                <button onClick={() => openEmailModal(false)} disabled={busy}
-                  className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-white px-4 py-2 text-sm font-semibold text-blue-700 disabled:opacity-40">
-                  <Mail className="h-4 w-4" /> {latestDelivery?.status === 'failed' ? 'Reintentar envío' : latestDelivery?.status === 'sent' ? 'Reenviar al cliente' : 'Enviar al cliente'}
-                </button>
-                <PdfButton variant="light" onClick={() => api.reservations.downloadQuotePdf(itinerary.quote!.id, itinerary.quote!.folio)}>
-                  Descargar cotización
-                </PdfButton>
-                {canFinalizeDesign && !quoteExpired && (
-                  <ActionButton onClick={() => {
-                    setManualAcceptedAt(localDateTimeInput())
-                    setManualNote('')
-                    setActionError('')
-                    setManualModalOpen(true)
-                  }} disabled={busy}>Registrar aceptación manual</ActionButton>
-                )}
-              </>
-            )}
-            {quote?.status === 'accepted' && (
-              <PdfButton variant="light" onClick={() => api.reservations.downloadQuotePdf(quote.id, quote.folio)}>
-                Descargar cotización aceptada
-              </PdfButton>
-            )}
-            {canFinalizeDesign && !isDigitalRequest && itinerary.designStatus !== 'confirmed' && (
-              <ActionButton onClick={confirmDesignedItinerary} disabled={busy}>Confirmar reservación</ActionButton>
-            )}
-          </div>
-        </div>
-        {itinerary.quoteHasUnpublishedChanges && (
-          <div className="border-b border-amber-100 bg-amber-50 px-5 py-3 text-xs font-medium text-amber-800">
-            Hay cambios posteriores que no están reflejados en la última cotización publicada. Los tramos ya ejecutados conservarán sus importes históricos.
-          </div>
-        )}
-        {!pricingReady && !quote && (
-          <div className="border-t border-amber-100 bg-amber-50 px-5 py-3 text-xs font-medium text-amber-800">
-            Guarde primero la estructura de cotización para habilitar su publicación y envío.
-          </div>
-        )}
-        {!paymentMethodsReady && quote?.status !== 'accepted' && (
-          <div className="border-t border-amber-100 bg-amber-50 px-5 py-3 text-xs font-medium text-amber-800">
-            Defina la forma de pago de cada tramo con cobro directo antes de publicar la cotización.
-          </div>
-        )}
-      </section>
+      {quote && <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4">
+        <div><p className="text-sm font-semibold">Cotización {quote.folio} · v{quote.version}</p><p className="text-sm text-slate-500">{fmt.currencyDecimal(quote.budgetTotal)}</p></div>
+        <PdfButton variant="light" onClick={() => api.reservations.downloadQuotePdf(quote.id, quote.folio)}>Descargar cotización</PdfButton>
+      </section>}
       {itinerary.quote?.deliveries?.[0] && (
         <p className="text-xs text-slate-500">
           Última entrega: {itinerary.quote.deliveries[0].channel} · {itinerary.quote.deliveries[0].status}
@@ -1525,73 +972,6 @@ function TramosTab({
         </div>
       )}
       {actionError && <p className="text-xs text-red-600">{actionError}</p>}
-
-      {emailModalOpen && (
-        <Modal title={emailWillPublish ? (quote ? 'Publicar nueva versión' : 'Publicar cotización') : 'Enviar cotización'} onClose={() => !busy && setEmailModalOpen(false)}>
-          <form onSubmit={event => { event.preventDefault(); void publishOrSendQuote() }} className="space-y-4">
-            <p className="text-sm text-slate-600">
-              {emailWillPublish
-                ? 'Se congelará la versión vigente y se enviará un enlace seguro de aceptación de un solo uso.'
-                : 'Se generará un enlace seguro nuevo. El enlace anterior se revocará únicamente cuando este correo se entregue correctamente.'}
-            </p>
-            <div>
-              <label htmlFor={`${fieldId}-quote-recipient`} className="mb-1 block text-xs font-semibold text-slate-600">Correo del cliente</label>
-              <input id={`${fieldId}-quote-recipient`} type="email" required value={emailRecipient} onChange={event => setEmailRecipient(event.target.value)}
-                className="w-full rounded-xl border border-line-control px-3 py-2.5 text-sm" />
-            </div>
-            {actionError && <p role="alert" className="text-xs text-red-600">{actionError}</p>}
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setEmailModalOpen(false)} disabled={busy} className="rounded-xl border border-slate-200 px-4 py-2 text-sm">Cancelar</button>
-              <button type="submit" disabled={busy} className="rounded-xl bg-divoc-navy px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">
-                {busy ? 'Enviando…' : emailWillPublish ? 'Publicar y enviar' : 'Enviar'}
-              </button>
-            </div>
-          </form>
-        </Modal>
-      )}
-
-      {manualModalOpen && quote && (
-        <Modal title="Registrar aceptación manual" onClose={() => !busy && setManualModalOpen(false)}>
-          <form onSubmit={event => { event.preventDefault(); void submitManualAcceptance() }} className="space-y-4">
-            <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-              Esta acción es irreversible: confirmará la cotización y convertirá todos los tramos SOL en reservaciones RSV.
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label htmlFor={`${fieldId}-accept-channel`} className="mb-1 block text-xs font-semibold text-slate-600">Canal</label>
-                <select id={`${fieldId}-accept-channel`} value={manualChannel} onChange={event => setManualChannel(event.target.value as typeof manualChannel)}
-                  className="w-full rounded-xl border border-line-control px-3 py-2.5 text-sm">
-                  <option value="email">Correo electrónico</option>
-                  <option value="phone">Teléfono</option>
-                  <option value="whatsapp">WhatsApp</option>
-                  <option value="in_person">Presencial</option>
-                  <option value="other">Otro</option>
-                </select>
-              </div>
-              <div>
-                <label htmlFor={`${fieldId}-accepted-at`} className="mb-1 block text-xs font-semibold text-slate-600">Fecha y hora de aceptación</label>
-                <input id={`${fieldId}-accepted-at`} type="datetime-local" required value={manualAcceptedAt}
-                  min={localDateTimeInput(new Date(quote.publishedAt))} max={localDateTimeInput()}
-                  onChange={event => setManualAcceptedAt(event.target.value)}
-                  className="w-full rounded-xl border border-line-control px-3 py-2.5 text-sm" />
-              </div>
-            </div>
-            <div>
-              <label htmlFor={`${fieldId}-accept-note`} className="mb-1 block text-xs font-semibold text-slate-600">Nota de evidencia</label>
-              <textarea id={`${fieldId}-accept-note`} required minLength={3} maxLength={1000} rows={4} value={manualNote}
-                onChange={event => setManualNote(event.target.value)} placeholder="Ej. El cliente confirmó por WhatsApp desde su número registrado."
-                className="w-full rounded-xl border border-line-control px-3 py-2.5 text-sm" />
-            </div>
-            {actionError && <p role="alert" className="text-xs text-red-600">{actionError}</p>}
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setManualModalOpen(false)} disabled={busy} className="rounded-xl border border-slate-200 px-4 py-2 text-sm">Cancelar</button>
-              <button type="submit" disabled={busy} className="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">
-                {busy ? 'Registrando…' : 'Confirmar aceptación'}
-              </button>
-            </div>
-          </form>
-        </Modal>
-      )}
 
       {/*
       <div className={`rounded-xl p-4 border ${itinerary.quote ? 'border-blue-200 bg-blue-50' : 'border-slate-200 bg-white'}`}>
@@ -2939,7 +2319,6 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
           onChanged={refreshItinerary}
           vehicles={vehicles}
           drivers={drivers}
-          isDigitalRequest={Boolean(res.sourceRequest)}
           onGoToAssignment={() => {
             setActiveTab('detalles')
             setShowAssign(true)
@@ -3545,10 +2924,7 @@ export default function Reservaciones() {
           {result && <span className="text-xs text-content-secondary">{result.meta.total} reservaciones</span>}
           {historicalUser && ['admin', 'ops'].includes(historicalUser.role) && <button onClick={() => navigate('/reservaciones/extemporaneo')}
             className="rounded-xl border border-line-control bg-white px-4 py-2 text-sm font-medium text-divoc-ink hover:bg-slate-50">Servicio extemporáneo</button>}
-          <button onClick={() => navigate('/reservaciones/nueva')}
-            className="ml-auto flex items-center gap-2 px-5 py-2 rounded-xl bg-gradient-to-r from-divoc-gold to-divoc-gold-2 text-divoc-navy font-semibold text-sm hover:opacity-90 transition shadow-gold">
-            <Plus className="w-4 h-4" /> Nueva Reservación
-          </button>
+
         </div>
 
         <AgendaDateNavigator selectedDate={selectedDate} onChange={changeSelectedDate} />

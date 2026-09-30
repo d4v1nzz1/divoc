@@ -1058,6 +1058,7 @@ export interface PassengerServiceTotalView {
 }
 
 export interface ItineraryView {
+  commercialQuotation?: boolean
   directCollectionMode?: DirectCollectionMode
   id: string
   folio: string
@@ -2755,8 +2756,8 @@ export const quotationDraftSchema = z.object({
   customerCompany: z.string().trim().max(200),
   customerEmail: z.union([z.string().trim().email().max(254), z.literal('')]),
   customerPhone: z.string().trim().max(40),
-  channel: z.enum(['whatsapp', 'phone', 'email', 'in_person']),
-  paymentType: z.enum(['direct', 'cxc']),
+  channel: z.enum(['whatsapp', 'phone', 'email', 'in_person', 'web']),
+  paymentType: z.enum(PAYMENT_TYPES),
   paymentMethod: z.enum(['cash', 'card_zettle', 'transfer', 'check']),
   validUntil: z.string().datetime(),
   segments: z.array(quotationSegmentSchema).min(1).max(30),
@@ -2770,9 +2771,22 @@ export const quotationDraftSchema = z.object({
   inclusions: z.string().trim().max(3000),
   exclusions: z.string().trim().max(3000),
   paymentConditions: z.string().trim().max(2000),
+  serviceDesign: createReservationsBulkSchema.optional(),
+  sourceRequestId: z.string().uuid().optional(),
+  cancellationPolicy: z.string().trim().max(3000).optional(),
+  additionalCharges: z.string().trim().max(3000).optional(),
 }).strict().superRefine((data, ctx) => {
   if (new Set(data.segments.map(s => s.key)).size !== data.segments.length) ctx.addIssue({ code: 'custom', path: ['segments'], message: 'Los tramos deben ser únicos' })
   if (data.paymentType === 'cxc' && !data.clientId) ctx.addIssue({ code: 'custom', path: ['clientId'], message: 'Seleccione un cliente registrado para crédito' })
+  if (data.serviceDesign) {
+    const rows = data.serviceDesign.reservations
+    if (rows.length !== data.segments.length || rows.some((row, index) => {
+      const segment = data.segments[index]
+      return !segment || row.pickup !== segment.pickup || row.dropoff !== segment.dropoff
+        || row.scheduledAt !== segment.scheduledAt || row.passengerKeys.length !== segment.passengers
+        || (row.clientId ?? null) !== data.clientId || row.paymentType !== data.paymentType
+    })) ctx.addIssue({ code: 'custom', path: ['serviceDesign'], message: 'El diseño y los tramos de la cotización deben coincidir' })
+  }
 })
 export type QuotationDraft = z.infer<typeof quotationDraftSchema>
 export const saveQuotationSchema = z.object({ id: z.string().uuid(), revision: z.number().int().min(0), draft: quotationDraftSchema }).strict()

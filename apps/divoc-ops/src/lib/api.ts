@@ -174,6 +174,7 @@ function qs(params: Record<string, string | number | boolean>): string {
 
 export const api = {
   quotations: {
+    itinerary: (id: string) => req<{ itinerary: ItineraryView }>(`/quotations/${id}/itinerary`),
     list: (params: Record<string, string | number> = {}) => req<{ data: import('@divoc/shared-types').QuotationSummary[]; meta: { total: number; totalPages: number } }>(`/quotations${qs(params)}`),
     get: (id: string) => req<{ quotation: import('@divoc/shared-types').QuotationDetail }>(`/quotations/${id}`),
     save: (data: import('@divoc/shared-types').SaveQuotationPayload) => req<{ quotation: import('@divoc/shared-types').QuotationDetail }>('/quotations', { method: 'POST', body: JSON.stringify(data) }),

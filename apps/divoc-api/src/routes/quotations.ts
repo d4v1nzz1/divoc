@@ -3,6 +3,7 @@ import { quotationDraftSchema, quotationFiltersSchema, quotationIdSchema, reject
 import { requireRole } from '../middleware/rbac'
 import { getQuotation, listQuotations, quotationPricing, rejectQuotation, saveQuotation } from '../services/quotations.service'
 import { previewCommercialQuotationPdf } from '../services/service-quotes.service'
+import { getItinerary } from '../services/itineraries.service'
 
 export async function quotationRoutes(app: FastifyInstance) {
   const options = { preHandler: requireRole('admin', 'ops', 'coordinador') }
@@ -25,6 +26,11 @@ export async function quotationRoutes(app: FastifyInstance) {
     const parsed = quotationIdSchema.safeParse(request.params)
     if (!parsed.success) return reply.status(400).send({ error: 'Identificador inválido' })
     return { quotation: await getQuotation(parsed.data.id) }
+  })
+  app.get('/api/quotations/:id/itinerary', options, async (request, reply) => {
+    const parsed = quotationIdSchema.safeParse(request.params)
+    if (!parsed.success) return reply.status(400).send({ error: 'Identificador inválido' })
+    return { itinerary: await getItinerary(parsed.data.id) }
   })
   app.post('/api/quotations/:id/reject', options, async (request, reply) => {
     const params = quotationIdSchema.safeParse(request.params)
