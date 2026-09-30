@@ -64,3 +64,13 @@ GET  /api/reports/commissions
 ```
 
 La validación de producción se realiza sin crear servicios o cobros ficticios. La primera regularización real la confirma un ADMIN desde la reservación correspondiente.
+
+## Interfaz DIVOC
+
+La captura se organiza en ejecución real, pasajeros, importe y justificación. Los catálogos permiten buscar y elegir con teclado (flechas, Enter y Escape). La revisión compara los datos anteriores y posteriores, presenta el desglose financiero y exige confirmar que el servicio se realizó.
+
+La vista del servicio regularizado separa total, cobrado y saldo; conserva el detalle de ejecución, el motivo, el autor y las evidencias. El formulario de cobro aparece cuando corresponde. Si se pierde la respuesta, los datos enviados permanecen bloqueados y la acción **Verificar cobro registrado** reintenta con la misma referencia de operación, incluso después de recargar.
+
+El reporte de comisiones presenta indicadores y tabla en escritorio, tarjetas en móvil, estados de carga, consulta vacía y error recuperable. El CSV solo está disponible para una consulta válida y cargada.
+
+El estilo sigue los tokens semánticos de DIVOC y la escala Arial de OPS, con controles de 44 px, foco visible y avisos accesibles. No cambia las reglas de regularización, permisos, facturación o cálculo de comisión.
