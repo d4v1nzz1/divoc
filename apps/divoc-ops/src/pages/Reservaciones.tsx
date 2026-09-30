@@ -3591,7 +3591,8 @@ export default function Reservaciones() {
                   </span>
 
                   <span className="min-w-0">
-                    <span className="block truncate font-semibold text-divoc-ink">{reservation.passengerName}</span>
+                    <span className="block truncate font-semibold text-divoc-ink">{reservation.client?.name?.trim() || 'Sin cliente asignado'}</span>
+                    <span className="mt-0.5 block truncate text-xs text-content-secondary">{reservation.passengerName}</span>
                     <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
                       <span className="font-medium text-teal-700">{fmt.time(reservation.scheduledAt)}</span>
                       <span aria-hidden="true">·</span>
