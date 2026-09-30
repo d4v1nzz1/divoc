@@ -1,3 +1,13 @@
+## 2026-09-30 — Modal typing focus correction
+
+- Shared OPS Modal initializes and restores focus only on mount/unmount. Callback
+  changes update keyboard handling without interrupting input or textarea editing.
+- Browser regression passed on desktop/mobile in development StrictMode and production:
+  continuous typing, caret editing, multiline spaces, Tab wrapping, disabled controls,
+  latest busy closure, Escape, focus restoration and reopening.
+- Prepared on production base bea5b4bb in isolated worktree divoc-modal-focus-20260930.
+  Deployment status and rollback are recorded in docs/RELEASE_20260930_MODAL_FOCUS.md.
+
 ## 2026-09-25 — Service schedule traceability, validated locally
 
 - Original/known-at-migration schedule, current schedule and actual customer service start separated.

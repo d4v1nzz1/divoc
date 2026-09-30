@@ -8,6 +8,8 @@ interface ModalProps {
   size?: 'md' | 'lg' | 'xl' | 'full'
 }
 
+const FOCUSABLE_SELECTOR = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
+
 export default function Modal({ title, onClose, children, size = 'md' }: ModalProps) {
   const widths = { md: 'max-w-xl', lg: 'max-w-2xl', xl: 'max-w-4xl', full: 'max-w-[96vw]' }
   const panelRef = useRef<HTMLDivElement>(null)
@@ -15,11 +17,14 @@ export default function Modal({ title, onClose, children, size = 'md' }: ModalPr
 
   useEffect(() => {
     const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    // Focus belongs to the modal lifetime, not to the identity of onClose.
+    panelRef.current?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR)?.focus()
+    return () => { previouslyFocused?.focus() }
+  }, [])
+
+  useEffect(() => {
     const panel = panelRef.current
-    const focusable = () => [...(panel?.querySelectorAll<HTMLElement>(
-      'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
-    ) ?? [])]
-    focusable()[0]?.focus()
+    const focusable = () => [...(panel?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR) ?? [])]
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape') {
         e.preventDefault()
@@ -40,10 +45,7 @@ export default function Modal({ title, onClose, children, size = 'md' }: ModalPr
       }
     }
     window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('keydown', onKey)
-      previouslyFocused?.focus()
-    }
+    return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
   return (
