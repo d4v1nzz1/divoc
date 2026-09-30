@@ -1,3 +1,4 @@
+import { FileText } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { NavLink, useNavigate } from 'react-router-dom'
@@ -30,6 +31,7 @@ const NAV = [
   { to: '/',              label: 'Dashboard',      icon: LayoutDashboard },
   { to: '/centro-control', label: 'Centro de Control', icon: Gauge },
   { to: '/solicitudes',   label: 'Solicitudes',     icon: ClipboardList },
+  { to: '/cotizaciones', label: 'Cotizaciones', icon: FileText },
   { to: '/reservaciones', label: 'Reservaciones',  icon: CalendarCheck },
   { to: '/operaciones',   label: 'Operaciones',    icon: Radio, live: true },
   { to: '/flotilla',      label: 'Flotilla',       icon: Car },

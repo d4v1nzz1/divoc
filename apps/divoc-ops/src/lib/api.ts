@@ -173,6 +173,15 @@ function qs(params: Record<string, string | number | boolean>): string {
 }
 
 export const api = {
+  quotations: {
+    list: (params: Record<string, string | number> = {}) => req<{ data: import('@divoc/shared-types').QuotationSummary[]; meta: { total: number; totalPages: number } }>(`/quotations${qs(params)}`),
+    get: (id: string) => req<{ quotation: import('@divoc/shared-types').QuotationDetail }>(`/quotations/${id}`),
+    save: (data: import('@divoc/shared-types').SaveQuotationPayload) => req<{ quotation: import('@divoc/shared-types').QuotationDetail }>('/quotations', { method: 'POST', body: JSON.stringify(data) }),
+    calculate: (data: import('@divoc/shared-types').QuotationDraft) => req<{ pricing: import('@divoc/shared-types').QuotePricingBreakdownView }>('/quotations/calculate', { method: 'POST', body: JSON.stringify(data) }),
+    reject: (id: string, revision: number, reason: string) => req<{ quotation: import('@divoc/shared-types').QuotationDetail }>(`/quotations/${id}/reject`, { method: 'POST', body: JSON.stringify({ revision, reason }) }),
+    preview: (id: string) => downloadFile(`/quotations/${id}/preview.pdf`, 'cotizacion-vista-previa.pdf'),
+  },
+
   regularization: {
     context: (id: string) => req<import('@divoc/shared-types').RegularizationContext>(`/reservations/${id}/regularization`),
     preview: (id: string, data: import('@divoc/shared-types').RegularizationProposal) => req<import('@divoc/shared-types').RegularizationPreview>(`/reservations/${id}/regularization/preview`, { method: 'POST', body: JSON.stringify(data) }),

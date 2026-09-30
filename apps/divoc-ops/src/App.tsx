@@ -1,3 +1,4 @@
+import Cotizaciones from '@/pages/Cotizaciones'
 import RegularizarServicio from '@/pages/RegularizarServicio'
 import Comisiones from '@/pages/Comisiones'
 import Consolidaciones from '@/pages/Consolidaciones'
@@ -48,6 +49,7 @@ function AppRoutes() {
       >
         <Route path="/" element={<Dashboard />} />
         <Route path="/centro-control" element={<CentroControl />} />
+        <Route path="/cotizaciones" element={<Cotizaciones />} />
         <Route path="/reservaciones" element={<Reservaciones />} />
         <Route path="/solicitudes" element={<Solicitudes />} />
         <Route path="/reservaciones/consolidaciones" element={<Consolidaciones />} />

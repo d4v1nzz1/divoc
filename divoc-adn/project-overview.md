@@ -1,5 +1,8 @@
 # DIVOC · Project Overview
 
+Operations adds a Cotizaciones workspace for proposals before reservations: quantity-based passenger intake, multiple segments, existing quote pricing, versioned PDF/email, rejection, duplication and conversion on acceptance. Existing reservation quotes remain accessible in their services. See docs/COTIZACIONES.md.
+
+
 ## What It Is
 
 DIVOC is a digital operations ecosystem for Comercializadora DIVOC, S.A. de C.V., a Mexican

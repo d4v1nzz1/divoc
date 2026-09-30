@@ -1,5 +1,8 @@
 # UI Context · DIVOC
 
+Cotizaciones precedes Reservaciones in the sidebar. A searchable status-filtered board opens a responsive three-step modal (customer/service, amounts, conditions/delivery), with live totals, draft saves, PDF preview/publication and recorded acceptance. Named passengers are completed after acceptance and before assignment.
+
+
 DIVOC has two distinct frontend personalities that share a component package but have
 different visual identities.
 

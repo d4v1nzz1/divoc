@@ -35,7 +35,7 @@ export function queryTopicForPath(path: string): RealtimeTopic {
   if (/audit-logs?/.test(path)) return 'audit'
   if (/notifications?/.test(path)) return 'notifications'
   if (/operational-notes?/.test(path)) return 'operational-notes'
-  if (/service-quotes?|quotes?/.test(path)) return 'quotes'
+  if (/service-quotes?|quotes?|quotations?/.test(path)) return 'quotes'
   if (/service-notes?|notes?/.test(path)) return 'service-notes'
   if (/itineraries?|merges?|consolidations?/.test(path)) return 'itineraries'
   if (/historical-services|reservations?|trips?|booking/.test(path)) return 'reservations'
@@ -84,6 +84,7 @@ const MUTATION_DEPENDENCIES: Partial<Record<RealtimeTopic, RealtimeTopic[]>> = {
 
 export async function completeServerMutation<T>(path: string, mutation: Promise<T>): Promise<T> {
   const result = await mutation
+  if (path.endsWith('/calculate')) return result
   const root = queryTopicForPath(path)
   const topics = new Set(MUTATION_DEPENDENCIES[root] ?? [root])
   if (path.includes('historical-services') || path.includes('/regularization')) {
