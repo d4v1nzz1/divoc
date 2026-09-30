@@ -22,6 +22,7 @@ export interface GanttVehicle {
   photoId: string | null
 }
 export interface GanttTrip {
+  manuallyRegularizedAt?: string | null
   id: string
   folio: string
   passengerName: string

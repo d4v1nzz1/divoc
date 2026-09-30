@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { useEffect, useMemo, useState, useId } from 'react'
 import { BarChart2, Download, Loader2 } from 'lucide-react'
 import TopBar from '@/components/layout/TopBar'
@@ -174,7 +175,7 @@ export default function Reportes() {
   return (
     <>
       <TopBar title="Reportes" subtitle="Viajes, ingresos, combustible, unidades y pasajeros" />
-      <div className="p-8">
+      <div className="p-8"><Link className="mb-5 inline-block rounded-xl border px-4 py-2 font-medium" to="/reportes/comisiones">Comisiones al cobrar</Link>
         <section className="mb-6 rounded-2xl bg-white p-5 shadow-lux">
           <div className="mb-4">
             <h2 className="text-sm font-semibold text-divoc-ink">Centro integral de exportaciones</h2>

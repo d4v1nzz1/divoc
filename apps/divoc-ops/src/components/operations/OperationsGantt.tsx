@@ -163,7 +163,7 @@ export default function OperationsGantt() {
                   <div className="flex items-center gap-1 text-[10px] font-extrabold"><Clock3 className="h-3 w-3 shrink-0" /><span className="truncate">{hour(trip.startAt)} {trip.estimated ? '≈' : ''}</span>{conflicts.has(trip.id) && <AlertTriangle className="h-3 w-3 shrink-0 text-rose-700" />}</div>
                   <p className="truncate text-[11px] font-semibold">{trip.pickup} → {trip.dropoff}</p>
                   <p className="truncate text-[10px]">{trip.passengerName} · {Math.round((Date.parse(trip.endAt) - Date.parse(trip.startAt)) / 60_000)} min</p>
-                  <p className="truncate text-[9px] font-semibold">{overdue ? 'Pendiente de finalizar' : OPERATIONAL_STATUS_LABELS[trip.operationalStatus as OperationalStatus] ?? statuses[trip.status]}</p>
+                  <p className="truncate text-[9px] font-semibold">{trip.manuallyRegularizedAt ? 'Realizado – regularización manual' : overdue ? 'Pendiente de finalizar' : OPERATIONAL_STATUS_LABELS[trip.operationalStatus as OperationalStatus] ?? statuses[trip.status]}</p>
                 </button>
               })}
               {now >= start && now < end && <div aria-label="Hora actual" className="pointer-events-none absolute inset-y-0 z-20 w-px bg-rose-500" style={{ left: position(now) }} />}

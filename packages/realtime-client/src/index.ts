@@ -86,7 +86,7 @@ export async function completeServerMutation<T>(path: string, mutation: Promise<
   const result = await mutation
   const root = queryTopicForPath(path)
   const topics = new Set(MUTATION_DEPENDENCIES[root] ?? [root])
-  if (path.includes('historical-services')) {
+  if (path.includes('historical-services') || path.includes('/regularization')) {
     for (const topic of ['payments', 'invoices', 'accounting', 'clients'] as const) topics.add(topic)
   }
   await divocQueryClient.invalidateQueries({

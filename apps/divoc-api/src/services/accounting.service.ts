@@ -354,7 +354,7 @@ export async function getBalanceSheet(asOf: Date): Promise<BalanceSheet> {
   ] = await prisma.$transaction([
     prisma.payment.findMany({ where: { receivedAt: upTo }, select: { amount: true, kind: true } }),
     prisma.service.findMany({
-      where: { paidAt: { not: null, lte: asOf }, payment: null, reservation: { registrationMode: 'regular' } },
+      where: { paidAt: { not: null, lte: asOf }, payment: null, reservation: { registrationMode: 'regular', manuallyRegularizedAt: null } },
       select: { total: true },
     }),
     prisma.accountingEntry.findMany({ where: { type: 'income', occurredAt: upTo }, select: { amount: true } }),
@@ -369,7 +369,7 @@ export async function getBalanceSheet(asOf: Date): Promise<BalanceSheet> {
     prisma.service.findMany({ where: { paidAt: { not: null, lte: asOf }, tip: { gt: 0 } }, select: { tip: true } }),
     prisma.tipSettlement.findMany({ where: { settledAt: upTo }, select: { amount: true } }),
     prisma.passengerCharge.findMany({
-      where: { allocation: { service: { reservation: { registrationMode: 'historical', completedAt: upTo } } },
+      where: { allocation: { service: { reservation: { OR: [{ registrationMode: 'historical' }, { manuallyRegularizedAt: { not: null } }], completedAt: upTo } } },
         OR: [{ activeInvoiceId: null }, { activeInvoice: { issuedAt: { gt: asOf } } }] },
       select: { total: true, paymentApplications: { where: { payment: { receivedAt: upTo } }, select: { amount: true } } },
     }),
@@ -437,7 +437,7 @@ export async function getCashFlowStatement(from: Date, to: Date): Promise<CashFl
     await prisma.$transaction([
       prisma.payment.findMany({ where: { receivedAt: dateRangePaid }, select: { amount: true, kind: true } }),
       prisma.service.findMany({
-        where: { paidAt: dateRangePaid, payment: null, reservation: { registrationMode: 'regular' } },
+        where: { paidAt: dateRangePaid, payment: null, reservation: { registrationMode: 'regular', manuallyRegularizedAt: null } },
         select: { total: true },
       }),
       prisma.accountingEntry.findMany({ where: { type: 'income', occurredAt: dateRangePaid }, select: { amount: true } }),

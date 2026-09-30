@@ -1,3 +1,4 @@
+import { regularizationRoutes } from './routes/regularization'
 import { installConsolidationGuard } from './middleware/consolidation-guard'
 import { consolidationRoutes } from './routes/consolidations'
 import './types'
@@ -121,6 +122,8 @@ export async function buildApp(): Promise<FastifyInstance> {
   // phrase (e.g. "Conflict") instead of the actual error message.
   app.setErrorHandler((error, _request, reply) => {
     if (error instanceof Error && error.message.includes('CONSOLIDATION_LOCKED')) return reply.status(409).send({ error: 'Este registro pertenece a una consolidación autorizada. Gestione los cambios desde Consolidar traslados.' })
+    if (error instanceof Error && error.message.includes('REGULARIZATION_LOCKED')) return reply.status(409).send({ error: 'El servicio fue regularizado. Sus datos históricos están protegidos; recargue la reservación.' })
+    if ((error as { code?: string }).code === 'P2034') return reply.status(409).send({ error: 'Otra operación modificó el servicio. Recargue y vuelva a intentar.' })
     if (isStatusError(error)) {
       return reply.status(error.statusCode).send({ error: error.message })
     }
@@ -166,6 +169,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(reservationRoutes)
   await app.register(consolidationRoutes)
   await app.register(historicalServiceRoutes)
+  await app.register(regularizationRoutes)
   await app.register(reservationRequestRoutes)
   await app.register(quoteTermsRoutes)
   await app.register(vehicleRoutes)

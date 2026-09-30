@@ -1,6 +1,7 @@
 export * from './foraneo'
 import type { ForaneoPricingView } from './foraneo'
 import { z } from 'zod'
+export * from './regularization'
 export * from './historical-services'
 export * from './public-fleet'
 
@@ -217,6 +218,7 @@ export const OPERATIONAL_FORWARD_TRANSITIONS: Record<OperationalStatus, Operatio
 
 export const RESERVATION_EVENT_TYPES = [
   'historical_registered',
+  'service_manually_regularized',
   'service_created',
   'driver_assigned',
   'driver_reassigned',
@@ -962,7 +964,7 @@ export type CancelPayload = z.infer<typeof cancelSchema>
 // List query filters
 export const reservationFiltersSchema = z.object({
   operationalOnly: z.coerce.boolean().optional(),
-  status: z.enum(RESERVATION_STATUSES).optional(),
+  status: z.enum([...RESERVATION_STATUSES, 'manual_completed']).optional(),
   operationalStatus: z.enum(OPERATIONAL_STATUSES).optional(),
   driverId: z.string().uuid().optional(),
   clientId: z.string().uuid().optional(),
@@ -1013,6 +1015,7 @@ export interface ItinerarySegmentView {
   mergedInto: { id: string; folio: string } | null
   driver: { id: string; name: string } | null
   vehicle: { id: string; plate: string; capacity: number } | null
+  manuallyRegularizedAt?: string | null
 }
 
 export interface ReservationStopView {

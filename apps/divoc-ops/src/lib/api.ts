@@ -173,6 +173,15 @@ function qs(params: Record<string, string | number | boolean>): string {
 }
 
 export const api = {
+  regularization: {
+    context: (id: string) => req<import('@divoc/shared-types').RegularizationContext>(`/reservations/${id}/regularization`),
+    preview: (id: string, data: import('@divoc/shared-types').RegularizationProposal) => req<import('@divoc/shared-types').RegularizationPreview>(`/reservations/${id}/regularization/preview`, { method: 'POST', body: JSON.stringify(data) }),
+    confirm: (id: string, data: import('@divoc/shared-types').RegularizationCommand) => req<import('@divoc/shared-types').RegularizationResult>(`/reservations/${id}/regularization`, { method: 'POST', body: JSON.stringify(data) }),
+    collect: (id: string, data: import('@divoc/shared-types').RegularizationCollection) => req<{ balance: string }>(`/reservations/${id}/regularization/collect`, { method: 'POST', body: JSON.stringify(data) }),
+    upload: (data: { name: string; mime: string; content: string }) => req<{ id: string; name: string }>('/regularization-evidence', { method: 'POST', body: JSON.stringify(data) }),
+    evidence: (id: string) => fetchBlob(`/regularization-evidence/${id}`),
+    commissions: (from: string, to: string) => req<import('@divoc/shared-types').CommissionReport>(`/reports/commissions?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
+  },
   consolidations: {
     candidates: () => performReq<{ data: ConsolidationCandidate[] }>('/consolidations/candidates'),
     list: () => performReq<{ data: ConsolidationView[] }>('/consolidations'),

@@ -43,7 +43,7 @@ export async function reportRoutes(app: FastifyInstance): Promise<void> {
     if ((request.query as Record<string, string>).format === 'csv') {
       const rows = data.reservations.map(r => ({
         folio: r.folio,
-        origen_registro: r.registrationMode === 'historical' ? 'Extemporáneo' : 'Ordinario',
+        origen_registro: r.manuallyRegularizedAt ? 'Regularización manual' : r.registrationMode === 'historical' ? 'Extemporáneo' : 'Ordinario',
         realizado: r.completedAt ? formatBusinessDate(r.completedAt) : '',
         capturado: formatBusinessDate(r.createdAt),
         fecha: formatBusinessDate(r.scheduledAt),
@@ -84,7 +84,7 @@ export async function reportRoutes(app: FastifyInstance): Promise<void> {
     if ((request.query as Record<string, string>).format === 'csv') {
       const rows = data.services.map(s => ({
         folio: s.reservation.folio,
-        origen_registro: s.reservation.registrationMode === 'historical' ? 'Extemporáneo' : 'Ordinario',
+        origen_registro: s.reservation.manuallyRegularizedAt ? 'Regularización manual' : s.reservation.registrationMode === 'historical' ? 'Extemporáneo' : 'Ordinario',
         realizado: s.reservation.completedAt ? formatBusinessDate(s.reservation.completedAt) : '',
         fecha: formatBusinessDate(s.reservation.scheduledAt),
         cliente: s.reservation.client?.name ?? '',

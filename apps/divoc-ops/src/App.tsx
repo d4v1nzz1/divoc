@@ -1,3 +1,5 @@
+import RegularizarServicio from '@/pages/RegularizarServicio'
+import Comisiones from '@/pages/Comisiones'
 import Consolidaciones from '@/pages/Consolidaciones'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { canAccessOpsModule } from '@divoc/shared-types'
@@ -50,6 +52,8 @@ function AppRoutes() {
         <Route path="/solicitudes" element={<Solicitudes />} />
         <Route path="/reservaciones/consolidaciones" element={<Consolidaciones />} />
         <Route path="/reservaciones/nueva" element={<NuevaReservacion />} />
+        <Route path="/reservaciones/:id/regularizar" element={<RegularizarServicio />} />
+        <Route path="/reportes/comisiones" element={<Comisiones />} />
         <Route path="/reservaciones/extemporaneo" element={<ServicioExtemporaneo />} />
         <Route path="/operaciones" element={<Operaciones />} />
         <Route path="/flotilla" element={<Flotilla />} />

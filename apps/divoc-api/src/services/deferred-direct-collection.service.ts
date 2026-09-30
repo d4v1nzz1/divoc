@@ -93,11 +93,22 @@ export async function prepareDeferredCollection(
   if (segments.some((segment) => segment.id !== reservationId && segment.operationalStatus !== 'completed')) {
     throw conflict('Complete los tramos anteriores antes de cobrar el servicio.')
   }
-  const pending = segments.filter((segment) => !segment.service)
+  const pending = segments.filter((segment) => !segment.service || segment.manuallyRegularizedAt)
   if (pending.length !== segments.length)
     throw conflict('El servicio ya tiene un cierre financiero. Revise el cobro registrado.')
   const lines = []
   for (const segment of pending) {
+    if (segment.manuallyRegularizedAt && segment.service) {
+      const charges = await db.passengerCharge.findMany({ where: { allocation: { serviceId: segment.service.id } }, include: { paymentApplications: true } })
+      if (charges.some(c => c.activeInvoiceId)) throw conflict('Un tramo regularizado ya está facturado. Gestione el cobro conjunto desde Facturación.')
+      const balance = charges.reduce((n,c) => n.add(c.total).sub(c.paymentApplications.reduce((paid,a) => paid.add(a.amount),new Prisma.Decimal(0))),new Prisma.Decimal(0))
+      if (balance.lte(0)) continue
+      const ratio = balance.div(segment.service.total)
+      lines.push({ segment, manualBalance: balance, paymentMethod: (segment.authorizedPaymentMethod && DIRECT_PAYMENT_METHODS.includes(segment.authorizedPaymentMethod as DirectPaymentMethod) ? segment.authorizedPaymentMethod : 'cash') as DirectPaymentMethod,
+        foraneoPricing: null, fare: segment.service.fare.mul(ratio).toDecimalPlaces(2), waitingAmount: segment.service.waitingAmount.mul(ratio).toDecimalPlaces(2), quotedAmount: (segment.service.quoteSubtotal ?? segment.service.fare).mul(ratio).toDecimalPlaces(2),
+        snapshot: { budgetAmountAtClose: segment.service.quoteSubtotal?.toFixed(2) ?? null, waitingCostAtClose: segment.service.waitingAmount.toFixed(2), waitingMarksAtClose: 0, acceptedQuoteIdAtClose: '', acceptedQuoteFolioAtClose: 'Regularización manual' } })
+      continue
+    }
     const quote = await db.serviceQuote.findFirst({
       where: { status: 'accepted', lines: { some: { reservationId: segment.id } } },
       orderBy: { acceptedAt: 'desc' },
@@ -124,7 +135,7 @@ export async function prepareDeferredCollection(
     const waitingAmount = new Prisma.Decimal(snapshot.waitingCostAtClose ?? 0)
     const foraneoPricing = snapshot.foraneoPricing ?? null
     lines.push({
-      segment,
+      segment, manualBalance: null as Prisma.Decimal | null,
       paymentMethod: method as DirectPaymentMethod,
       foraneoPricing,
       fare: foraneoPricing ? new Prisma.Decimal(foraneoPricing.chargeSubtotal ?? foraneoPricing.subtotal) : quoteLine.budgetAmount.plus(waitingAmount),
@@ -151,6 +162,7 @@ function collectionTotals(lines: CollectionLines) {
       percent,
       sum(
         lines.map((line) => {
+          if (line.manualBalance) return line.manualBalance
           const tip = resolveTipSelection({
             subtotal: line.fare,
             submittedTip: 0,
@@ -191,7 +203,7 @@ export function deferredCollectionPreview(lines: CollectionLines) {
       paymentMethod,
       totalsByTipPercent: collectionTotals(lines.filter((line) => line.paymentMethod === paymentMethod)),
     })),
-    allowsTip: lines.some((line) => line.foraneoPricing?.settlement?.servicePercent !== 10 && line.segment.contractTypeSnapshot !== 'service_included'),
+    allowsTip: lines.some((line) => !line.manualBalance && line.foraneoPricing?.settlement?.servicePercent !== 10 && line.segment.contractTypeSnapshot !== 'service_included'),
     segments: lines.map(line => ({
       id: line.segment.id, folio: line.segment.folio, sequence: line.segment.itinerarySequence,
       quotedAmount: line.quotedAmount.toFixed(2), waitingAmount: line.waitingAmount.toFixed(2), subtotal: line.fare.toFixed(2),
@@ -214,6 +226,21 @@ export async function closeDeferredCollection(
   },
 ) {
   for (const line of lines) {
+    if (line.manualBalance && line.segment.service) {
+      const serviceId = line.segment.service.id
+      await tx.$queryRaw`SELECT id FROM services WHERE id = ${serviceId}::uuid FOR UPDATE`
+      const charges = await tx.passengerCharge.findMany({ where: { allocation: { serviceId } }, include: { paymentApplications: true } })
+      if (charges.some(c => c.activeInvoiceId)) throw conflict('El tramo regularizado fue facturado. Recargue el cobro.')
+      const balances = charges.map(c => ({ id:c.id, amount:c.total.sub(c.paymentApplications.reduce((n,a) => n.add(a.amount),new Prisma.Decimal(0))) }))
+      const total = balances.reduce((n,c) => n.add(c.amount),new Prisma.Decimal(0))
+      if (!total.eq(line.manualBalance)) throw conflict('El saldo regularizado cambió. Recargue el cobro.')
+      const payment = await tx.payment.create({ data: { kind:'historical',amount:total,method:input.paymentMethod ?? line.paymentMethod,receivedAt:input.paidAt,recordedById:input.userId,notes:`Todo al Final: tramo regularizado ${line.segment.folio}` } })
+      for (const c of balances) if (c.amount.gt(0)) await tx.paymentApplication.create({data:{paymentId:payment.id,passengerChargeId:c.id,amount:c.amount,createdById:input.userId}})
+      await tx.service.update({where:{id:serviceId},data:{paidAt:input.paidAt,scheduledCollectionAt:null}})
+      await createReservationEvent(tx,{reservationId:line.segment.id,type:'payment_collected',source:input.source,actorUserId:input.userId,newValue:total.toFixed(2),metadata:{paymentId:payment.id,regularized:true,deferred:true}})
+      await tx.auditLog.create({data:{action:'CREATE',resource:'payment',resourceId:payment.id,userId:input.userId,payload:{reservationId:line.segment.id,amount:total.toFixed(2),receivedAt:input.paidAt.toISOString(),source:input.source}}})
+      continue
+    }
     const tip = resolveTipSelection({
       subtotal: line.fare,
       submittedTip: 0,

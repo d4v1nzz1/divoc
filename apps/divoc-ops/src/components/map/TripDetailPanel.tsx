@@ -1,3 +1,4 @@
+import { useAuth } from '@/contexts/AuthContext'
 import { useEffect, useRef, useState, useCallback, type KeyboardEvent } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -553,6 +554,7 @@ function resourceError(error: unknown, fallback: string): string {
 }
 
 function TripDetailPanelContent({ reservation, refreshToken, onUpdated, onClose }: Props) {
+  const { user } = useAuth()
   const connectionState = useOpsConnectionState()
   const [tab, setTab] = useState(0)
   const [detail, setDetail]           = useState<ReservationDetail | null>(null)
@@ -778,7 +780,7 @@ function TripDetailPanelContent({ reservation, refreshToken, onUpdated, onClose 
             </h2>
             {operationalStatus && (
               <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${OPERATIONAL_STATUS_CLASSES[operationalStatus]}`}>
-                {OPERATIONAL_STATUS_LABELS[operationalStatus]}
+                {reservation.manuallyRegularizedAt ? "Realizado – regularización manual" : OPERATIONAL_STATUS_LABELS[operationalStatus]}
               </span>
             )}
           </div>
@@ -909,6 +911,7 @@ function TripDetailPanelContent({ reservation, refreshToken, onUpdated, onClose 
           </div>
         )}
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          {user?.role === 'admin' && (reservation.manuallyRegularizedAt || ['cancelled','pending','confirmed','assigned'].includes(reservation.status)) && <Link className="rounded-xl border px-3 py-2 text-sm" to={`/reservaciones/${reservation.id}/regularizar`}>{reservation.manuallyRegularizedAt ? 'Ver regularización' : 'Regularizar servicio realizado'}</Link>}
           <Link
             to={`/reservaciones?open=${encodeURIComponent(reservation.id)}`}
             className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-line-control bg-white px-3 py-2 text-xs font-semibold text-divoc-navy transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"

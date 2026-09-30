@@ -103,7 +103,7 @@ export async function buildExport(key: ExportReportKey, filters: Filters): Promi
     })
     const rows = report.reservations.map(r => ({
       Folio: r.folio, Fecha: r.scheduledAt, 'Programado original / base migrada': r.originalScheduledAt, 'Origen del dato': r.originalScheduleSource, 'Inicio real': r.actualServiceAt, Pasajero: r.passengerName,
-      Realizado: r.completedAt, Capturado: r.createdAt, Registro: r.registrationMode === 'historical' ? 'Extemporáneo' : 'Ordinario',
+      Realizado: r.completedAt, Capturado: r.createdAt, Registro: r.manuallyRegularizedAt ? 'Regularización manual' : r.registrationMode === 'historical' ? 'Extemporáneo' : 'Ordinario',
       Origen: r.pickup, Destino: r.dropoff, Categoría: r.category,
       Estatus: r.status, Canal: r.channel, Cliente: r.client?.name ?? null,
       Chofer: r.driver?.name ?? null, Unidad: r.vehicle?.plate ?? null,
@@ -123,7 +123,7 @@ export async function buildExport(key: ExportReportKey, filters: Filters): Promi
     })
     const rows = report.services.map(s => ({
       Folio: s.reservation.folio, Fecha: s.reservation.scheduledAt, 'Programado original / base migrada': s.reservation.originalScheduledAt, 'Origen del dato': s.reservation.originalScheduleSource, 'Inicio real': s.reservation.actualServiceAt,
-      Realizado: s.reservation.completedAt, Registro: s.reservation.registrationMode === 'historical' ? 'Extemporáneo' : 'Ordinario',
+      Realizado: s.reservation.completedAt, Registro: s.reservation.manuallyRegularizedAt ? 'Regularización manual' : s.reservation.registrationMode === 'historical' ? 'Extemporáneo' : 'Ordinario',
       Cliente: s.reservation.client?.name ?? null, Chofer: s.reservation.driver?.name ?? null,
       Tarifa: number(s.fare), Propina: number(s.tip), Servicio: number(s.serviceAmount),
       FdH: number(s.nightAmount), IVA: number(s.vatAmount), Total: number(s.total),

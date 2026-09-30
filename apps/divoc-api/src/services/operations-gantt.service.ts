@@ -18,7 +18,7 @@ export async function getOperationsGantt(date: string): Promise<OperationsGanttV
       },
       select: {
         id: true, folio: true, passengerName: true, passengers: true, pickup: true, dropoff: true,
-        driverId: true, vehicleId: true, status: true, operationalStatus: true,
+        driverId: true, vehicleId: true, status: true, manuallyRegularizedAt: true, operationalStatus: true,
         scheduledAt: true, scheduledEndAt: true, startedAt: true, completedAt: true,
         client: { select: { name: true } },
       },
@@ -66,7 +66,7 @@ export async function getOperationsGantt(date: string): Promise<OperationsGanttV
     drivers: drivers.map(d => ({ ...d, licenseExpiry: d.licenseExpiry?.toISOString() ?? null })),
     vehicles: vehicles.map(({ photos, ...v }) => ({ ...v, photoId: photos[0]?.id ?? null })),
     trips: trips.map(({ scheduledAt, scheduledEndAt, startedAt, completedAt, client, ...t }) => ({
-      ...t, clientName: client?.name ?? null,
+      ...t, manuallyRegularizedAt: t.manuallyRegularizedAt?.toISOString() ?? null, clientName: client?.name ?? null,
       startAt: scheduledAt.toISOString(),
       endAt: scheduledEndAt && scheduledEndAt > scheduledAt ? scheduledEndAt.toISOString()
         : new Date(scheduledAt.getTime() + AVERAGE_SERVICE_DURATION_MIN * 60_000).toISOString(),

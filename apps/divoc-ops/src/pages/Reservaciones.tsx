@@ -111,7 +111,7 @@ function WaitingTimeBadge({ sessionType, sessionStartedAt, marksCount }: {
   )
 }
 
-const STATUSES = ['pending','confirmed','assigned','in_progress','completed','cancelled','no_show','merged']
+const STATUSES = ['manual_completed','pending','confirmed','assigned','in_progress','completed','cancelled','no_show','merged']
 
 // Labels come from StatusBadge so filter options never drift from the badges.
 const STATUS_LABELS = RESERVATION_STATUS_LABELS
@@ -125,6 +125,7 @@ const PAYMENT_TYPE_CLASSES: Record<PaymentType, string> = {
 }
 
 const OPERATIONAL_EVENT_LABELS: Record<string, string> = {
+  service_manually_regularized: 'Realizado – regularización manual',
   historical_registered: 'Servicio extemporáneo registrado',
   service_created: 'Servicio creado',
   driver_assigned: 'Chofer asignado',
@@ -1270,7 +1271,7 @@ function TramosTab({
                 <td className="px-2 py-2 font-mono text-xs text-divoc-ink">{seg.folio}</td>
                 <td className="px-2 py-2 text-slate-600 whitespace-nowrap">{fmt.datetime(seg.scheduledAt)}<span className="block text-xs text-slate-500">Real: {seg.actualServiceAt ? fmt.datetime(seg.actualServiceAt) : 'Sin registrar'}</span></td>
                 <td className="px-2 py-2">
-                  <BillingStateBadge label={seg.operationalStatus ? OPERATIONAL_STATUS_LABELS[seg.operationalStatus] : RESERVATION_STATUS_LABELS[seg.status] ?? seg.status}
+                  <BillingStateBadge label={seg.manuallyRegularizedAt ? "Realizado – regularización manual" : seg.operationalStatus ? OPERATIONAL_STATUS_LABELS[seg.operationalStatus] : RESERVATION_STATUS_LABELS[seg.status] ?? seg.status}
                     tone={seg.status === 'completed' ? 'success' : ['cancelled', 'no_show'].includes(seg.status) ? 'neutral' : 'info'} />
                 </td>
                 <td className="px-2 py-2">
@@ -2513,6 +2514,8 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
       activeTab={activeTab}
       onTabChange={setActiveTab}
     >
+      {user?.role === 'admin' && (res.manuallyRegularizedAt || ['cancelled','pending','confirmed','assigned'].includes(res.status)) && <button className="mb-4 rounded-xl border border-divoc-gold px-4 py-2 font-medium" onClick={() => navigate(`/reservaciones/${res.id}/regularizar`)}>{res.manuallyRegularizedAt ? 'Ver regularización / registrar cobro' : 'Regularizar servicio realizado'}</button>}
+      {res.manuallyRegularizedAt && <p className="mb-4 rounded-xl bg-emerald-50 p-3 font-medium text-emerald-800">Realizado – regularización manual</p>}
       {res.registrationMode === 'historical' && <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"><strong>Servicio extemporáneo</strong><p>{res.historicalReason}</p><p>Capturado: {fmt.datetime(res.createdAt)}. Consulte las fechas y pagos originales en la bitácora.</p></div>}
       {externalUpdate.updateAvailable && (
         <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
@@ -2562,10 +2565,10 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
         <span className="text-xs px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold">
           {res.requestDraft ? 'Solicitud' : res.status === 'confirmed' ? 'Reservación confirmada' : 'Reservación en diseño'}
         </span>
-        <StatusBadge status={res.status} />
+        <StatusBadge status={res.manuallyRegularizedAt ? "manual_completed" : res.status} />
         {res.operationalStatus && (
           <span className={`text-xs px-2.5 py-0.5 rounded-full font-medium ${OPERATIONAL_STATUS_CLASSES[res.operationalStatus]}`}>
-            {OPERATIONAL_STATUS_LABELS[res.operationalStatus]}
+            {res.manuallyRegularizedAt ? "Realizado – regularización manual" : OPERATIONAL_STATUS_LABELS[res.operationalStatus]}
           </span>
         )}
         {!res.sourceRequest && (
@@ -3631,10 +3634,10 @@ export default function Reservaciones() {
                   </span>
 
                   <span className="flex min-w-36 flex-col items-start gap-1 md:items-end">
-                    <StatusBadge status={reservation.status} />
+                    <StatusBadge status={reservation.manuallyRegularizedAt ? "manual_completed" : reservation.status} />
                     {reservation.operationalStatus && (
                       <span className={`block w-fit rounded-full px-2 py-0.5 text-[11px] font-medium ${OPERATIONAL_STATUS_CLASSES[reservation.operationalStatus]}`}>
-                        {OPERATIONAL_STATUS_LABELS[reservation.operationalStatus]}
+                        {reservation.manuallyRegularizedAt ? "Realizado – regularización manual" : OPERATIONAL_STATUS_LABELS[reservation.operationalStatus]}
                       </span>
                     )}
                     {reservation.status === 'completed' && !reservation.service && reservation.itinerary.directCollectionMode !== 'at_end' && (

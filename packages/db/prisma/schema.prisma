@@ -76,6 +76,7 @@ enum OperationalStatus {
 }
 
 enum ReservationEventType {
+  service_manually_regularized
   historical_registered
   service_created
   driver_assigned
@@ -1027,6 +1028,8 @@ model ItineraryPassenger {
 }
 
 model Reservation {
+  manuallyRegularizedAt DateTime? @map("manually_regularized_at")
+  regularization ReservationRegularization?
   operationOnly Boolean @default(false) @map("operation_only")
   consolidationId String? @map("consolidation_id") @db.Uuid
   consolidation Consolidation? @relation("ConsolidationMembers", fields: [consolidationId], references: [id], onDelete: Restrict)
@@ -1670,6 +1673,10 @@ model OperationalNote {
 // ============================================================
 
 model Service {
+  commissionPercent Decimal? @map("commission_percent") @db.Decimal(5, 2)
+  commissionBase Decimal? @map("commission_base") @db.Decimal(12, 2)
+  commissionDriverId String? @map("commission_driver_id") @db.Uuid
+  commissionDriverName String? @map("commission_driver_name")
   consolidationCostCenter String? @map("consolidation_cost_center")
   foraneoPricing Json? @map("foraneo_pricing") @db.JsonB
   id            String      @id @default(uuid()) @db.Uuid
@@ -2402,4 +2409,45 @@ model ServiceCatalog {
 
   @@index([active, order])
   @@map("service_catalog")
+}
+
+model ReservationRegularization {
+  id String @id @default(uuid()) @db.Uuid
+  reservationId String @unique @map("reservation_id") @db.Uuid
+  reservation Reservation @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  idempotencyKey String @unique @map("idempotency_key") @db.Uuid
+  payloadHash String @map("payload_hash")
+  actorId String @map("actor_id") @db.Uuid
+  actorName String @map("actor_name")
+  reason String
+  notes String
+  before Json
+  after Json
+  proposal Json
+  createdAt DateTime @default(now()) @map("created_at")
+  evidence RegularizationEvidence[]
+  @@map("reservation_regularizations")
+}
+model RegularizationEvidence {
+  id String @id @default(uuid()) @db.Uuid
+  regularizationId String? @map("regularization_id") @db.Uuid
+  regularization ReservationRegularization? @relation(fields: [regularizationId], references: [id], onDelete: Restrict)
+  actorId String @map("actor_id") @db.Uuid
+  name String
+  mime String
+  size Int
+  sha256 String
+  content Bytes
+  createdAt DateTime @default(now()) @map("created_at")
+  @@index([regularizationId])
+  @@map("regularization_evidence")
+}
+model RegularizationCollection {
+  id String @id @db.Uuid
+  reservationId String @map("reservation_id") @db.Uuid
+  actorId String @map("actor_id") @db.Uuid
+  payloadHash String @map("payload_hash")
+  result Json
+  createdAt DateTime @default(now()) @map("created_at")
+  @@map("regularization_collections")
 }

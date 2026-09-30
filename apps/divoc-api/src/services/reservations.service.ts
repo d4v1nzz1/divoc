@@ -233,6 +233,7 @@ const reservationSummarySelect = {
   consolidationId: true,
   operatedConsolidation: { select: { id: true } },
   registrationMode: true,
+  manuallyRegularizedAt: true,
   historicalReason: true,
   id: true,
   folio: true,
@@ -966,7 +967,7 @@ export async function listReservations(filters: ReservationFilters) {
     ...(filters.operationalOnly ? { consolidationId: null } : { operationOnly: false }),
     requestDraft: false,
     archivedAt: null,
-    ...(status && { status: status as never }),
+    ...(status === 'manual_completed' ? { status: 'completed', manuallyRegularizedAt: { not: null } } : status ? { status: status as never } : {}),
     ...(operationalStatus && { operationalStatus: operationalStatus as never }),
     ...(driverId && { driverId }),
     ...(clientId && { clientId }),
@@ -1864,11 +1865,12 @@ export async function markServiceCollected(
     select: {
       id: true,
       paidAt: true,
-      reservation: { select: { paymentType: true } },
+      reservation: { select: { paymentType: true, manuallyRegularizedAt: true } },
       _count: { select: { passengerAllocations: true } },
     },
   })
   if (!service) throw Object.assign(new Error('Financial close not found for this reservation'), { statusCode: 404 })
+  if (service.reservation?.manuallyRegularizedAt) throw Object.assign(new Error('Registre el cobro desde Regularización o Facturación, con fecha e importe reales'), { statusCode: 409 })
   if (service.paidAt) throw Object.assign(new Error('Payment already collected'), { statusCode: 409 })
   if (service.reservation.paymentType !== 'direct' && service._count.passengerAllocations > 0) {
     throw Object.assign(

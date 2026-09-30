@@ -3,7 +3,7 @@ import { getVehicleBalance } from './vehicles.service'
 
 interface TripRow {
   originalScheduledAt: Date; originalScheduleSource: string; actualServiceAt: Date | null
-  completedAt: Date | null; createdAt: Date; registrationMode: string
+  completedAt: Date | null; createdAt: Date; registrationMode: string; manuallyRegularizedAt: Date | null
   id: string; folio: string; passengerName: string; pickup: string; dropoff: string
   scheduledAt: Date; status: string; channel: string; passengers: number
   category: string | null
@@ -17,7 +17,7 @@ interface ServiceRow {
   fare: unknown; tip: unknown; serviceAmount: unknown; nightAmount: unknown; vatAmount: unknown
   total: unknown; paymentMethod: string | null; paidAt: Date | null
   reservation: {
-    completedAt: Date | null; registrationMode: string
+    completedAt: Date | null; registrationMode: string; manuallyRegularizedAt: Date | null
     originalScheduledAt: Date; originalScheduleSource: string; actualServiceAt: Date | null
     folio: string; scheduledAt: Date
     client: { id: string; name: string } | null
@@ -60,10 +60,10 @@ export async function getTripsReport(filters: ReportFilters): Promise<TripsRepor
       ...(filters.driverId ? { driverId: filters.driverId } : {}),
       ...(filters.vehicleId ? { vehicleId: filters.vehicleId } : {}),
       ...(filters.category ? { category: filters.category as never } : {}),
-      ...(filters.status ? { status: filters.status as never } : {}),
+      ...(filters.status === 'manual_completed' ? { status: 'completed', manuallyRegularizedAt: { not: null } } : filters.status ? { status: filters.status as never } : {}),
     },
     select: {
-      completedAt: true, createdAt: true, registrationMode: true,
+      completedAt: true, createdAt: true, registrationMode: true, manuallyRegularizedAt: true,
       operatedConsolidation: { select: { status: true, financials: true } },
       id: true,
       folio: true,
@@ -127,7 +127,7 @@ export async function getRevenueReport(filters: ReportFilters): Promise<RevenueR
       paidAt: true,
       reservation: {
         select: {
-          completedAt: true, registrationMode: true,
+          completedAt: true, registrationMode: true, manuallyRegularizedAt: true,
           folio: true,
           originalScheduledAt: true, originalScheduleSource: true, actualServiceAt: true,
       scheduledAt: true,
