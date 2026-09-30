@@ -1,9 +1,9 @@
 ## 2026-09-30 — Modal typing focus correction
 
-## 2026-09-30 — Commercial quotations implemented; deployment validation
+## 2026-09-30 — Commercial quotations deployed to Hetzner
 
 - Isolated branch feat/quotations-20260930 on production base 951e4ae. New quote intake, quantity-only passengers, draft states, immutable versions, manual/digital acceptance, one-time RSV conversion and manifest assignment guard.
-- Full baseline regression: 845 tests passed; six dedicated local PostgreSQL scenarios and desktop/mobile browser workflows passed. Release checks and deployment evidence will be recorded in docs/RELEASE_20260930_QUOTATIONS.md.
+- Full baseline regression: 845 tests passed; six dedicated local PostgreSQL scenarios and desktop/mobile browser workflows passed. Published dec1b4c at 17:09:30 UTC. Eight exact frontend files, authenticated production reads, migration, health, five portals and unchanged unrelated containers verified. Evidence: docs/RELEASE_20260930_QUOTATIONS.md.
 
 
 - Shared OPS Modal initializes and restores focus only on mount/unmount. Callback
