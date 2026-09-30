@@ -70,6 +70,6 @@ enlace seguro, tramos retirados y manifiesto. Navegador a 390 y 1440 px con API
 local real: crear, guardar, descargar PDF, publicar y aceptar. Sin correos ni
 registros de prueba en producción.
 
-Para revertir el código, use las imágenes API/OPS previas del release. La
-migración es compatible con ellas y debe permanecer aplicada. No restaure
-la base ni borre las cotizaciones creadas como mecanismo de reversión.
+Para revertir, consulte el registro del release. Una API anterior al diseñador
+completo requiere compatibilidad con el nuevo JSON antes de restaurarla.
+No restaure la base ni borre las cotizaciones como mecanismo de reversión.
