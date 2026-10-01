@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import ServiceInvoiceCard from '@/components/reservations/ServiceInvoiceCard'
 import type { ItineraryView } from '@divoc/shared-types'
 import Modal from '@/components/ui/Modal'
 import QuotePricingStructure from './QuotePricingStructure'
@@ -35,7 +36,7 @@ export default function LegacyQuotation({ initial, onClose }: { initial: Itinera
         <label className="block text-sm">Evidencia de aceptación por WhatsApp<textarea className="mt-1 block w-full rounded-lg border p-2" value={evidence} onChange={e => setEvidence(e.target.value)} /></label>
         <button className={button} disabled={busy || evidence.trim().length < 3} onClick={() => void run(async () => { await api.reservations.acceptQuoteManually(quote.id, 'whatsapp', evidence, new Date().toISOString()) })}>Registrar aceptación</button>
       </div>}
-      {quote?.status === 'accepted' && <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">Cotización aceptada. Los tramos se administran en Reservaciones.</p>}
+      {quote?.status === 'accepted' && <ServiceInvoiceCard itinerary={itinerary} onChanged={refresh} />}
     </div>
   </Modal>
 }

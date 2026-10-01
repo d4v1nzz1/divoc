@@ -26,6 +26,8 @@ export default function Modal({ title, onClose, children, size = 'md' }: ModalPr
     const panel = panelRef.current
     const focusable = () => [...(panel?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR) ?? [])]
     function onKey(e: KeyboardEvent) {
+      const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]')
+      if (dialogs[dialogs.length - 1] !== panel) return
       if (e.key === 'Escape') {
         e.preventDefault()
         onClose()

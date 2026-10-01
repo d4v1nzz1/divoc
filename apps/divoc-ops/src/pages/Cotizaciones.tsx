@@ -9,6 +9,7 @@ import { ArrowRight, Check, Copy, FileText, Mail, Plus, Search, Trash2 } from 'l
 import { businessDateKey, businessTimeValue, businessDateTimeToInstant, quotationDraftSchema, RATE_VEHICLE_CLASSES, RATE_VEHICLE_CLASS_LABELS, PAYMENT_TYPE_LABELS, type QuotationDraft, type QuotationDetail, type QuotationState } from '@divoc/shared-types'
 import TopBar from '@/components/layout/TopBar'
 import Modal from '@/components/ui/Modal'
+import ServiceInvoiceCard from '@/components/reservations/ServiceInvoiceCard'
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
 
@@ -76,7 +77,7 @@ function QuotationEditor({ initial, onClose, onChange }: { initial: QuotationDet
   const [id, setId] = useState(() => initial?.id ?? crypto.randomUUID())
   const [detail, setDetail] = useState(initial)
   const [draft, setDraft] = useState<QuotationDraft>(() => initial?.draft ?? fresh())
-  const itineraryQuery = useQuery({ queryKey: ['quotes', 'quotation-itinerary', detail?.id], queryFn: () => api.quotations.itinerary(detail!.id), enabled: Boolean(detail?.draft.serviceDesign) })
+  const itineraryQuery = useQuery({ queryKey: ['quotes', 'quotation-itinerary', detail?.id], queryFn: () => api.quotations.itinerary(detail!.id), enabled: Boolean(detail?.draft.serviceDesign || detail?.state === 'accepted') })
   const [baseline, setBaseline] = useState(() => JSON.stringify(initial?.draft ?? null))
   const [step, setStep] = useState(initial?.draft.serviceDesign ? 1 : initial ? 2 : 0)
   const [busy, setBusy] = useState(false)
@@ -192,6 +193,7 @@ function QuotationEditor({ initial, onClose, onChange }: { initial: QuotationDet
         <div className="flex flex-wrap gap-2">{!closed && <><button className={secondary} disabled={busy} onClick={() => void run(async () => { await save(); setNotice('Borrador guardado.') })}>Guardar borrador</button>{step < 2 ? <button className={primary} disabled={busy} onClick={() => setStep(step + 1)}>Continuar<ArrowRight className="h-4 w-4" /></button> : <><button className={secondary} disabled={busy} onClick={() => void run(async () => { const saved = dirty || !detail ? await save() : detail; await api.quotations.preview(saved.id) })}>Vista previa</button><button className={secondary} disabled={busy} onClick={() => void run(() => publish(false))}>Publicar PDF</button><button className={primary} disabled={busy} onClick={() => void run(() => publish(true))}><Mail className="h-4 w-4" />{detail?.quote && !dirty ? 'Enviar cotización' : 'Publicar y enviar'}</button></>}{detail?.quote?.status === 'published' && detail.state !== 'expired' && !dirty && <button className={primary} disabled={busy} onClick={() => { setNote(''); setAcceptedAt(new Date().toISOString()); setAction('accept') }}><Check className="h-4 w-4" />Registrar aceptación</button>}</>}</div>
       </div>
       {busy && <p role="status" className="text-right text-sm text-slate-500">Procesando…</p>}
+      {detail?.state === 'accepted' && itineraryQuery.data && <ServiceInvoiceCard itinerary={itineraryQuery.data.itinerary} onChanged={async () => { await itineraryQuery.refetch(); await refresh() }} />}
       {!!detail?.history.length && <details className="rounded-xl bg-slate-50 p-4 text-sm"><summary className="cursor-pointer font-semibold text-slate-600">Historial de versiones ({detail.history.length})</summary><div className="mt-3 space-y-2">{detail.history.map(row => <div key={row.id} className="flex flex-wrap items-center justify-between gap-2"><span>{row.folio} · v{row.version} · {fmt.datetime(row.publishedAt)} · {row.status === 'accepted' ? 'Aceptada' : row.status === 'cancelled' ? 'Retirada' : 'Publicada'}</span><button className={secondary} onClick={() => void run(() => api.reservations.downloadQuotePdf(row.id, row.folio))}>Descargar PDF</button></div>)}</div></details>}
     </div>
   </Modal>

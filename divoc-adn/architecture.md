@@ -1,5 +1,11 @@
 # Architecture Context · DIVOC
 
+Service INVOICE is a read projection and atomic command over existing itinerary,
+quote, service, charge and payment entities. Preview and close endpoints under
+/api/itineraries/:id/invoice use validated inputs, serializable financial writes,
+preview fingerprints and audited idempotency. No new invoice entity or schema.
+Rules and limitations: docs/SERVICE_INVOICE.md.
+
 Commercial quotations use validated Itinerary.commercialDraft JSON, an optimistic commercialRevision and an optional rejection reason. Draft Reservation rows remain requestDraft=true and allocate no RSV folios until the existing quote acceptance transaction converts them. Immutable ServiceQuote PDFs and delivery/acceptance remain shared. See docs/COTIZACIONES.md.
 
 

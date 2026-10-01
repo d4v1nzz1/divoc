@@ -1,4 +1,5 @@
 import ServiceSchedulePanel from '@/components/reservations/ServiceSchedulePanel'
+import ServiceInvoiceCard from '@/components/reservations/ServiceInvoiceCard'
 import ForaneoPricingPanel from '@/components/reservations/ForaneoPricingPanel'
 import { DirectCollectionModeSelector } from '@/components/ui/DirectCollectionModeSelector'
 import { Fragment, useEffect, useMemo, useRef, useState, useCallback, useId } from 'react'
@@ -213,7 +214,7 @@ function FinancialProgressSummary({ itinerary }: { itinerary: ItineraryView }) {
       </div>
       <div className="grid grid-cols-2 gap-px bg-slate-100 md:grid-cols-5">
         {[
-          ['Cierres', `${closed.length}/${itinerary.segmentCount}`, `${closed.length} tramo${closed.length === 1 ? '' : 's'} con cierre`],
+          ['Cierres', `${closed.length}/${itinerary.segments.filter(segment => !['cancelled', 'no_show', 'merged'].includes(segment.status)).length}`, `${closed.length} tramo${closed.length === 1 ? '' : 's'} con cierre`],
           ['Importe cerrado', fmt.currencyDecimal(closedTotal), 'Base disponible para documentos'],
           ['En Notas', fmt.currencyDecimal(documented), notePending > 0.005 ? `${fmt.currencyDecimal(notePending)} pendiente` : 'Sin saldo pendiente'],
           ['Facturado', fmt.currencyDecimal(invoiced), invoicePending > 0.005 ? `${fmt.currencyDecimal(invoicePending)} pendiente` : 'Sin saldo pendiente'],
@@ -523,8 +524,8 @@ function TramosTab({
   const [mergeCandidates, setMergeCandidates] = useState<MergeCandidate[]>([])
   const [mergeOpen, setMergeOpen] = useState(false)
   const [mergeTargetSegmentId, setMergeTargetSegmentId] = useState<string | null>(null)
-  if (loading) return <Spinner className="py-12" />
-  if (error) return <p className="text-red-500 text-sm">{error}</p>
+  if (loading && !itinerary) return <Spinner className="py-12" />
+  if (error && !itinerary) return <p className="text-red-500 text-sm">{error}</p>
   if (!itinerary) return null
   const quote = itinerary.quote
   const quoteExpired = quote ? new Date(quote.validUntil).getTime() < Date.now() : false
@@ -652,10 +653,14 @@ function TramosTab({
             Editar pasajeros
           </button>
           <span className="text-xs px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium">
-            {itinerary.closedSegmentCount}/{itinerary.segmentCount} cierres financieros
+            {itinerary.closedSegmentCount}/{itinerary.segments.filter(segment => !['cancelled', 'no_show', 'merged'].includes(segment.status)).length} cierres financieros
           </span>
         </div>
       </div>
+
+      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+      <ServiceInvoiceCard itinerary={itinerary} onChanged={onChanged} onGoToBilling={onGoToBilling} externalBusy={busy}
+        documents={<><p className="text-sm text-red-600" role={actionError ? 'alert' : undefined}>{actionError}</p><PassengerBillingPanel itinerary={itinerary} busy={busy} setBusy={setBusy} setError={setActionError} onChanged={onChanged} onGoToBilling={onGoToBilling} /></>} />
 
       {itinerary.mergedInto && (
         <div className="rounded-xl border border-violet-200 bg-violet-50 px-4 py-3 text-sm text-violet-700">
@@ -1695,6 +1700,8 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
     try {
       const result = await api.reservations.getItinerary(id)
       setItinerary(result.itinerary)
+      await refreshReservation()
+      onUpdated()
     } catch (e) {
       setItineraryError((e as Error).message)
     } finally {

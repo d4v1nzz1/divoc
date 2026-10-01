@@ -224,3 +224,10 @@ El usuario confirmó que «invoice» se refiere a la nota de servicio. Se adopta
 ## Service schedule panel (2026-09-25)
 
 Reservation details show original/known-at-migration, current planned and actual customer start times. Authorized users reschedule active regular reservations or correct actual start after completion with mandatory reason. History and export retain all corrections. Report trip rows show the three timestamps. Times use Ciudad Juarez; absent actual values say Sin registrar. Existing consolidated schedule approvals remain locked.
+# Service INVOICE
+
+Accepted quotes expose a reusable INVOICE card in Quotations and Reservations.
+Its wide modal retains per-leg operational, financial, document and payment
+states. Partial closure and early termination have explicit review steps;
+direct collection additionally requires receipt acknowledgment. Nested OPS
+modals restrict Escape/Tab handling to the topmost dialog.

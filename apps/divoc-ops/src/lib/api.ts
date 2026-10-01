@@ -382,6 +382,10 @@ export const api = {
       }),
     events: (id: string) =>
       req<{ events: ReservationEvent[] }>(`/reservations/${id}/events`),
+    previewServiceInvoice: (id: string, data: import('@divoc/shared-types').ServiceInvoicePreviewInput) =>
+      req<{ invoice: import('@divoc/shared-types').ServiceInvoiceView }>(`/itineraries/${id}/invoice/preview`, { method: 'POST', body: JSON.stringify(data) }),
+    closeServiceInvoice: (id: string, data: import('@divoc/shared-types').CloseServiceInvoiceInput) =>
+      req<{ replayed: boolean; closedIds: string[]; cancelledIds: string[] }>(`/itineraries/${id}/invoice/close`, { method: 'POST', body: JSON.stringify(data) }),
     getItinerary: (id: string) =>
       req<{ itinerary: ItineraryView }>(`/reservations/${id}/itinerary`),
     previewNote: (itineraryId: string) =>
