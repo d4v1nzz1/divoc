@@ -28,6 +28,8 @@ export interface ServiceInvoiceView {
   totals: {
     closed: string; selected: string; waiting: string; paid: string; outstanding: string
     unappliedAdvances: string
+    invoicePayments: string
+    sharedPartialInvoices: number
   }
   rows: Array<{
     id: string; folio: string; sequence: number; scheduledAt: string; status: string

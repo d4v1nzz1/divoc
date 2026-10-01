@@ -1,4 +1,5 @@
 export * from './foraneo'
+export * from './invoice-accounts'
 import type { ForaneoPricingView } from './foraneo'
 import { z } from 'zod'
 export * from './regularization'

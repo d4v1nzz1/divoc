@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { accountInvoiceCollections } from './account-collections.service'
 import { prisma, Prisma } from '@divoc/db'
 import {
   DIRECT_PAYMENT_METHODS, isPrepaidPaymentType,
@@ -158,6 +159,8 @@ async function buildInvoice(db: Prisma.TransactionClient, itineraryId: string, i
   if (!pending.length && !cancel.length) blocks.push('No hay cierres pendientes en este corte.')
   const rowSum = (list: typeof rows, field: 'total' | 'paid' | 'outstanding' | 'waiting') =>
     sum(list.map(row => new Prisma.Decimal(row[field] ?? 0))).toFixed(2)
+  const collections = (await accountInvoiceCollections(db, [itineraryId])).get(itineraryId)!
+  const invoicePayments = Prisma.Decimal.min(rowSum(rows, 'outstanding'), collections.additionalPaid)
   const view: ServiceInvoiceView = {
     itineraryId, folio: itinerary.folio,
     quote: quote ? { id: quote.id, folio: quote.folio, total: quote.budgetTotal.toFixed(2), currency: quote.currency } : null,
@@ -166,8 +169,9 @@ async function buildInvoice(db: Prisma.TransactionClient, itineraryId: string, i
     directPaymentTotal: rowSum(rows.filter(row => pending.some(item => item.id === row.id && item.paymentType === 'direct')), 'total'),
     totals: {
       closed: rowSum(rows.filter(row => row.closed), 'total'), selected: rowSum(rows.filter(row => row.selected), 'total'),
-      waiting: rowSum(rows.filter(row => row.selected), 'waiting'), paid: rowSum(rows, 'paid'),
-      outstanding: rowSum(rows, 'outstanding'),
+      waiting: rowSum(rows.filter(row => row.selected), 'waiting'), paid: new Prisma.Decimal(rowSum(rows, 'paid')).add(invoicePayments).toFixed(2),
+      outstanding: new Prisma.Decimal(rowSum(rows, 'outstanding')).sub(invoicePayments).toFixed(2),
+      invoicePayments: invoicePayments.toFixed(2), sharedPartialInvoices: collections.sharedPartialInvoices,
       unappliedAdvances: sum(advances.map(payment => Prisma.Decimal.max(0, payment.amount.sub(sum(payment.applications.map(app => app.amount)))))).toFixed(2),
     },
     rows,

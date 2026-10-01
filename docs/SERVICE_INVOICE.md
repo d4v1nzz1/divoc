@@ -1,5 +1,49 @@
 # INVOICE — cuenta del servicio
 
+## Administración central de cuentas
+
+El menú **INVOICE** (`/invoice`) abre un único modal para administrar las cuentas
+de servicios con cotización aceptada. Las tarjetas de Cotizaciones y
+Reservaciones abren ese mismo modal directamente en su cuenta. La aceptación
+habilita la cuenta por consulta; no crea otro saldo ni un documento fiscal.
+
+La lista permite buscar servicio, cotización, tramo o cliente; incluye paginación
+y filtros de cierres pendientes/sin cierres pendientes. Este filtro describe los
+cierres, no el estado del pago. Las cuentas fusionadas se consultan en el servicio
+destino. El detalle reúne:
+
+- Tramos y cierre: corte parcial o terminación anticipada y Waiting Time.
+- Notas: emisión por tramo o pasajero, distribución, PDF e historial/cancelación.
+- Facturas y pagos: registro de CFDI/borrador, evidencia y abonos, usando los
+  editores y las rutas de Facturación. Los conceptos nuevos se limitan al servicio
+  abierto; una factura previa compartida identifica el importe de todo el documento.
+- Anticipos: solicitudes activas y canceladas, recibos, aplicación y saldo sin
+  aplicar. Registrar recibido conserva idempotencia y trazabilidad existentes.
+- Historial: los últimos 100 eventos operativos/financieros de sus tramos. Los
+  documentos y sus pagos mantienen su detalle en las pestañas correspondientes.
+
+ADMIN/OPS administran facturas. COORDINADOR conserva cierre, notas y anticipos
+según los permisos de sus rutas actuales; no obtiene acceso a facturas fiscales.
+No se permiten cambios de cuenta o cierre del modal durante una escritura.
+
+Los pagos aplicados directamente a cargos se cuentan una vez. Los abonos a una
+factura que pertenece íntegramente a la cuenta también reducen su saldo, sin
+inventar reparto por tramo. Si una factura incluye otras cuentas y solo está
+parcialmente pagada, se señala explícitamente: no se atribuye su abono completo a
+cada cuenta. Al liquidar el documento compartido sí se reconoce la parte de cada
+cuenta, sin duplicar anticipos ni tramos ya pagados. No hay migración ni reescritura
+de pagos históricos para esta presentación.
+
+API de consulta: `GET /api/invoice-accounts` (search/state/page/limit, máximo 50)
+y `GET /api/invoice-accounts/:id`. Todas las escrituras reutilizan los servicios
+financieros existentes. Las consultas de la lista y la vista previa usan snapshot
+consistente; una búsqueda o apertura no genera factura, nota ni pago.
+
+Verificación: `scripts/verify-invoice-accounts.cjs` y
+`scripts/verify-service-invoice.cjs` interceptan todas las APIs para probar también
+los assets publicados sin movimientos financieros reales. Las pruebas PostgreSQL
+usan exclusivamente la base local `divoc_invoice_test`.
+
 La tarjeta aparece al existir una cotización aceptada, en Cotizaciones y en la
 pestaña Servicio de Reservaciones. Abre una cuenta por servicio con el cotizado
 original, importes por tramo, Waiting Time, impuestos, ajustes, cierres,

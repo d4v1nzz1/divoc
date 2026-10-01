@@ -326,6 +326,9 @@ export const api = {
   },
 
   reservations: {
+    invoiceAccounts: (params: Partial<import('@divoc/shared-types').InvoiceAccountFilters>) =>
+      req<import('@divoc/shared-types').InvoiceAccountList>(`/invoice-accounts${qs(params)}`),
+    invoiceAccount: (id: string) => req<import('@divoc/shared-types').InvoiceAccountDetail>(`/invoice-accounts/${id}`),
     updateSchedule: (id: string, body: import('@divoc/shared-types').UpdateServiceSchedulePayload) =>
       req<{ warnings: string[] }>(`/reservations/${id}/schedule`, { method: 'PATCH', body: JSON.stringify(body) }),
     saveForaneoPricing: (id: string, data: import('@divoc/shared-types').SaveForaneoPricingPayload) => req<{ itinerary: ItineraryView }>(`/reservations/${id}/foraneo-pricing`, { method: 'PUT', body: JSON.stringify(data) }),

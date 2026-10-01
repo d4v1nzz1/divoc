@@ -1,4 +1,5 @@
 import { quotationRoutes } from './routes/quotations'
+import { invoiceAccountRoutes } from './routes/invoice-accounts'
 import { regularizationRoutes } from './routes/regularization'
 import { installConsolidationGuard } from './middleware/consolidation-guard'
 import { consolidationRoutes } from './routes/consolidations'
@@ -168,6 +169,7 @@ export async function buildApp(): Promise<FastifyInstance> {
 
   await app.register(authRoutes)
   await app.register(reservationRoutes)
+  await app.register(invoiceAccountRoutes)
   await app.register(consolidationRoutes)
   await app.register(historicalServiceRoutes)
   await app.register(regularizationRoutes)

@@ -10,7 +10,7 @@ import {
 import TopBar from '@/components/layout/TopBar'
 import ExportButtons from '@/components/ui/ExportButtons'
 import StatusBadge from '@/components/ui/StatusBadge'
-import Modal from '@/components/ui/Modal'
+import FinancialPanel from '@/components/ui/FinancialPanel'
 import SkeletonRow from '@/components/ui/SkeletonRow'
 import EmptyState from '@/components/ui/EmptyState'
 import Pagination from '@/components/ui/Pagination'
@@ -64,20 +64,26 @@ const FISCAL_PURPOSE_LABELS: Record<InvoiceSummary['purpose'], string> = {
 
 // ---------- New Invoice Modal ----------
 
-function NewInvoiceModal({
+export function NewInvoiceModal({
   clients,
+  embedded = false,
+  accountScope,
+  onBusyChange,
   clientsLoading,
   clientsError,
   onClose,
   onCreated,
 }: {
+  embedded?: boolean
+  accountScope?: { itineraryId: string; clientId: string | null; reservationIds: string[]; noteIds: string[] }
+  onBusyChange?: (busy: boolean) => void
   clients: ClientSummary[]
   clientsLoading: boolean
   clientsError: string
   onClose: () => void
   onCreated: () => void
 }) {
-  const [clientId, setClientId] = useState('')
+  const [clientId, setClientId] = useState(accountScope?.clientId ?? '')
   const [services, setServices] = useState<InvoiceServiceLine[]>([])
   const [serviceNotes, setServiceNotes] = useState<InvoiceNoteLine[]>([])
   const [allocations, setAllocations] = useState<PassengerBillingAllocationView[]>([])
@@ -89,6 +95,12 @@ function NewInvoiceModal({
   const [uuid, setUuid] = useState('')
   const [issuedAt, setIssuedAt] = useState(localDate())
   const [dueAt, setDueAt] = useState(localDate())
+  const [termsInitialized, setTermsInitialized] = useState(false)
+  useEffect(() => {
+    if (!accountScope?.clientId || termsInitialized) return
+    const client = clients.find(row => row.id === accountScope.clientId)
+    if (client) { setDueAt(addDays(issuedAt, client.creditDays)); setTermsInitialized(true) }
+  }, [accountScope?.clientId, clients, issuedAt, termsInitialized])
   const [pdfUrl, setPdfUrl] = useState('')
   const [xmlUrl, setXmlUrl] = useState('')
   const [notes, setNotes] = useState('')
@@ -97,6 +109,7 @@ function NewInvoiceModal({
   const [documentType, setDocumentType] = useState<'invoice' | 'credit_note'>('invoice')
   const [relatedInvoiceId, setRelatedInvoiceId] = useState('')
   const [busy, setBusy] = useState(false)
+  useEffect(() => { onBusyChange?.(busy); return () => onBusyChange?.(false) }, [busy, onBusyChange])
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -109,10 +122,10 @@ function NewInvoiceModal({
       clientId ? api.invoices.segmentAvailability(clientId) : Promise.resolve({ segments: [] as SegmentBillingView[] }),
     ])
       .then(([noteResult, serviceResult, allocationResult, segmentResult]) => {
-        setServiceNotes(noteResult.notes)
-        setServices(serviceResult.services)
-        setAllocations(allocationResult.allocations)
-        setSegments(segmentResult.segments)
+        setServiceNotes(noteResult.notes.filter(row => !accountScope || accountScope.noteIds.includes(row.id)))
+        setServices(serviceResult.services.filter(row => !accountScope || accountScope.reservationIds.includes(row.reservation.id)))
+        setAllocations(allocationResult.allocations.filter(row => !accountScope || row.itineraryId === accountScope.itineraryId))
+        setSegments(segmentResult.segments.filter(row => !accountScope || row.itineraryId === accountScope.itineraryId))
         setSelected(new Set())
       })
       .catch(e => {
@@ -238,7 +251,7 @@ function NewInvoiceModal({
   const label = 'block text-xs font-medium text-slate-500 mb-1'
 
   return (
-    <Modal title="Registrar factura / CFDI" onClose={onClose} size="xl">
+    <FinancialPanel embedded={embedded} title="Registrar factura / CFDI" onClose={() => { if (!busy) onClose() }} size="xl">
       {error && <p className="mb-4 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-500">{error}</p>}
       <div className="space-y-4">
         <div className="rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm text-blue-800">
@@ -262,7 +275,7 @@ function NewInvoiceModal({
         </div>
         <div>
           <label className={label} htmlFor="invoice-client">Empresa receptora o responsable</label>
-          <select id="invoice-client" className={input} value={clientId} onChange={e => changeClient(e.target.value)} disabled={clientsLoading || Boolean(clientsError)}>
+          <select id="invoice-client" className={input} value={clientId} onChange={e => changeClient(e.target.value)} disabled={Boolean(accountScope?.clientId) || clientsLoading || Boolean(clientsError)}>
             <option value="">{clientsLoading ? 'Cargando clientes…' : '— Seleccionar —'}</option>
             {clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
@@ -429,7 +442,7 @@ function NewInvoiceModal({
         </div>
 
         <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
-          <button onClick={onClose} className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm text-slate-600 hover:border-slate-300">Cancelar</button>
+          <button onClick={onClose} disabled={busy} className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm text-slate-600 hover:border-slate-300 disabled:opacity-40">Cancelar</button>
           <button onClick={submit} disabled={busy || selected.size === 0}
             className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-divoc-gold to-divoc-gold-2 px-5 py-2.5 text-sm font-semibold text-divoc-navy disabled:opacity-50">
             {busy && <Loader2 className="h-4 w-4 animate-spin" />}
@@ -437,19 +450,20 @@ function NewInvoiceModal({
           </button>
         </div>
       </div>
-    </Modal>
+    </FinancialPanel>
   )
 }
 
 // ---------- Invoice Detail Modal ----------
 
-function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => void; onUpdated: () => void }) {
+export function InvoiceModal({ id, onClose, onUpdated, embedded = false, onBusyChange }: { id: string; onClose: () => void; onUpdated: () => void; embedded?: boolean; onBusyChange?: (busy: boolean) => void }) {
   const [invoice, setInvoice] = useState<InvoiceDetail | null>(null)
   // UX-051: changing an invoice status moves receivables and cannot be undone from
   // this screen, so it is confirmed first.
   const [pendingAction, setPendingAction] = useState<'overdue' | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
+  useEffect(() => { onBusyChange?.(busy); return () => onBusyChange?.(false) }, [busy, onBusyChange])
   const [error, setError] = useState('')
   const [showReminder, setShowReminder] = useState(false)
   const [reminderChannel, setReminderChannel] = useState<typeof REMINDER_CHANNELS[number]>('email')
@@ -576,8 +590,8 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
     }
   }
 
-  if (loading) return <Modal title="Factura" onClose={onClose}><p className="py-12 text-center text-sm text-content-secondary">Cargando…</p></Modal>
-  if (!invoice) return <Modal title="Error" onClose={onClose}><p className="text-sm text-red-500">{error}</p></Modal>
+  if (loading) return <FinancialPanel embedded={embedded} title="Factura" onClose={onClose}><p className="py-12 text-center text-sm text-content-secondary">Cargando…</p></FinancialPanel>
+  if (!invoice) return <FinancialPanel embedded={embedded} title="Error" onClose={onClose}><p className="text-sm text-red-500">{error}</p></FinancialPanel>
 
   const input = 'w-full text-sm border border-line-control rounded-xl px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 text-divoc-ink'
   const label = 'block text-xs font-medium text-slate-500 mb-1'
@@ -604,7 +618,7 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
   }, new Map<string, ConsolidatedInvoiceLine>()).values()]
 
   return (
-    <Modal title={`${invoice.documentType === 'credit_note' ? 'Nota de crédito' : FISCAL_PURPOSE_LABELS[invoice.purpose]} ${invoice.folio ?? invoice.id.slice(0, 8)}`} onClose={onClose} size="xl">
+    <FinancialPanel embedded={embedded} title={`${invoice.documentType === 'credit_note' ? 'Nota de crédito' : FISCAL_PURPOSE_LABELS[invoice.purpose]} ${invoice.folio ?? invoice.id.slice(0, 8)}`} onClose={onClose} size="xl">
       {error && (
         <div className="mb-4 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
           <AlertCircle className="h-4 w-4 shrink-0" /> {error}
@@ -850,7 +864,7 @@ function InvoiceModal({ id, onClose, onUpdated }: { id: string; onClose: () => v
           onConfirm={() => { setPendingAction(null); markOverdue() }}
         />
       )}
-    </Modal>
+    </FinancialPanel>
   )
 }
 

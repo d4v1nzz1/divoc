@@ -6,6 +6,8 @@ import { prisma } from '@divoc/db'
 import { createReservationsBulk, getReservation } from './reservations.service'
 import { previewServiceInvoice, closeServiceInvoice } from './service-invoice.service'
 import { getItinerary } from './itineraries.service'
+import { getInvoiceAccount, listInvoiceAccounts } from './invoice-accounts.service'
+import { createInvoice, recordInvoicePayment } from './invoices.service'
 import type { PaymentType, ServiceInvoicePreviewInput } from '@divoc/shared-types'
 
 const database = process.env.RUN_DB_INTEGRATION === '1' ? describe : describe.skip
@@ -136,6 +138,59 @@ database('INVOICE against isolated PostgreSQL', () => {
     expect(view.totals).toMatchObject({ paid: '58.00', outstanding: '464.00', unappliedAdvances: '58.00' })
     expect(await prisma.payment.count({ where: { recordedById: f.user.id } })).toBe(2)
     expect(await prisma.paymentRequest.count({ where: { reservationId: f.rows[4]!.id, status: 'cancelled' } })).toBe(1)
+    const account = await getInvoiceAccount(f.itineraryId, true)
+    expect(account.paymentRequests.find(r => r.reservationId === f.rows[4]!.id)).toMatchObject({ status: 'cancelled', paidAmount: '58.00', unappliedAmount: '58.00' })
+    const list = await listInvoiceAccounts({ search: f.quote.folio, state: 'closed', page: 1, limit: 1 })
+    expect(list.data[0]).toMatchObject({ id: f.itineraryId, paid: '58.00', closed: '522.00', outstanding: '464.00', requiredCount: 3, closedCount: 3 })
+  }, 30000)
+  it('lists only accepted accounts, filters before pagination and updates the shared ledger after invoice payments', async () => {
+    const f = await fixture()
+    const filters = { search: f.quote.folio, state: 'open' as const, page: 1, limit: 1 }
+    expect((await listInvoiceAccounts(filters)).data.map(r => r.id)).toEqual([f.itineraryId])
+    await prisma.serviceQuote.update({ where: { id: f.quote.id }, data: { status: 'published' } })
+    expect((await listInvoiceAccounts(filters)).total).toBe(0)
+    await expect(getInvoiceAccount(f.itineraryId, true)).rejects.toMatchObject({ statusCode: 404 })
+    await prisma.serviceQuote.update({ where: { id: f.quote.id }, data: { status: 'accepted' } })
+    await closeServiceInvoice(f.itineraryId, await command(f), f.user.id, null)
+    expect((await listInvoiceAccounts(filters)).total).toBe(0)
+    const account = await getInvoiceAccount(f.itineraryId, true)
+    const serviceIds = [...new Set(account.itinerary.billingAllocations.map(a => a.serviceId))]
+    const clientId = f.quote.clientId!
+    const invoice = await createInvoice({ billingScope: 'segment', serviceIds, clientId,
+      recipient: { type: 'client', id: clientId }, responsible: { type: 'client', id: clientId },
+      documentType: 'invoice', uuid: randomUUID(), issuedAt: new Date().toISOString(), dueAt: '2031-01-01T12:00:00.000Z',
+    }, f.user.id, null)
+    await recordInvoicePayment(invoice.id, { amount: 100, method: 'transfer', receivedAt: new Date().toISOString(), idempotencyKey: randomUUID() }, f.user.id, null)
+    const list = await listInvoiceAccounts({ ...filters, state: 'closed' })
+    expect(list.total).toBe(1)
+    expect(list.data[0]).toMatchObject({ closed: '522.00', paid: '100.00', outstanding: '422.00' })
+    expect((await previewServiceInvoice(f.itineraryId, f.input)).totals).toMatchObject({ paid: '100.00', outstanding: '422.00', invoicePayments: '100.00' })
+    expect((await getInvoiceAccount(f.itineraryId, true)).invoices.map(i => i.id)).toContain(invoice.id)
+    expect((await getInvoiceAccount(f.itineraryId, false)).invoices).toEqual([])
+    expect((await listInvoiceAccounts({ ...filters, state: 'closed', page: 2 })).data).toEqual([])
+    await prisma.itinerary.update({ where: { id: f.itineraryId }, data: { mergedIntoId: (await fixture()).itineraryId } })
+    expect((await listInvoiceAccounts({ ...filters, state: 'all' })).total).toBe(0)
+  }, 30000)
+  it('does not assign a shared invoice partial payment to both accounts and counts its full settlement only once', async () => {
+    const first = await fixture()
+    const second = await fixture()
+    const clientId = first.quote.clientId!
+    await prisma.itinerary.update({ where: { id: second.itineraryId }, data: { clientId } })
+    await prisma.reservation.updateMany({ where: { itineraryId: second.itineraryId }, data: { clientId } })
+    for (const f of [first, second]) await closeServiceInvoice(f.itineraryId, await command(f), f.user.id, null)
+    const services = await prisma.service.findMany({ where: { reservation: { itineraryId: { in: [first.itineraryId, second.itineraryId] } } } })
+    const invoice = await createInvoice({ billingScope: 'segment', serviceIds: services.map(s => s.id), clientId,
+      recipient: { type: 'client', id: clientId }, responsible: { type: 'client', id: clientId },
+      documentType: 'invoice', uuid: randomUUID(), issuedAt: new Date().toISOString(), dueAt: '2031-01-01T12:00:00.000Z',
+    }, first.user.id, null)
+    await recordInvoicePayment(invoice.id, { amount: 100, method: 'transfer', receivedAt: new Date().toISOString(), idempotencyKey: randomUUID() }, first.user.id, null)
+    for (const f of [first, second]) {
+      expect((await previewServiceInvoice(f.itineraryId, f.input)).totals).toMatchObject({ paid: '0.00', outstanding: '522.00', sharedPartialInvoices: 1 })
+    }
+    await recordInvoicePayment(invoice.id, { amount: 944, method: 'transfer', receivedAt: new Date().toISOString(), idempotencyKey: randomUUID() }, first.user.id, null)
+    for (const f of [first, second]) {
+      expect((await previewServiceInvoice(f.itineraryId, f.input)).totals).toMatchObject({ paid: '522.00', outstanding: '0.00', sharedPartialInvoices: 0 })
+    }
   }, 30000)
   it('rolls back the entire cut on a financial write failure', async () => {
     const f = await fixture()

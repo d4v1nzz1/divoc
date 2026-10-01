@@ -140,6 +140,15 @@ export async function getPaymentRequestForReservation(reservationId: string): Pr
   return request ? serializePaymentRequest(request) : null
 }
 
+export async function getPaymentRequestsForItinerary(itineraryId: string): Promise<PaymentRequestView[]> {
+  const requests = await prisma.paymentRequest.findMany({
+    where: { reservation: { itineraryId } },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    select: paymentRequestSelect,
+  })
+  return requests.map(serializePaymentRequest)
+}
+
 export async function assertAdvanceTermsCanChange(
   reservationId: string,
   nextPaymentType: PaymentType | undefined,
