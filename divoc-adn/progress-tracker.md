@@ -23,6 +23,18 @@
 
 # Progress Tracker · DIVOC
 
+## 2026-10-01 — Central INVOICE account administration
+
+- INVOICE menu and existing service cards share one account administration modal.
+  Search/pagination, financial cuts, notes, scoped invoice registration, payments,
+  advances and event history reuse current records and permissions.
+- Account totals recognize attributable invoice payments; shared partial invoice
+  receipts are flagged without duplicating money across service accounts.
+- 909 regression tests, 11 isolated PostgreSQL scenarios and three-role browser
+  checks at 1440/390 px passed. Deployed application 29eb907 to Hetzner at
+  23:39:38 UTC; real account reads, permissions, balances and asset hashes verified.
+  Deployment evidence: docs/RELEASE_20261001_INVOICE_ACCOUNTS.md.
+
 ## 2026-10-01 — Service INVOICE deployed
 
 - Accepted quotes expose an INVOICE account in Quotations and Reservations.

@@ -21,6 +21,8 @@ const uuid = '11111111-1111-4111-8111-111111111114';
       page.setDefaultTimeout(20000);
       const errors = [], writes = [], searches = [];
       let invoiceCreated = false, paid = 0, advancePaid = 0, issued = false;
+      let releasePayment;
+      const paymentGate = new Promise(resolve => { releasePayment = resolve; });
       const customer = { id: own.customer.clientId, name: 'Empresa de prueba', creditDays: 30 };
       const invoice = () => ({ id: invoiceId, folio: 'FACT-TEST', uuid, documentType: 'invoice', purpose: 'standard', billingScope: 'segment',
         clientId: customer.id, client: customer, recipientType: 'client', recipientName: customer.name,
@@ -68,7 +70,7 @@ const uuid = '11111111-1111-4111-8111-111111111114';
         if (req.method() !== 'GET' && !p.endsWith('/invoice/preview')) {
           const body = req.postDataJSON(); writes.push({ path: p, body });
           if (p === '/api/invoices') { invoiceCreated = true; json = { invoice: invoice() }; }
-          else if (p === '/api/invoices/' + invoiceId + '/payments') { await new Promise(resolve => setTimeout(resolve, 800)); paid += body.amount; json = { invoice: invoice() }; }
+          else if (p === '/api/invoices/' + invoiceId + '/payments') { await paymentGate; paid += body.amount; json = { invoice: invoice() }; }
           else if (p === '/api/payment-requests/' + requestId + '/payments') { advancePaid += body.amount; json = { paymentRequest: request() }; }
           else if (p === '/api/itineraries/' + own.id + '/notes') { issued = true; json = { note: {} }; }
           else throw new Error('Unexpected mutation: ' + p);
@@ -107,9 +109,12 @@ const uuid = '11111111-1111-4111-8111-111111111114';
           await modal.getByRole('button', { name: 'Registrar pago', exact: true }).click();
           await modal.getByLabel('Importe *', { exact: true }).fill('25');
           await modal.getByRole('button', { name: /Guardar pago|Confirmar pago|Registrar pago/ }).last().click();
+          await page.waitForFunction(() => [...document.querySelectorAll('button')].some(b => b.textContent.includes('Todas las cuentas') && b.disabled));
+          assert.equal(paid, 0, 'The mock holds the write pending until the busy checks finish');
           await page.keyboard.press('Escape');
           assert.equal(await modal.isVisible(), true, 'Cannot close the account while a payment is pending');
           assert.equal(await modal.getByRole('button', { name: 'Todas las cuentas', exact: true }).isDisabled(), true);
+          releasePayment();
           await page.waitForFunction(() => !document.querySelector('#invoice-payment-amount'));
           assert.equal(paid, 25);
           assert.equal(writes.find(w => w.path === '/api/invoices').body.serviceIds[0], own.billingAllocations[0].serviceId);
