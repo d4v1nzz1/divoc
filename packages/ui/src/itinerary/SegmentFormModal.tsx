@@ -20,6 +20,8 @@ interface SegmentFormModalProps {
   onClose: () => void
   geocodingSearchUrl?: string
   passengers: ItineraryPassengerOption[]
+  requireClassification?: boolean
+  focusField?: string
   layoutVariant?: 'default' | 'opsCompact'
   timePickerVariant?: ComponentProps<typeof TimeWheelPicker>['variant']
   labels?: Partial<{
@@ -45,6 +47,8 @@ export default function SegmentFormModal({
   layoutVariant = 'default',
   timePickerVariant = 'default',
   labels,
+  requireClassification = false,
+  focusField,
 }: SegmentFormModalProps) {
   const [time, setTime] = useState(() => initial?.time ?? currentTimeValue())
   const [pickup, setPickup] = useState(initial?.pickup ?? '')
@@ -70,6 +74,11 @@ export default function SegmentFormModal({
   const [waitingHours, setWaitingHours] = useState(initial?.waitingHours ?? 0)
   const [notes, setNotes] = useState(initial?.notes ?? '')
   const [error, setError] = useState('')
+  useEffect(() => {
+    if (!focusField) return
+    const frame = requestAnimationFrame(() => document.getElementById(`segment-${focusField}`)?.focus())
+    return () => cancelAnimationFrame(frame)
+  }, [focusField])
 
   useEffect(() => {
     if (useSuggestedPickup && suggestedPickup) {
@@ -114,6 +123,11 @@ export default function SegmentFormModal({
   }
 
   function submit() {
+    if (requireClassification && (!vehicleClass || !category)) {
+      setError([!vehicleClass && 'Seleccione el tipo de vehículo.', !category && 'Seleccione la categoría del servicio.'].filter(Boolean).join(' '))
+      document.getElementById(!vehicleClass ? 'segment-vehicleClass' : 'segment-category')?.focus()
+      return
+    }
     if (!time || !pickup.trim() || !dropoff.trim()) {
       setError('Hora, origen y destino son requeridos.')
       return
@@ -188,7 +202,7 @@ export default function SegmentFormModal({
           <div className={formGridCls}>
           {error && <p className={`${fullSpanCls} text-sm text-red-500 bg-red-50 border border-red-100 rounded-xl px-4 py-3`}>{error}</p>}
 
-          <div className={fullSpanCls}>
+          <div id="segment-time" tabIndex={-1} className={fullSpanCls}>
             <label className={labelCls}>Hora * <span className="font-normal text-slate-500">(Ciudad Juárez)</span></label>
             <TimeWheelPicker value={time} onChange={setTime} variant={timePickerVariant} />
           </div>
@@ -239,7 +253,7 @@ export default function SegmentFormModal({
 
             <div className={fullSpanCls}>
               <label className={labelCls}>Pasajeros del tramo *</label>
-              <div className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 p-3 sm:grid-cols-2">
+              <div id="segment-passengers" tabIndex={-1} className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 p-3 sm:grid-cols-2">
                 {passengers.map(passenger => (
                   <label key={passenger.key} className="flex items-center gap-2 text-sm text-divoc-ink">
                     <input
@@ -260,15 +274,16 @@ export default function SegmentFormModal({
                 onChange={e => setLuggage(parseInt(e.target.value) || 0)} />
             </div>
             <div>
-              <label className={labelCls}>{labels?.vehicleClass ?? 'Vehículo'}</label>
-              <select className={inputCls} value={vehicleClass} onChange={e => setVehicleClass(e.target.value as SegmentDraft['vehicleClass'])}>
-                <option value="">— Sin preferencia —</option>
+              <label htmlFor="segment-vehicleClass" className={labelCls}>{labels?.vehicleClass ?? 'Vehículo'}{requireClassification ? ' *' : ''}</label>
+              <select id="segment-vehicleClass" aria-required={requireClassification} aria-invalid={requireClassification && !vehicleClass} className={inputCls} value={vehicleClass} onChange={e => setVehicleClass(e.target.value as SegmentDraft['vehicleClass'])}>
+                <option value="">{requireClassification ? 'Seleccione vehículo' : '— Sin preferencia —'}</option>
                 {RATE_VEHICLE_CLASSES.map(c => <option key={c} value={c}>{RATE_VEHICLE_CLASS_LABELS[c]}</option>)}
               </select>
+              {requireClassification && !vehicleClass && <p className="mt-1 text-xs text-amber-800">Falta seleccionar el tipo de vehículo.</p>}
             </div>
             <div>
-              <label className={labelCls}>{labels?.category ?? 'Categoría'}</label>
-              <select className={inputCls} value={category} onChange={e => {
+              <label htmlFor="segment-category" className={labelCls}>{labels?.category ?? 'Categoría'}{requireClassification ? ' *' : ''}</label>
+              <select id="segment-category" aria-label="Categoría" aria-required={requireClassification} aria-invalid={requireClassification && !category} className={inputCls} value={category} onChange={e => {
                 const next = e.target.value as SegmentDraft['category']
                 setCategory(next)
                 if (next !== 'disposicion') setDispositionHours('')
@@ -278,7 +293,7 @@ export default function SegmentFormModal({
               </select>
             </div>
             {category === 'disposicion' && (
-              <div>
+              <div id="segment-dispositionHours" tabIndex={-1}>
                 <label className={labelCls}>Duración de la disposición *</label>
                 <div className="flex gap-2">
                   {([8, 12] as const).map(h => (

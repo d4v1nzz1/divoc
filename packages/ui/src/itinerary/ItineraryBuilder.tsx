@@ -9,6 +9,8 @@ import { useItineraryBuilder } from './useItineraryBuilder'
 import { buildTariffIndex, estimateSegmentFare, type TariffRateLike } from './estimate'
 import { formatDayLong } from './dateUtils'
 import type { IsoDate, ItineraryPassengerOption, SegmentDraft } from './types'
+import { diagnoseSegments, type SegmentIssue } from './assistance'
+import { useAssistanceSource } from '../assistance/AssistanceContext'
 
 export interface SegmentWithEstimate extends SegmentDraft {
   /** Estimated fare against the tariff at confirmation time — null when no
@@ -37,6 +39,8 @@ interface ItineraryBuilderProps {
   dateRangeVariant?: ComponentProps<typeof DateRangePicker>['variant']
   selectSingleDayOnFirstPick?: boolean
   initialSegments?: SegmentDraft[]
+  assistance?: boolean
+  onReviewTariff?: () => void
 }
 
 interface CopyConfirmation {
@@ -70,6 +74,8 @@ export default function ItineraryBuilder({
   dateRangeVariant = 'default',
   selectSingleDayOnFirstPick = false,
   initialSegments = [],
+  assistance = false,
+  onReviewTariff,
 }: ItineraryBuilderProps) {
   const b = useItineraryBuilder()
   const initializedSegments = useRef<string | null>(null)
@@ -77,6 +83,7 @@ export default function ItineraryBuilder({
   const [copyDaySource, setCopyDaySource] = useState<IsoDate | ''>('')
   const [copyDayTarget, setCopyDayTarget] = useState<IsoDate | ''>('')
   const [copyConfirmation, setCopyConfirmation] = useState<CopyConfirmation | null>(null)
+  const [focusField, setFocusField] = useState<SegmentIssue['field'] | undefined>()
 
   useEffect(() => {
     if (initialSegments.length === 0) return
@@ -127,7 +134,32 @@ export default function ItineraryBuilder({
 
   const selectedDay = b.selectedDay
   const selectedSegments = selectedDay ? (b.segmentsByDay[selectedDay] ?? []) : []
-  const allSegments = b.days.flatMap(d => b.segmentsByDay[d] ?? [])
+  const allSegments = useMemo(() => b.days.flatMap(d => b.segmentsByDay[d] ?? []), [b.days, b.segmentsByDay])
+  const issues = useMemo(() => assistance
+    ? diagnoseSegments(allSegments, passengers.map(passenger => passenger.key), tariff) : [],
+  [assistance, allSegments, passengers, tariff])
+  const assistanceItems = useMemo(() => issues.map(issue => {
+    const segment = allSegments.find(item => item.localId === issue.segmentId)!
+    return {
+      id: issue.id,
+      title: `${formatDayLong(segment.date)} · ${segment.time}`,
+      detail: issue.message,
+      severity: 'blocking' as const,
+      actionLabel: issue.field === 'tariff' ? 'Revisar CORP' : 'Completar tramo',
+      action: () => {
+        if (issue.field === 'tariff' && onReviewTariff) { onReviewTariff(); return }
+        b.selectDay(segment.date)
+        setFocusField(issue.field)
+        setEditing({ day: segment.date, segment })
+      },
+    }
+  }), [issues, allSegments, b.selectDay, onReviewTariff])
+  const itineraryTasks = useMemo(() => assistance && !allSegments.length ? [{
+    id: 'itinerary-empty', title: 'Fechas y tramos', detail: 'Seleccione las fechas y agregue al menos un tramo.',
+    severity: 'blocking' as const, actionLabel: 'Diseñar servicio',
+    action: () => document.getElementById('itinerary-dates')?.scrollIntoView({ block: 'center', behavior: 'smooth' }),
+  }] : assistanceItems, [assistance, allSegments.length, assistanceItems])
+  useAssistanceSource('itinerary', itineraryTasks)
   const confirmButtonLabel = busy ? busyLabel : (confirmLabel ?? `Crear itinerario (${allSegments.length})`)
   const copySourceDays = b.days.filter(day => (b.segmentsByDay[day] ?? []).length > 0)
   const copyDestinationDays = b.days.filter(day => day !== copyDaySource)
@@ -178,7 +210,19 @@ export default function ItineraryBuilder({
         <p className="text-sm text-red-500 bg-red-50 border border-red-100 rounded-xl px-4 py-3">{errorMessage}</p>
       )}
 
-      <div>
+      {assistance && issues.length > 0 && (
+        <section id="itinerary-pending" aria-label="Pendientes del itinerario" className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+          <p className="text-sm font-semibold text-divoc-ink" role="status">Asistente DIVOC · {issues.length} pendiente(s) en los tramos</p>
+          <ul className="mt-2 max-h-64 space-y-2 overflow-y-auto">
+            {assistanceItems.map(item => <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <div><p className="font-medium">{item.title}</p><p>{item.detail}</p></div>
+              <button type="button" onClick={item.action} className="shrink-0 rounded-lg border border-amber-300 bg-white px-3 py-2 font-medium">{item.actionLabel}</button>
+            </li>)}
+          </ul>
+        </section>
+      )}
+
+      <div id="itinerary-dates">
         <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-2">Rango de fechas del servicio</p>
         <div className="rounded-2xl border border-slate-200 p-4">
           <DateRangePicker
@@ -219,7 +263,7 @@ export default function ItineraryBuilder({
                   <p className="text-xs text-slate-400">{selectedSegments.length} tramo(s)</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={() => setEditing({ day: selectedDay })}
+                  <button type="button" onClick={() => { setFocusField(undefined); setEditing({ day: selectedDay }) }}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-divoc-navy text-white text-xs font-semibold hover:opacity-90 transition">
                     <Plus className="w-3.5 h-3.5" /> Agregar tramo
                   </button>
@@ -248,7 +292,7 @@ export default function ItineraryBuilder({
                         {showEstimates && (
                           <span className="text-sm font-medium text-divoc-ink">{est !== null ? money(est) : '—'}</span>
                         )}
-                        <button type="button" onClick={() => setEditing({ day: selectedDay, segment: seg })}
+                        <button type="button" aria-label={`Editar tramo ${seg.time}`} onClick={() => { setFocusField(undefined); setEditing({ day: selectedDay, segment: seg }) }}
                           className="p-1.5 rounded-lg text-slate-400 hover:text-divoc-ink hover:bg-slate-100 transition">
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
@@ -367,6 +411,8 @@ export default function ItineraryBuilder({
           labels={segmentLabels}
           layoutVariant={segmentModalVariant}
           timePickerVariant={timePickerVariant}
+          requireClassification={assistance}
+          focusField={focusField}
         />
       )}
 

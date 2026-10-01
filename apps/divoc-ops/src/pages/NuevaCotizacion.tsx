@@ -1,8 +1,8 @@
 import { DirectCollectionModeSelector } from '@/components/ui/DirectCollectionModeSelector'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import TopBar from '@/components/layout/TopBar'
-import { ItineraryBuilder, type SegmentDraft, type SegmentWithEstimate, type TariffRateLike } from '@divoc/ui'
+import { ItineraryBuilder, diagnoseSegments, useAssistanceSource, type AssistanceItem, type SegmentDraft, type SegmentWithEstimate, type TariffRateLike } from '@divoc/ui'
 import {
   PAYMENT_TYPES, PAYMENT_TYPE_LABELS,
   businessDateKey, businessTimeValue, businessDateTimeToInstant, quotationDraftSchema, type QuotationDetail,
@@ -92,6 +92,32 @@ export default function NuevaCotizacion() {
   const [passengerLookupError, setPassengerLookupError] = useState('')
   const [clientLookupError, setClientLookupError] = useState('')
   const passengerNameRef = useRef<HTMLInputElement>(null)
+  const focusField = useCallback((id: string) => {
+    const element = document.getElementById(id)
+    element?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    element?.focus({ preventScroll: true })
+  }, [])
+  const reviewTariff = useCallback(() => focusField('reservation-corp'), [focusField])
+  const formTasks = useMemo(() => {
+    const tasks: AssistanceItem[] = []
+    const add = (id: string, detail: string, severity: AssistanceItem['severity'] = 'blocking') => tasks.push({
+      id: `${id}:${tasks.length}`, title: 'Datos de la cotización', detail, severity, actionLabel: 'Completar dato', action: () => focusField(id),
+    })
+    if (!manifest.length) tasks.push({ id: 'manifest', title: 'Pasajeros', detail: 'Agregue al menos un pasajero al servicio.', severity: 'blocking', actionLabel: 'Agregar pasajero', action: () => passengerNameRef.current?.focus() })
+    if (requestId && customerDecision === 'pending') add('client-name', 'Confirme el cliente registrado o seleccione Público general.')
+    const name = customerName.trim() || (!requestId ? manifest[0]?.name : '') || ''
+    const email = customerEmail.trim() || (!requestId ? manifest[0]?.email : '') || ''
+    const phone = customerPhone.trim() || (!requestId ? manifest[0]?.phone : '') || ''
+    const fields = quotationDraftSchema.innerType().shape
+    if (!fields.customerName.safeParse(name).success) add('customer-name', 'Complete el nombre del contacto (2 a 200 caracteres).')
+    if ((requestId && !email) || !fields.customerEmail.safeParse(email).success) add('customer-email', 'Ingrese un correo válido para el contacto.')
+    else if (!email) add('customer-email', 'Agregue un correo antes de enviar la cotización por email.', 'info')
+    if ((requestId && (phone.length < 7 || phone.length > 20)) || !fields.customerPhone.safeParse(phone).success) add('customer-phone', 'Revise el teléfono del contacto.')
+    if (paymentType === 'cxc' && !clientId) add('client-name', 'Seleccione un cliente registrado para el pago a crédito, o cambie la forma de pago.')
+    if (rateGroupsError) tasks.push({ id: 'tariff-load', title: 'Catálogo CORP', detail: rateGroupsError, severity: 'warning', actionLabel: 'Revisar CORP', action: reviewTariff })
+    return tasks
+  }, [manifest, requestId, customerDecision, customerName, customerEmail, customerPhone, paymentType, clientId, rateGroupsError, focusField, reviewTariff])
+  useAssistanceSource('quotation', formTasks)
 
   useEffect(() => {
     let cancelled = false
@@ -398,6 +424,15 @@ export default function NuevaCotizacion() {
   }
 
   async function handleConfirm(segments: SegmentWithEstimate[]) {
+    const missingField = formTasks.find(item => item.severity === 'blocking')
+    if (missingField) { setError(missingField.detail); missingField.action(); return }
+    const missing = diagnoseSegments(segments, manifest.map(passenger => passenger.key), tariff)
+    if (missing.length) {
+      setError('')
+      document.getElementById('itinerary-pending')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      document.querySelector<HTMLButtonElement>('#itinerary-pending button')?.focus({ preventScroll: true })
+      return
+    }
     if (requestId && customerDecision === 'pending') {
       setError('Confirme expresamente un cliente registrado o seleccione Público general.')
       return
@@ -411,10 +446,6 @@ export default function NuevaCotizacion() {
       return
     }
     const manifestKeys = new Set(manifest.map(passenger => passenger.key))
-    if (segments.some(segment => segment.category !== 'foraneo' && segment.estimatedAmount == null)) {
-      setError('Seleccione categoría, vehículo y una tarifa CORP disponible para cada tramo.')
-      return
-    }
     if (segments.some(segment => segment.passengerKeys.length === 0
       || segment.passengerKeys.some(key => !manifestKeys.has(key)))) {
       setError('Todos los tramos deben tener al menos un pasajero vigente asignado.')
@@ -758,6 +789,8 @@ export default function NuevaCotizacion() {
           )}
 
           <ItineraryBuilder
+            assistance
+            onReviewTariff={reviewTariff}
             onConfirm={handleConfirm}
             onCancel={() => navigate('/cotizaciones')}
             tariff={tariff}

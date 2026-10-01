@@ -1,4 +1,6 @@
 import { Outlet } from 'react-router-dom'
+import { AssistanceProvider } from '@divoc/ui'
+import OperationalAssistant from './OperationalAssistant'
 import Sidebar from './Sidebar'
 import { RealtimeProvider } from '@/contexts/RealtimeContext'
 import { NotificationsProvider } from '@/contexts/NotificationsContext'
@@ -21,6 +23,7 @@ export default function AppLayout() {
   return (
     <RealtimeProvider>
       <NotificationsProvider>
+        <AssistanceProvider>
         <div className="flex h-screen overflow-hidden bg-slate-50">
           <Sidebar />
           <main className="min-w-0 flex-1 overflow-y-auto flex flex-col">
@@ -28,7 +31,9 @@ export default function AppLayout() {
           </main>
           <NotificationDrawer />
           <RealtimeIndicator />
+          <OperationalAssistant />
         </div>
+        </AssistanceProvider>
       </NotificationsProvider>
     </RealtimeProvider>
   )
