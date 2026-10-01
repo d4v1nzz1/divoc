@@ -92,8 +92,8 @@ export async function attachWaitingTimeStateToMany<T extends WaitingTimeReservat
  * This is the correct input for the financial close and for the tramo's
  * official accumulated WT cost — a closed session's marks must still count.
  */
-export async function getTotalWaitingMarksCount(reservationId: string): Promise<number> {
-  return prisma.reservationEvent.count({
+export async function getTotalWaitingMarksCount(reservationId: string, db: Pick<Prisma.TransactionClient, 'reservationEvent'> = prisma): Promise<number> {
+  return db.reservationEvent.count({
     where: { reservationId, type: 'waiting_time_registered' },
   })
 }
@@ -115,6 +115,7 @@ interface EstimatedWaitingCostInput {
  */
 export async function getEstimatedWaitingCost(
   input: EstimatedWaitingCostInput,
+  db: Pick<Prisma.TransactionClient, 'tariffRate'> = prisma,
 ): Promise<Prisma.Decimal | null> {
   if (input.category === 'foraneo') return new Prisma.Decimal(0)
   if (input.marksCount <= 0 || !input.rateGroupId) return null
@@ -122,7 +123,7 @@ export async function getEstimatedWaitingCost(
   if (!vehicleClass) return null
   const waitingServiceType = resolveWaitingServiceType(input.category)
 
-  const rate = await prisma.tariffRate.findFirst({
+  const rate = await db.tariffRate.findFirst({
     where: {
       rateGroupId: input.rateGroupId,
       vehicleClass,

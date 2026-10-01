@@ -2816,3 +2816,4 @@ export interface QuotationDetail extends QuotationSummary {
   quote: ServiceQuoteView | null;
   history: Array<{ id: string; folio: string; version: number; status: ServiceQuoteStatus; publishedAt: string }>;
 }
+export * from './service-invoice'

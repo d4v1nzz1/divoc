@@ -379,7 +379,7 @@ async function buildItineraryView(
     segmentCount: segments.length,
     isMultiSegment: segments.length > 1,
     closedSegmentCount,
-    readyForFinalReceipt: segments.length > 0 && closedSegmentCount === segments.length,
+    readyForFinalReceipt: completedRows.length > 0 && allTerminal && completedHaveClose,
     eligibleForNote,
     noteBlockReason,
     note,

@@ -1,0 +1,40 @@
+import { z } from 'zod'
+
+export const serviceInvoicePreviewSchema = z.object({
+  mode: z.enum(['partial', 'early']).default('partial'),
+  throughReservationId: z.string().uuid().optional(),
+  tipPercent: z.union([z.literal(0), z.literal(10), z.literal(15), z.literal(20)]).default(0),
+}).strict()
+export const closeServiceInvoiceSchema = serviceInvoicePreviewSchema.extend({
+  expectedVersion: z.string().regex(/^[a-f0-9]{64}$/),
+  requestId: z.string().uuid(),
+  reason: z.string().trim().min(3).max(1000),
+  confirmDirectPayment: z.boolean().default(false),
+}).strict()
+export type ServiceInvoicePreviewInput = z.infer<typeof serviceInvoicePreviewSchema>
+export type CloseServiceInvoiceInput = z.infer<typeof closeServiceInvoiceSchema>
+
+export interface ServiceInvoiceView {
+  itineraryId: string
+  folio: string
+  quote: { id: string; folio: string; total: string; currency: string } | null
+  version: string
+  throughReservationId: string | null
+  terminatedEarly: boolean
+  blocks: string[]
+  closeIds: string[]
+  cancelIds: string[]
+  directPaymentTotal: string
+  totals: {
+    closed: string; selected: string; waiting: string; paid: string; outstanding: string
+    unappliedAdvances: string
+  }
+  rows: Array<{
+    id: string; folio: string; sequence: number; scheduledAt: string; status: string
+    pickup: string; dropoff: string; closed: boolean; selected: boolean; cancel: boolean
+    quoted: string | null; waiting: string | null; adjustment: string; tip: string
+    serviceAmount: string; nightAmount: string; vat: string; total: string | null
+    paid: string; outstanding: string; paymentMethod: string | null
+    note: string; invoice: string; block: string | null
+  }>
+}

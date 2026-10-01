@@ -1,5 +1,5 @@
 import { getForaneoClosePricing, calculateForaneoFinancials } from './foraneo-pricing.service'
-import { Prisma } from '@divoc/db'
+import { prisma, Prisma } from '@divoc/db'
 import type { PaymentMethod, PaymentType, ReservationEventSource } from '@divoc/shared-types'
 import { createReservationEvent } from './reservation-events.service'
 import { getEstimatedWaitingCost, getTotalWaitingMarksCount } from './waiting-time.service'
@@ -14,16 +14,16 @@ export async function getFinancialCloseSnapshot(input: {
   category: string | null
   rateGroupId: string | null
   vehicleCapacity: number | null
-}) {
-  const waitingMarksAtClose = await getTotalWaitingMarksCount(input.reservationId)
+}, db: Prisma.TransactionClient = prisma) {
+  const waitingMarksAtClose = await getTotalWaitingMarksCount(input.reservationId, db)
   const waitingCostAtClose = await getEstimatedWaitingCost({
     category: input.category,
     rateGroupId: input.rateGroupId,
     vehicleCapacity: input.vehicleCapacity,
     marksCount: waitingMarksAtClose,
-  })
+  }, db)
   return {
-    ...(input.category === 'foraneo' ? { foraneoPricing: await getForaneoClosePricing(input.reservationId) } : {}),
+    ...(input.category === 'foraneo' ? { foraneoPricing: await getForaneoClosePricing(input.reservationId, db) } : {}),
     budgetAmountAtClose: input.budgetAmount?.toString() ?? null,
     waitingCostAtClose: waitingCostAtClose?.toString() ?? null,
     waitingMarksAtClose,

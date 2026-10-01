@@ -3,6 +3,8 @@ import { saveForaneoPricing } from '../services/foraneo-pricing.service'
 import { updateServiceSchedule } from '../services/service-schedules.service'
 import { updateServiceScheduleSchema } from '@divoc/shared-types'
 import { z } from 'zod'
+import { serviceInvoicePreviewSchema, closeServiceInvoiceSchema } from '@divoc/shared-types'
+import { previewServiceInvoice, closeServiceInvoice } from '../services/service-invoice.service'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import {
   createReservationSchema,
@@ -66,6 +68,26 @@ import { listItineraryBillingAllocations, updateServicePassengerAllocations } fr
 const opsAdmin = requireRole('admin', 'ops', 'coordinador')
 
 export async function reservationRoutes(app: FastifyInstance): Promise<void> {
+  app.post('/api/itineraries/:id/invoice/preview', { preHandler: opsAdmin }, async (request, reply) => {
+    const params = z.object({ id: z.string().uuid() }).safeParse(request.params)
+    const parsed = serviceInvoicePreviewSchema.safeParse(request.body)
+    if (!params.success || !parsed.success) return reply.status(400).send({ error: 'Revise los datos del corte.' })
+    try { return reply.send({ invoice: await previewServiceInvoice(params.data.id, parsed.data) }) }
+    catch (error) {
+      if (isStatusError(error)) return reply.status(error.statusCode).send({ error: error.message })
+      throw error
+    }
+  })
+  app.post('/api/itineraries/:id/invoice/close', { preHandler: opsAdmin }, async (request, reply) => {
+    const params = z.object({ id: z.string().uuid() }).safeParse(request.params)
+    const parsed = closeServiceInvoiceSchema.safeParse(request.body)
+    if (!params.success || !parsed.success) return reply.status(400).send({ error: 'Capture el motivo y actualice la vista previa.' })
+    try { return reply.send(await closeServiceInvoice(params.data.id, parsed.data, request.user.sub, request.ip ?? null)) }
+    catch (error) {
+      if (isStatusError(error)) return reply.status(error.statusCode).send({ error: error.message })
+      throw error
+    }
+  })
   const publicAcceptanceOptions = { config: { rateLimit: { max: 20, timeWindow: 60_000 } } }
   const acceptanceSecret = (request: { headers: Record<string, unknown> }) => {
     const value = request.headers['x-quote-acceptance-secret']
