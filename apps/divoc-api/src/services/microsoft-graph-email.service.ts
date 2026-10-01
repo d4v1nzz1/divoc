@@ -37,6 +37,7 @@ export interface MicrosoftGraphEmailAttachment {
   filename: string
   contentType: string
   content: Buffer
+  contentId?: string
 }
 
 let cachedCredential: { key: string; value: ClientCertificateCredential } | null = null
@@ -345,6 +346,7 @@ export async function sendMicrosoftGraphEmail(input: {
                   name: attachment.filename,
                   contentType: attachment.contentType,
                   contentBytes: attachment.content.toString('base64'),
+                  ...(attachment.contentId ? { contentId: attachment.contentId, isInline: true } : {}),
                 })),
               }
             : {}),

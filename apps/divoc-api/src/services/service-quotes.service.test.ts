@@ -49,7 +49,8 @@ vi.mock('./reservations.service', () => ({
   convertApprovedRequestToReservations: vi.fn().mockResolvedValue([]),
 }))
 
-vi.mock('./microsoft-graph-email.service', () => ({
+vi.mock('./microsoft-graph-email.service', async importOriginal => ({
+  ...await importOriginal<typeof import('./microsoft-graph-email.service')>(),
   microsoftGraphEmailConfigured: vi.fn(() => Boolean(
     process.env.M365_TENANT_ID
     && process.env.M365_CLIENT_ID
@@ -455,7 +456,8 @@ describe('service-quotes.service', () => {
     vi.mocked(prisma.serviceQuote.findFirst).mockResolvedValue({
       id: 'quote-1', folio: 'COT-1', status: 'published', itineraryId: 'itin-1',
       itinerary: { folio: 'ITN-1' }, clientId: 'client-1', currency: 'MXN',
-      budgetTotal: new Prisma.Decimal(1500), version: 1, lines: [{ reservationId: 'res-1' }],
+      budgetTotal: new Prisma.Decimal(1500),
+        version: 1, lines: [{ reservationId: 'res-1' }],
       validUntil: new Date('2099-08-16T10:00:00Z'), snapshot: quoteSnapshot(),
     } as never)
     vi.mocked(prisma.$transaction).mockRejectedValue(new Error('transaction rolled back'))
@@ -668,6 +670,7 @@ describe('service-quotes.service', () => {
       version: 1,
       validUntil: new Date('2099-08-16T10:00:00Z'),
       budgetTotal: new Prisma.Decimal(1500),
+      currency: 'MXN',
       client: { email: 'cliente@example.com', apContactEmail: null, name: 'Cliente' },
       snapshot: quoteSnapshot(),
       acceptedAt: null,
@@ -706,6 +709,7 @@ describe('service-quotes.service', () => {
       version: 1,
       validUntil: new Date('2099-08-16T10:00:00Z'),
       budgetTotal: new Prisma.Decimal(1500),
+      currency: 'MXN',
       client: { email: 'cliente@example.com', apContactEmail: null, name: 'Cliente' },
       snapshot: quoteSnapshot(),
       acceptedAt: null,
@@ -730,19 +734,21 @@ describe('service-quotes.service', () => {
 
     expect(sendMicrosoftGraphEmail).toHaveBeenCalledWith(expect.objectContaining({
       recipient: 'cliente@example.com',
-      subject: expect.stringContaining('COT-1 - DIVOC'),
+      subject: 'DIVOC · Cotización COT-1 · $1,500.00 MXN',
+      html: expect.stringContaining('Pendiente de aceptación'),
       replyTo: 'reservaciones@cdivoc.com',
       attachments: [expect.objectContaining({
         filename: 'cotizacion-COT-1.pdf',
         contentType: 'application/pdf',
         content: Buffer.from('%PDF-official'),
-      })],
+      }), expect.objectContaining({ contentId: 'divoc-quote-logo', contentType: 'image/png' })],
     }))
   })
 
-  it('uses the temporary DIVOC Outlook sender by default', async () => {
-    process.env.EMAIL_PROVIDER = 'resend'
+  it.each(['resend', 'sendgrid'])('preserves the PDF, sender, reply-to and token through %s', async provider => {
+    process.env.EMAIL_PROVIDER = provider
     process.env.RESEND_API_KEY = 'test-key'
+    process.env.SENDGRID_API_KEY = 'test-key'
     vi.mocked(fetch).mockResolvedValue({ ok: true } as never)
     vi.mocked(prisma.serviceQuote.findUnique).mockResolvedValue({
       id: 'quote-1',
@@ -752,6 +758,7 @@ describe('service-quotes.service', () => {
       version: 1,
       validUntil: new Date('2099-08-16T10:00:00Z'),
       budgetTotal: new Prisma.Decimal(1500),
+      currency: 'MXN',
       client: { email: 'cliente@example.com', apContactEmail: null, name: 'Cliente' },
       snapshot: quoteSnapshot(),
       acceptedAt: null,
@@ -774,15 +781,18 @@ describe('service-quotes.service', () => {
 
     await sendServiceQuoteEmail('quote-1', 'user-1', null)
 
-    expect(fetch).toHaveBeenCalledWith('https://api.resend.com/emails', expect.objectContaining({
-      body: expect.stringContaining('"from":"divocte@outlook.com"'),
-    }))
+    const body = JSON.parse(String(vi.mocked(fetch).mock.calls[0]?.[1]?.body))
+    expect(body.from).toEqual(provider === 'resend' ? 'divocte@outlook.com' : { email: 'divocte@outlook.com' })
+    expect(body.reply_to).toEqual(provider === 'resend' ? 'reservaciones@cdivoc.com' : { email: 'reservaciones@cdivoc.com' })
+    expect(body.attachments[0]).toMatchObject({ filename: 'cotizacion-COT-1.pdf', content: Buffer.from('%PDF-official').toString('base64') })
+    expect(body.attachments[1]).toMatchObject({ filename: 'divoc.png', content_id: 'divoc-quote-logo' })
+    if (provider === 'sendgrid') expect(body.attachments[1].disposition).toBe('inline')
     const createData = vi.mocked(prisma.quoteDelivery.create).mock.calls[0]?.[0].data
     if (!createData) throw new Error('Expected quote delivery creation')
     expect(createData.acceptanceTokenHash).toMatch(/^[0-9a-f]{64}$/)
     expect(createData.acceptanceTokenExpiresAt).toEqual(new Date('2099-08-16T10:00:00Z'))
-    const providerBody = JSON.parse(String(vi.mocked(fetch).mock.calls[0]?.[1]?.body)) as { html: string }
-    const link = providerBody.html.match(/https:\/\/clientes\.cdivoc\.com\/aceptar-cotizacion\/([^#"]+)#([^<"]+)/)
+    const html = provider === 'resend' ? body.html : body.content[0].value
+    const link = html.match(/https:\/\/clientes\.cdivoc\.com\/aceptar-cotizacion\/([^#"]+)#([^<"]+)/)
     expect(link).toBeTruthy()
     const expectedHash = crypto.createHash('sha256').update(`${link![1]}.${link![2]}`).digest('hex')
     expect(createData.acceptanceTokenHash).toBe(expectedHash)

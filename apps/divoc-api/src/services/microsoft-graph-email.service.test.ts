@@ -232,6 +232,21 @@ describe('Microsoft Graph reservation email', () => {
     })
   })
 
+  it('maps inline image content IDs while preserving regular PDF attachments', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 202 }))
+    vi.stubGlobal('fetch', fetchMock)
+    await sendMicrosoftGraphEmail({
+      recipient: 'cliente@example.com', subject: 'Cotización', html: '<img src="cid:divoc-quote-logo">',
+      attachments: [
+        { filename: 'quote.pdf', contentType: 'application/pdf', content: Buffer.from('%PDF') },
+        { filename: 'divoc.png', contentType: 'image/png', content: Buffer.from('logo'), contentId: 'divoc-quote-logo' },
+      ],
+    })
+    const body = JSON.parse(fetchMock.mock.calls[0]![1].body)
+    expect(body.message.attachments[0]).not.toHaveProperty('isInline')
+    expect(body.message.attachments[1]).toMatchObject({ contentId: 'divoc-quote-logo', isInline: true, contentType: 'image/png' })
+  })
+
   it.each([401, 403, 429, 500, 503])(
     'reports a Graph %s failure without exposing the response body',
     async status => {

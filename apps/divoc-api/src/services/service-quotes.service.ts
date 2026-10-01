@@ -1,3 +1,5 @@
+import { DIVOC_EMAIL_LOGO } from '../assets/divoc-email-logo'
+import { QUOTE_EMAIL_LOGO_CID, renderQuoteEmail } from './quote-email-renderer'
 import { convertCommercialQuotation } from './quotation-conversion.service'
 import { quotationDraftSchema } from '@divoc/shared-types'
 import { readForaneoPricing } from '@divoc/shared-types'
@@ -1625,6 +1627,7 @@ async function sendViaProvider(input: { to: string; subject: string; html: strin
       body: JSON.stringify({
         personalizations: [{ to: [{ email: input.to }] }],
         from: { email: from },
+        reply_to: { email: reservationsTeamEmail() },
         subject: input.subject,
         content: [{ type: 'text/html', value: input.html }],
         attachments: [{
@@ -1632,6 +1635,9 @@ async function sendViaProvider(input: { to: string; subject: string; html: strin
           filename: `${input.filename}.pdf`,
           type: 'application/pdf',
           disposition: 'attachment',
+        }, {
+          content: DIVOC_EMAIL_LOGO.toString('base64'), filename: 'divoc.png',
+          type: 'image/png', disposition: 'inline', content_id: QUOTE_EMAIL_LOGO_CID,
         }],
       }),
     })
@@ -1644,10 +1650,14 @@ async function sendViaProvider(input: { to: string; subject: string; html: strin
       headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         from,
+        reply_to: reservationsTeamEmail(),
         to: input.to,
         subject: input.subject,
         html: input.html,
-        attachments: [{ filename: `${input.filename}.pdf`, content: input.pdf.toString('base64') }],
+        attachments: [
+          { filename: `${input.filename}.pdf`, content: input.pdf.toString('base64') },
+          { filename: 'divoc.png', content: DIVOC_EMAIL_LOGO.toString('base64'), content_type: 'image/png', content_id: QUOTE_EMAIL_LOGO_CID },
+        ],
       }),
     })
     return response.ok ? { ok: true } : { ok: false, error: `Resend respondió ${response.status}` }
@@ -1666,6 +1676,9 @@ async function sendViaProvider(input: { to: string; subject: string; html: strin
           filename: `${input.filename}.pdf`,
           contentType: 'application/pdf',
           content: input.pdf,
+        }, {
+          filename: 'divoc.png', contentType: 'image/png',
+          content: DIVOC_EMAIL_LOGO, contentId: QUOTE_EMAIL_LOGO_CID,
         }],
       })
       return { ok: true }
@@ -1695,6 +1708,7 @@ export async function sendServiceQuoteEmail(
       version: true,
       validUntil: true,
       budgetTotal: true,
+      currency: true,
       itinerary: { select: { customerEmail: true, customerName: true } },
       client: { select: { email: true, apContactEmail: true, name: true } },
     },
@@ -1737,10 +1751,19 @@ export async function sendServiceQuoteEmail(
   const artifact = await getServiceQuotePdf(quoteId)
   const pdf = artifact.pdf
   const pdfSha256 = artifact.sha256
+  const message = renderQuoteEmail({
+    clientName: quote.client?.name ?? quote.itinerary.customerName ?? '',
+    folio: quote.folio,
+    total: quote.budgetTotal.toFixed(2),
+    currency: quote.currency,
+    validUntil: quote.validUntil,
+    timeZone: process.env.QUOTE_TIME_ZONE ?? DEFAULT_TIME_ZONE,
+    acceptanceUrl,
+    replyTo: reservationsTeamEmail(),
+  })
   const result = await sendViaProvider({
     to: recipient,
-    subject: `Cotización ${quote.folio} - DIVOC`,
-    html: `<p>Hola ${quote.client?.name ?? quote.itinerary.customerName ?? ''},</p><p>Adjuntamos la cotización ${quote.folio} por ${quote.budgetTotal.toFixed(2)} MXN.</p><p><a href="${acceptanceUrl}" style="display:inline-block;padding:12px 18px;background:#163B65;color:#fff;text-decoration:none;border-radius:8px;font-weight:600">Revisar y aceptar cotización</a></p><p>El enlace vence el ${quote.validUntil.toISOString()} y requiere una confirmación explícita. Si no puedes abrirlo, copia esta dirección en tu navegador:<br>${acceptanceUrl}</p>`,
+    ...message,
     pdf,
     filename: artifact.filename,
   })
