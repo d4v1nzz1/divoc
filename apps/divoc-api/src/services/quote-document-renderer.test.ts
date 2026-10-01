@@ -176,6 +176,29 @@ function quoteDocument(lineCount = 2): QuoteDocumentV1 {
 }
 
 describe('official quote document renderer', () => {
+  it('uses the official color vectors and turquoise taglines on every new PDF page', async () => {
+    const pdf = await renderQuoteDocument(quoteDocument(18))
+    const { pages, pageTexts } = inspectPdf(pdf)
+    expect(pages.length).toBeGreaterThan(1)
+    for (const text of pageTexts) {
+      expect(text).toContain('TRANSPORTE EJECUTIVO')
+      expect(text).toContain('JUÁREZ - EL PASO TX')
+    }
+    const streams = [...pdfObjects(pdf).values()].filter(object => object.raw.includes(Buffer.from('stream\n')))
+      .map(object => streamContents(object).toString('latin1')).join('\n')
+    expect(/0 0\.517647\d* 0\.63921\d* scn/.test(streams)).toBe(true)
+    expect(pdf.toString('latin1')).toContain('/ShadingType 2')
+  })
+
+  it('keeps previously issued templates on their original monochrome presentation', async () => {
+    const document = quoteDocument()
+    document.templateVersion = '2026.09.5'
+    const pdf = await renderQuoteDocument(document)
+    expect(pdf.toString('latin1')).not.toContain('/ShadingType 2')
+    expect(inspectPdf(pdf).metadata.Creator).toContain('2026.09.5')
+    expect(inspectPdf(pdf).pageTexts.join(' ')).not.toContain('TRANSPORTE EJECUTIVO')
+  })
+
   it('prints all negotiated concepts across pages and replaces the tariff base', async () => {
     const document = quoteDocument(1)
     const pricing = calculateForaneoPricing({ distanceKm: 700, ratePerKm: 12,

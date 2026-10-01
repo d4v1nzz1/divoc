@@ -2,9 +2,10 @@ import type { QuotePricingBreakdownView } from '@divoc/shared-types'
 import PDFDocument from 'pdfkit'
 import { renderLegacyQuoteDocument } from './quote-document-renderer-legacy'
 import { drawDivocLogo } from '../assets/divoc-logo'
+import { drawDivocColorLogo } from '../assets/divoc-color-logo'
 
 export const QUOTE_DOCUMENT_SCHEMA_VERSION = 'quote-document.v1' as const
-export const QUOTE_DOCUMENT_TEMPLATE_VERSION = '2026.09.5' as const
+export const QUOTE_DOCUMENT_TEMPLATE_VERSION = '2026.10.1' as const
 
 export interface QuotePartySnapshot {
   legalName: string
@@ -119,10 +120,11 @@ const statusLabels: Record<string, string> = {
 
 export async function renderQuoteDocument(document: QuoteDocumentV1): Promise<Buffer> {
   // Previously issued snapshots keep their original versioned presentation, including acceptance copies.
-  if (![QUOTE_DOCUMENT_TEMPLATE_VERSION, '2026.09.4', '2026.09.3', '2026.09.2', '2026.09.1'].includes(document.templateVersion)) return renderLegacyQuoteDocument(document)
+  if (![QUOTE_DOCUMENT_TEMPLATE_VERSION, '2026.09.5', '2026.09.4', '2026.09.3', '2026.09.2', '2026.09.1'].includes(document.templateVersion)) return renderLegacyQuoteDocument(document)
   const useOfficialLogo = document.templateVersion !== '2026.09.1'
-  const additionalCostsBeforeService = ['2026.09.5', '2026.09.4', '2026.09.3'].includes(document.templateVersion)
-  const showDiscount = ['2026.09.5', '2026.09.4'].includes(document.templateVersion)
+  const drawLogo = document.templateVersion === QUOTE_DOCUMENT_TEMPLATE_VERSION ? drawDivocColorLogo : drawDivocLogo
+  const additionalCostsBeforeService = [QUOTE_DOCUMENT_TEMPLATE_VERSION, '2026.09.5', '2026.09.4', '2026.09.3'].includes(document.templateVersion)
+  const showDiscount = [QUOTE_DOCUMENT_TEMPLATE_VERSION, '2026.09.5', '2026.09.4'].includes(document.templateVersion)
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
       size: 'LETTER', margins: { top: LEFT, left: LEFT, right: LEFT, bottom: 78 },
@@ -158,7 +160,7 @@ export async function renderQuoteDocument(document: QuoteDocumentV1): Promise<Bu
     let cursor = LEFT
     const nextPage = () => {
       doc.addPage()
-      if (useOfficialLogo) drawDivocLogo(doc, LEFT, LEFT, 58)
+      if (useOfficialLogo) drawLogo(doc, LEFT, LEFT, 58)
       else text('DIVOC', LEFT, LEFT, 100, 19, true, NAVY)
       text(`Cotización ${document.quote.folio} · continuación`, LEFT + 110, LEFT + 5, WIDTH - 110, 8, false, MUTED, 'right')
       rule(LEFT + 28, LEFT, WIDTH, NAVY)
@@ -208,7 +210,7 @@ export async function renderQuoteDocument(document: QuoteDocumentV1): Promise<Bu
       document.issuer.rfc ? `RFC ${document.issuer.rfc}` : null, document.issuer.address,
       document.issuer.contactName, document.issuer.contactRole, document.issuer.phone, document.issuer.email,
     ].filter((value): value is string => Boolean(value))
-    if (useOfficialLogo) drawDivocLogo(doc, LEFT, cursor, 150)
+    if (useOfficialLogo) drawLogo(doc, LEFT, cursor, 150)
     else {
       text('DIVOC', LEFT, cursor, 205, 40, true, NAVY)
       text('Movilidad corporativa', LEFT + 2, cursor + 44, 200, 10, false, NAVY)
@@ -396,7 +398,7 @@ export async function renderQuoteDocument(document: QuoteDocumentV1): Promise<Bu
       doc.switchToPage(pages.start + index)
       doc.page.margins.bottom = 0
       rule(737, LEFT, WIDTH, NAVY)
-      if (useOfficialLogo) drawDivocLogo(doc, LEFT, 744, 66)
+      if (useOfficialLogo) drawLogo(doc, LEFT, 744, 66)
       else text('DIVOC', LEFT, 746, 92, 18, true, NAVY)
       const contacts = [document.issuer.phone, document.issuer.email].filter(Boolean).join('  ·  ')
       text(contacts, LEFT + 105, 746, WIDTH - 105, 7, false, MUTED, 'right')
