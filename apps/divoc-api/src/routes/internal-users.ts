@@ -45,6 +45,8 @@ export async function internalUserRoutes(app: FastifyInstance): Promise<void> {
       return reply.status(400).send({ error: 'Datos de cuenta inválidos', details: parsed.error.flatten() })
     }
     const user = await service.createInternalUser(parsed.data, request.user.sub, request.ip ?? null)
+    publishRealtimeChange({ entity: 'driver', entityId: user.driverId ?? 'collection', operation: 'updated',
+      topics: ['drivers', 'audit'], audience: { ops: true, driverUserIds: [user.id] } })
     return reply.status(201).send({ user })
   })
 
@@ -63,6 +65,8 @@ export async function internalUserRoutes(app: FastifyInstance): Promise<void> {
       request.user.sub,
       request.ip ?? null,
     )
+    publishRealtimeChange({ entity: 'driver', entityId: user.driverId ?? 'collection', operation: 'updated',
+      topics: ['drivers', 'audit'], audience: { ops: true, driverUserIds: [user.id] } })
     return reply.send({ user })
   })
 }

@@ -132,8 +132,8 @@ export default function Perfil() {
         </div>
       ) : (
         <div className="bg-divoc-surface rounded-2xl border border-dark-driver-line px-4 py-8 text-center">
-          <p className="text-white text-lg font-medium">No se encontró perfil de chofer</p>
-          <p className="text-dark-driver-content-secondary text-base mt-1">Contacta al administrador</p>
+          <p className="text-white text-lg font-medium">Expediente pendiente de completar</p>
+          <p className="text-dark-driver-content-secondary text-base mt-1">El equipo de DIVOC debe completar tu expediente en Choferes.</p>
         </div>
       )}
 

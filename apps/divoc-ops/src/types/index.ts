@@ -648,6 +648,7 @@ export interface DriverSummary {
 }
 
 export interface DriverDetail extends DriverSummary {
+  identityManagedByTalent?: boolean
   email: string | null
   commissionPct: string | null
   baseSalary: string | null

@@ -604,6 +604,12 @@ export const api = {
   },
 
   drivers: {
+    pending: (params: Record<string, string | number> = {}) =>
+      req<Paginated<import('@divoc/shared-types').PendingDriverAccount>>(`/drivers/pending${qs(params)}`),
+    pendingAccount: (id: string) =>
+      req<{ account: import('@divoc/shared-types').PendingDriverAccount }>(`/drivers/pending/${id}`),
+    complete: (id: string, data: unknown) =>
+      req<{ driver: DriverDetail }>(`/drivers/pending/${id}/complete`, { method: 'POST', body: JSON.stringify(data) }),
     list: (params: Record<string, string | number> = {}) =>
       req<Paginated<DriverSummary>>(`/drivers${qs(params)}`),
     get: (id: string) =>

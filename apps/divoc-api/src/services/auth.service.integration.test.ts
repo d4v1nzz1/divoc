@@ -94,6 +94,14 @@ describe('auth.service — login integration', () => {
     expect(result.rawRefreshToken.length).toBeGreaterThan(10)
   })
 
+  it('allows an active driver to log in before completing their file', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ ...mockUser, role: 'driver', driverId: null } as never)
+    vi.mocked(argon2.verify).mockResolvedValue(true)
+    const result = await login(mockUser.email, 'correcta', null, null)
+    expect(result.user.role).toBe('driver')
+    expect(result.rawRefreshToken).toBeTruthy()
+  })
+
   it('creates an audit log on successful login', async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue(mockUser)
     vi.mocked(argon2.verify).mockResolvedValue(true)

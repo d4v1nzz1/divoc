@@ -3,6 +3,8 @@ import {
   createDriverSchema,
   updateDriverSchema,
   driverFiltersSchema,
+  completeDriverSchema,
+  internalUserParamsSchema,
 } from '@divoc/shared-types'
 import { requireRole } from '../middleware/rbac'
 import * as svc from '../services/drivers.service'
@@ -12,6 +14,23 @@ const opsAdmin = requireRole('admin', 'ops', 'coordinador')
 const anyAuth = requireRole('admin', 'ops', 'coordinador', 'driver')
 
 export async function driverRoutes(app: FastifyInstance): Promise<void> {
+  app.get('/api/drivers/pending', { preHandler: opsAdmin }, async (request, reply) => {
+    const parsed = driverFiltersSchema.pick({ page: true, limit: true, search: true }).safeParse(request.query)
+    if (!parsed.success) return reply.status(400).send({ error: 'Filtros inválidos' })
+    return reply.send(await svc.listPendingDrivers(parsed.data))
+  })
+  app.get('/api/drivers/pending/:id', { preHandler: opsAdmin }, async (request, reply) => {
+    const params = internalUserParamsSchema.safeParse(request.params)
+    if (!params.success) return reply.status(400).send({ error: 'Cuenta inválida' })
+    return reply.send({ account: await svc.getPendingDriver(params.data.id) })
+  })
+  app.post('/api/drivers/pending/:id/complete', { preHandler: opsAdmin }, async (request, reply) => {
+    const params = internalUserParamsSchema.safeParse(request.params)
+    const body = completeDriverSchema.safeParse(request.body)
+    if (!params.success || !body.success) return reply.status(400).send({ error: 'Datos de expediente inválidos' })
+    const driver = await svc.completeDriver(params.data.id, body.data, request.user.sub, request.ip ?? null)
+    return reply.status(201).send({ driver })
+  })
   app.get(
     '/api/drivers',
     { preHandler: opsAdmin },

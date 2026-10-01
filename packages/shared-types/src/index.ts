@@ -83,13 +83,6 @@ function validateDriverAssignment(
   data: { role?: InternalUserRole; driverId?: string | null },
   ctx: z.RefinementCtx,
 ): void {
-  if (data.role === 'driver' && !data.driverId) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ['driverId'],
-      message: 'Seleccione el expediente del chofer',
-    })
-  }
   if (data.role && data.role !== 'driver' && data.driverId) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
@@ -1753,6 +1746,18 @@ export const createDriverSchema = z.object({
   notes: z.string().max(2000).optional(),
 }).strict()
 export type CreateDriverPayload = z.infer<typeof createDriverSchema>
+
+// Identity belongs to Talento. Completing a file only accepts operational data.
+export const completeDriverSchema = createDriverSchema.omit({ name: true, email: true })
+export type CompleteDriverPayload = z.infer<typeof completeDriverSchema>
+
+export interface PendingDriverAccount {
+  id: string
+  name: string
+  email: string
+  profilePhoto: string | null
+  active: boolean
+}
 
 export const updateDriverSchema = createDriverSchema.partial()
 export type UpdateDriverPayload = z.infer<typeof updateDriverSchema>

@@ -182,7 +182,7 @@ export const api = {
   },
 
   async getMyProfile() {
-    return request<{ profile: import('../types').DriverProfile }>('/driver/me/profile')
+    return request<{ profile: import('../types').DriverProfile | null; onboardingStatus: 'pending' | 'complete' }>('/driver/me/profile')
   },
 
   async updateMyLocation(lat: number, lng: number) {

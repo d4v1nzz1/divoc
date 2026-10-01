@@ -5,9 +5,11 @@ import type {
   CreateDriverPayload,
   UpdateDriverPayload,
   DriverFilters,
+  CompleteDriverPayload,
 } from '@divoc/shared-types'
 import { emitToOps, emitDashboardUpdate } from '../realtime/socket'
 import { driverPhotoSelect, withTalentPhoto } from './profile-photo'
+import { publishRealtimeChange } from '../realtime/publisher'
 
 async function writeAuditLog(
   action: 'CREATE' | 'UPDATE',
@@ -44,6 +46,7 @@ const driverSummarySelect = {
 
 const driverDetailSelect = {
   ...driverSummarySelect,
+  userAccount: { select: { id: true, profilePhoto: true, name: true, email: true } },
   email: true,
   commissionPct: true,
   baseSalary: true,
@@ -90,7 +93,78 @@ export async function getDriver(id: string) {
     throw Object.assign(new Error('Driver not found'), { statusCode: 404 })
   }
 
-  return withTalentPhoto(driver)
+  return { ...withTalentPhoto(driver), identityManagedByTalent: Boolean(driver.userAccount),
+    ...(driver.userAccount && { name: driver.userAccount.name, email: driver.userAccount.email }) }
+}
+
+const pendingSelect = { id: true, name: true, email: true, profilePhoto: true, active: true } as const
+
+export async function listPendingDrivers(filters: Pick<DriverFilters, 'page' | 'limit' | 'search'>) {
+  const where: Prisma.UserWhereInput = { role: 'driver', driverId: null,
+    ...(filters.search && { OR: [
+      { name: { contains: filters.search, mode: 'insensitive' as const } },
+      { email: { contains: filters.search, mode: 'insensitive' as const } },
+    ] }),
+  }
+  const [total, data] = await prisma.$transaction([
+    prisma.user.count({ where }),
+    prisma.user.findMany({ where, select: pendingSelect, orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      skip: (filters.page - 1) * filters.limit, take: filters.limit }),
+  ])
+  return { data, meta: { page: filters.page, limit: filters.limit, total, totalPages: Math.ceil(total / filters.limit) } }
+}
+
+export async function getPendingDriver(accountId: string) {
+  const account = await prisma.user.findUnique({ where: { id: accountId },
+    select: { ...pendingSelect, role: true, driverId: true } })
+  if (!account || account.role !== 'driver') {
+    throw Object.assign(new Error('La cuenta de conductor no existe'), { statusCode: 404 })
+  }
+  if (account.driverId) {
+    throw Object.assign(new Error('Esta cuenta ya tiene expediente. Actualice Choferes.'), { statusCode: 409 })
+  }
+  const { role: _role, driverId: _driverId, ...pending } = account
+  return pending
+}
+
+export async function completeDriver(accountId: string, data: CompleteDriverPayload, actorId: string, ip: string | null) {
+  try {
+    const driver = await prisma.$transaction(async tx => {
+      const account = await tx.user.findUnique({ where: { id: accountId },
+        select: { ...pendingSelect, role: true, driverId: true } })
+      if (!account || account.role !== 'driver') {
+        throw Object.assign(new Error('La cuenta de conductor no existe'), { statusCode: 404 })
+      }
+      if (account.driverId) {
+        throw Object.assign(new Error('Esta cuenta ya tiene expediente. Actualice Choferes.'), { statusCode: 409 })
+      }
+      const created = await tx.driver.create({ data: {
+        ...data, name: account.name, email: account.email,
+        phone: data.phone?.trim(), license: data.license.trim().toUpperCase(),
+        licenseExpiry: data.licenseExpiry ? new Date(data.licenseExpiry) : undefined,
+        status: data.status ?? 'available', notes: data.notes?.trim(),
+      }, select: { id: true } })
+      // Conditional claim plus serializable isolation prevents concurrent completions,
+      // role changes or deletions from leaving an orphan operational record.
+      const claimed = await tx.user.updateMany({
+        where: { id: accountId, role: 'driver', driverId: null }, data: { driverId: created.id },
+      })
+      if (claimed.count !== 1) {
+        throw Object.assign(new Error('La cuenta cambió mientras se guardaba. Actualice Choferes.'), { statusCode: 409 })
+      }
+      await tx.auditLog.create({ data: { action: 'CREATE', resource: 'driver', resourceId: created.id,
+        userId: actorId, ip: ip ?? undefined, payload: { accountId, license: data.license.trim().toUpperCase() } } })
+      await tx.auditLog.create({ data: { action: 'UPDATE', resource: 'user_account', resourceId: accountId,
+        userId: actorId, ip: ip ?? undefined, payload: { driverId: created.id, fields: ['driverId'] } } })
+      return tx.driver.findUniqueOrThrow({ where: { id: created.id }, select: driverDetailSelect })
+    }, { isolationLevel: 'Serializable' })
+    publishRealtimeChange({ entity: 'driver', entityId: driver.id, operation: 'created',
+      topics: ['drivers', 'audit'], audience: { ops: true, driverUserIds: [accountId] } })
+    return { ...withTalentPhoto(driver), identityManagedByTalent: true }
+  } catch (err) {
+    handleKnownPrismaError(err)
+    throw err
+  }
 }
 
 export async function createDriver(
@@ -151,12 +225,19 @@ export async function updateDriver(
 
   try {
     const driver = await prisma.$transaction(async tx => {
+      const account = await tx.user.findUnique({ where: { driverId: id }, select: { name: true, email: true } })
+      if (account && ((data.name !== undefined && data.name.trim() !== account.name)
+        || (data.email !== undefined && data.email.trim().toLowerCase() !== account.email))) {
+        throw Object.assign(new Error('El nombre y correo de este conductor se administran desde Talento.'), { statusCode: 409 })
+      }
       const updated = await tx.driver.update({
         where: { id },
         data: {
-          ...(data.name !== undefined && { name: data.name.trim() }),
+          ...(account ? { name: account.name, email: account.email } : {
+            ...(data.name !== undefined && { name: data.name.trim() }),
+            ...(data.email !== undefined && { email: data.email?.trim().toLowerCase() || null }),
+          }),
           ...(data.phone !== undefined && { phone: data.phone?.trim() || null }),
-          ...(data.email !== undefined && { email: data.email?.trim().toLowerCase() || null }),
           ...(data.license !== undefined && { license: data.license.trim().toUpperCase() }),
           ...(data.licenseExpiry !== undefined && {
             licenseExpiry: data.licenseExpiry ? new Date(data.licenseExpiry) : null,
@@ -179,16 +260,8 @@ export async function updateDriver(
         select: driverDetailSelect,
       })
 
-      // Driver identity is mastered by the operational record. Keep a linked
-      // access account aligned without making admins maintain the name twice.
-      if (updated.name !== existing.name) {
-        await tx.user.updateMany({
-          where: { driverId: id },
-          data: { name: updated.name },
-        })
-      }
       return updated
-    })
+    }, { isolationLevel: 'Serializable' })
 
     await writeAuditLog('UPDATE', id, userId, ip, {
       fields: Object.keys(data),
@@ -302,8 +375,11 @@ export async function getDriverAvailability(id: string) {
 }
 
 function handleKnownPrismaError(err: unknown): void {
+  if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2034') {
+    throw Object.assign(new Error('El expediente cambió mientras se guardaba. Actualice Choferes e intente nuevamente.'), { statusCode: 409 })
+  }
   if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-    const fields = Array.isArray(err.meta?.target) ? err.meta.target.join(', ') : 'unique field'
-    throw Object.assign(new Error(`Duplicate value for ${fields}`), { statusCode: 409 })
+    const fields = Array.isArray(err.meta?.target) ? err.meta.target.join(', ') : String(err.meta?.target ?? '')
+    throw Object.assign(new Error(fields.includes('license') ? 'Ya existe un expediente con esa licencia.' : 'Esta cuenta o expediente ya está vinculado.'), { statusCode: 409 })
   }
 }

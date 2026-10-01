@@ -32,6 +32,7 @@ export function clearServerQueryCache(): void {
 }
 
 export function queryTopicForPath(path: string): RealtimeTopic {
+  if (/internal-users|driver\/me\/profile/.test(path)) return 'drivers'
   if (/audit-logs?/.test(path)) return 'audit'
   if (/notifications?/.test(path)) return 'notifications'
   if (/operational-notes?/.test(path)) return 'operational-notes'

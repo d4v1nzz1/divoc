@@ -303,7 +303,7 @@ export async function getMyProfile(userId: string): Promise<DriverProfileResult 
     },
   })
   if (!user?.driver) return null
-  return { ...user.driver, email: user.email }
+  return { ...user.driver, name: user.name, email: user.email }
 }
 
 /**

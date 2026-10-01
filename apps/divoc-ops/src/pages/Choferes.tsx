@@ -8,7 +8,7 @@ import SkeletonRow from '@/components/ui/SkeletonRow'
 import EmptyState from '@/components/ui/EmptyState'
 import Modal from '@/components/ui/Modal'
 import Pagination from '@/components/ui/Pagination'
-import DriverAccessSection from '@/components/drivers/DriverAccessSection'
+import type { PendingDriverAccount } from '@divoc/shared-types'
 import DriverAvatar from '@/components/drivers/DriverAvatar'
 import { api } from '@/lib/api'
 import type { DriverSummary, DriverDetail, DriverStatus, Paginated } from '@/types'
@@ -34,16 +34,16 @@ const emptyForm: FormData = {
 }
 
 function DriverModal({
-  driver, canManageAccess, onClose, onCreated, onSaved,
+  driver, pending, onClose, onSaved,
 }: {
   driver: DriverDetail | null
-  canManageAccess: boolean
+  pending: PendingDriverAccount | null
   onClose: () => void
-  onCreated: (driver: DriverDetail) => void
   onSaved: () => void
 }) {
   const fieldId = useId()
   const isEdit = !!driver
+  const managedIdentity = !!pending || !!driver?.identityManagedByTalent
   const [form, setForm] = useState<FormData>(driver ? {
     name: driver.name,
     phone: driver.phone ?? '',
@@ -55,7 +55,7 @@ function DriverModal({
     baseSalary: driver.baseSalary ? parseFloat(driver.baseSalary).toString() : '',
     status: driver.status,
     notes: driver.notes ?? '',
-  } : emptyForm)
+  } : { ...emptyForm, name: pending?.name ?? '', email: pending?.email ?? '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -69,9 +69,8 @@ function DriverModal({
     }
     setBusy(true); setError('')
     const payload = {
-      name: form.name.trim(),
+      ...(!managedIdentity && { name: form.name.trim(), email: form.email.trim() || undefined }),
       phone: form.phone.trim() || undefined,
-      email: form.email.trim() || undefined,
       license: form.license.trim(),
       licenseExpiry: form.licenseExpiry ? new Date(form.licenseExpiry).toISOString() : undefined,
       modality: form.modality,
@@ -84,11 +83,9 @@ function DriverModal({
       if (isEdit && driver) {
         await api.drivers.update(driver.id, payload)
         onSaved(); onClose()
-      } else {
-        const result = await api.drivers.create(payload)
-        onSaved()
-        if (canManageAccess) onCreated(result.driver)
-        else onClose()
+      } else if (pending) {
+        await api.drivers.complete(pending.id, payload)
+        onSaved(); onClose()
       }
     } catch (e) {
       setError((e as Error).message)
@@ -101,7 +98,7 @@ function DriverModal({
   const label = 'block text-xs font-medium text-slate-500 mb-1'
 
   return (
-    <Modal title={isEdit ? `Editar ${driver!.name}` : 'Nuevo chofer'} onClose={onClose} size="lg">
+    <Modal title={isEdit ? `Editar ${driver!.name}` : `Completar expediente de ${pending?.name}`} onClose={() => { if (!busy) onClose() }} size="lg">
       {error && (
         <div className="mb-4 flex items-center gap-2 bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-red-600 text-sm">
           <AlertCircle className="w-4 h-4 shrink-0" /> {error}
@@ -110,16 +107,17 @@ function DriverModal({
       <div className="grid grid-cols-2 gap-4">
         <div className="col-span-2">
           <div className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4">
-            <DriverAvatar name={driver?.name ?? form.name} photo={driver?.profilePhoto ?? null} />
+            <DriverAvatar name={driver?.name ?? form.name} photo={driver?.profilePhoto ?? pending?.profilePhoto ?? null} />
             <div>
-              <p className="text-sm font-semibold text-divoc-ink">Foto de perfil</p>
-              <p className="mt-1 text-xs text-slate-500">Se administra desde Talento, en la cuenta vinculada a este chofer.</p>
+              <p className="text-sm font-semibold text-divoc-ink">Identidad y acceso</p>
+              <p className="mt-1 text-xs text-slate-500">Nombre, correo, foto y acceso se administran desde Talento al vincular una cuenta. Aquí se completa el expediente operativo.</p>
+              {pending && <p className="mt-1 text-xs font-semibold text-amber-800">Expediente pendiente · Cuenta {pending.active ? 'activa' : 'sin acceso'}</p>}
             </div>
           </div>
         </div>
         <div className="col-span-2">
           <label className={label} htmlFor={`${fieldId}-nombre-completo`}>Nombre completo *</label>
-          <input id={`${fieldId}-nombre-completo`} className={input} value={form.name} onChange={e => set('name', e.target.value)} placeholder="Nombre del chofer" />
+          <input id={`${fieldId}-nombre-completo`} readOnly={managedIdentity} className={input} value={form.name} onChange={e => set('name', e.target.value)} placeholder="Nombre del chofer" />
         </div>
         <div>
           <label className={label} htmlFor={`${fieldId}-telefono`}>Teléfono</label>
@@ -127,7 +125,7 @@ function DriverModal({
         </div>
         <div>
           <label className={label} htmlFor={`${fieldId}-correo`}>Correo</label>
-          <input id={`${fieldId}-correo`} type="email" className={input} value={form.email} onChange={e => set('email', e.target.value)} placeholder="chofer@divoc.com" />
+          <input id={`${fieldId}-correo`} readOnly={managedIdentity} type="email" className={input} value={form.email} onChange={e => set('email', e.target.value)} placeholder="chofer@divoc.com" />
         </div>
         <div>
           <label className={label} htmlFor={`${fieldId}-licencia`}>Licencia *</label>
@@ -168,13 +166,12 @@ function DriverModal({
           <textarea id={`${fieldId}-notas`} rows={2} className={`${input} resize-none`} value={form.notes} onChange={e => set('notes', e.target.value)} placeholder="Observaciones…" />
         </div>
       </div>
-      {canManageAccess && <DriverAccessSection driver={driver} />}
       <div className="flex justify-end gap-3 pt-4 mt-2 border-t border-slate-100">
-        <button onClick={onClose} className="px-5 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-600 hover:border-slate-300 transition">Cancelar</button>
+        <button onClick={onClose} disabled={busy} className="px-5 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-600 hover:border-slate-300 transition">Cancelar</button>
         <button onClick={submit} disabled={busy}
           className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-divoc-gold to-divoc-gold-2 text-divoc-navy font-semibold text-sm hover:opacity-90 transition disabled:opacity-50">
           {busy && <Loader2 className="w-4 h-4 animate-spin" />}
-          {isEdit ? 'Guardar cambios' : 'Crear chofer'}
+          {isEdit ? 'Guardar cambios' : 'Completar expediente'}
         </button>
       </div>
     </Modal>
@@ -190,24 +187,31 @@ export default function Choferes() {
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [editing, setEditing] = useState<DriverDetail | null | 'new'>(null)
+  const [editing, setEditing] = useState<DriverDetail | null>(null)
+  const [completing, setCompleting] = useState<PendingDriverAccount | null>(null)
+  const [pendingResult, setPendingResult] = useState<Paginated<PendingDriverAccount> | null>(null)
+  const [pendingPage, setPendingPage] = useState(1)
   const [statusBusy, setStatusBusy] = useState<string | null>(null)
 
   const load = useCallback(() => {
     setLoading(true)
+    setError('')
     const params: Record<string, string | number> = { page, limit: 20 }
     if (status) params.status = status
-    api.drivers.list(params)
-      .then(setResult)
+    Promise.all([api.drivers.list(params), api.drivers.pending({ page: pendingPage, limit: 20 })])
+      .then(([drivers, pending]) => {
+        setResult(drivers); setPendingResult(pending)
+        if (pendingPage > 1 && pendingPage > pending.meta.totalPages) setPendingPage(Math.max(1, pending.meta.totalPages))
+      })
       .catch(e => setError(e.message))
       .finally(() => setLoading(false))
-  }, [status, page])
+  }, [status, page, pendingPage])
 
   useEffect(() => { load() }, [load])
   useEffect(() => {
     const refresh = () => {
       load()
-      if (editing && editing !== 'new') {
+      if (editing) {
         void api.drivers.get(editing.id).then(({ driver }) => setEditing(driver)).catch(() => undefined)
       }
     }
@@ -220,7 +224,7 @@ export default function Choferes() {
     try {
       const { driver } = await api.drivers.get(id)
       setEditing(driver)
-    } catch { /* ignore */ }
+    } catch (e) { setError((e as Error).message) }
   }
 
   // Deep-link from the global search bar (?open=<id>)
@@ -229,6 +233,14 @@ export default function Choferes() {
     if (!openId) return
     openEdit(openId)
     setSearchParams(prev => { prev.delete('open'); return prev }, { replace: true })
+  }, [searchParams, setSearchParams])
+
+  useEffect(() => {
+    const accountId = searchParams.get('complete')
+    if (!accountId) return
+    void api.drivers.pendingAccount(accountId).then(({ account }) => { setEditing(null); setCompleting(account) })
+      .catch(e => setError(e.message))
+    setSearchParams(prev => { prev.delete('complete'); return prev }, { replace: true })
   }, [searchParams, setSearchParams])
 
   async function quickStatus(id: string, newStatus: DriverStatus, e: React.MouseEvent) {
@@ -254,11 +266,23 @@ export default function Choferes() {
             {STATUSES.map(s => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
           </select>
           {result && <span className="text-xs text-content-secondary">{result.meta.total} choferes</span>}
-          <button onClick={() => setEditing('new')}
+          {user?.role === 'admin' ? <button onClick={() => window.dispatchEvent(new Event('talent:create-driver'))}
             className="ml-auto flex items-center gap-2 px-5 py-2 rounded-xl bg-gradient-to-r from-divoc-gold to-divoc-gold-2 text-divoc-navy font-semibold text-sm hover:opacity-90 transition shadow-gold">
-            <Plus className="w-4 h-4" /> Nuevo chofer
-          </button>
+            <Plus className="w-4 h-4" /> Dar de alta en Talento
+          </button> : <p className="ml-auto text-xs text-slate-500">Solicite a Administración el alta en Talento; aquí puede completar el expediente.</p>}
         </div>
+
+        {pendingResult && pendingResult.meta.total > 0 && <section aria-label="Expedientes pendientes" className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-5">
+          <h2 className="font-semibold text-divoc-navy">Expedientes pendientes ({pendingResult.meta.total})</h2>
+          <p className="mt-1 text-sm text-slate-600">Cuentas registradas en Talento que aún no pueden operar.</p>
+          <div className="mt-4 space-y-3">{pendingResult.data.map(account => <div key={account.id} className="flex flex-wrap items-center gap-3 rounded-xl bg-white p-3">
+            <DriverAvatar name={account.name} photo={account.profilePhoto} />
+            <div className="min-w-0 flex-1"><p className="font-semibold text-sm">{account.name}</p><p className="break-all text-xs text-slate-500">{account.email}</p>
+              <p className="mt-1 text-xs text-amber-800">Expediente pendiente · Cuenta {account.active ? 'activa' : 'sin acceso'}</p></div>
+            <button className="rounded-xl bg-divoc-gold px-4 py-2 text-sm font-semibold text-divoc-navy" onClick={() => { setEditing(null); setCompleting(account) }}>Completar expediente</button>
+          </div>)}</div>
+          <Pagination page={pendingPage} totalPages={pendingResult.meta.totalPages} onChange={setPendingPage} />
+        </section>}
 
         <div className="bg-white rounded-2xl shadow-lux overflow-hidden">
           <div className="overflow-x-auto">
@@ -275,7 +299,7 @@ export default function Choferes() {
                 : error
                 ? <tbody><tr><td colSpan={7} className="p-8 text-center text-red-500 text-sm">{error}</td></tr></tbody>
                 : !result?.data.length
-                ? <EmptyState title="Sin choferes registrados" subtitle="Agrega el primer chofer con el botón superior." />
+                ? <EmptyState title="Sin expedientes de chofer" subtitle="Registre la cuenta en Talento y complete su expediente aquí." />
                 : <tbody className="divide-y divide-slate-50">
                   {result.data.map(d => (
                     <tr key={d.id} onClick={() => openEdit(d.id)} className="hover:bg-slate-50 transition cursor-pointer">
@@ -321,14 +345,13 @@ export default function Choferes() {
         )}
       </div>
 
-      {editing !== null && (
+      {(editing !== null || completing !== null) && (
         <DriverModal
-          key={editing === 'new' ? 'new' : editing.id}
-          driver={editing === 'new' ? null : editing}
-          canManageAccess={user?.role === 'admin'}
-          onClose={() => setEditing(null)}
-          onCreated={setEditing}
-          onSaved={load}
+          key={editing?.id ?? completing?.id}
+          driver={editing}
+          pending={completing}
+          onClose={() => { setEditing(null); setCompleting(null) }}
+          onSaved={() => { load(); window.dispatchEvent(new Event('talent:updated')) }}
         />
       )}
     </>

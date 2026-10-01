@@ -93,7 +93,8 @@ describe('internal user routes', () => {
     await instance.close()
   })
 
-  it('rejects a driver account without a linked driver record', async () => {
+  it('creates a driver account without a linked driver record', async () => {
+    vi.mocked(service.createInternalUser).mockResolvedValue({ id: 'new-driver', role: 'driver', driverId: null } as never)
     const instance = await app()
     const response = await instance.inject({
       method: 'POST',
@@ -107,8 +108,8 @@ describe('internal user routes', () => {
       },
     })
 
-    expect(response.statusCode).toBe(400)
-    expect(service.createInternalUser).not.toHaveBeenCalled()
+    expect(response.statusCode).toBe(201)
+    expect(service.createInternalUser).toHaveBeenCalledWith(expect.objectContaining({ role: 'driver' }), 'admin-1', expect.any(String))
     await instance.close()
   })
 

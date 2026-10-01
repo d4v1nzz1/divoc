@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState, type FormEvent, type MouseEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react'
+import { useRealtimeRefresh } from '@divoc/realtime-client'
+import { useOpsConnectionState } from '@/contexts/RealtimeContext'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -26,6 +28,7 @@ type Props = {
   open: boolean
   currentUserId: string
   onClose: () => void
+  initialRole?: InternalUserRole
 }
 
 type FormState = {
@@ -62,8 +65,9 @@ function dateLabel(value: string | null): string {
   return new Intl.DateTimeFormat('es-MX', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
 }
 
-export default function TalentModal({ open, currentUserId, onClose }: Props) {
+export default function TalentModal({ open, currentUserId, onClose, initialRole = 'ops' }: Props) {
   const navigate = useNavigate()
+  const connectionState = useOpsConnectionState()
   const [users, setUsers] = useState<InternalUser[]>([])
   const [drivers, setDrivers] = useState<DriverSummary[]>([])
   const [loading, setLoading] = useState(false)
@@ -75,13 +79,16 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
   const [search, setSearch] = useState('')
   const [roleFilter, setRoleFilter] = useState<'all' | InternalUserRole>('all')
   const [editingId, setEditingId] = useState<string | null>(null)
-  const [form, setForm] = useState<FormState>(EMPTY_FORM)
+  const [form, setForm] = useState<FormState>({ ...EMPTY_FORM, role: initialRole })
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [deletingUser, setDeletingUser] = useState<InternalUser | null>(null)
   const [confirmationEmail, setConfirmationEmail] = useState('')
   const [deleteError, setDeleteError] = useState('')
+  const loadGeneration = useRef(0)
 
-  async function loadData() {
+  const loadData = useCallback(async () => {
+    if (!open) return
+    const generation = ++loadGeneration.current
     setLoading(true)
     setError('')
     try {
@@ -89,19 +96,38 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
         api.internalUsers.list({ limit: 100 }),
         api.drivers.list({ limit: 100 }),
       ])
-      setUsers(userResult.data)
-      setDrivers(driverResult.data)
+      const allUsers = [...userResult.data]
+      const allDrivers = [...driverResult.data]
+      // Include all pages when determining which legacy files are unlinked.
+      for (let page = 2; page <= userResult.meta.totalPages; page++) {
+        const next = await api.internalUsers.list({ limit: 100, page })
+        allUsers.push(...next.data)
+      }
+      for (let page = 2; page <= driverResult.meta.totalPages; page++) {
+        const next = await api.drivers.list({ limit: 100, page })
+        allDrivers.push(...next.data)
+      }
+      if (generation !== loadGeneration.current) return
+      setUsers(allUsers)
+      setDrivers(allDrivers)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo cargar Talento')
+      if (generation === loadGeneration.current) setError(err instanceof Error ? err.message : 'No se pudo cargar Talento')
     } finally {
-      setLoading(false)
+      if (generation === loadGeneration.current) setLoading(false)
     }
-  }
+  }, [open])
+
+  useRealtimeRefresh(['drivers'], loadData, { connectionState })
 
   useEffect(() => {
     if (!open) return
     void loadData()
-  }, [open])
+    return () => { loadGeneration.current++ }
+  }, [open, loadData])
+
+  useEffect(() => {
+    if (open) { setEditingId(null); setForm({ ...EMPTY_FORM, role: initialRole }); setFieldErrors({}); setPhotoDirty(false); setError(''); setSuccess('') }
+  }, [open, initialRole])
 
   useEffect(() => {
     if (!open) return
@@ -135,7 +161,7 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
     if (saving || photoBusy) return
     setPhotoDirty(false)
     setEditingId(null)
-    setForm(EMPTY_FORM)
+    setForm({ ...EMPTY_FORM, role: initialRole })
     setFieldErrors({})
     setError('')
     setSuccess('')
@@ -146,7 +172,7 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
     setPhotoDirty(false)
     setEditingId(user.id)
     setForm({
-      name: user.driver?.name ?? user.name,
+      name: user.name,
       email: user.email,
       role: user.role,
       driverId: user.driverId ?? '',
@@ -174,8 +200,8 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
     setForm(current => ({
       ...current,
       driverId,
-      profilePhoto: driverId === editingUser?.driverId ? editingUser.profilePhoto : driver?.profilePhoto ?? null,
-      ...(driver ? { name: driver.name } : {}),
+      profilePhoto: driverId === editingUser?.driverId ? editingUser.profilePhoto : current.profilePhoto ?? driver?.profilePhoto ?? null,
+      ...(driver && !current.name ? { name: driver.name } : {}),
     }))
     setFieldErrors(current => ({ ...current, driverId: '', name: '' }))
   }
@@ -186,9 +212,8 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
     setError('')
     setSuccess('')
 
-    const selectedDriver = drivers.find(driver => driver.id === form.driverId)
     const payload = {
-      name: form.role === 'driver' && selectedDriver ? selectedDriver.name : form.name,
+      name: form.name,
       email: form.email,
       ...(!editingId || form.role !== editingUser?.role ? { role: form.role } : {}),
       ...(!editingId || (form.role === 'driver' ? form.driverId || null : null) !== editingUser?.driverId
@@ -216,9 +241,9 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
         setForm(current => ({ ...current, profilePhoto: user.profilePhoto }))
         setSuccess('Cuenta actualizada. Si cambió el acceso, deberá iniciar sesión nuevamente.')
       } else {
-        await api.internalUsers.create(parsed.data)
-        setSuccess('Cuenta creada correctamente.')
-        setForm(EMPTY_FORM)
+        const { user } = await api.internalUsers.create(parsed.data)
+        setSuccess(user.role === 'driver' && !user.driverId ? 'Cuenta creada. Complete el expediente en Choferes para habilitar la operación.' : 'Cuenta creada correctamente.')
+        setForm({ ...EMPTY_FORM, role: initialRole })
       }
       setPhotoDirty(false)
       window.dispatchEvent(new Event('talent:updated'))
@@ -360,16 +385,21 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
                 {filteredUsers.map(user => (
                   <article key={user.id} className={`rounded-2xl border bg-white p-4 transition ${editingId === user.id ? 'border-divoc-gold shadow-sm' : 'border-slate-200'}`}>
                     <div className="flex flex-wrap items-start gap-3">
-                      <DriverAvatar name={user.driver?.name ?? user.name} photo={user.profilePhoto} />
+                      <DriverAvatar name={user.name} photo={user.profilePhoto} />
                       <span className={`mt-0.5 h-2.5 w-2.5 rounded-full ${user.active ? 'bg-emerald-500' : 'bg-slate-300'}`} aria-hidden="true" />
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="truncate text-sm font-semibold text-divoc-navy">{user.driver?.name ?? user.name}</h3>
+                          <h3 className="truncate text-sm font-semibold text-divoc-navy">{user.name}</h3>
                           <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">{ROLE_LABELS[user.role]}</span>
                           {!user.active && <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700">Sin acceso</span>}
                         </div>
                         <p className="mt-1 truncate text-xs text-slate-500">{user.email}</p>
                         {user.driver && <p className="mt-1 text-xs text-slate-500">Expediente: {user.driver.name} · Lic. {user.driver.license}</p>}
+                        {user.role === 'driver' && !user.driverId && <div className="mt-2 flex flex-wrap items-center gap-2">
+                          <span className="rounded-full bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-800">Expediente pendiente</span>
+                          <button type="button" disabled={saving || photoBusy} onClick={() => { onClose(); navigate(`/choferes?complete=${user.id}`) }}
+                            className="text-xs font-semibold text-divoc-navy underline underline-offset-2">Completar expediente</button>
+                        </div>}
                         <p className="mt-1 text-[11px] text-slate-400">Último acceso: {dateLabel(user.lastLogin)}</p>
                       </div>
                       <div className="flex flex-wrap items-center gap-1">
@@ -431,12 +461,11 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
               {fieldErrors.profilePhoto && <p role="alert" className="text-xs text-red-600">{fieldErrors.profilePhoto}</p>}
               <fieldset disabled={saving || photoBusy} className="min-w-0 space-y-4">
               <label className="block text-xs font-semibold text-slate-600">
-                {form.role === 'driver' ? 'Nombre completo (proviene del expediente)' : 'Nombre completo'}
+                Nombre completo
                 <input
                   value={form.name}
                   onChange={event => setField('name', event.target.value)}
-                  readOnly={form.role === 'driver'}
-                  className={`${fieldClass} ${form.role === 'driver' ? 'cursor-not-allowed bg-slate-50 text-slate-500' : ''}`}
+                  className={fieldClass}
                   autoComplete="name"
                 />
                 {fieldErrors.name && <span className="mt-1 block text-xs text-red-600">{fieldErrors.name}</span>}
@@ -452,33 +481,29 @@ export default function TalentModal({ open, currentUserId, onClose }: Props) {
                   <option value="admin">Administración</option>
                   <option value="ops">Operaciones</option>
                   <option value="coordinador">Coordinador</option>
-                  {editingId && <option value="driver">Conductor</option>}
+                  <option value="driver">Conductor</option>
                 </select>
                 {fieldErrors.role && <span className="mt-1 block text-xs text-red-600">{fieldErrors.role}</span>}
-                {!editingId && <span className="mt-1 block text-[11px] font-normal text-slate-500">El acceso de un conductor se crea desde su expediente en Choferes.</span>}
+                {form.role === 'driver' && <span className="mt-1 block text-[11px] font-normal text-slate-500">Cree primero su cuenta. Después complete el expediente en Choferes.</span>}
               </label>
               {form.role === 'driver' && (
-                <label className="block text-xs font-semibold text-slate-600">
+                <details open={form.driverId ? true : undefined} className="rounded-xl border border-slate-200 p-3">
+                <summary className="cursor-pointer text-xs font-semibold text-slate-600">Vincular expediente existente (opcional)</summary>
+                <label className="mt-2 block text-xs font-semibold text-slate-600">
                   Expediente de chofer
                   <select value={form.driverId} onChange={event => selectDriver(event.target.value)} className={fieldClass}>
-                    <option value="">Seleccione un chofer</option>
+                    <option value="">Sin expediente · completar después</option>
                     {availableDrivers.map(driver => <option key={driver.id} value={driver.id}>{driver.name} · {driver.license}</option>)}
                   </select>
-                  <span className="mt-1 block text-[11px] font-normal text-slate-500">Vincule esta cuenta a un expediente disponible. Se conservarán su correo y contraseña.</span>
+                  <span className="mt-1 block text-[11px] font-normal text-slate-500">Seleccione solo el expediente de esta persona. Su nombre y correo se administrarán desde Talento.</span>
                   {availableDrivers.length === 0 && !form.driverId && (
                     <span className="mt-2 block rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-normal text-amber-800">
-                      No hay expedientes disponibles. Todos están vinculados o este conductor aún no tiene expediente.
-                      <button
-                        type="button"
-                        onClick={() => { onClose(); navigate('/choferes') }}
-                        className="ml-1 font-semibold underline underline-offset-2"
-                      >
-                        Ir a Choferes
-                      </button>
+                      No hay expedientes disponibles. Puede guardar la cuenta y completar el expediente después.
                     </span>
                   )}
                   {fieldErrors.driverId && <span className="mt-1 block text-xs text-red-600">{fieldErrors.driverId}</span>}
                 </label>
+                </details>
               )}
               <label className="block text-xs font-semibold text-slate-600">
                 {editingId ? 'Nueva contraseña (opcional)' : 'Contraseña temporal'}

@@ -113,23 +113,25 @@ export async function createInternalUser(
 
   try {
     return await prisma.$transaction(async tx => {
-      const driver = data.role === 'driver'
-        ? await getDriverIdentity(data.driverId!, { requireActive: true }, tx)
+      const driver = data.role === 'driver' && data.driverId
+        ? await getDriverIdentity(data.driverId, { requireActive: true }, tx)
         : null
       const user = await tx.user.create({
         data: {
-          name: driver?.name ?? data.name.trim(),
+          name: data.name.trim(),
           email: data.email.trim().toLowerCase(),
           passwordHash,
           role: data.role,
-          driverId: data.role === 'driver' ? data.driverId : null,
+          driverId: driver?.id ?? null,
           profilePhoto: data.profilePhoto !== undefined ? data.profilePhoto : driver?.profilePhoto ?? null,
         },
         select: internalUserSelect,
       })
 
       if (driver) {
-        await tx.driver.update({ where: { id: driver.id }, data: { profilePhoto: null } })
+        await tx.driver.update({ where: { id: driver.id }, data: {
+          name: user.name, email: user.email, profilePhoto: null,
+        } })
       }
 
       await tx.auditLog.create({
@@ -181,8 +183,8 @@ export async function updateInternalUser(
       const nextDriverId = nextRole === 'driver'
         ? (data.driverId !== undefined ? data.driverId : existing.driverId)
         : null
-      if (nextRole === 'driver' && !nextDriverId) {
-        throw statusError('Seleccione el expediente del chofer', 400)
+      if (nextRole !== 'driver' && data.driverId) {
+        throw statusError('Solo las cuentas de conductor pueden vincularse a un chofer', 400)
       }
       const assignmentChanged = nextDriverId !== existing.driverId
       const shouldRevokeSessions = data.active === false || data.role !== undefined || passwordHash !== undefined || assignmentChanged
@@ -199,9 +201,7 @@ export async function updateInternalUser(
       const user = await tx.user.update({
         where: { id },
         data: {
-          ...(nextRole === 'driver'
-            ? { name: driver!.name }
-            : data.name !== undefined && { name: data.name.trim() }),
+          ...(data.name !== undefined && { name: data.name.trim() }),
           ...(data.email !== undefined && { email: data.email.trim().toLowerCase() }),
           ...(data.role !== undefined && { role: data.role }),
           ...(data.active !== undefined && { active: data.active }),
@@ -210,14 +210,17 @@ export async function updateInternalUser(
           ...(data.profilePhoto !== undefined
             ? { profilePhoto: data.profilePhoto }
             : assignmentChanged && driver
-              ? { profilePhoto: driver.profilePhoto ?? null }
+              ? { profilePhoto: existing.driverId ? driver.profilePhoto ?? null : existing.profilePhoto ?? driver.profilePhoto ?? null }
               : {}),
         },
         select: internalUserSelect,
       })
 
-      if (assignmentChanged && driver) {
-        await tx.driver.update({ where: { id: driver.id }, data: { profilePhoto: null } })
+      // Once linked, Talento owns identity; Choferes keeps a synchronized copy.
+      if (driver && (assignmentChanged || data.name !== undefined || data.email !== undefined)) {
+        await tx.driver.update({ where: { id: driver.id }, data: {
+          name: user.name, email: user.email, ...(assignmentChanged && { profilePhoto: null }),
+        } })
       }
 
       if (shouldRevokeSessions) {

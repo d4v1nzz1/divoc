@@ -50,6 +50,14 @@ export default function Sidebar() {
   const navigate = useNavigate()
   const [collapsed, setCollapsed] = useState<boolean>(loadCollapsed)
   const [talentOpen, setTalentOpen] = useState(false)
+  const [talentInitialRole, setTalentInitialRole] = useState<'ops' | 'driver'>('ops')
+  useEffect(() => {
+    const openDriverTalent = () => {
+      if (user?.role === 'admin') { setTalentInitialRole('driver'); setTalentOpen(true) }
+    }
+    window.addEventListener('talent:create-driver', openDriverTalent)
+    return () => window.removeEventListener('talent:create-driver', openDriverTalent)
+  }, [user?.role])
   const closeTalent = useCallback(() => setTalentOpen(false), [])
   const [failedPhoto, setFailedPhoto] = useState<string | null>(null)
   const { data: profile, refetch: refreshProfile } = useQuery({
@@ -155,7 +163,7 @@ export default function Sidebar() {
         {user?.role === 'admin' && (
           <button
             type="button"
-            onClick={() => setTalentOpen(true)}
+            onClick={() => { setTalentInitialRole('ops'); setTalentOpen(true) }}
             title={collapsed ? 'Talento' : undefined}
             aria-haspopup="dialog"
             className={`relative flex w-full items-center gap-3 rounded-lg border-l-2 border-transparent py-2.5 text-ops-nav text-slate-500 transition-all hover:bg-slate-50 hover:text-divoc-navy ${collapsed ? 'justify-center px-3' : 'px-3'}`}
@@ -201,8 +209,8 @@ export default function Sidebar() {
           </div>
         </div>
       )}
-      {user?.role === 'admin' && (
-        <TalentModal open={talentOpen} currentUserId={user.id} onClose={closeTalent} />
+      {user?.role === 'admin' && talentOpen && (
+        <TalentModal open={talentOpen} currentUserId={user.id} onClose={closeTalent} initialRole={talentInitialRole} />
       )}
     </aside>
   )

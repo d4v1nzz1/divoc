@@ -1,4 +1,5 @@
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, preHandlerHookHandler } from 'fastify'
+import { prisma } from '@divoc/db'
 import {
   operationalTransitionSchema,
   passengerContactSchema,
@@ -11,7 +12,13 @@ import * as svc from '../services/driver-portal.service'
 import { transitionOperationalStatus } from '../services/operational-flow.service'
 import { isStatusError } from '../lib/errors'
 
-const requireDriver = requireRole('driver')
+const requireDriverAccount: preHandlerHookHandler = async (request, reply) => {
+  const user = await prisma.user.findUnique({ where: { id: request.user.sub }, select: { role: true, active: true, driverId: true } })
+  if (!user || user.role !== 'driver' || !user.active) return reply.status(403).send({ error: 'La cuenta no tiene acceso de conductor' })
+  const pendingRead = request.method === 'GET' && ['/api/driver/me/profile', '/api/driver/me/trips'].includes(request.routeOptions.url ?? '')
+  if (!user.driverId && !pendingRead) return reply.status(403).send({ error: 'Expediente pendiente de completar', code: 'DRIVER_PROFILE_PENDING' })
+}
+const requireDriver = [requireRole('driver'), requireDriverAccount]
 
 export async function driverPortalRoutes(app: FastifyInstance): Promise<void> {
   // ---- My trips (today + upcoming) ----
@@ -181,8 +188,7 @@ export async function driverPortalRoutes(app: FastifyInstance): Promise<void> {
     { preHandler: requireDriver },
     async (request, reply) => {
       const profile = await svc.getMyProfile(request.user.sub)
-      if (!profile) return reply.status(404).send({ error: 'Driver profile not found' })
-      return reply.send({ profile })
+      return reply.send({ profile, onboardingStatus: profile ? 'complete' : 'pending' })
     },
   )
 }
