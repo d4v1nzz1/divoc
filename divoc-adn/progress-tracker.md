@@ -23,15 +23,17 @@
 
 # Progress Tracker · DIVOC
 
-## 2026-10-01 — Service INVOICE implemented
+## 2026-10-01 — Service INVOICE deployed
 
 - Accepted quotes expose an INVOICE account in Quotations and Reservations.
 - Atomic partial/early cuts retain existing closes and accepted quote snapshots,
   include executed-leg WT and cancel only unstarted later legs.
 - Direct receipt acknowledgment, advance application, audit/idempotency,
   stale-preview protection and role checks reuse existing financial records.
-- Isolated PostgreSQL and browser validation; deployment tracked separately in
-  the release document. Functional rules: docs/SERVICE_INVOICE.md.
+- Deployed c0c66ea to Hetzner at 23:13:23 UTC. API/OPS only; no migration.
+  Isolated PostgreSQL, role checks, browser flows and published assets verified.
+  Details: docs/RELEASE_20261001_SERVICE_INVOICE.md.
+  Functional rules: docs/SERVICE_INVOICE.md.
 
 Update this file after every meaningful implementation change.
 
