@@ -22,11 +22,11 @@ export default function ServiceInvoiceCard({ itinerary, onChanged, externalBusy 
     retry: false, refetchInterval: open ? false : 30000,
   })
   const account = query.data?.invoice
-  if (!account?.quote) return query.isError ? <p role="alert" className="text-sm text-red-600">No se pudo consultar INVOICE. <button className="underline" onClick={() => void query.refetch()}>Reintentar</button></p> : null
+  if (!account?.quote) return query.isError ? <p role="alert" className="text-sm text-red-600">No se pudo consultar Invoice. <button className="underline" onClick={() => void query.refetch()}>Reintentar</button></p> : null
   return <>
     <button type="button" disabled={externalBusy} onClick={() => setOpen(true)} className="w-full rounded-2xl border border-cyan-200 bg-cyan-50/50 p-5 text-left transition hover:bg-cyan-50">
       <div className="flex items-start justify-between gap-4">
-        <div className="flex items-center gap-3"><ReceiptText className="h-6 w-6 text-cyan-700" /><div><p className="text-base font-bold text-divoc-ink">INVOICE</p><p className="text-xs text-slate-500">Cuenta del servicio · {account.quote.folio}</p></div></div>
+        <div className="flex items-center gap-3"><ReceiptText className="h-6 w-6 text-cyan-700" /><div><p className="text-base font-bold text-divoc-ink">Invoice</p><p className="text-xs text-slate-500">Cuenta del servicio · {account.quote.folio}</p></div></div>
         <ArrowUpRight className="h-5 w-5 text-cyan-700" />
       </div>
       <p className="mt-3 text-sm text-slate-600">{account.terminatedEarly ? 'Servicio terminado anticipadamente · ' : ''}{completed.length} realizados · {itinerary.segments.filter(row => row.status === 'cancelled').length} cancelados · {itinerary.closedSegmentCount}/{required} cierres requeridos</p>

@@ -52,7 +52,7 @@ export function ServiceInvoiceModal({ itinerary, onClose, onChanged, documents, 
       await query.refetch()
     } finally { setBusy(false) }
   }
-  return <FinancialPanel embedded={embedded} title="INVOICE · Cuenta del servicio" size="full" onClose={() => { if (!busy) onClose() }}>
+  return <FinancialPanel embedded={embedded} title="Invoice · Cuenta del servicio" size="full" onClose={() => { if (!busy) onClose() }}>
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div><p className="font-semibold text-divoc-ink">{itinerary.folio} · {itinerary.customer.company ?? itinerary.customer.name}</p>

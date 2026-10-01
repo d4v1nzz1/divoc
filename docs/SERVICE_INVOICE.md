@@ -1,10 +1,13 @@
-# INVOICE — cuenta del servicio
+# Invoice — cuenta del servicio
 
 ## Administración central de cuentas
 
-El menú **INVOICE** (`/invoice`) abre un único modal para administrar las cuentas
-de servicios con cotización aceptada. Las tarjetas de Cotizaciones y
-Reservaciones abren ese mismo modal directamente en su cuenta. La aceptación
+El menú **Invoice** (`/invoice`) muestra directamente el listado de cuentas
+de servicios con cotización aceptada, con buscador, filtros y tarjetas. No hay
+pantalla intermedia ni botón «Abrir Invoice». Seleccionar una cuenta abre su modal
+de administración; cerrarlo devuelve al listado y conserva sus filtros.
+Las tarjetas de Cotizaciones y Reservaciones abren ese mismo modal directamente
+en su cuenta. La aceptación
 habilita la cuenta por consulta; no crea otro saldo ni un documento fiscal.
 
 La lista permite buscar servicio, cotización, tramo o cliente; incluye paginación

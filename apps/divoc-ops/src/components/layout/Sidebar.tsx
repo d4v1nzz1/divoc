@@ -33,7 +33,7 @@ const NAV = [
   { to: '/solicitudes',   label: 'Solicitudes',     icon: ClipboardList },
   { to: '/cotizaciones', label: 'Cotizaciones', icon: FileText },
   { to: '/reservaciones', label: 'Reservaciones',  icon: CalendarCheck },
-  { to: '/invoice',       label: 'INVOICE',        icon: Receipt },
+  { to: '/invoice',       label: 'Invoice',        icon: Receipt },
   { to: '/operaciones',   label: 'Operaciones',    icon: Radio, live: true },
   { to: '/flotilla',      label: 'Flotilla',       icon: Car },
   { to: '/divoc-patrimonial', label: 'Patrimonial', icon: Wrench },

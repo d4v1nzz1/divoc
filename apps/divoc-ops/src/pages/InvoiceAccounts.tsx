@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createPortal } from 'react-dom'
 import { useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ReceiptText, RefreshCw, Search } from 'lucide-react'
+import { ArrowLeft, RefreshCw, Search } from 'lucide-react'
 import { INVOICE_STATUS_LABELS, type InvoiceAccountFilters } from '@divoc/shared-types'
 import TopBar from '@/components/layout/TopBar'
 import Modal from '@/components/ui/Modal'
@@ -27,19 +27,15 @@ const eventLabels: Record<string, string> = {
 
 export default function InvoiceAccounts() {
   const [params] = useSearchParams()
-  const [open, setOpen] = useState(true)
   return <>
-    <TopBar title="INVOICE" />
-    <div className="p-6"><div className="max-w-xl rounded-2xl border border-cyan-200 bg-white p-6">
-      <ReceiptText className="h-8 w-8 text-cyan-700" /><h1 className="mt-3 text-xl font-bold">Cuentas de servicios</h1>
-      <p className="my-3 text-sm text-slate-500">Administra los tramos, cierres, documentos y pagos de cada cotización aceptada.</p>
-      <button className={primary} onClick={() => setOpen(true)}>Abrir INVOICE</button>
-    </div></div>
-    {open && <InvoiceAccountsModal initialAccountId={params.get('account') ?? undefined} onClose={() => setOpen(false)} />}
+    <TopBar title="Invoice" />
+    <div className="flex-1 bg-white p-4 md:p-6">
+      <InvoiceAccountsModal inline initialAccountId={params.get('account') ?? undefined} />
+    </div>
   </>
 }
 
-export function InvoiceAccountsModal({ initialAccountId, onClose, onChanged }: { initialAccountId?: string; onClose: () => void; onChanged?: () => Promise<void> }) {
+export function InvoiceAccountsModal({ initialAccountId, onClose, onChanged, inline = false }: { initialAccountId?: string; onClose?: () => void; onChanged?: () => Promise<void>; inline?: boolean }) {
   const [selected, setSelected] = useState(initialAccountId ?? '')
   const [search, setSearch] = useState('')
   const [term, setTerm] = useState('')
@@ -51,8 +47,7 @@ export function InvoiceAccountsModal({ initialAccountId, onClose, onChanged }: {
     queryFn: () => api.reservations.invoiceAccounts({ search: term, state, page, limit: 12 }),
     enabled: !selected, retry: false, refetchInterval: selected ? false : 30000,
   })
-  return createPortal(<Modal title="INVOICE · Administración de cuentas" size="full" onClose={() => { if (!busy) onClose() }}>
-    {selected ? <Account key={selected} id={selected} onChanged={onChanged} busy={busy} setBusy={setBusy} onBack={() => setSelected('')} /> : <div className="space-y-5">
+  const list = <div className="space-y-5">
       <p className="text-sm text-slate-500">Una cuenta por servicio, disponible desde la aceptación de su cotización. El saldo corresponde a los tramos ya cerrados.</p>
       <div className="flex flex-wrap gap-3">
         <label className="relative min-w-0 flex-1"><Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
@@ -76,8 +71,13 @@ export function InvoiceAccountsModal({ initialAccountId, onClose, onChanged }: {
         <div className="flex items-center justify-between gap-2"><button className={button} disabled={page === 1} onClick={() => setPage(p => p - 1)}>Anterior</button>
           <span className="text-sm">Página {page} de {Math.max(1, Math.ceil(query.data.total / 12))}</span><button className={button} disabled={page * 12 >= query.data.total} onClick={() => setPage(p => p + 1)}>Siguiente</button></div>
       </>}
-    </div>}
+    </div>
+  const modal = (!inline || selected) && createPortal(<Modal title="Invoice · Administración de cuentas" size="full" onClose={() => {
+    if (!busy) { if (inline) setSelected(''); else onClose?.() }
+  }}>
+    {selected ? <Account key={selected} id={selected} onChanged={onChanged} busy={busy} setBusy={setBusy} onBack={() => setSelected('')} /> : list}
   </Modal>, document.body)
+  return <>{inline && list}{modal}</>
 }
 
 function Account({ id, busy, setBusy, onBack, onChanged }: { onChanged?: () => Promise<void>; id: string; busy: boolean; setBusy: (value: boolean) => void; onBack: () => void }) {
