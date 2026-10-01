@@ -64,4 +64,4 @@ Para ejecutar las pruebas PostgreSQL, configurar `DATABASE_URL` hacia una **base
 
 **No requiere migración de datos ni cambios al esquema Prisma.** Se aprovechan `User.driverId` nullable/único y la relación existente. No se generan expedientes ficticios ni se alteran registros existentes durante la instalación.
 
-Publicar API, OPS y portal del conductor juntos para que las interfaces utilicen los nuevos contratos. Este cambio se preparó y verificó localmente; no incluye despliegue a producción.
+API, OPS y portal del conductor publicados juntos en Hetzner el 1 de octubre de 2026. Commit, verificaciones, respaldo y reversión: [RELEASE_20261001_DRIVER_ONBOARDING.md](RELEASE_20261001_DRIVER_ONBOARDING.md).
