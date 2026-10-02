@@ -6,7 +6,8 @@ import { prisma } from '@divoc/db'
 import { createReservationsBulk, getReservation } from './reservations.service'
 import { previewServiceInvoice, closeServiceInvoice } from './service-invoice.service'
 import { getItinerary } from './itineraries.service'
-import { getInvoiceAccount, listInvoiceAccounts } from './invoice-accounts.service'
+import { getInvoiceAccount, listInvoiceAccounts, listInvoiceAccountClients } from './invoice-accounts.service'
+import { businessDateTimeToInstant } from '@divoc/shared-types'
 import { createInvoice, recordInvoicePayment } from './invoices.service'
 import type { PaymentType, ServiceInvoicePreviewInput } from '@divoc/shared-types'
 
@@ -61,6 +62,53 @@ database('INVOICE against isolated PostgreSQL', () => {
     const url = new URL(process.env.DATABASE_URL ?? '')
     if (!['localhost', '127.0.0.1'].includes(url.hostname) || !url.pathname.includes('invoice_test')) throw new Error('Dedicated local invoice_test database required')
   })
+  it('filters by exact client, first acceptance date and business-day boundaries before ordering and pagination', async () => {
+    const first = await fixture()
+    const second = await fixture()
+    const clientId = first.quote.clientId!
+    await prisma.itinerary.update({ where: { id: second.itineraryId }, data: { clientId } })
+    const early = businessDateTimeToInstant('2026-09-30', '23:59:59')
+    const late = businessDateTimeToInstant('2026-10-01', '00:00:00')
+    await prisma.serviceQuote.update({ where: { id: first.quote.id }, data: { acceptedAt: early } })
+    await prisma.serviceQuote.update({ where: { id: second.quote.id }, data: { acceptedAt: late } })
+    await prisma.serviceQuote.create({ data: { itineraryId: first.itineraryId, clientId, folio: 'revision-' + randomUUID(), version: 2,
+      status: 'accepted', acceptedAt: businessDateTimeToInstant('2026-10-10', '12:00'), budgetTotal: 696,
+      snapshot: {}, schemaVersion: 1, templateVersion: 'test', validUntil: new Date('2030-01-01'), publishedById: first.user.id } })
+    const filters = { clientId, limit: 1 }
+    const newest = await listInvoiceAccounts(filters)
+    expect(newest.total).toBe(2)
+    expect(newest.data[0]!.id).toBe(second.itineraryId)
+    expect(newest.viewCounts).toMatchObject({ all: 2, operation: 2, closing: 2, collection: 0 })
+    expect((await listInvoiceAccounts({ ...filters, sort: 'oldest' })).data[0]).toMatchObject({ id: first.itineraryId, openedAt: early.toISOString() })
+    expect((await listInvoiceAccounts({ ...filters, page: 2 })).data[0]!.id).toBe(first.itineraryId)
+    expect((await listInvoiceAccounts({ ...filters, from: '2026-10-01', to: '2026-10-01' })).data.map(r => r.id)).toEqual([second.itineraryId])
+    expect((await listInvoiceAccounts({ clientId: second.quote.clientId! })).total).toBe(0)
+    expect((await listInvoiceAccountClients()).some(c => c.id === clientId)).toBe(true)
+    await prisma.itinerary.update({ where: { id: second.itineraryId }, data: { clientId: null } })
+    expect((await listInvoiceAccounts({ search: second.quote.folio, clientId: 'unlinked' })).data[0]!.id).toBe(second.itineraryId)
+    await prisma.serviceQuote.update({ where: { id: second.quote.id }, data: { acceptedAt: null } })
+    expect((await listInvoiceAccounts({ search: second.quote.folio })).data[0]!.openedAt).toBeNull()
+    expect((await listInvoiceAccounts({ search: second.quote.folio, from: '2026-01-01' })).total).toBe(0)
+  }, 30000)
+  it('totals all filtered accounts and distinguishes completed closes, debt and unapplied advances', async () => {
+    const first = await fixture('prepaid_50')
+    const second = await fixture()
+    const clientId = first.quote.clientId!
+    await prisma.itinerary.update({ where: { id: second.itineraryId }, data: { clientId } })
+    for (const f of [first, second]) await closeServiceInvoice(f.itineraryId, await command(f), f.user.id, null)
+    const request = await prisma.paymentRequest.findFirstOrThrow({ where: { reservationId: first.rows[4]!.id } })
+    await prisma.payment.create({ data: { paymentRequestId: request.id, kind: 'advance', amount: 58, method: 'transfer', receivedAt: new Date(), recordedById: first.user.id } })
+    const all = await listInvoiceAccounts({ clientId, limit: 1 })
+    expect(all.data).toHaveLength(1)
+    expect(all.summary).toEqual([{ currency: 'MXN', closed: '1044.00', paid: '0.00', outstanding: '1044.00', unappliedAdvances: '58.00' }])
+    expect(all.viewCounts).toEqual({ all: 2, operation: 0, closing: 0, collection: 2, reconciliation: 1 })
+    const reconcile = await listInvoiceAccounts({ clientId, view: 'reconciliation' })
+    expect(reconcile.total).toBe(1)
+    expect(reconcile.data[0]!.id).toBe(first.itineraryId)
+    expect(reconcile.summary[0]!.closed).toBe('522.00')
+    expect((await listInvoiceAccounts({ clientId, view: 'closing' })).total).toBe(0)
+    expect((await listInvoiceAccounts({ clientId, view: 'collection', page: 2, limit: 1 })).data).toHaveLength(1)
+  }, 30000)
   it('closes 1–3 plus their WT, cancels 4–6, preserves quote and does not create credit payments', async () => {
     const f = await fixture()
     const preview = await previewServiceInvoice(f.itineraryId, f.input)

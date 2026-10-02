@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import InvoiceAccountList from '@/components/reservations/InvoiceAccountList'
+import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createPortal } from 'react-dom'
 import { useSearchParams } from 'react-router-dom'
-import { ArrowLeft, RefreshCw, Search } from 'lucide-react'
-import { INVOICE_STATUS_LABELS, type InvoiceAccountFilters } from '@divoc/shared-types'
+import { ArrowLeft } from 'lucide-react'
+import { INVOICE_STATUS_LABELS } from '@divoc/shared-types'
 import TopBar from '@/components/layout/TopBar'
 import Modal from '@/components/ui/Modal'
 import { ServiceInvoiceModal } from '@/components/reservations/ServiceInvoiceEditor'
@@ -37,41 +38,8 @@ export default function InvoiceAccounts() {
 
 export function InvoiceAccountsModal({ initialAccountId, onClose, onChanged, inline = false }: { initialAccountId?: string; onClose?: () => void; onChanged?: () => Promise<void>; inline?: boolean }) {
   const [selected, setSelected] = useState(initialAccountId ?? '')
-  const [search, setSearch] = useState('')
-  const [term, setTerm] = useState('')
-  const [state, setState] = useState<InvoiceAccountFilters['state']>('all')
-  const [page, setPage] = useState(1)
   const [busy, setBusy] = useState(false)
-  useEffect(() => { const timer = setTimeout(() => { setTerm(search); setPage(1) }, 300); return () => clearTimeout(timer) }, [search])
-  const query = useQuery({ queryKey: ['invoice-accounts', term, state, page],
-    queryFn: () => api.reservations.invoiceAccounts({ search: term, state, page, limit: 12 }),
-    enabled: !selected, retry: false, refetchInterval: selected ? false : 30000,
-  })
-  const list = <div className="space-y-5">
-      <p className="text-sm text-slate-500">Una cuenta por servicio, disponible desde la aceptación de su cotización. El saldo corresponde a los tramos ya cerrados.</p>
-      <div className="flex flex-wrap gap-3">
-        <label className="relative min-w-0 flex-1"><Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
-          <input aria-label="Buscar cuentas" value={search} onChange={e => setSearch(e.target.value)} placeholder="Servicio, cotización, tramo o cliente" maxLength={120} className="w-full rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-sm" /></label>
-        <select aria-label="Estado de cierres" value={state} onChange={e => { setState(e.target.value as typeof state); setPage(1) }} className={button}>
-          <option value="all">Todas las cuentas</option><option value="open">Con cierres pendientes</option><option value="closed">Sin cierres pendientes</option>
-        </select>
-        <button aria-label="Actualizar cuentas" className={button} disabled={query.isFetching} onClick={() => void query.refetch()}><RefreshCw className="h-4 w-4" /></button>
-      </div>
-      {query.isPending && <p role="status">Cargando cuentas…</p>}
-      {query.error && <p role="alert" className="text-sm text-red-700">{(query.error as Error).message}</p>}
-      {query.data && <>
-        <p className="text-sm text-slate-500">{query.data.total} cuentas</p>
-        {!query.data.data.length && <p className="rounded-xl bg-slate-50 p-8 text-center text-slate-500">No hay cuentas para esta búsqueda.</p>}
-        <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">{query.data.data.map(row => <button key={row.id} onClick={() => setSelected(row.id)} className="rounded-2xl border border-slate-200 p-5 text-left hover:border-cyan-400 hover:bg-cyan-50/30">
-          <p className="text-xs font-bold uppercase text-cyan-700">{row.closedCount}/{row.requiredCount} cierres requeridos · {row.segmentCount} tramos</p>
-          <h3 className="mt-2 font-bold text-divoc-ink">{row.folio}</h3><p className="text-sm">{row.customer}</p><p className="mt-1 text-xs text-slate-500">Cotización {row.quoteFolio} · {row.currency}</p>
-          {row.sharedPartialInvoices > 0 && <p className="mt-2 text-xs text-amber-700">Revisar abonos en facturas compartidas</p>}
-          <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">{[['Cotizado', row.quoted], ['Importe cerrado', row.closed], ['Pagos aplicados', row.paid], ['Saldo cerrado', row.outstanding]].map(([label, value]) => <div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd className="font-semibold">{fmt.currencyDecimal(value)}</dd></div>)}</dl>
-        </button>)}</div>
-        <div className="flex items-center justify-between gap-2"><button className={button} disabled={page === 1} onClick={() => setPage(p => p - 1)}>Anterior</button>
-          <span className="text-sm">Página {page} de {Math.max(1, Math.ceil(query.data.total / 12))}</span><button className={button} disabled={page * 12 >= query.data.total} onClick={() => setPage(p => p + 1)}>Siguiente</button></div>
-      </>}
-    </div>
+  const list = <InvoiceAccountList active={!selected} onSelect={setSelected} />
   const modal = (!inline || selected) && createPortal(<Modal title="Invoice · Administración de cuentas" size="full" onClose={() => {
     if (!busy) { if (inline) setSelected(''); else onClose?.() }
   }}>

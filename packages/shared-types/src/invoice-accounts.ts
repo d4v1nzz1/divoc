@@ -1,21 +1,36 @@
 import { z } from 'zod'
 import type { ItineraryView, PaymentRequestView } from './index'
 
+const accountDate = z.string().refine(value => value === '' || (/^\d{4}-\d{2}-\d{2}$/.test(value)
+  && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value), 'Fecha inválida')
 export const invoiceAccountFiltersSchema = z.object({
   search: z.string().trim().max(120).default(''),
+  clientId: z.union([z.string().uuid(), z.literal('all'), z.literal('unlinked')]).default('all'),
+  from: accountDate.default(''),
+  to: accountDate.default(''),
+  sort: z.enum(['newest', 'oldest']).default('newest'),
+  view: z.enum(['all', 'operation', 'closing', 'collection', 'reconciliation']).default('all'),
   state: z.enum(['all', 'open', 'closed']).default('all'),
   page: z.coerce.number().int().min(1).max(100000).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(20),
-}).strict()
-export type InvoiceAccountFilters = z.infer<typeof invoiceAccountFiltersSchema>
+}).strict().refine(value => !value.from || !value.to || value.from <= value.to, { message: 'Desde debe ser anterior o igual a Hasta', path: ['to'] })
+export type InvoiceAccountFilters = z.input<typeof invoiceAccountFiltersSchema>
+export type InvoiceAccountFilterValues = z.output<typeof invoiceAccountFiltersSchema>
+export type InvoiceAccountView = InvoiceAccountFilterValues['view']
+export interface InvoiceAccountClient { id: string; name: string; commercialName: string | null }
 export interface InvoiceAccountSummary {
   id: string; folio: string; customer: string; quoteFolio: string; currency: string
+  clientId: string | null; openedAt: string | null
+  inOperation: boolean; pendingClosure: number; unappliedAdvances: string
+  needsCollection: boolean; needsReconciliation: boolean
   quoted: string; closed: string; paid: string; outstanding: string
   segmentCount: number; closedCount: number; requiredCount: number
   sharedPartialInvoices: number
 }
 export interface InvoiceAccountList {
   data: InvoiceAccountSummary[]; total: number; page: number; limit: number
+  viewCounts: Record<InvoiceAccountView, number>
+  summary: Array<{ currency: string; closed: string; paid: string; outstanding: string; unappliedAdvances: string }>
 }
 export interface InvoiceAccountDetail {
   itinerary: ItineraryView

@@ -102,6 +102,32 @@ facturas ni migración. El historial del corte se guarda en auditoría
 
 ## Verificación
 
+### Directorio de cuentas en Invoice
+
+El menú muestra directamente las cuentas. La tabla de escritorio y las tarjetas
+móviles abren la misma administración; al volver se conservan los filtros.
+
+- Cliente exacto con búsqueda por razón social o nombre comercial, y opción
+  Sin empresa vinculada.
+- Alta desde/hasta, Este mes, Mes anterior y Todo el periodo; orden reciente o
+  antiguo. Alta corresponde a la primera aceptación registrada de las versiones
+  aceptadas de la cotización, en horario de Ciudad Juárez. No es la fecha del
+  servicio ni la emisión del CFDI. Las cuentas sin aceptación fechada se muestran
+  al final, sin inventar una fecha, y se excluyen de un periodo acotado.
+- Todas, En operación, Por cerrar, Por cobrar y Por conciliar son vistas de
+  trabajo que pueden superponerse. Por cerrar exige operación finalizada sin
+  cierre financiero; Por conciliar incluye anticipos sin aplicar y abonos
+  compartidos sin atribución. Los contadores respetan los demás filtros.
+- Importes cerrados, pagos, saldo y anticipos sin aplicar abarcan todas las
+  páginas de la selección y se separan por moneda. Se mantiene el cálculo de
+  cobros existente; esta mejora no registra movimientos financieros.
+- Hasta diez vistas guardadas por usuario en este navegador; no se sincronizan
+  entre dispositivos. Los filtros de fecha, orden y cierres se despliegan bajo
+  demanda en móvil.
+- API con los mismos permisos ADMIN/OPS/COORDINADOR; selector de clientes en
+  `/api/invoice-accounts/clients`. Consulta consistente en lotes de 200 cuentas
+  antes de paginar para mantener exactos los totales y pendientes.
+
 - Suite general API y pruebas de permisos/validación.
 - PostgreSQL local aislado: seis tramos, WT, corte parcial, cierre anticipado,
   preservación de cotización/cierres, concurrencia, reversión de fallos,

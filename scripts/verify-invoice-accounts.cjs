@@ -49,8 +49,14 @@ const uuid = '11111111-1111-4111-8111-111111111114';
           searches.push(url.search);
           json = { data: url.searchParams.get('search') === 'sin resultados' ? [] : [{ id: own.id, folio: own.folio, customer: customer.name,
             quoteFolio: own.quote.folio, currency: 'MXN', quoted: '696', closed: '522', paid: String(paid), outstanding: String(522 - paid),
-            segmentCount: 6, closedCount: 3, requiredCount: 3, sharedPartialInvoices: 0 }], total: url.searchParams.get('search') === 'sin resultados' ? 0 : 1, page: 1, limit: 12 };
+            segmentCount: 6, closedCount: 3, requiredCount: 3, sharedPartialInvoices: 0,
+            clientId: customer.id, openedAt: '2026-10-01T18:00:00Z', inOperation: false, pendingClosure: 0, needsCollection: true, needsReconciliation: false, unappliedAdvances: '0' }],
+            total: url.searchParams.get('search') === 'sin resultados' ? 0 : 1, page: 1, limit: 20,
+            viewCounts: { all: 1, operation: 0, closing: 0, collection: 1, reconciliation: 0 },
+            summary: [{ currency: 'MXN', closed: '522', paid: String(paid), outstanding: String(522 - paid), unappliedAdvances: '0' }] };
+          if (!json.total) { json.summary = []; json.viewCounts = { all: 0, operation: 0, closing: 0, collection: 0, reconciliation: 0 }; }
         }
+        if (p === '/api/invoice-accounts/clients') json = { clients: [{ ...customer, commercialName: 'Empresa comercial' }] };
         if (p === '/api/invoice-accounts/' + own.id) {
           const itinerary = structuredClone(own);
           if (issued) itinerary.notes = [{ id: 'note', folio: 'NOT-TEST', billingScope: 'segment', total: '145', status: 'issued' }];
@@ -85,10 +91,37 @@ const uuid = '11111111-1111-4111-8111-111111111114';
         assert.equal(await page.getByRole('button', { name: /Abrir Invoice/i }).count(), 0);
         if (role === 'admin') await page.screenshot({ path: path.join(output, 'list-' + width + '.png'), fullPage: true });
         assert.equal(await page.getByRole('link', { name: 'Invoice', exact: true }).count(), 1);
+        await page.locator('summary').click();
+        await page.getByLabel('Buscar cliente').fill('comercial');
+        await page.getByRole('button', { name: 'Empresa de prueba Empresa comercial', exact: true }).click();
+        if (width < 768) await page.getByRole('button', { name: 'Fechas, orden y cierres' }).click();
+        await page.getByLabel('Alta desde', { exact: true }).fill('2026-10-01');
+        await page.getByLabel('Alta hasta', { exact: true }).fill('2026-10-31');
+        await page.getByLabel('Orden de cuentas').selectOption('oldest');
+        await page.getByRole('navigation', { name: 'Pendientes de cuentas' }).getByRole('button', { name: /Por cobrar/ }).click();
+        await page.getByRole('button', { name: 'Guardar vista', exact: true }).click();
+        await page.getByLabel('Nombre de la vista').fill('Cliente · Octubre');
+        await page.getByRole('button', { name: 'Guardar filtros', exact: true }).click();
+        await page.getByRole('button', { name: 'Limpiar filtros', exact: true }).click();
+        await page.reload();
+        await page.getByLabel('Vistas guardadas').selectOption('Cliente · Octubre');
+        if (width < 768) await page.getByRole('button', { name: 'Fechas, orden y cierres' }).click();
+        await page.getByRole('button', { name: new RegExp(own.folio) }).waitFor();
+        assert.equal(await page.getByLabel('Alta desde', { exact: true }).inputValue(), '2026-10-01');
+        assert.equal(await page.getByLabel('Orden de cuentas').inputValue(), 'oldest');
+        assert.match(await page.locator('summary').innerText(), /Empresa de prueba/);
+        assert(searches.some(q => q.includes('clientId=' + customer.id) && q.includes('sort=oldest') && q.includes('view=collection') && q.includes('from=2026-10-01')));
+        await page.getByLabel('Alta desde', { exact: true }).fill('2026-11-01');
+        await page.getByRole('alert').filter({ hasText: 'Revisa el periodo' }).waitFor();
+        assert.equal(await page.getByRole('button', { name: 'Guardar vista', exact: true }).isDisabled(), true);
+        await page.getByLabel('Alta desde', { exact: true }).fill('2026-10-01');
         await page.getByLabel('Buscar cuentas').pressSequentially('sin resultados');
         await page.getByText('No hay cuentas para esta búsqueda.').waitFor();
         await page.getByLabel('Buscar cuentas').fill('');
         await page.getByLabel('Estado de cierres').selectOption('closed');
+        await page.getByRole('button', { name: new RegExp(own.folio) }).waitFor();
+        if (width < 768) await page.getByRole('button', { name: 'Ocultar filtros' }).click();
+        if (role === 'admin') await page.screenshot({ path: path.join(output, 'filtered-' + width + '.png'), fullPage: true });
         await page.getByRole('button', { name: new RegExp(own.folio) }).click();
         await modal.getByRole('navigation', { name: 'Administración de la cuenta' }).waitFor();
         assert(searches.some(q => q.includes('state=closed')));
