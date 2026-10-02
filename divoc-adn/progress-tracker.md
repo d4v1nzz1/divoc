@@ -23,6 +23,15 @@
 
 # Progress Tracker · DIVOC
 
+## 2026-10-01 — Invoice opens the account list directly
+
+- Menu/title/cards/modal now use Invoice. The module shows account cards and
+  filters directly, without an opening button. Account details remain in a modal;
+  closing it restores the list and its filters.
+- OPS-only release a1b0f391 deployed at 23:59:18 UTC; other eight containers
+  unchanged. TypeScript/build, three-role desktop/mobile browser flows and exact
+  published asset hashes verified. See docs/RELEASE_20261001_INVOICE_DIRECT_LIST.md.
+
 ## 2026-10-01 — Central INVOICE account administration
 
 - INVOICE menu and existing service cards share one account administration modal.
