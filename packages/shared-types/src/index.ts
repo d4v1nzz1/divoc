@@ -2548,6 +2548,7 @@ export interface DashboardCalendarEvent {
   endAt: string | null
   allDay: boolean
   amount: string | null
+  currency?: string | null
   status: string
   href: string
 }

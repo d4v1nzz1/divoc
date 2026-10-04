@@ -1,4 +1,12 @@
 
+## 2026-10-04 — B5.2 calendario y refacturación: lógica validada
+
+- Rama `feat/calendar-collection-consistency-20261004`, base `c4534a9`. Calendario consulta facturas/cierres en el mismo snapshot; saldo Decimal positivo, moneda documental e indicador de seguimiento por fecha guardada.
+- La prueba integral detectó un abono explícito omitido al crear factura de reemplazo. Corregido sólo para nuevas facturas granulares y aplicaciones por cargo provenientes de documentos cancelados; originales conservados. Anticipos y purpose mantienen sus reglas.
+- 91 pruebas aprobadas: 55 unitarias API, 16 PostgreSQL y 20 OPS. Ciclo 1160/435/725, pago final, factura compartida entre dos cuentas, cancelación y fecha ausente; 90 migraciones en base propia. Sin backfill ni reparto inferido.
+- Ajustes de fixture durante verificación: nuevas facturas exigen fecha (también protegida en BD), y preview exige modo/propina explícitos en su tipo. Eliminada referencia anterior al renombrar variable durante implementación. Corridas finales funcionales aprobadas; tipos/build/navegador/local pendientes.
+- Base desechable retirada tras pruebas. B5.2 parcial: después de esta unidad, revisar snapshot del detalle agregado de Cuenta. D06 remanentes y D03/D14/D15 siguen pendientes.
+
 ## 2026-10-04 — B5.1 cobertura de notas implementada y disponible en localhost
 
 - Rama `feat/account-note-coverage-20261004`, base `8020126`; API/shared `9723534`. Historial propio en Cuenta, visible aun sin cargos editables: receptor guardado, alcance, conceptos, tramos, versión, emisor y cancelación.

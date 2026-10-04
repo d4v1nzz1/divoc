@@ -443,12 +443,22 @@ async function createGranularInvoice(data: CreateInvoicePayload, userId: string,
         _sum: { amount: true },
       })
     : []
-  const advanceByCharge = new Map(
-    advanceApplications.map(row => [row.passengerChargeId, row._sum.amount ?? new Prisma.Decimal(0)]),
-  )
+  // Cancellation releases documentary coverage, not the money explicitly
+  // applied to a charge. Keep the original receipt/application unchanged.
+  const cancelledInvoiceApplications = documentType === 'invoice'
+    ? await prisma.paymentApplication.groupBy({
+        by: ['passengerChargeId'],
+        where: { passengerChargeId: { in: chargeIds }, payment: { kind: 'invoice' }, invoice: { status: 'cancelled' } },
+        _sum: { amount: true },
+      })
+    : []
+  const coveredByCharge = new Map<string | null, Prisma.Decimal>()
+  for (const row of [...advanceApplications, ...cancelledInvoiceApplications]) {
+    coveredByCharge.set(row.passengerChargeId, (coveredByCharge.get(row.passengerChargeId) ?? new Prisma.Decimal(0)).add(row._sum.amount ?? 0))
+  }
   const amountPaid = documentType === 'invoice'
     ? entries.reduce((sum, row) => {
-        const applied = advanceByCharge.get(row.charge.id)
+        const applied = coveredByCharge.get(row.charge.id)
         if (applied?.greaterThan(0)) return sum.add(applied.greaterThan(row.charge.total) ? row.charge.total : applied)
         return row.allocation.service.paidAt ? sum.add(row.charge.total) : sum
       }, new Prisma.Decimal(0))

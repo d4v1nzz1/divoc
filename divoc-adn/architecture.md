@@ -1,5 +1,7 @@
 # Architecture Context · DIVOC
 
+Consistencia de cobros B5.2: calendario usa RepeatableRead para facturas/cierres/operación/patrimonio; getUnbilledCollections recibe el mismo cliente. Saldo documental Decimal positivo, moneda explícita y seguimiento por fecha guardada con clasificador de Cuenta. Nuevas facturas granulares reconocen aplicaciones explícitas por cargo de facturas canceladas, conservando recibos/aplicaciones/documentos originales y reglas de anticipos/purpose. Sin migración ni backfill. Ver docs/CALENDAR_COLLECTION_CONSISTENCY.md.
+
 Notas de Cuenta B5.1: ServiceNoteLineView expone passengerChargeId existente; la cobertura fiscal devuelve IDs únicos de cargos sólo de la cuenta consultada. Vínculo documental por referencia directa o intersección de cargos, sin inferir por tramo/importe. Proyección fiscal conserva ADMIN/OPS; no hay migración ni nuevos movimientos. Ver docs/ACCOUNT_NOTE_COVERAGE.md.
 
 Costos de Cuenta B5.4: GET /api/invoice-accounts/:id/costs conserva elegibilidad de Cuenta y permisos de combustible (ADMIN/OPS/Coordinación). Consulta FuelLog.reservation y FuelLogService, deduplica la carga y sus tramos, y calcula conteo/cobertura/subtotal completo en snapshot RepeatableRead antes de paginar. Una compra con vínculos fuera de los tramos visibles de la cuenta se muestra como compartida, sin atribuir ni sumar su importe al subtotal. El subtotal sólo describe compras vinculadas exclusivamente a esa cuenta, no consumo ni margen. Incluye estado needs_review como evidencia pendiente. Sin migración ni escrituras.
