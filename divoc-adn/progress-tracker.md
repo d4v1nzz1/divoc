@@ -1,4 +1,13 @@
 
+## 2026-10-04 — B4.2 inventario y caracterización de globales
+
+- Rama `docs/global-close-allocation-20261004`, base `dce1a71`. Inventario terminado de cotización, preview, cierre y persistencia. Contrato y fases preparados; reparto sin implementar ni habilitar.
+- Cuatro pruebas nuevas demuestran brechas reales: descuento de 100 como ajuste cambia el total en 30.74; servicio/IVA globales difieren del truncamiento por tramo; repartir cada extra por separado puede cambiar la base nocturna. Incluye diferencia de IVA sin globales, pendiente de B2.1. No son pruebas de aceptación de un motor nuevo.
+- 15 pruebas aprobadas (4 caracterización + 11 cotización), typecheck global aprobado. Lint ejecutado sin scripts disponibles. Preview API/OPS/PostgreSQL activos, salud HTTP 200. Sin escrituras de negocio, migraciones ni reconstrucción de imágenes; localhost conserva B4.1.
+- Ver `docs/GLOBAL_CLOSE_ALLOCATION.md` en worktree y `docs/DISENO_REPARTO_GLOBALES_B4.md` en raíz. Prueba: `apps/divoc-api/src/services/global-close-allocation.characterization.test.ts`. No cambia fórmulas, permisos, históricos ni políticas fiscales.
+- Open Questions: G01 extras por tarifa base de todos los tramos cotizados respetando destino expreso, o asignación manual; G02 conservar descuento absoluto aceptado y repartir por subtotal previo al descuento, o revisión manual. Consultas enviadas a Daniel, sin respuesta todavía. D09 abonos no confirma estas decisiones. D06 remanentes y D03/D14/D15 conservan sus pendientes.
+- Siguiente B4.2.b: incorporar decisiones y cerrar contrato/matriz de centavos antes de motor, persistencia atómica e interfaz. Corregir entonces la guía actual que remite a ajustes individuales sin representación suficiente del descuento ordinario. Aceptación operativa, revisión independiente y producción pendientes.
+
 ## 2026-10-04 — B4.1 cierre guiado disponible en localhost
 
 - Rama `feat/guided-service-close-20261004`, base `1b91206`. Tres pasos: realizado, importes y efectos/confirmación. Revisión inmóvil y confirmación expresa de cobro directo. Los históricos sin cotización conservan consulta de cierres/documentos.
