@@ -17,6 +17,7 @@ vi.mock('@divoc/db', () => ({
     $transaction: vi.fn(),
   },
   Prisma: {
+    PrismaClientKnownRequestError: class extends Error { code = 'TEST' },
     TransactionIsolationLevel: { Serializable: 'Serializable' },
     Decimal: class Decimal {
       public value: number

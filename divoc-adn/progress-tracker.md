@@ -1,3 +1,19 @@
+## 2026-10-04 — D09 reviewed invoice payment allocations
+
+- API/shared on `140c025`: cent-based proportional/manual preview and versioned
+  atomic confirmation through existing Payment/PaymentApplication records. New
+  applications target both invoice and charge; account/commission readers use
+  them directly. No migration or historical reallocation; legacy API supported.
+- 966 general API tests, nine new PostgreSQL cases and 30 PostgreSQL regressions
+  passed. Includes N05, custom distribution, idempotency, stale balances, rollback,
+  concurrency and refunded charges outside the invoice. Full workspace typecheck
+  passed; final API/Docker verification covers the last refund guard. Final image
+  passed 29 focused tests and five implementation hashes match. Isolated Compose
+  PostgreSQL/migrate/API is healthy (HTTP 200/db ok). No lint tasks exist.
+- Scope/compatibility in `docs/INVOICE_PAYMENT_ALLOCATION.md`. D09 remains partial:
+  historical reconciliation and other applications are separate. D06 prepaid
+  residual term still awaits Daniel. No deployment or accounting-policy change.
+
 ## 2026-10-03 — OPS regularization deadline review
 
 - Separate OPS change consumes API `deec29e`: choose actual completion credit

@@ -3,6 +3,8 @@ export * from './ordinary-quote-pricing'
 export * from './invoice-accounts'
 import type { ForaneoPricingView } from './foraneo'
 import { z } from 'zod'
+import { invoicePaymentAllocationsSchema } from './invoice-payment-allocation'
+export * from './invoice-payment-allocation'
 export * from './regularization'
 export * from './historical-services'
 export * from './public-fleet'
@@ -2453,11 +2455,12 @@ export type UpdateInvoicePayload = z.infer<typeof updateInvoiceSchema>
 
 export const recordInvoicePaymentSchema = z.object({
   idempotencyKey: z.string().uuid(),
-  amount: z.number().positive().max(999999999.99),
+  amount: z.number().positive().max(999999999.99).multipleOf(0.01),
   method: z.enum(DIRECT_PAYMENT_METHODS),
   reference: z.string().trim().max(200).optional(),
   receivedAt: z.string().datetime(),
   notes: z.string().trim().max(1000).optional(),
+  allocationReview: z.object({ previewHash: z.string().regex(/^[a-f0-9]{64}$/), allocations: invoicePaymentAllocationsSchema }).strict().optional(),
 }).strict()
 export type RecordInvoicePaymentPayload = z.infer<typeof recordInvoicePaymentSchema>
 

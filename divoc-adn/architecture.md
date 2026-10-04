@@ -1,5 +1,14 @@
 # Architecture Context · DIVOC
 
+New reviewed invoice receipts persist `invoice-payment-allocation.v1` plans in
+audit and existing PaymentApplications with BOTH invoiceId and passengerChargeId.
+One Payment represents cash; applications represent its reviewed destinations.
+Preview uses integer cents/largest remainders or validated manual allocations;
+Serializable confirmation checks the version/balances hash and writes atomically.
+Existing account/commission readers consume those charge applications without a
+second invoice-level distribution. Legacy unallocated receipts remain unchanged;
+their reconciliation is separate. No migration. See `docs/INVOICE_PAYMENT_ALLOCATION.md`.
+
 Manual regularization accepts optional dueDateBasis (completion/agreement/stored).
 The server resolves civil credit days from the captured actual end and selected
 client during preview/confirm; its hash includes client terms. Existing close

@@ -1,5 +1,6 @@
 import { prisma, Prisma } from '@divoc/db'
 import { invoiceCreditTerms } from './invoice-credit-date'
+import { prepareInvoicePaymentAllocation } from './invoice-payment-allocation.service'
 import type {
   CreateInvoicePayload,
   CreateInvoiceReminderPayload,
@@ -85,6 +86,7 @@ const invoiceDetailSelect = {
     select: {
       id: true,
       allocationId: true,
+      passengerChargeId: true,
       serviceId: true,
       reservationId: true,
       reservationFolio: true,
@@ -134,6 +136,7 @@ const invoiceDetailSelect = {
   paymentApplications: {
     select: {
       id: true,
+      passengerChargeId: true,
       amount: true,
       createdAt: true,
       payment: {
@@ -770,10 +773,16 @@ export async function recordInvoicePayment(
     if (!existing) throw Object.assign(new Error('Factura no encontrada'), { statusCode: 404 })
     const replay = await tx.payment.findFirst({
       where: { invoiceId, idempotencyKey: data.idempotencyKey },
-      select: { amount: true, method: true, reference: true, receivedAt: true, notes: true },
+      select: { amount: true, method: true, reference: true, receivedAt: true, notes: true,
+        applications: { select: { passengerChargeId: true, amount: true } } },
     })
     if (replay) {
+      const savedAllocation = (replay.applications ?? []).filter(a => a.passengerChargeId)
+        .map(a => `${a.passengerChargeId}:${a.amount.toFixed(2)}`).sort()
+      const requestedAllocation = (data.allocationReview?.allocations ?? []).filter(a => a.amount > 0)
+        .map(a => `${a.passengerChargeId}:${new Prisma.Decimal(a.amount).toFixed(2)}`).sort()
       const sameRequest = replay.amount.equals(amount)
+        && JSON.stringify(savedAllocation) === JSON.stringify(requestedAllocation)
         && replay.method === data.method
         && (replay.reference ?? null) === (data.reference ?? null)
         && replay.receivedAt.getTime() === receivedAt.getTime()
@@ -800,6 +809,12 @@ export async function recordInvoicePayment(
       throw Object.assign(new Error(`El pago excede el saldo pendiente de ${balance.toFixed(2)}`), { statusCode: 422 })
     }
 
+    const allocation = data.allocationReview ? await prepareInvoicePaymentAllocation(invoiceId, {
+      amount: data.amount, allocations: data.allocationReview.allocations,
+    }, tx) : null
+    if (allocation && allocation.previewHash !== data.allocationReview!.previewHash) {
+      throw Object.assign(new Error('Los saldos cambiaron. Revise de nuevo el reparto antes de confirmar.'), { statusCode: 409 })
+    }
     const payment = await tx.payment.create({
       data: {
         invoiceId,
@@ -813,7 +828,11 @@ export async function recordInvoicePayment(
         notes: data.notes,
       },
     })
-    await tx.paymentApplication.create({
+    if (allocation) {
+      for (const line of allocation.lines.filter(l => Number(l.amount) > 0)) await tx.paymentApplication.create({ data: {
+        paymentId: payment.id, invoiceId, passengerChargeId: line.passengerChargeId, amount: new Prisma.Decimal(line.amount), createdById: userId,
+      } })
+    } else await tx.paymentApplication.create({
       data: {
         paymentId: payment.id,
         invoiceId,
@@ -836,6 +855,14 @@ export async function recordInvoicePayment(
       select: invoiceDetailSelect,
     })
 
+    if (allocation) {
+      for (const serviceId of new Set(allocation.lines.filter(l => Number(l.amount) > 0).map(l => l.serviceId))) {
+        const charges = await tx.passengerCharge.findMany({ where: { allocation: { serviceId } }, include: { paymentApplications: { include: { payment: { select: { kind: true } } } } } })
+        if (charges.length && charges.every(c => c.paymentApplications.reduce((n, a) => n.add(a.payment.kind === 'refund' ? a.amount.neg() : a.amount), new Prisma.Decimal(0)).gte(c.total))) {
+          await tx.service.updateMany({ where: { id: serviceId, paidAt: null }, data: { paidAt: receivedAt } })
+        }
+      }
+    }
     if (paidInFull) {
       await tx.service.updateMany({
         where: { invoiceId, paidAt: null },
@@ -873,11 +900,17 @@ export async function recordInvoicePayment(
           method: data.method,
           reference: data.reference ?? null,
           receivedAt: receivedAt.toISOString(),
+          ...(allocation ? { paymentId: payment.id, allocationReview: { ...allocation } } : {}),
         },
       },
     })
     return updated
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }).catch(error => {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && ['P2034', 'P2002'].includes(error.code)) {
+      throw Object.assign(new Error('El pago o saldo cambió. Reintente el mismo pago o revise nuevamente el reparto.'), { statusCode: 409 })
+    }
+    throw error
+  })
 
   return withComputedStatus(invoice)
 }

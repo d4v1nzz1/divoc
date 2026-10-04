@@ -5,15 +5,23 @@ import {
   invoiceFiltersSchema,
   createInvoiceReminderSchema,
   recordInvoicePaymentSchema,
+  previewInvoicePaymentSchema,
 } from '@divoc/shared-types'
 import { requireRole } from '../middleware/rbac'
 import * as svc from '../services/invoices.service'
 import { isStatusError } from '../lib/errors'
+import { previewInvoicePaymentAllocation } from '../services/invoice-payment-allocation.service'
 import { listInvoiceableAllocations, listSegmentBillingAvailability } from '../services/passenger-billing.service'
 
 const opsAdmin = requireRole('admin', 'ops')
 
 export async function invoiceRoutes(app: FastifyInstance): Promise<void> {
+  app.post('/api/invoices/:id/payments/preview', { preHandler: opsAdmin }, async (request, reply) => {
+    const parsed = previewInvoicePaymentSchema.safeParse(request.body)
+    if (!parsed.success) return reply.status(400).send({ error: 'Revise el importe y reparto.', details: parsed.error.flatten() })
+    try { return await previewInvoicePaymentAllocation((request.params as { id: string }).id, parsed.data) }
+    catch (error) { if (isStatusError(error)) return reply.status(error.statusCode).send({ error: error.message }); throw error }
+  })
   app.get(
     '/api/invoices',
     { preHandler: opsAdmin },
