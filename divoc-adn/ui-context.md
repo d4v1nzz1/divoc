@@ -1,5 +1,11 @@
 # UI Context · DIVOC
 
+Cuenta muestra fecha documental y vencimiento guardados con año y horario de
+Juárez en Resumen y Facturas/pagos. Indicadores distinguen borrador, cancelado,
+cubierto, vencido, por vencer y fecha ausente. Revisar borrador abre el documento
+exacto en el editor existente. ADMIN/OPS; Coordinación conserva acceso limitado.
+40 recorridos sintéticos aprobados sobre la imagen OPS final. No desplegado.
+
 D11 local: Cuenta y tarjeta de Reservaciones muestran cierres sin cotización
 aceptada, con “Sin cotización vinculada” y fecha de alta identificada como
 aceptación o captura del primer cierre. Tramos y cierre consulta importes

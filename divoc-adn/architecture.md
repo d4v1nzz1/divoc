@@ -1,5 +1,12 @@
 # Architecture Context · DIVOC
 
+Fechas documentales en Cuenta: InvoiceAccountDetail proyecta issuedAt/dueAt,
+documentType/purpose y collectionStatus calculado al leer, sin persistir cambios.
+Indicador del documento completo: borrador/cancelado primero, luego cobertura y
+fecha en facturas ordinarias/finales; otros documentos conservan su tratamiento.
+No suma deuda ni reinicia crédito. API/shared `2a882c8`, sin migración.
+Ver `docs/ACCOUNT_DOCUMENT_DEADLINES.md`.
+
 D11 local: listado, clientes y detalle comparten elegibilidad de itinerarios no
 fusionados con cotización aceptada o Service existente en tramo no archivado ni
 borrador. quoteFolio/quoted admiten null. openedAtSource distingue aceptación de

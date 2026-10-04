@@ -1,3 +1,21 @@
+## 2026-10-04 — B3.3/B5.1 fechas documentales implementadas y probadas
+
+- Rama `feat/account-document-deadlines-20261004`, base `a59b37f`; API/shared `2a882c8`.
+- Cuenta muestra fechas guardadas con año y horario de Juárez. Distingue borrador,
+  cancelado, cubierto, vencido, por vencer y fecha ausente; indicador del documento
+  completo, sin sumarlo al saldo de cuenta. Revisar borrador abre el editor exacto.
+- ADMIN/OPS en resumen y Facturas/pagos; Coordinación sin facturas. Conserva
+  comandos y recuperación de pagos. No modifica plazos, saldos ni política fiscal.
+- Typecheck 11 paquetes, build Docker OPS, 15 pruebas OPS y 34 API aprobados
+  (13 indicador, 7 permisos, 14 PostgreSQL). 6 recorridos nuevos con 32 estados
+  documentales y 34 de regresión de cobro = 40 recorridos sintéticos aprobados.
+- Docker API development/OPS y Compose aislado: salud y /invoice 200; lectura
+  real de factura compartida en dos cuentas. Recursos propios retirados.
+  Lint sin scripts; stack completo, revisión independiente y operador pendientes.
+- Sin despliegue. Próximo: vencimientos de cierres sin factura y vínculo con
+  CxC/calendario; B3.3/B5.1 parciales. D06 remanentes y D03/D14/D15 pendientes.
+  Reporte: `docs/ACCOUNT_DOCUMENT_DEADLINES.md`.
+
 ## 2026-10-04 — B3.3/D11 implementado y probado localmente
 
 - Rama `feat/accounts-without-quote-20261004`, base `3ee710f`; API/shared `4ad4db8`.

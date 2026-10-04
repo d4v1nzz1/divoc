@@ -2,6 +2,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const { fixture } = require('./verify-account-overview.cjs');
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), { randomUUID } = require('node:crypto');
 const root = path.resolve(__dirname, '..'), origin = 'https://account-actions.example.test', out = path.join(root, '.logs/account-actions-browser');
+const dist = process.env.OPS_DIST || path.join(root, 'apps/divoc-ops/dist');
 (async () => {
   fs.mkdirSync(out, { recursive: true });
   const browser = await chromium.launch({ channel: 'chrome', headless: true }), report = { runs: [], errors: [] };
@@ -84,7 +85,7 @@ const root = path.resolve(__dirname, '..'), origin = 'https://account-actions.ex
           if (p === '/api/dashboard/today') return route.fulfill({ json: { afterHoursTrips: [], morningTrips: [], afternoonTrips: [], kpis: {}, alerts: { auto: [], manual: [] } } });
           if (p.startsWith('/api/')) return route.fulfill({ json: { data: [], meta: { total: 0, totalPages: 1, openCount: 0, reservationRequestOpenCount: 0 } } });
           const file = p.startsWith('/assets/') || p.endsWith('.svg') ? p.slice(1) : 'index.html';
-          return route.fulfill({ path: path.join(root, 'apps/divoc-ops/dist', file), contentType: file.endsWith('.js') ? 'application/javascript' : file.endsWith('.css') ? 'text/css' : file.endsWith('.svg') ? 'image/svg+xml' : 'text/html' });
+          return route.fulfill({ path: path.join(dist, file), contentType: file.endsWith('.js') ? 'application/javascript' : file.endsWith('.css') ? 'text/css' : file.endsWith('.svg') ? 'image/svg+xml' : 'text/html' });
         });
         await page.goto(`${origin}/invoice?account=${ids[1]}`, { waitUntil: 'domcontentloaded' });
         const overview = page.getByRole('region', { name: 'Resumen de la cuenta' });
