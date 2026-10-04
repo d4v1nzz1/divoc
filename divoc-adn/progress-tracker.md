@@ -1,3 +1,22 @@
+## 2026-10-03 — Cuenta del servicio B2: quoted-total advances
+
+- Implemented D04 in isolated branch `feat/quote-total-advance-20261003`, based on
+  `9e10316`. New accepted quotes require 50/100% of gross quoted totals, keeping
+  exact cents and frozen history. Acceptance and request creation are atomic;
+  incompatible existing receipts roll back acceptance. No deployment or migration.
+- API suite: 922 passed, 107 explicitly skipped. Dedicated PostgreSQL 17:
+  88 existing migrations applied and 9 integration cases passed, including
+  commercial conversion, rollback, legacy rounding, idempotency and concurrent
+  synchronization with explicit retry. No shared database used.
+- Zero required advances are rejected before publication, preserving existing
+  positive-amount constraints. No zero receipt, tax treatment or commission change.
+- Final API typecheck and Docker builder passed; 52 scoped tests passed in the
+  image and four implementation files matched the checkout by SHA-256. Lint has
+  no tasks. Full stack startup and production runtime rehearsal remain pending.
+- Scope/verification: `docs/QUOTE_ADVANCE_BASIS.md`. B2 remains partial;
+  D12/D13 calculation alignment, D06 dates and D09 applications are next.
+  D03/D14/D15 still require accounting decisions. No additional agents used.
+
 ## 2026-09-30 — Modal typing focus correction
 
 ## 2026-09-30 — Commercial quotations deployed to Hetzner

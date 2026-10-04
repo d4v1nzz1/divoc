@@ -26,7 +26,8 @@ import {
   type QuoteDocumentV1,
 } from './quote-document-renderer'
 import { convertApprovedRequestToReservations } from './reservations.service'
-import { syncPaymentRequestForReservation } from './advance-payments.service'
+import { syncPaymentRequestForReservation, syncPaymentRequestInTransaction } from './advance-payments.service'
+import { advanceBasisPaymentTerms, assertQuoteAdvanceRequestsPositive, buildQuoteAdvanceBasis, readQuoteAdvanceBasis } from './quote-advance-basis'
 import {
   microsoftGraphEmailConfigured,
   reservationsTeamEmail,
@@ -531,7 +532,12 @@ function buildDocumentSnapshot(
     : {}) as { inclusions?: string[]; exclusions?: string[]; additionalCharges?: string; cancellationPolicy?: string }
   const template = draft.termsTemplate
   const commercial = draft.itinerary.commercialDraft ? quotationDraftSchema.parse(draft.itinerary.commercialDraft) : null
+  const advancePaymentBasis = buildQuoteAdvanceBasis(draft.budgetTotal.toFixed(2), draft.lines.map(line => ({
+    sequence: line.sequence, budgetAmount: line.budgetAmount.toFixed(2), paymentType: line.paymentType,
+  })))
+  assertQuoteAdvanceRequestsPositive(advancePaymentBasis)
   return {
+    advancePaymentBasis,
     schemaVersion: QUOTE_DOCUMENT_SCHEMA_VERSION,
     templateVersion: QUOTE_DOCUMENT_TEMPLATE_VERSION,
     quote: {
@@ -611,7 +617,7 @@ function buildDocumentSnapshot(
         ?? 'Impuestos no desglosados. El tratamiento aplicable se confirmará antes de la aceptación.',
     },
     terms: {
-      paymentTerms: commercial?.paymentConditions || draft.client?.paymentTerms || null,
+      paymentTerms: [commercial?.paymentConditions || draft.client?.paymentTerms, advanceBasisPaymentTerms(advancePaymentBasis)].filter(Boolean).join('\n') || null,
       inclusions: [...configuredList(process.env.QUOTE_INCLUSIONS, template.inclusions), ...(addendum.inclusions ?? [])],
       exclusions: [...configuredList(process.env.QUOTE_EXCLUSIONS, template.exclusions), ...(addendum.exclusions ?? [])],
       additionalCharges: [process.env.QUOTE_ADDITIONAL_CHARGES ?? template.additionalCharges, addendum.additionalCharges]
@@ -1083,6 +1089,15 @@ async function acceptPublishedQuote(command: AcceptanceCommand): Promise<Service
     if (currentFingerprint !== publishedFingerprint) {
       throw Object.assign(new Error('El diseño cambió después de publicar; publique una nueva versión antes de aceptar'), { statusCode: 409 })
     }
+    const advanceBasis = readQuoteAdvanceBasis(existing.snapshot)
+    if (advanceBasis) {
+      const currentBasis = buildQuoteAdvanceBasis(currentDraft.budgetTotal.toFixed(2), currentDraft.lines.map(line => ({
+        sequence: line.sequence, budgetAmount: line.budgetAmount.toFixed(2), paymentType: line.paymentType,
+      })))
+      if (JSON.stringify(currentBasis) !== JSON.stringify(advanceBasis)) {
+        throw Object.assign(new Error('Las condiciones de anticipo cambiaron; publique una nueva cotización antes de aceptar'), { statusCode: 409 })
+      }
+    }
 
     if (command.deliveryId && command.tokenHash) {
       const tokenClaim = await tx.quoteDelivery.updateMany({
@@ -1138,6 +1153,13 @@ async function acceptPublishedQuote(command: AcceptanceCommand): Promise<Service
     const confirmedReservations = convertedReservations.length === 0
       ? await confirmQuotedManualReservations(tx, existing, command)
       : []
+    // New quote terms and their requests are one atomic acceptance. A paid
+    // incompatible request aborts acceptance instead of failing after commit.
+    if (advanceBasis) {
+      for (const line of existing.lines) {
+        if (line.reservationId) await syncPaymentRequestInTransaction(tx, line.reservationId, command.actorUserId, command.ip, true)
+      }
+    }
     await tx.auditLog.create({
       data: {
         action: 'UPDATE',
@@ -1181,11 +1203,11 @@ async function acceptPublishedQuote(command: AcceptanceCommand): Promise<Service
       select: notificationSelect,
     })
     const quote = await tx.serviceQuote.findUniqueOrThrow({ where: { id: existing.id }, select: quoteSelect })
-    return { quote, notification, convertedReservations, confirmedReservations }
+    return { quote, notification, convertedReservations, confirmedReservations, advanceRequestsSynced: !!advanceBasis }
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
 
   for (const reservation of result.convertedReservations) {
-    await syncPaymentRequestForReservation(reservation.id, command.actorUserId, command.ip, false)
+    if (!result.advanceRequestsSynced) await syncPaymentRequestForReservation(reservation.id, command.actorUserId, command.ip, false)
     emitToOps('reservation:created', { ...reservation, status: 'confirmed', source: 'request_conversion' })
   }
   for (const reservation of result.confirmedReservations) {

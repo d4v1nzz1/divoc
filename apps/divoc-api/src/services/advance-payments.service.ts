@@ -10,6 +10,7 @@ import {
 } from '@divoc/shared-types'
 import { emitDashboardUpdate, emitToOps } from '../realtime/socket'
 import { createReservationEvent } from './reservation-events.service'
+import { readQuoteAdvanceBasis } from './quote-advance-basis'
 
 const ACTIVE_REQUEST_STATUSES = ['pending', 'partially_paid', 'paid'] as const
 const PAYMENT_REQUEST_SEQUENCE_KEY = 'payment-request'
@@ -122,13 +123,14 @@ async function allocateFolio(tx: Prisma.TransactionClient, date = new Date()): P
   return `ANT-${month}-${String(sequence.lastValue).padStart(6, '0')}`
 }
 
-async function latestAcceptedQuoteId(tx: Prisma.TransactionClient, itineraryId: string, reservationId: string) {
+async function latestAcceptedQuote(tx: Prisma.TransactionClient, itineraryId: string, reservationId: string) {
   const quote = await tx.serviceQuote.findFirst({
     where: { itineraryId, status: 'accepted', lines: { some: { reservationId } } },
     orderBy: { version: 'desc' },
-    select: { id: true },
+    select: { id: true, snapshot: true, budgetTotal: true, currency: true,
+      lines: { select: { reservationId: true, sequence: true } } },
   })
-  return quote?.id ?? null
+  return quote
 }
 
 export async function getPaymentRequestForReservation(reservationId: string): Promise<PaymentRequestView | null> {
@@ -185,7 +187,16 @@ export async function syncPaymentRequestForReservation(
   ip: string | null,
   strict = true,
 ): Promise<PaymentRequestView | null> {
-  const requestId = await prisma.$transaction(async tx => {
+  const requestId = await prisma.$transaction(tx => syncPaymentRequestInTransaction(tx, reservationId, userId, ip, strict),
+    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
+  if (!requestId) return null
+  const request = await prisma.paymentRequest.findUniqueOrThrow({ where: { id: requestId }, select: paymentRequestSelect })
+  return serializePaymentRequest(request)
+}
+
+export async function syncPaymentRequestInTransaction(
+  tx: Prisma.TransactionClient, reservationId: string, userId: string | null, ip: string | null, strict = true,
+): Promise<string | null> {
     const reservation = await tx.reservation.findUnique({
       where: { id: reservationId },
       select: {
@@ -224,23 +235,43 @@ export async function syncPaymentRequestForReservation(
       }
       return existing?.payments.length ? existing.id : null
     }
-    if (!reservation.budgetAmount || reservation.budgetAmount.lessThanOrEqualTo(0)) {
+    const quote = await latestAcceptedQuote(tx, reservation.itineraryId, reservationId)
+    const basis = readQuoteAdvanceBasis(quote?.snapshot)
+    const percentage = percentageFor(reservation.paymentType)
+    let baseAmount = reservation.budgetAmount
+    let required: Prisma.Decimal
+    let currency = 'MXN'
+    if (basis && quote) {
+      const quoteLine = quote.lines.find(line => line.reservationId === reservationId)
+      const frozen = basis.lines.find(line => line.sequence === quoteLine?.sequence)
+      if (!frozen || frozen.percentage !== percentage || basis.total !== quote.budgetTotal.toFixed(2)
+        || basis.currency !== quote.currency || basis.lines.length !== quote.lines.length) {
+        throw Object.assign(new Error('Las condiciones del anticipo no coinciden con la cotización aceptada; revise la cuenta'), { statusCode: 409 })
+      }
+      baseAmount = new Prisma.Decimal(frozen.baseAmount)
+      required = new Prisma.Decimal(frozen.requiredAmount)
+      currency = basis.currency
+    } else required = baseAmount ? requiredAmount(baseAmount, percentage) : new Prisma.Decimal(0)
+    if (basis && required.lessThanOrEqualTo(0)) {
+      throw Object.assign(new Error('El anticipo de cada tramo debe ser mayor a cero; revise el esquema de pago de la cotización'), { statusCode: 422 })
+    }
+    if (!baseAmount || baseAmount.lessThanOrEqualTo(0)) {
       if (strict) {
         throw Object.assign(new Error('Capture un presupuesto mayor a cero para generar la solicitud de anticipo'), { statusCode: 422 })
       }
       return existing?.id ?? null
     }
-    const percentage = percentageFor(reservation.paymentType)
-    const required = requiredAmount(reservation.budgetAmount, percentage)
     if (existing) {
       const paid = decimalSum(existing.payments.map(payment => payment.amount))
       const changed = existing.percentage !== percentage
-        || !existing.baseAmount.equals(reservation.budgetAmount)
+        || !existing.baseAmount.equals(baseAmount)
+        || (basis != null && (!existing.requiredAmount.equals(required) || existing.currency !== currency || existing.quoteId !== quote?.id))
         || existing.dueAt.getTime() !== reservation.scheduledAt.getTime()
         || existing.clientId !== reservation.clientId
       if (!changed) return existing.id
       const financialBasisChanged = existing.percentage !== percentage
-        || !existing.baseAmount.equals(reservation.budgetAmount)
+        || !existing.baseAmount.equals(baseAmount)
+        || (basis != null && (!existing.requiredAmount.equals(required) || existing.currency !== currency || existing.quoteId !== quote?.id))
         || existing.clientId !== reservation.clientId
       if (paid.greaterThan(0) && financialBasisChanged) {
         throw Object.assign(new Error('La solicitud con pagos recibidos no puede recalcularse'), { statusCode: 409 })
@@ -266,11 +297,13 @@ export async function syncPaymentRequestForReservation(
         folio: await allocateFolio(tx),
         reservationId,
         clientId: reservation.clientId,
-        quoteId: await latestAcceptedQuoteId(tx, reservation.itineraryId, reservationId),
+        quoteId: quote?.id ?? null,
         version: (latest?.version ?? 0) + 1,
         percentage,
-        baseAmount: reservation.budgetAmount,
+        baseAmount,
         requiredAmount: required,
+        currency,
+        status: 'pending',
         dueAt: reservation.scheduledAt,
         createdById: userId,
       },
@@ -285,18 +318,17 @@ export async function syncPaymentRequestForReservation(
         payload: {
           reservationId,
           percentage,
-          baseAmount: reservation.budgetAmount.toFixed(2),
+          baseAmount: baseAmount.toFixed(2),
           requiredAmount: required.toFixed(2),
+          basisVersion: basis?.version ?? 'reservation-budget.legacy',
+          quoteId: quote?.id ?? null,
+          currency,
           dueAt: reservation.scheduledAt.toISOString(),
           nonFiscal: true,
         },
       },
     })
     return created.id
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
-  if (!requestId) return null
-  const request = await prisma.paymentRequest.findUniqueOrThrow({ where: { id: requestId }, select: paymentRequestSelect })
-  return serializePaymentRequest(request)
 }
 
 export async function updatePaymentRequest(

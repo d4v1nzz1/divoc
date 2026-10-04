@@ -1,5 +1,12 @@
 # Architecture Context · DIVOC
 
+New ServiceQuote snapshots carry `advancePaymentBasis: quoted-total.v1`: the
+gross quoted amount and exact per-segment advance allocations. Quote acceptance
+and request synchronization share one serializable transaction. Snapshots without
+the marker keep historical budget-based requests; no backfill or schema change.
+The marker must remain readable across rollback releases. Details and limits:
+`docs/QUOTE_ADVANCE_BASIS.md`. Implemented locally, not deployed.
+
 Service INVOICE is a read projection and atomic command over existing itinerary,
 quote, service, charge and payment entities. Preview and close endpoints under
 /api/itineraries/:id/invoice use validated inputs, serializable financial writes,

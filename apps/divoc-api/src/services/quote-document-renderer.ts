@@ -1,4 +1,5 @@
 import type { QuotePricingBreakdownView } from '@divoc/shared-types'
+import type { QuoteAdvanceBasis } from './quote-advance-basis'
 import PDFDocument from 'pdfkit'
 import { renderLegacyQuoteDocument } from './quote-document-renderer-legacy'
 import { drawDivocLogo } from '../assets/divoc-logo'
@@ -38,6 +39,7 @@ export interface QuoteDocumentLineV1 {
 }
 
 export interface QuoteDocumentV1 {
+  advancePaymentBasis?: QuoteAdvanceBasis
   schemaVersion: typeof QUOTE_DOCUMENT_SCHEMA_VERSION
   templateVersion: string
   quote: {
