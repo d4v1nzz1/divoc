@@ -2,6 +2,8 @@ import PassengerBillingPanel, { BillingStateBadge } from '@/components/reservati
 import { serviceCreditDate } from '@divoc/shared-types'
 import ServiceSchedulePanel from '@/components/reservations/ServiceSchedulePanel'
 import ServiceCreditTermsPanel from '@/components/reservations/ServiceCreditTermsPanel'
+import AccountAccessButton from '@/components/reservations/AccountAccessButton'
+import { InvoiceAccountsModal } from '@/pages/InvoiceAccounts'
 import ServiceInvoiceCard from '@/components/reservations/ServiceInvoiceCard'
 import ForaneoPricingPanel from '@/components/reservations/ForaneoPricingPanel'
 import { DirectCollectionModeSelector } from '@/components/ui/DirectCollectionModeSelector'
@@ -1305,6 +1307,7 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
   onOpenSegment: (reservationId: string) => void
 }) {
   const fieldId = useId()
+  const [accountId, setAccountId] = useState<string | null>(null)
   const navigate = useNavigate()
   const { user } = useAuth()
   const { notifications } = useNotifications()
@@ -1406,6 +1409,7 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
   // Switching between reservations shouldn't leave the previous one's tab/tramos state showing
   useEffect(() => {
     setActiveTab('detalles')
+    setAccountId(null)
     setScheduleEditing(false)
     setIsEditing(false)
     setItinerary(null)
@@ -1618,8 +1622,8 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
     { key: 'servicio', label: 'Cierre y documentos' },
   ]
 
-  return (
-    <Drawer
+  return (<>
+    <Drawer suspended={!!accountId}
       title={res.requestDraft && res.sourceRequest ? `Solicitud ${res.sourceRequest.folio}` : `Reservación ${res.folio}`}
       subtitle={showTramosTab ? `Servicio ${res.itinerary.folio} · tramo ${res.itinerarySequence}/${res.itinerary.segmentCount}` : undefined}
       onClose={onClose}
@@ -1628,6 +1632,7 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
       activeTab={activeTab}
       onTabChange={setActiveTab}
     >
+      {!res.requestDraft && <div className="mb-4"><AccountAccessButton itineraryId={res.itinerary.id} disabled={busy} onOpen={setAccountId} /></div>}
       {user?.role === 'admin' && (res.manuallyRegularizedAt || ['cancelled','pending','confirmed','assigned'].includes(res.status)) && <button className="mb-4 rounded-xl border border-divoc-gold px-4 py-2 font-medium" onClick={() => navigate(`/reservaciones/${res.id}/regularizar`)}>{res.manuallyRegularizedAt ? 'Ver regularización / registrar cobro' : 'Regularizar servicio realizado'}</button>}
       {res.manuallyRegularizedAt && <p className="mb-4 rounded-xl bg-emerald-50 p-3 font-medium text-emerald-800">Realizado – regularización manual</p>}
       {res.registrationMode === 'historical' && <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"><strong>Servicio extemporáneo</strong><p>{res.historicalReason}</p><p>Capturado: {fmt.datetime(res.createdAt)}. Consulte las fechas y pagos originales en la bitácora.</p></div>}
@@ -2339,7 +2344,8 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
       </>
       )}
     </Drawer>
-  )
+    {accountId && <InvoiceAccountsModal initialAccountId={accountId} returnLabel="Volver a reservación" onClose={() => setAccountId(null)} />}
+  </>)
 }
 
 // ---------- Page ----------

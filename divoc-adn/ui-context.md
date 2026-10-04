@@ -1,5 +1,7 @@
 # UI Context · DIVOC
 
+Accesos B3.4: cotizaciones actuales/anteriores y reservaciones abren la Cuenta existente con regreso identificado al origen. Modal/Drawer de origen permanecen montados, suspendidos visualmente y para teclado, conservando captura y contexto; no hay dos diálogos activos. Disponibilidad sin caché intermedia, error/reintento y ausencia explícitos; permisos fiscales existentes. Abrir Cuenta no guarda cambios del origen.
+
 Cuenta B5.2: Resumen consume overview de la respuesta completa de Cuenta y elimina su consulta/caché independiente del preview. Actualizar cuenta invalida primero la caché de las rutas de Cuenta y renueva documentos e importes juntos; si overview falta, se informa indisponibilidad sin inventar saldo ni consultar otra fuente. Error/reintento de Cuenta y permisos existentes conservados; editores mantienen sus verificaciones al guardar.
 
 Calendario B5.2: vencimientos muestran saldo pendiente con moneda (MXN/USD según documento) y seguimiento por fecha guardada. Cierres usan MXN. Documentos liquidados no aparecen ni cuentan como pendientes; enlaces a cuenta/factura exacta conservados. No se suma cartera entre monedas ni se modifica la fecha al consultar.

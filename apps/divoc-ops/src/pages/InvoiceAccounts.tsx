@@ -42,7 +42,7 @@ export default function InvoiceAccounts() {
   </>
 }
 
-export function InvoiceAccountsModal({ initialAccountId, initialView, onClose, onChanged, inline = false }: { initialAccountId?: string; initialView?: InvoiceAccountView; onClose?: () => void; onChanged?: () => Promise<void>; inline?: boolean }) {
+export function InvoiceAccountsModal({ initialAccountId, initialView, onClose, onChanged, inline = false, returnLabel }: { returnLabel?: string; initialAccountId?: string; initialView?: InvoiceAccountView; onClose?: () => void; onChanged?: () => Promise<void>; inline?: boolean }) {
   const [selected, setSelected] = useState(initialAccountId ?? '')
   const [section, setSection] = useState<AccountFollowUpSection>('overview')
   const [busy, setBusy] = useState(false)
@@ -50,12 +50,12 @@ export function InvoiceAccountsModal({ initialAccountId, initialView, onClose, o
   const modal = (!inline || selected) && createPortal(<Modal title="Invoice · Administración de cuentas" size="full" onClose={() => {
     if (!busy) { if (inline) setSelected(''); else onClose?.() }
   }}>
-    {selected ? <Account key={selected} id={selected} initialSection={section} onChanged={onChanged} busy={busy} setBusy={setBusy} onBack={() => setSelected('')} /> : list}
+    {selected ? <Account key={selected} id={selected} initialSection={section} onChanged={onChanged} busy={busy} setBusy={setBusy} backLabel={returnLabel} onBack={() => { if (returnLabel && onClose) onClose(); else setSelected('') }} /> : list}
   </Modal>, document.body)
   return <>{inline && list}{modal}</>
 }
 
-function Account({ id, initialSection, busy, setBusy, onBack, onChanged }: { initialSection: AccountFollowUpSection; onChanged?: () => Promise<void>; id: string; busy: boolean; setBusy: (value: boolean) => void; onBack: () => void }) {
+function Account({ id, initialSection, busy, setBusy, onBack, onChanged, backLabel }: { backLabel?: string; initialSection: AccountFollowUpSection; onChanged?: () => Promise<void>; id: string; busy: boolean; setBusy: (value: boolean) => void; onBack: () => void }) {
   const { user } = useAuth()
   const fiscal = user?.role === 'admin' || user?.role === 'ops'
   const client = useQueryClient()
@@ -108,7 +108,7 @@ function Account({ id, initialSection, busy, setBusy, onBack, onChanged }: { ini
   }
   return <div className="min-w-0 space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <button className={button} disabled={busy} onClick={onBack}><ArrowLeft className="mr-1 inline h-4 w-4" />Todas las cuentas</button>
+      <button className={button} disabled={busy} onClick={onBack}><ArrowLeft className="mr-1 inline h-4 w-4" />{backLabel ?? 'Todas las cuentas'}</button>
       {account && <div className="text-right"><p className="font-bold">{account.itinerary.folio}</p><p className="text-xs text-slate-500">{account.itinerary.customer.company ?? account.itinerary.customer.name}</p></div>}
       <button className={button} disabled={busy || query.isFetching} onClick={() => { setError(''); void refresh().catch(e => setError((e as Error).message)) }}>Actualizar cuenta</button>
     </div>

@@ -15,10 +15,11 @@ interface DrawerProps {
   onTabChange?: (key: string) => void
   width?: 'md' | 'lg' | 'xl'
   children: ReactNode
+  suspended?: boolean
 }
 
 export default function Drawer({
-  title, subtitle, onClose, tabs, activeTab, onTabChange, width = 'lg', children,
+  title, subtitle, onClose, tabs, activeTab, onTabChange, width = 'lg', children, suspended = false,
 }: DrawerProps) {
   const widths = { md: 'max-w-md', lg: 'max-w-xl', xl: 'max-w-3xl' }
   // Mounts translated off-screen, then slides in on the next frame — same
@@ -31,15 +32,16 @@ export default function Drawer({
   }, [])
 
   useEffect(() => {
+    if (suspended) return
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape' && !document.querySelector('[role="dialog"][aria-modal="true"]')) onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [onClose, suspended])
 
   return (
-    <div className="fixed inset-0 z-50">
+    <div style={suspended ? { display: 'none' } : undefined} aria-hidden={suspended || undefined} className="fixed inset-0 z-50">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
       <div
         className={`absolute inset-y-0 right-0 w-full ${widths[width]} bg-white shadow-2xl flex flex-col transition-transform duration-300 ease-out ${

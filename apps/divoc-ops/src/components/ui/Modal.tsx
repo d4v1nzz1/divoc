@@ -6,11 +6,12 @@ interface ModalProps {
   onClose: () => void
   children: ReactNode
   size?: 'md' | 'lg' | 'xl' | 'full'
+  suspended?: boolean
 }
 
 const FOCUSABLE_SELECTOR = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
 
-export default function Modal({ title, onClose, children, size = 'md' }: ModalProps) {
+export default function Modal({ title, onClose, children, size = 'md', suspended = false }: ModalProps) {
   const widths = { md: 'max-w-xl', lg: 'max-w-2xl', xl: 'max-w-4xl', full: 'max-w-[96vw]' }
   const panelRef = useRef<HTMLDivElement>(null)
   const titleId = useId()
@@ -24,6 +25,7 @@ export default function Modal({ title, onClose, children, size = 'md' }: ModalPr
 
   useEffect(() => {
     const panel = panelRef.current
+    if (suspended) return
     const focusable = () => [...(panel?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR) ?? [])]
     function onKey(e: KeyboardEvent) {
       const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]')
@@ -48,12 +50,12 @@ export default function Modal({ title, onClose, children, size = 'md' }: ModalPr
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [onClose, suspended])
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div style={suspended ? { display: 'none' } : undefined} aria-hidden={suspended || undefined} className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
-      <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby={titleId} className={`relative bg-white rounded-2xl shadow-2xl w-full ${widths[size]} max-h-[90vh] flex flex-col`}>
+      <div ref={panelRef} role="dialog" aria-modal={suspended ? undefined : true} aria-labelledby={titleId} className={`relative bg-white rounded-2xl shadow-2xl w-full ${widths[size]} max-h-[90vh] flex flex-col`}>
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 shrink-0">
           <h2 id={titleId} className="text-ops-panel text-divoc-ink">{title}</h2>
           <button onClick={onClose} aria-label="Cerrar" className="text-content-secondary hover:text-divoc-ink transition p-1 rounded-lg hover:bg-slate-100">

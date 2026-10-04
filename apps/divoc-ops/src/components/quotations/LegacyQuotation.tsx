@@ -1,3 +1,5 @@
+import AccountAccessButton from '@/components/reservations/AccountAccessButton'
+import { InvoiceAccountsModal } from '@/pages/InvoiceAccounts'
 import { useState } from 'react'
 import ServiceInvoiceCard from '@/components/reservations/ServiceInvoiceCard'
 import type { ItineraryView } from '@divoc/shared-types'
@@ -8,6 +10,7 @@ import DirectPaymentMethodEditor from '@/components/ui/DirectPaymentMethodEditor
 
 export default function LegacyQuotation({ initial, onClose }: { initial: ItineraryView; onClose: () => void }) {
   const [itinerary, setItinerary] = useState(initial)
+  const [accountId, setAccountId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [recipient, setRecipient] = useState(initial.customer.email ?? '')
@@ -20,8 +23,9 @@ export default function LegacyQuotation({ initial, onClose }: { initial: Itinera
   const quote = itinerary.quote
   const needsPublication = !quote || itinerary.quoteHasUnpublishedChanges || new Date(quote.validUntil) <= new Date()
   const button = 'rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold disabled:opacity-40'
-  return <Modal title={`Cotización · ${itinerary.folio}`} size="full" onClose={onClose}>
+  return <><Modal suspended={!!accountId} title={`Cotización · ${itinerary.folio}`} size="full" onClose={onClose}>
     <div className="space-y-5">
+      <AccountAccessButton key={itinerary.quote?.id} itineraryId={itinerary.id} disabled={busy} onOpen={setAccountId} />
       <p className="text-sm text-slate-500">{itinerary.customer.company || itinerary.customer.name} · {itinerary.segmentCount} tramos</p>
       {itinerary.segments.filter(segment => segment.paymentType === 'direct').map(segment => <DirectPaymentMethodEditor key={segment.id} reservationId={segment.id} folio={`Tramo ${segment.sequence}`} value={segment.directPaymentMethod} disabled={busy || quote?.status === 'accepted'} onSaved={refresh} />)}
       <QuotePricingStructure itinerary={itinerary} busy={busy} setBusy={setBusy} setError={setError} onChanged={refresh} />
@@ -39,4 +43,6 @@ export default function LegacyQuotation({ initial, onClose }: { initial: Itinera
       {quote?.status === 'accepted' && <ServiceInvoiceCard itinerary={itinerary} onChanged={refresh} />}
     </div>
   </Modal>
+    {accountId && <InvoiceAccountsModal initialAccountId={accountId} returnLabel="Volver a cotización" onClose={() => setAccountId(null)} />}
+  </>
 }

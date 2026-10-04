@@ -1,3 +1,5 @@
+import AccountAccessButton from '@/components/reservations/AccountAccessButton'
+import { InvoiceAccountsModal } from '@/pages/InvoiceAccounts'
 import { cloneElement, useEffect, useId, useState, type ReactElement } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -76,6 +78,7 @@ function QuotationEditor({ initial, onClose, onChange }: { initial: QuotationDet
   const navigate = useNavigate()
   const [id, setId] = useState(() => initial?.id ?? crypto.randomUUID())
   const [detail, setDetail] = useState(initial)
+  const [accountId, setAccountId] = useState<string | null>(null)
   const [draft, setDraft] = useState<QuotationDraft>(() => initial?.draft ?? fresh())
   const itineraryQuery = useQuery({ queryKey: ['quotes', 'quotation-itinerary', detail?.id], queryFn: () => api.quotations.itinerary(detail!.id), enabled: Boolean(detail?.draft.serviceDesign || detail?.state === 'accepted') })
   const [baseline, setBaseline] = useState(() => JSON.stringify(initial?.draft ?? null))
@@ -131,8 +134,9 @@ function QuotationEditor({ initial, onClose, onChange }: { initial: QuotationDet
     setDraft(current => ({ ...current, clientId, customerCompany: client.name, customerName: client.contactName || current.customerName, customerEmail: client.email || current.customerEmail, customerPhone: client.phone || current.customerPhone, servicePercent: client.contractType === 'service_included' ? 10 : 0, vatPercent: client.vatRate === 'reduced_8' ? 8 : 16 }))
   }
   function duplicate() { setId(crypto.randomUUID()); setDetail(null); setDraft({ ...draft, sourceRequestId: undefined, validUntil: new Date(Date.now() + 7 * 86400000).toISOString(), segments: draft.segments.map(row => ({ ...row, key: crypto.randomUUID() })) }); setBaseline('null'); setStep(0); setAction(null); setNotice('Copia lista para editar. Guárdela para obtener un nuevo folio.') }
-  return <Modal title={detail ? `${detail.folio} · Cotización` : 'Nueva cotización'} size="full" onClose={() => { if (!busy) { if (dirty) setAction('close'); else onClose() } }}>
+  return <><Modal suspended={!!accountId} title={detail ? `${detail.folio} · Cotización` : 'Nueva cotización'} size="full" onClose={() => { if (!busy) { if (dirty) setAction('close'); else onClose() } }}>
     <div className="mx-auto max-w-[1440px] space-y-5">
+      {detail && <AccountAccessButton key={`${detail.id}-${detail.revision}-${detail.state}`} itineraryId={detail.id} disabled={busy} onOpen={setAccountId} />}
       <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white py-2 text-sm lg:hidden"><span className="text-slate-500">Total MXN</span><strong className="text-divoc-navy">{total ? fmt.currencyDecimal(total) : '—'}</strong></div>
       <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex flex-wrap gap-2">{['Cliente y servicio', 'Importes', 'Condiciones y envío'].map((label, index) => <button key={label} className={`rounded-lg px-3 py-2 text-xs font-semibold ${step === index ? 'bg-divoc-navy text-white' : 'bg-slate-100 text-slate-500'}`} onClick={() => setStep(index)}>{index + 1}. {label}</button>)}</div>{detail && <State state={detail.state} />}</div>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_420px]">
@@ -207,4 +211,6 @@ function QuotationEditor({ initial, onClose, onChange }: { initial: QuotationDet
       {!!detail?.history.length && <details className="rounded-xl bg-slate-50 p-4 text-sm"><summary className="cursor-pointer font-semibold text-slate-600">Historial de versiones ({detail.history.length})</summary><div className="mt-3 space-y-2">{detail.history.map(row => <div key={row.id} className="flex flex-wrap items-center justify-between gap-2"><span>{row.folio} · v{row.version} · {fmt.datetime(row.publishedAt)} · {row.status === 'accepted' ? 'Aceptada' : row.status === 'cancelled' ? 'Retirada' : 'Publicada'}</span><button className={secondary} onClick={() => void run(() => api.reservations.downloadQuotePdf(row.id, row.folio))}>Descargar PDF</button></div>)}</div></details>}
     </div>
   </Modal>
+    {accountId && <InvoiceAccountsModal initialAccountId={accountId} returnLabel="Volver a cotización" onClose={() => setAccountId(null)} />}
+  </>
 }

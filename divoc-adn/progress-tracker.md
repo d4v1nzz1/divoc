@@ -1,4 +1,14 @@
 
+## 2026-10-04 — B3.4 accesos a Cuenta disponibles en localhost
+
+- Rama `feat/account-source-access-20261004`, base `f660c65`. Cotizaciones actuales/anteriores y detalle de reservación abren la Cuenta del mismo itinerario. Regreso por botón, cierre y Escape, sin cambiar ruta ni perder captura local.
+- Origen suspendido visualmente y para teclado; sus componentes siguen montados. Cuenta conserva permisos, error/reintento y validaciones vigentes. Nueva consulta ligera de disponibilidad reutiliza el criterio de admisión de listado/detalle; no duplica reglas ni crea movimientos.
+- 31 pruebas aprobadas: 7 API de permisos/parámetros, 4 PostgreSQL (incluyen elegibilidad y lectura concurrente) y 20 OPS. Base propia con 90 migraciones, retirada. Cotización aceptada anterior, cierre archivado/de borrador, servicio fusionado e ID inexistente cubiertos.
+- 18 recorridos nuevos: tres roles, tres orígenes, 1440/390 px; ausencia/error de acceso, reintento, error del detalle, permisos fiscales y captura sin guardar conservada en los tres regresos. 48 escenarios de resumen como regresión del modal. Sin escrituras de negocio ni errores JS. Ajustado el fixture de navegación: Reservaciones consume el parámetro open y no lo conserva al recargar.
+- Tipos globales de 11 paquetes, revisión final API y builds Docker API development/OPS aprobados. Lint ejecutado sin scripts.
+- Localhost:5198 conserva datos y usuarios. 30 cuentas verificadas por disponibilidad y un ID ausente devuelve null. Navegador real abre la misma Cuenta desde cotización y reservación y regresa al origen. Evidencia: `docs/ACCOUNT_SOURCE_ACCESS.md` y reporte raíz `docs/IMPLEMENTACION_ACCESOS_CUENTA_B3.md`.
+- B3.4 implementado localmente; aceptación operativa/revisión integral y producción pendientes. Siguiente unidad: B4.1, revisar controles de integridad B2.5 y simplificar el cierre guiado con reglas ya definidas. D06 remanentes/D03/D14/D15 y reparto de globales siguen pendientes.
+
 ## 2026-10-04 — B5.2 detalle y resumen coherentes de Cuenta disponibles en localhost
 
 - Rama `feat/account-detail-snapshot-20261004`, base `e71af11`; API/shared `a8d73a7`. Detalle y resumen financiero comparten RepeatableRead: lectores internos de cotización/términos, esperas, notas, anticipos, cargos, facturas e historial. Sin migración ni cambio de fórmulas.
