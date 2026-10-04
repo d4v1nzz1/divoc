@@ -1369,6 +1369,7 @@ export interface BillingParty {
 }
 
 export interface PassengerBillingAllocationView {
+  scheduledCollectionAt?: string | null
   id: string
   serviceId: string
   reservationId: string
@@ -1394,6 +1395,7 @@ export interface PassengerBillingAllocationView {
 }
 
 export interface SegmentBillingView {
+  scheduledCollectionAt?: string | null
   serviceId: string
   reservationId: string
   reservationFolio: string
@@ -2402,6 +2404,7 @@ export const createInvoiceSchema = z.object({
   uuid: z.string().max(100).optional(),
   issuedAt: z.string().datetime(),
   dueAt: z.string().datetime().optional(),
+  dueDateReason: z.string().trim().min(5).max(500).optional(),
   pdfUrl: z.string().url().optional(),
   xmlUrl: z.string().url().optional(),
   notes: z.string().max(2000).optional(),
@@ -2434,6 +2437,7 @@ export const createInvoiceSchema = z.object({
 export type CreateInvoicePayload = z.input<typeof createInvoiceSchema>
 
 export const updateInvoiceSchema = z.object({
+  dueDateReason: z.string().trim().min(5).max(500).optional(),
   status: z.enum(INVOICE_STATUSES).optional(),
   folio: z.string().max(50).nullable().optional(),
   uuid: z.string().max(100).nullable().optional(),
@@ -2824,3 +2828,4 @@ export interface QuotationDetail extends QuotationSummary {
   history: Array<{ id: string; folio: string; version: number; status: ServiceQuoteStatus; publishedAt: string }>;
 }
 export * from './service-invoice'
+export * from './service-credit-date'

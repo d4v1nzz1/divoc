@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { creditTermsAtClose } from './service-credit-date'
 import { accountInvoiceCollections } from './account-collections.service'
 import { prisma, Prisma } from '@divoc/db'
 import {
@@ -145,11 +146,16 @@ async function buildInvoice(db: Prisma.TransactionClient, itineraryId: string, i
           serviceAmount: financials.serviceAmount.toFixed(2), nightAmount: financials.nightAmount.toFixed(2),
           adjustment: fare.sub(quoteLine.budgetAmount).sub(waiting).toFixed(2),
         })
+        let creditTerms: ReturnType<typeof creditTermsAtClose> = { scheduledCollectionAt: null }
+        try {
+          creditTerms = creditTermsAtClose(row.completedAt, row.client?.creditDays ?? 0,
+            row.paymentType !== 'direct' && !isPrepaidPaymentType(row.paymentType) && financials.total.gt(0))
+        } catch (error) { view.block = (error as Error).message }
         closeInputs.push({
           reservationId: row.id, fare, ...tip, scheduledAt: row.scheduledAt, vatRate, contractType,
           paymentMethod: method ?? 'transfer', paymentType: row.paymentType,
-          paidAt: null, scheduledCollectionAt: null, source: 'ops', userId: '', ip: null,
-          snapshot: { ...snapshot, acceptedQuoteIdAtClose: quote!.id, acceptedQuoteFolioAtClose: quote!.folio },
+          paidAt: null, scheduledCollectionAt: creditTerms.scheduledCollectionAt, source: 'ops', userId: '', ip: null,
+          snapshot: { ...snapshot, creditTermsAtClose: creditTerms.creditTermsAtClose, acceptedQuoteIdAtClose: quote!.id, acceptedQuoteFolioAtClose: quote!.folio },
         })
       }
       if (view.block) blocks.push('Tramo ' + row.itinerarySequence + ': ' + view.block)
@@ -213,8 +219,6 @@ export async function closeServiceInvoice(itineraryId: string, input: CloseServi
         await createFinancialCloseRecords(tx, {
           ...close, userId, ip, notes: input.reason,
           paidAt: row.paymentType === 'direct' ? now : null,
-          scheduledCollectionAt: row.paymentType === 'direct' || isPrepaidPaymentType(row.paymentType) || close.fare.eq(0)
-            ? null : new Date(now.getTime() + (row.client?.creditDays ?? 0) * 86400000),
         })
       }
       for (const row of plan.cancel) {

@@ -164,6 +164,7 @@ const allocationSelect = {
   service: {
     select: {
       paidAt: true,
+      scheduledCollectionAt: true,
       reservation: {
         select: {
           id: true,
@@ -205,6 +206,7 @@ export function serializeBillingAllocation(row: AllocationRow): PassengerBilling
     passengerName: row.passengerName,
     paymentType: reservation.paymentType,
     paidAt: row.service.paidAt?.toISOString() ?? null,
+    scheduledCollectionAt: row.service.scheduledCollectionAt?.toISOString() ?? null,
     total: add(row.charges, 'total').toFixed(2),
     notePending: add(row.charges, 'total', charge => charge.activeNoteId == null).toFixed(2),
     invoicePending: add(row.charges, 'total', charge => charge.activeInvoiceId == null).toFixed(2),
@@ -274,6 +276,7 @@ export async function listSegmentBillingAvailability(clientId?: string): Promise
       clientId: reservation.clientId,
       paymentType: reservation.paymentType,
       paidAt: first.service.paidAt?.toISOString() ?? null,
+      scheduledCollectionAt: first.service.scheduledCollectionAt?.toISOString() ?? null,
       passengerCount: group.length,
       total: total.toFixed(2),
       notePending: notePending.toFixed(2),

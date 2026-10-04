@@ -1713,7 +1713,8 @@ model Service {
   paymentMethod         PaymentMethod? @map("payment_method")
   paidAt                DateTime?      @map("paid_at")
   // CxC/courtesy only (reservation.paymentType !== 'direct'): when collection is
-  // expected, computed from the client's creditDays at financial-close time. Null
+  // expected. New credit closes use the actual completion's local civil date
+  // plus snapshotted creditDays; historical explicit dates remain unchanged. Null
   // for direct-payment services (paidAt is set instead).
   scheduledCollectionAt DateTime?      @map("scheduled_collection_at")
 

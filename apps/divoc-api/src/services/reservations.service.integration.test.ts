@@ -912,6 +912,7 @@ describe('reservations.service — status transitions integration', () => {
 
   describe('completeReservation', () => {
     const closable = {
+      completedAt: new Date('2026-10-03T18:00:00Z'),
       status: 'completed', operationalStatus: 'completed',
       paymentType: 'cxc', service: null, client: { creditDays: 15 },
     }
@@ -938,7 +939,6 @@ describe('reservations.service — status transitions integration', () => {
     it('schedules a CxC collection date based on the client credit days, leaving paidAt null', async () => {
       vi.mocked(prisma.reservation.findUnique).mockResolvedValue(closable as never)
 
-      const before = Date.now()
       await completeReservation('res-uuid-1', {
         fare: 500, tip: 0, paymentMethod: 'credit',
       }, 'user-admin', null)
@@ -949,9 +949,7 @@ describe('reservations.service — status transitions integration', () => {
         }),
       )
       const call = vi.mocked(prisma.service.create).mock.calls[0]![0] as { data: { scheduledCollectionAt: Date } }
-      const expectedMs = before + 15 * 86_400_000
-      expect(call.data.scheduledCollectionAt.getTime()).toBeGreaterThanOrEqual(expectedMs - 5000)
-      expect(call.data.scheduledCollectionAt.getTime()).toBeLessThanOrEqual(expectedMs + 5000)
+      expect(call.data.scheduledCollectionAt.toISOString()).toBe('2026-10-19T05:59:59.999Z')
     })
 
     it('does not create a collection date for a zero-value courtesy close', async () => {

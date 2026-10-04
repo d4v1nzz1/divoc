@@ -55,7 +55,7 @@ database('ordinary quote pricing against isolated PostgreSQL', () => {
     const quote = await publishServiceQuote(f.saved.id, f.user.id, null)
     await accept(f, quote)
     const row = await prisma.reservation.findFirstOrThrow({ where: { itineraryId: f.saved.id } })
-    await prisma.reservation.update({ where: { id: row.id }, data: { status: 'completed', operationalStatus: 'completed' } })
+    await prisma.reservation.update({ where: { id: row.id }, data: { status: 'completed', operationalStatus: 'completed', completedAt: new Date(time('14:00')) } })
     const input = { mode: 'partial' as const, throughReservationId: row.id, tipPercent: 0 as const }
     const preview = await previewServiceInvoice(f.saved.id, input)
     expect(preview.rows[0]).toMatchObject({ total: quote.budgetTotal, nightAmount: '165.00' })

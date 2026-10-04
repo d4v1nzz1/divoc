@@ -80,7 +80,7 @@ describe('createInvoice', () => {
     vi.mocked(prisma.passengerServiceAllocation.findMany).mockResolvedValue([{
       id: 'allocation-1', subjectKey: 'itinerary:passenger-1', passengerId: 'passenger-1', passengerName: 'Ana',
       service: {
-        id: 'service-1', paidAt: null,
+        id: 'service-1', paidAt: null, scheduledCollectionAt: new Date('2026-09-30T12:00:00Z'),
         reservation: {
           id: 'reservation-1', folio: 'RSV-1', status: 'completed', clientId: 'client-1',
           scheduledAt: new Date('2026-09-01T15:00:00Z'), pickup: 'A', dropoff: 'B', itinerary: { folio: 'ITN-1' },
@@ -119,7 +119,7 @@ describe('createInvoice', () => {
   it('creates one company invoice from every passenger charge in a complete tramo', async () => {
     const money = (value: number) => ({ value, toString: () => String(value) })
     const service = {
-      id: 'service-1', paidAt: null,
+      id: 'service-1', paidAt: null, scheduledCollectionAt: new Date('2026-09-30T12:00:00Z'),
       reservation: {
         id: 'reservation-1', folio: 'RSV-1', status: 'completed', clientId: 'client-1',
         scheduledAt: new Date('2026-09-01T15:00:00Z'), pickup: 'A', dropoff: 'B', itinerary: { folio: 'ITN-1' },
@@ -207,6 +207,7 @@ describe('createInvoice', () => {
     vi.mocked(prisma.service.updateMany).mockResolvedValue({ count: 2 } as never)
 
     const result = await createInvoice({
+      dueDateReason: 'Fecha pactada para registros históricos sin vencimiento',
       clientId: 'client-1',
       serviceIds: ['s1', 's2'],
       issuedAt: new Date().toISOString(),
@@ -246,6 +247,7 @@ describe('createInvoice', () => {
     await createInvoice({
       clientId: 'client-1',
       noteIds: ['note-direct'],
+      dueDateReason: 'Documento de servicio ya liquidado',
       uuid: 'fiscal-uuid-1',
       issuedAt: new Date('2026-08-28T19:20:00.000Z').toISOString(),
       dueAt: new Date('2026-08-28T19:20:00.000Z').toISOString(),

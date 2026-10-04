@@ -32,6 +32,7 @@ async function fixture(paymentType: PaymentType = 'cxc', discounted = false) {
   for (const [i, row] of rows.entries()) {
     await prisma.reservation.update({ where: { id: row.id }, data: {
       status: i < 3 ? 'completed' : 'confirmed', operationalStatus: i < 3 ? 'completed' : null,
+      completedAt: i < 3 ? new Date(row.scheduledAt) : null,
       vehicleId: vehicle.id, contractTypeSnapshot: 'without_service', vatRateSnapshot: 'standard_16',
     } })
     // Unused legs also contain marks: none may enter the financial cut.
@@ -206,7 +207,7 @@ database('INVOICE against isolated PostgreSQL', () => {
     const clientId = f.quote.clientId!
     const invoice = await createInvoice({ billingScope: 'segment', serviceIds, clientId,
       recipient: { type: 'client', id: clientId }, responsible: { type: 'client', id: clientId },
-      documentType: 'invoice', uuid: randomUUID(), issuedAt: new Date().toISOString(), dueAt: '2031-01-01T12:00:00.000Z',
+      documentType: 'invoice', uuid: randomUUID(), issuedAt: new Date().toISOString(), dueAt: '2031-01-01T12:00:00.000Z', dueDateReason: 'Vencimiento documental acordado para los distintos tramos',
     }, f.user.id, null)
     await recordInvoicePayment(invoice.id, { amount: 100, method: 'transfer', receivedAt: new Date().toISOString(), idempotencyKey: randomUUID() }, f.user.id, null)
     const list = await listInvoiceAccounts({ ...filters, state: 'closed' })
@@ -229,7 +230,7 @@ database('INVOICE against isolated PostgreSQL', () => {
     const services = await prisma.service.findMany({ where: { reservation: { itineraryId: { in: [first.itineraryId, second.itineraryId] } } } })
     const invoice = await createInvoice({ billingScope: 'segment', serviceIds: services.map(s => s.id), clientId,
       recipient: { type: 'client', id: clientId }, responsible: { type: 'client', id: clientId },
-      documentType: 'invoice', uuid: randomUUID(), issuedAt: new Date().toISOString(), dueAt: '2031-01-01T12:00:00.000Z',
+      documentType: 'invoice', uuid: randomUUID(), issuedAt: new Date().toISOString(), dueAt: '2031-01-01T12:00:00.000Z', dueDateReason: 'Vencimiento documental acordado para los distintos tramos',
     }, first.user.id, null)
     await recordInvoicePayment(invoice.id, { amount: 100, method: 'transfer', receivedAt: new Date().toISOString(), idempotencyKey: randomUUID() }, first.user.id, null)
     for (const f of [first, second]) {

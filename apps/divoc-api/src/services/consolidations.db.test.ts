@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { prisma } from '@divoc/db'
 import type { ConsolidationPayload } from '@divoc/shared-types'
 import { confirmConsolidation, previewConsolidation, closeConsolidation, reverseConsolidation } from './consolidations.service'
@@ -69,16 +69,22 @@ db('consolidation integration with isolated PostgreSQL', () => {
     expect(passenger!.folio).toBe(f.rows[0]!.folio)
     expect(passenger!.vehicle!.plate).toBe(f.vehicle.plate)
     expect(passenger!.stops).toHaveLength(2)
-    const trips = await getMyTrips(f.driverUser.id)
+    // Driver day filtering must use the fixture's day, not the machine's date.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-09-25T18:00:00Z'))
+    let trips: Awaited<ReturnType<typeof getMyTrips>>
+    try { trips = await getMyTrips(f.driverUser.id) } finally { vi.useRealTimers() }
     expect(trips).toHaveLength(1)
     expect(trips[0]!.passengers).toBe(4)
     for (const nextStatus of ['en_route_pickup', 'at_point', 'passenger_on_board', 'in_transit', 'finishing', 'completed'] as const) {
       await transitionOperationalStatus({ reservationId: result.operation.id, nextStatus, userId: f.driverUser.id, source: 'driver', allowBackward: false, driverOwnedOnly: true })
     }
+    await prisma.reservation.update({ where: { id: result.operation.id }, data: { completedAt: new Date('2026-09-25T19:00:00Z') } })
     await closeConsolidation(result.id, f.user.id, 'transfer')
     await closeConsolidation(result.id, f.user.id, 'transfer')
     const services = await prisma.service.findMany({ where: { reservationId: { in: f.rows.map(r => r.id) } }, include: { passengerAllocations: { include: { charges: true } } } })
     expect(services).toHaveLength(2)
+    expect(services.every(service => service.scheduledCollectionAt?.toISOString() === '2026-09-26T05:59:59.999Z')).toBe(true)
     const exposure = await calculateCreditExposure(f.client.id)
     expect(exposure.openBudgetBalance.toFixed(2)).toBe('0.00')
     expect(exposure.total.toFixed(2)).toBe('2585.51')
@@ -91,7 +97,7 @@ db('consolidation integration with isolated PostgreSQL', () => {
     const revenue = await getRevenueReport({ from: new Date('2026-09-25'), to: new Date('2026-09-26'), clientId: f.client.id })
     expect(revenue.summary.totalRevenue.toFixed(2)).toBe('2585.51')
     for (const s of services) {
-      const invoice = await createInvoice({ billingScope: 'segment', serviceIds: [s.id], clientId: f.client.id, documentType: 'invoice', recipient: { type: 'client', id: f.client.id }, responsible: { type: 'client', id: f.client.id }, issuedAt: '2026-09-25T20:00:00Z', dueAt: '2026-10-25T20:00:00Z' } as Parameters<typeof createInvoice>[0], f.user.id, null)
+      const invoice = await createInvoice({ billingScope: 'segment', serviceIds: [s.id], clientId: f.client.id, documentType: 'invoice', recipient: { type: 'client', id: f.client.id }, responsible: { type: 'client', id: f.client.id }, issuedAt: '2026-09-25T20:00:00Z', dueAt: '2026-10-25T20:00:00Z', dueDateReason: 'Fecha documental pactada por el cliente' } as Parameters<typeof createInvoice>[0], f.user.id, null)
       const lines = await prisma.invoiceLine.findMany({ where: { invoiceId: invoice.id } })
       expect(lines.every(l => l.reservationId === s.reservationId && l.consolidationCostCenter === s.consolidationCostCenter)).toBe(true)
       expect(lines.reduce((sum, l) => sum + Number(l.total), 0).toFixed(2)).toBe(s.total.toFixed(2))

@@ -93,7 +93,7 @@ database('historical intake against migrated PostgreSQL', () => {
     expect(service.paidAt).toEqual(new Date('2025-09-02T18:00:00.000Z'))
     const invoice = await createInvoice({ billingScope: 'segment', serviceIds: [service.id], documentType: 'invoice', uuid: randomUUID(),
       recipient: { type: 'client', id: client.id }, responsible: { type: 'client', id: client.id },
-      issuedAt: '2025-09-03T18:00:00.000Z', dueAt: '2025-09-15T18:00:00.000Z' }, user.id, null)
+      issuedAt: '2025-09-03T18:00:00.000Z', dueAt: '2025-09-15T18:00:00.000Z', dueDateReason: 'Fecha de documento acordada para el servicio histórico' }, user.id, null)
     expect(Number(invoice.amountPaid)).toBe(116)
     expect(invoice.status).toBe('paid')
     const after = await getCashFlowStatement(from, to)
@@ -117,7 +117,7 @@ database('historical intake against migrated PostgreSQL', () => {
     expect((await getScheduledCollections(from, asOf)).find(r => r.id === id)?.total).toBe('58.00')
     const invoice = await createInvoice({ billingScope: 'segment', serviceIds: [service.id], documentType: 'invoice', uuid: randomUUID(),
       recipient: { type: 'client', id: client.id }, responsible: { type: 'client', id: client.id },
-      issuedAt: '2025-09-03T18:00:00.000Z', dueAt: '2025-09-15T18:00:00.000Z' }, user.id, null)
+      issuedAt: '2025-09-03T18:00:00.000Z', dueAt: '2025-09-15T18:00:00.000Z', dueDateReason: 'Fecha de documento acordada para el servicio histórico' }, user.id, null)
     expect(Number(invoice.amountPaid)).toBe(58)
     expect((await getBalanceSheet(asOf)).assets.accountsReceivable - before.assets.accountsReceivable).toBe(58)
     await recordInvoicePayment(invoice.id, { idempotencyKey: randomUUID(), amount: 58, method: 'cash', receivedAt: '2025-09-04T18:00:00.000Z' }, user.id, null)

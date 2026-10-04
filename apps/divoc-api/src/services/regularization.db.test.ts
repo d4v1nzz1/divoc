@@ -72,7 +72,7 @@ db('manual regularization on isolated PostgreSQL', () => {
     const f=await fixture(); await confirm(f)
     await collectRegularizedService(f.reservation.id,{ idempotencyKey:randomUUID(),amount:58,method:'transfer',receivedAt:'2025-09-01T18:00:00.000Z',reference:'Anticipo recibido' },f.actor.id)
     const service=await prisma.service.findUniqueOrThrow({ where:{ reservationId:f.reservation.id } })
-    const invoice=await createInvoice({ billingScope:'segment',serviceIds:[service.id],documentType:'invoice',uuid:randomUUID(),recipient:{type:'client',id:f.client.id},responsible:{type:'client',id:f.client.id},issuedAt:'2025-09-02T18:00:00.000Z',dueAt:'2025-10-01T18:00:00.000Z' },f.actor.id,null)
+    const invoice=await createInvoice({ billingScope:'segment',serviceIds:[service.id],documentType:'invoice',uuid:randomUUID(),recipient:{type:'client',id:f.client.id},responsible:{type:'client',id:f.client.id},issuedAt:'2025-09-02T18:00:00.000Z',dueAt:'2025-10-01T18:00:00.000Z',dueDateReason:'Fecha del documento pactada después de regularizar' },f.actor.id,null)
     expect(Number(invoice.amountPaid)).toBe(58)
     await recordInvoicePayment(invoice.id,{idempotencyKey:randomUUID(),amount:58,method:'cash',receivedAt:'2025-10-02T18:00:00.000Z'},f.actor.id,null)
     expect((await getCommissionReport(new Date('2025-10-01'),new Date('2025-10-31'),f.driver.id)).total).toBe('15.00')

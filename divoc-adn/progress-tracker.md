@@ -1,3 +1,16 @@
+## 2026-10-03 — D06 live credit deadlines and invoice source dates
+
+- API/shared on `8338620`: individual, INVOICE and consolidated credit closes
+  use actual completion and civil credit days; missing evidence blocks a new
+  credit close. Invoice exceptions require a reason, source dates remain intact,
+  and deadline edits preserve old/new dates in transactional audit.
+- Validated: 947 general API tests; 52 isolated PostgreSQL tests across six
+  suites; 95 focused tests inside the final Docker builder. Eight implementation
+  files match that image by SHA-256. No data migration or deployment.
+- D06 partial; remaining intake of pre-close agreements, historical missing
+  completion evidence, regularization suggestion and prepaid residual dates are
+  explicit in `docs/SERVICE_CREDIT_DATES.md`. Shared stack/release not rehearsed.
+
 ## 2026-10-03 — OPS consumer of ordinary quote calculation
 
 - Separate OPS change consumes the shared calculator from API/shared commit

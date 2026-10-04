@@ -65,6 +65,7 @@ export async function createFinancialCloseRecords(
       acceptedQuoteIdAtClose?: string
       acceptedQuoteFolioAtClose?: string
       quotedPaymentMethodAtClose?: PaymentMethod
+      creditTermsAtClose?: NonNullable<ReturnType<typeof import('./service-credit-date').creditTermsAtClose>['creditTermsAtClose']>
     }
   },
 ) {

@@ -1,4 +1,5 @@
 import { getForaneoClosePricing } from './foraneo-pricing.service'
+import { creditTermsAtClose } from './service-credit-date'
 import crypto from 'crypto'
 import { prisma, Prisma } from '@divoc/db'
 import {
@@ -1788,7 +1789,7 @@ export async function completeReservation(
   const existing = await prisma.reservation.findUnique({
     where: { id },
     select: {
-      requestDraft: true, status: true, operationalStatus: true, paymentType: true, budgetAmount: true, category: true, scheduledAt: true,
+      requestDraft: true, status: true, operationalStatus: true, paymentType: true, budgetAmount: true, category: true, scheduledAt: true, completedAt: true,
       vatRateSnapshot: true, contractTypeSnapshot: true, tipAllowedSnapshot: true,
       service: { select: { id: true } },
       client: { select: { creditDays: true, rateGroupId: true } },
@@ -1829,9 +1830,8 @@ export async function completeReservation(
   // $0 in the UI, editable), not the collection mechanics.
   const paidAt = existing.paymentType === 'direct' ? now : null
   const zeroCourtesy = existing.paymentType === 'courtesy' && fare.equals(0) && tipSelection.tip.equals(0)
-  const scheduledCollectionAt = existing.paymentType === 'direct' || zeroCourtesy || isPrepaidPaymentType(existing.paymentType)
-    ? null
-    : new Date(now.getTime() + (existing.client?.creditDays ?? 0) * 86_400_000)
+  const creditTerms = creditTermsAtClose(existing.completedAt, existing.client?.creditDays ?? 0,
+    existing.paymentType !== 'direct' && !zeroCourtesy && !isPrepaidPaymentType(existing.paymentType))
 
   // Presupuesto + WT snapshot for this close — `data.fare` is whatever ops
   // confirmed/edited in the UI (never recalculated here), but this snapshot
@@ -1857,14 +1857,14 @@ export async function completeReservation(
       paymentMethod: data.paymentMethod,
       paymentType: existing.paymentType,
       paidAt,
-      scheduledCollectionAt,
+      scheduledCollectionAt: creditTerms.scheduledCollectionAt,
       startOdometer: data.startOdometer,
       endOdometer: data.endOdometer,
       notes: data.notes,
       source: 'ops',
       userId,
       ip,
-      snapshot,
+      snapshot: { ...snapshot, creditTermsAtClose: creditTerms.creditTermsAtClose },
     })
     const reservation = await tx.reservation.findUniqueOrThrow({
       where: { id },

@@ -1,4 +1,5 @@
 import { prisma, Prisma } from '@divoc/db'
+import { invoiceCreditTerms } from './invoice-credit-date'
 import type {
   CreateInvoicePayload,
   CreateInvoiceReminderPayload,
@@ -70,6 +71,7 @@ const invoiceDetailSelect = {
       foraneoPricing: true,
       consolidationCostCenter: true,
       paidAt: true,
+      scheduledCollectionAt: true,
       fare: true,
       tip: true,
       serviceAmount: true,
@@ -221,6 +223,7 @@ export async function listUninvoicedServices(clientId: string) {
     select: {
       id: true,
       total: true,
+      scheduledCollectionAt: true,
       foraneoPricing: true,
       consolidationCostCenter: true,
       paidAt: true,
@@ -260,7 +263,7 @@ export async function listUninvoicedNotes(clientId: string) {
           passengerName: true,
           scheduledAt: true,
           paymentType: true,
-          service: { select: { total: true, paidAt: true } },
+          service: { select: { total: true, paidAt: true, scheduledCollectionAt: true } },
         },
       },
     },
@@ -279,6 +282,7 @@ const invoiceAllocationSelect = {
       foraneoPricing: true,
       consolidationCostCenter: true,
       paidAt: true,
+      scheduledCollectionAt: true,
       reservation: {
         select: {
           id: true,
@@ -413,6 +417,8 @@ async function createGranularInvoice(data: CreateInvoicePayload, userId: string,
       }, new Prisma.Decimal(0))
     : new Prisma.Decimal(0)
   const fullyPaid = amountPaid.equals(amount)
+  const creditTerms = documentType === 'invoice'
+    ? invoiceCreditTerms(data.dueAt!, data.dueDateReason, allocations.map(row => row.service)) : null
   const invoice = await prisma.$transaction(async tx => {
     const created = await tx.invoice.create({
       data: {
@@ -493,6 +499,7 @@ async function createGranularInvoice(data: CreateInvoicePayload, userId: string,
           subjectKey: billingScope === 'passenger' ? first.subjectKey : null,
           documentType,
           amount: amount.toString(),
+          creditTerms,
         },
       },
     })
@@ -529,7 +536,7 @@ export async function createInvoice(
           total: true,
           lines: {
             where: { serviceId: { not: null } },
-            select: { serviceId: true, service: { select: { total: true, paidAt: true } } },
+            select: { serviceId: true, service: { select: { id: true, total: true, paidAt: true, scheduledCollectionAt: true } } },
           },
         },
       })
@@ -546,7 +553,7 @@ export async function createInvoice(
       noteLines: { none: { note: { status: 'issued' } } },
       passengerAllocations: { none: {} },
     },
-    select: { id: true, total: true, paidAt: true },
+    select: { id: true, total: true, paidAt: true, scheduledCollectionAt: true },
   })
   if (services.length !== serviceIds.length) {
     throw Object.assign(
@@ -570,6 +577,8 @@ export async function createInvoice(
     new Prisma.Decimal(0),
   ))
   const fullyPaid = !amount.equals(0) && amountPaid.equals(amount)
+  const creditTerms = invoiceCreditTerms(data.dueAt!, data.dueDateReason,
+    [...services, ...notes.flatMap(note => note.lines.flatMap(line => line.service ? [line.service] : []))])
 
   const invoice = await prisma.$transaction(async tx => {
     const created = await tx.invoice.create({
@@ -618,6 +627,7 @@ export async function createInvoice(
         ip: ip ?? undefined,
         payload: {
           clientId: data.clientId,
+          creditTerms,
           serviceIds: allServiceIds,
           noteIds,
           amount: amount.toString(),
@@ -641,7 +651,7 @@ export async function updateInvoice(
 ) {
   const existing = await prisma.invoice.findUnique({
     where: { id },
-    select: { id: true, status: true, documentType: true, amount: true, amountPaid: true, uuid: true },
+    select: { id: true, status: true, documentType: true, amount: true, amountPaid: true, uuid: true, dueAt: true },
   })
   if (!existing) throw Object.assign(new Error('Invoice not found'), { statusCode: 404 })
   if (existing.status === 'cancelled') {
@@ -658,6 +668,10 @@ export async function updateInvoice(
   }
 
   const markingPaid = data.status === 'paid' && existing.status !== 'paid'
+  const dueChanged = data.dueAt !== undefined && new Date(data.dueAt).getTime() !== existing.dueAt?.getTime()
+  if (dueChanged && (!data.dueDateReason || data.dueDateReason.trim().length < 5)) {
+    throw Object.assign(new Error('Indique el motivo o acuerdo para cambiar el vencimiento.'), { statusCode: 422 })
+  }
   if (markingPaid && !existing.amountPaid.equals(existing.amount)) {
     throw Object.assign(
       new Error('Registre los pagos de la factura; el estado pagado se asigna automáticamente al liquidar el saldo'),
@@ -667,7 +681,7 @@ export async function updateInvoice(
 
   const invoice = await prisma.$transaction(async tx => {
     const updated = await tx.invoice.update({
-      where: { id },
+      where: { id, ...(data.dueAt !== undefined && { dueAt: existing.dueAt }) },
       data: {
       ...(data.status !== undefined && { status: data.status as never }),
       ...(data.folio !== undefined && { folio: data.folio }),
@@ -713,7 +727,16 @@ export async function updateInvoice(
         data: { invoiceId: null },
       })
     }
+    if (dueChanged) await tx.auditLog.create({ data: {
+      action: 'UPDATE', resource: 'invoice', resourceId: id, userId, ip: ip ?? undefined,
+      payload: { dueDateChange: { previous: existing.dueAt?.toISOString() ?? null, dueAt: data.dueAt!, reason: data.dueDateReason!.trim() } },
+    } })
     return updated
+  }).catch(error => {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+      throw Object.assign(new Error('El vencimiento cambió durante la edición. Recargue antes de confirmar.'), { statusCode: 409 })
+    }
+    throw error
   })
 
   await writeAuditLog('UPDATE', id, userId, ip, {

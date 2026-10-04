@@ -1,5 +1,14 @@
 # Architecture Context · DIVOC
 
+New live credit closes use `service-credit-date.v1`: actual `completedAt` plus
+client credit days as civil days in America/Ciudad_Juarez, due at local day end.
+The existing Service deadline is retained; basis/terms are snapshotted in close
+events and audit. No migration/recalculation of historical deadlines. Invoice
+creation preserves source dates in audit and requires a documented reason when
+its date does not match all source civil dates. Invoice date corrections are
+audited atomically and use optimistic date comparison. See
+`docs/SERVICE_CREDIT_DATES.md` for remaining D06 coverage and release constraints.
+
 New quote writes use `ordinary-quote.v2` in Itinerary.quotePricing and immutable
 ServiceQuote financial breakdowns. An integer-cent calculator in shared-types
 is consumed by the API and OPS editor; it includes registered waiting in service

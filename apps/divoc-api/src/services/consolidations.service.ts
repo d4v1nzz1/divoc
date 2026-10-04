@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { creditTermsAtClose } from './service-credit-date'
 import { prisma, Prisma } from '@divoc/db'
 import type { ConsolidationPayload, ConfirmConsolidationPayload, ConsolidationPreview, PaymentMethod } from '@divoc/shared-types'
 import { findDriverPatrimonialConflict, findVehiclePatrimonialConflict, findCurrentVehicleImmediateHold } from '../lib/resource-availability'
@@ -211,14 +212,16 @@ export async function closeConsolidation(id: string, userId: string, method: Pay
       const r = p.reservation
       if (r.service) throw fail(`${r.folio}: ya tiene cierre financiero`)
       const f = p.financials as unknown as ReturnType<typeof inclusiveFinancials>
+      const creditTerms = creditTermsAtClose(op.completedAt, r.client?.creditDays ?? 0,
+        r.paymentType !== 'direct' && new Prisma.Decimal(f.total).gt(0))
       await createFinancialCloseRecords(tx, {
         reservationId: r.id, fare: new Prisma.Decimal(f.fare), tip: new Prisma.Decimal(0),
         scheduledAt: op.scheduledAt, vatRate: r.vatRateSnapshot, contractType: r.contractTypeSnapshot,
         paymentMethod: method, paymentType: r.paymentType, paidAt: r.paymentType === 'direct' ? now : null,
-        scheduledCollectionAt: r.paymentType === 'direct' || c.total.equals(0) ? null : new Date(now.getTime() + (r.client?.creditDays ?? 0) * 86400000),
+        scheduledCollectionAt: creditTerms.scheduledCollectionAt,
         source: driverId ? 'driver' : 'ops', userId, ip: null, notes,
         approvedConsolidationFinancials: { ...f, consolidationId: id, costCenter: p.costCenter },
-        snapshot: { budgetAmountAtClose: r.budgetAmount?.toFixed(2) ?? null, waitingCostAtClose: '0.00', waitingMarksAtClose: 0 },
+        snapshot: { budgetAmountAtClose: r.budgetAmount?.toFixed(2) ?? null, waitingCostAtClose: '0.00', waitingMarksAtClose: 0, creditTermsAtClose: creditTerms.creditTermsAtClose },
       })
     }
     await tx.reservation.updateMany({ where: { consolidationId: id }, data: { driverId: op.driverId, vehicleId: op.vehicleId } })
