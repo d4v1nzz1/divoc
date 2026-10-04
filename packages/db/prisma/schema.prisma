@@ -2137,6 +2137,7 @@ model Invoice {
   serviceNotes     ServiceNote[]
   payments         Payment[]
   reminders        InvoiceReminder[]
+  paymentReconciliations InvoicePaymentReconciliation[]
   lines            InvoiceLine[]
   passengerCharges PassengerCharge[]
   paymentApplications PaymentApplication[]
@@ -2306,11 +2307,34 @@ model PaymentApplication {
   createdById       String?          @map("created_by_id") @db.Uuid
   createdBy         User?            @relation("PaymentApplicationCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   createdAt         DateTime         @default(now()) @map("created_at")
+  // Reconciliation appends children; the original invoice-only application stays intact.
+  sourceApplicationId String? @map("source_application_id") @db.Uuid
+  sourceApplication PaymentApplication? @relation("ApplicationReplacements", fields: [sourceApplicationId], references: [id], onDelete: Restrict)
+  replacements PaymentApplication[] @relation("ApplicationReplacements")
+  reconciliationId String? @map("reconciliation_id") @db.Uuid
+  reconciliation InvoicePaymentReconciliation? @relation(fields: [reconciliationId], references: [id], onDelete: Restrict)
 
+  @@unique([sourceApplicationId, passengerChargeId])
+  @@index([reconciliationId])
   @@index([paymentId])
   @@index([passengerChargeId])
   @@index([invoiceId])
   @@map("payment_applications")
+}
+
+model InvoicePaymentReconciliation {
+  id String @id @db.Uuid
+  invoiceId String @map("invoice_id") @db.Uuid
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  requestHash String @map("request_hash")
+  actorId String @map("actor_id") @db.Uuid
+  actorName String @map("actor_name")
+  reason String
+  result Json
+  createdAt DateTime @default(now()) @map("created_at")
+  applications PaymentApplication[]
+  @@index([invoiceId])
+  @@map("invoice_payment_reconciliations")
 }
 
 // ============================================================

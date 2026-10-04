@@ -332,3 +332,20 @@ Full schema in `packages/db/prisma/schema.prisma`.
 ## Service schedule traceability (2026-09-25)
 
 Reservation stores immutable originalScheduledAt/source (trigger across all creation paths), mutable planned scheduledAt/EndAt before completion, and separately corrected actualServiceAt. The latter is customer service start, not the existing en-route startedAt. Legacy values are labeled migration_baseline. Dedicated serializable PATCH schedule writes time, ReservationEvent and AuditLog atomically with expectedUpdatedAt. Existing realtime mutation audiences refresh consumers. Financial snapshots are unchanged. See docs/SERVICE_SCHEDULES.md.
+
+## 2026-10-04 — Historical invoice payment reconciliation
+
+InvoicePaymentReconciliation is an immutable durable command with preview snapshot,
+actor and reason. PaymentApplication gains optional sourceApplicationId and
+reconciliationId; reconciliation appends charge destinations and preserves the
+original invoice-only application and Payment. Invoice-level current applications
+must filter replacements.none; source applications remain evidence, never a second
+receipt. Charge readers naturally see only the appended destinations. Preview uses
+RepeatableRead; confirmation uses Serializable, version hash and idempotent UUID,
+with audit and settlement markers in the same transaction. No backfill or cash,
+due-date, fiscal-document or commission-recognition policy change. Ordinary emitted,
+overdue or paid MXN invoices with coherent granular charges only.
+
+Cash/balance legacy paidAt fallback now excludes services backed by receipts on
+charges or their invoices: Payment already supplies that income. Genuine old
+paid services without receipt evidence retain the fallback. No ledger rewrite.

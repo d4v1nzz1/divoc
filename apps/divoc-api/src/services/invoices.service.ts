@@ -133,7 +133,9 @@ const invoiceDetailSelect = {
     },
     orderBy: { receivedAt: 'desc' },
   },
+  paymentReconciliations: { select: { id: true, actorName: true, reason: true, createdAt: true }, orderBy: { createdAt: 'desc' } },
   paymentApplications: {
+    where: { replacements: { none: {} } },
     select: {
       id: true,
       passengerChargeId: true,
@@ -774,7 +776,7 @@ export async function recordInvoicePayment(
     const replay = await tx.payment.findFirst({
       where: { invoiceId, idempotencyKey: data.idempotencyKey },
       select: { amount: true, method: true, reference: true, receivedAt: true, notes: true,
-        applications: { select: { passengerChargeId: true, amount: true } } },
+        applications: { where: { sourceApplicationId: null }, select: { passengerChargeId: true, amount: true } } },
     })
     if (replay) {
       const savedAllocation = (replay.applications ?? []).filter(a => a.passengerChargeId)

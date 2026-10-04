@@ -1,3 +1,25 @@
+## 2026-10-04 — D09 conciliación histórica implementada y probada localmente
+
+- Rama `feat/historical-payment-reconciliation-20261004`, base `e3835bf`.
+  ADMIN/OPS revisan todos los abonos sin atribuir, con propuesta por saldo, ajuste
+  manual, estimación previa y motivo. Incluye facturas pagadas y recuperación
+  segura tras recarga. Recibos y aplicaciones originales conservados; destinos
+  enlazados, comando durable y auditoría atómica, sin duplicar el ingreso.
+- Caja/balance excluyen del fallback de servicios pagados los cobros ya respaldados
+  por recibos de factura o cargo; conserva el fallback antiguo sin recibos.
+- 974 pruebas generales API antes de esa corrección; 16 focalizadas posteriores.
+  PostgreSQL: 15 nuevas + 13 Cuenta + 17 regularización = 45 aprobadas.
+  Typecheck del workspace y API final aprobados. OPS build + 15 pruebas y 20
+  recorridos sintéticos ADMIN/OPS en 390/1440 px aprobados; capturas inspeccionadas.
+- Docker final + 45 pruebas y diez SHA-256 iguales. Compose aislado de base,
+  migración y API: exit 0, HTTP 200/db ok. Recursos propios retirados y compartidos
+  preservados. Lint sin scripts; stack completo, revisión independiente, operador
+  y release productiva pendientes. Sin despliegue.
+- API y OPS se guardan en commits separados. Detalle:
+  `docs/HISTORICAL_PAYMENT_RECONCILIATION.md`. Próximo: integrar acciones/proyección
+  en Cuenta; otras aplicaciones y casos no conciliables siguen pendientes.
+  D06 remanentes y D03/D14/D15 esperan definición; no se cambiaron por inferencia.
+
 ## 2026-10-04 — OPS payment allocation review and recovery
 
 - Separate OPS commit consumes API `8988d68`. Proportional/manual review, explicit

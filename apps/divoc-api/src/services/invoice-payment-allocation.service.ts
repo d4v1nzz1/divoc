@@ -8,7 +8,7 @@ export async function prepareInvoicePaymentAllocation(invoiceId: string, input: 
   const data = previewInvoicePaymentSchema.parse(input)
   const invoice = await db.invoice.findUnique({ where: { id: invoiceId }, include: {
     lines: { orderBy: { passengerChargeId: 'asc' }, include: { passengerCharge: { include: { paymentApplications: { include: { payment: { select: { kind: true } } } } } } } },
-    paymentApplications: true,
+    paymentApplications: { where: { replacements: { none: {} } } },
   } })
   if (!invoice) throw fail('Factura no encontrada', 404)
   if (invoice.documentType !== 'invoice' || !['emitted', 'overdue'].includes(invoice.status)) throw fail('La factura debe estar emitida y tener saldo para revisar un abono.', 422)

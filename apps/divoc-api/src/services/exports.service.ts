@@ -287,7 +287,7 @@ export async function buildExport(key: ExportReportKey, filters: Filters): Promi
   if (key === 'invoices') {
     const rows = await prisma.invoice.findMany({
       where: { issuedAt: { gte: from, lte: to }, ...(filters.clientId ? { clientId: filters.clientId } : {}), ...(filters.status ? { status: filters.status as never } : {}) },
-      select: { folio: true, uuid: true, documentType: true, purpose: true, billingScope: true, recipientName: true, subjectPassengerName: true, amount: true, amountPaid: true, currency: true, issuedAt: true, dueAt: true, status: true, pdfUrl: true, xmlUrl: true, evidenceNotes: true, notes: true, client: { select: { rfc: true, name: true } }, _count: { select: { services: true, lines: true, payments: true, paymentApplications: true, reminders: true } } },
+      select: { folio: true, uuid: true, documentType: true, purpose: true, billingScope: true, recipientName: true, subjectPassengerName: true, amount: true, amountPaid: true, currency: true, issuedAt: true, dueAt: true, status: true, pdfUrl: true, xmlUrl: true, evidenceNotes: true, notes: true, client: { select: { rfc: true, name: true } }, _count: { select: { services: true, lines: true, payments: true, paymentApplications: { where: { replacements: { none: {} } } }, reminders: true } } },
       orderBy: { issuedAt: 'desc' },
     })
     return dataset(key, filters, { Facturas: rows.length, Total: rows.reduce((s, r) => s + number(r.amount), 0), Saldo: rows.reduce((s, r) => s + number(r.amount) - number(r.amountPaid), 0) }, [{ name: 'Facturas', rows: rows.map(r => ({

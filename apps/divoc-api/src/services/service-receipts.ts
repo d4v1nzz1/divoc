@@ -7,7 +7,7 @@ export async function invoiceServiceReceipts(serviceIds: string[], db: Prisma.Tr
   const result = new Map<string, ServiceReceipt[]>()
   if (!serviceIds.length) return result
   const invoices = await db.invoice.findMany({ where: { OR: [{ lines: { some: { serviceId: { in: serviceIds } } } }, { services: { some: { id: { in: serviceIds } } } }] },
-    include: { lines: true, services: { select: { id: true, total: true } }, paymentApplications: { include: { payment: true } } } })
+    include: { lines: true, services: { select: { id: true, total: true } }, paymentApplications: { where: { replacements: { none: {} } }, include: { payment: true } } } })
   for (const invoice of invoices) {
     const weights = new Map<string, Prisma.Decimal>()
     for (const line of invoice.lines) {

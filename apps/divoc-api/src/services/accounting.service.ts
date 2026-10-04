@@ -336,6 +336,19 @@ export interface BalanceSheet {
   notes: string[]
 }
 
+// paidAt is only a fallback for legacy services with no receipt evidence.
+// Invoice receipts (including invoice-only originals) already enter cash via Payment.
+const withoutRecordedReceipts: Prisma.ServiceWhereInput = {
+  payment: null,
+  NOT: [
+    { invoice: { payments: { some: {} } } },
+    { invoice: { paymentApplications: { some: {} } } },
+    { passengerAllocations: { some: { charges: { some: { paymentApplications: { some: {} } } } } } },
+    { passengerAllocations: { some: { charges: { some: { activeInvoice: { payments: { some: {} } } } } } } },
+    { passengerAllocations: { some: { charges: { some: { activeInvoice: { paymentApplications: { some: {} } } } } } } },
+  ],
+}
+
 export async function getBalanceSheet(asOf: Date): Promise<BalanceSheet> {
   const upTo = { lte: asOf }
 
@@ -354,7 +367,7 @@ export async function getBalanceSheet(asOf: Date): Promise<BalanceSheet> {
   ] = await prisma.$transaction([
     prisma.payment.findMany({ where: { receivedAt: upTo }, select: { amount: true, kind: true } }),
     prisma.service.findMany({
-      where: { paidAt: { not: null, lte: asOf }, payment: null, reservation: { registrationMode: 'regular', manuallyRegularizedAt: null } },
+      where: { ...withoutRecordedReceipts, paidAt: { not: null, lte: asOf }, reservation: { registrationMode: 'regular', manuallyRegularizedAt: null } },
       select: { total: true },
     }),
     prisma.accountingEntry.findMany({ where: { type: 'income', occurredAt: upTo }, select: { amount: true } }),
@@ -437,7 +450,7 @@ export async function getCashFlowStatement(from: Date, to: Date): Promise<CashFl
     await prisma.$transaction([
       prisma.payment.findMany({ where: { receivedAt: dateRangePaid }, select: { amount: true, kind: true } }),
       prisma.service.findMany({
-        where: { paidAt: dateRangePaid, payment: null, reservation: { registrationMode: 'regular', manuallyRegularizedAt: null } },
+        where: { ...withoutRecordedReceipts, paidAt: dateRangePaid, reservation: { registrationMode: 'regular', manuallyRegularizedAt: null } },
         select: { total: true },
       }),
       prisma.accountingEntry.findMany({ where: { type: 'income', occurredAt: dateRangePaid }, select: { amount: true } }),

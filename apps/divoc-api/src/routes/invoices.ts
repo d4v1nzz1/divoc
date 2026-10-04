@@ -6,16 +6,31 @@ import {
   createInvoiceReminderSchema,
   recordInvoicePaymentSchema,
   previewInvoicePaymentSchema,
+  previewInvoiceReconciliationSchema,
+  confirmInvoiceReconciliationSchema,
 } from '@divoc/shared-types'
 import { requireRole } from '../middleware/rbac'
 import * as svc from '../services/invoices.service'
 import { isStatusError } from '../lib/errors'
 import { previewInvoicePaymentAllocation } from '../services/invoice-payment-allocation.service'
+import { previewInvoiceReconciliation, confirmInvoiceReconciliation } from '../services/invoice-payment-reconciliation.service'
 import { listInvoiceableAllocations, listSegmentBillingAvailability } from '../services/passenger-billing.service'
 
 const opsAdmin = requireRole('admin', 'ops')
 
 export async function invoiceRoutes(app: FastifyInstance): Promise<void> {
+  app.post('/api/invoices/:id/payment-reconciliation/preview', { preHandler: opsAdmin }, async (request, reply) => {
+    const parsed = previewInvoiceReconciliationSchema.safeParse(request.body)
+    if (!parsed.success) return reply.status(400).send({ error: 'Revise los recibos y sus destinos.', details: parsed.error.flatten() })
+    try { return await previewInvoiceReconciliation((request.params as { id: string }).id, parsed.data) }
+    catch (error) { if (isStatusError(error)) return reply.status(error.statusCode).send({ error: error.message }); throw error }
+  })
+  app.post('/api/invoices/:id/payment-reconciliation', { preHandler: opsAdmin }, async (request, reply) => {
+    const parsed = confirmInvoiceReconciliationSchema.safeParse(request.body)
+    if (!parsed.success) return reply.status(400).send({ error: 'Revise la conciliación y escriba su motivo.', details: parsed.error.flatten() })
+    try { return await confirmInvoiceReconciliation((request.params as { id: string }).id, parsed.data, request.user.sub, request.ip ?? null) }
+    catch (error) { if (isStatusError(error)) return reply.status(error.statusCode).send({ error: error.message }); throw error }
+  })
   app.post('/api/invoices/:id/payments/preview', { preHandler: opsAdmin }, async (request, reply) => {
     const parsed = previewInvoicePaymentSchema.safeParse(request.body)
     if (!parsed.success) return reply.status(400).send({ error: 'Revise el importe y reparto.', details: parsed.error.flatten() })
