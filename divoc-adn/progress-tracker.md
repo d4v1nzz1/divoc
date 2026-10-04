@@ -1,3 +1,13 @@
+## 2026-10-04 — B5.1/B3.4 cobertura documental implementada y disponible en localhost
+
+- Rama `feat/account-document-coverage-20261004`, base `1ca7c0f`; API/shared `aaaf4dc`.
+- Cuenta distingue receptor, responsable, alcance, tramos/notas propios y otras cuentas vinculadas. Importe por cuenta sólo desde partidas completas y consistentes; sin inferir importes antiguos ni distribuir abonos.
+- Calendario abre factura exacta por URL; cierre conserva otros parámetros, identificadores inválidos no consultan detalle y faltantes muestran error existente.
+- 15 API/permisos + 27 PostgreSQL + 15 OPS aprobadas; seis recorridos de roles/anchos con 16 estados y 34 regresiones de cobro. Tipos de 11 paquetes y builds Docker API development/OPS aprobados.
+- Localhost:5198 actualizado sobre la misma copia persistente. API/navegador reales verifican una cuenta y apertura de su factura, sin errores JS. Recursos desechables retirados; preview activo.
+- Lint sin scripts; stack completo, revisión independiente, operador y producción pendientes. B5.1/B3.4 parciales; siguiente B5.3. D06 remanentes y D03/D14/D15 pendientes.
+- Reporte: `docs/ACCOUNT_DOCUMENT_COVERAGE.md`.
+
 ## 2026-10-04 — B3.3/B3.4/B5.2 cierres sin factura implementados y probados
 
 - Rama `feat/unbilled-account-collections-20261004`, base `e2f30ca`; API/shared `febe1b9`.

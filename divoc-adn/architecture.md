@@ -1,5 +1,7 @@
 # Architecture Context · DIVOC
 
+Cobertura documental de Cuenta: selección y proyección dedicadas, receptor guardado y responsable relacionado; referencias deduplicadas entre partidas, servicios, notas y solicitud de pago. Importe de la cuenta sólo cuando el total de partidas coincide con el documento; null en evidencia insuficiente. Sin asignar abonos ni cambiar ledger. Datos fiscales mantienen acceso ADMIN/OPS. API/shared `aaaf4dc`; sin migración. Ver `docs/ACCOUNT_DOCUMENT_COVERAGE.md`.
+
 Cierres sin factura emitida: `getUnbilledCollections` comparte saldo/fecha entre Cuenta, CxC y calendario. Cargos menos aplicaciones existentes; borradores/cancelaciones no ocultan saldo, documentos ordinarios/finales emitidos representan su porción. Legados sin cargos usan cierre y enlace documental guardados. Límite de próximos cobros se aplica después de filtrar saldos; lectura por lotes. Sin migración ni redistribución. API/shared `febe1b9`; ver `docs/UNBILLED_ACCOUNT_COLLECTIONS.md`.
 
 Fechas documentales en Cuenta: InvoiceAccountDetail proyecta issuedAt/dueAt,

@@ -1,6 +1,7 @@
 import { ForaneoPricingDetails } from '@divoc/ui'
 import { businessDateKey, businessDayRange, commonCollectionDate } from '@divoc/shared-types'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
   AlertCircle,
   Bell,
@@ -938,7 +939,15 @@ export default function Facturacion() {
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const requestedInvoice = searchParams.get('invoice')
+  const selectedId = requestedInvoice && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestedInvoice) ? requestedInvoice : null
+  const setSelectedId = (id: string | null) => setSearchParams(current => {
+    const next = new URLSearchParams(current)
+    if (id) next.set('invoice', id)
+    else next.delete('invoice')
+    return next
+  }, { replace: id === null })
   const [showNew, setShowNew] = useState(false)
 
   const load = useCallback(() => {
@@ -972,6 +981,7 @@ export default function Facturacion() {
         <ExportButtons reportKey="invoices" params={status ? { status } : {}} compact />
       </TopBar>
       <div className="p-8">
+        {requestedInvoice && !selectedId && <p role="alert" className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">El enlace no contiene una factura válida. Seleccione un documento del listado.</p>}
         {overdueCount > 0 && (
           <div className="mb-6 flex items-center gap-3 rounded-2xl border border-red-200 bg-red-50 px-5 py-4">
             <AlertCircle className="h-5 w-5 shrink-0 text-red-500" />
@@ -1038,7 +1048,7 @@ export default function Facturacion() {
       </div>
 
       {selectedId && (
-        <InvoiceModal id={selectedId} onClose={() => setSelectedId(null)} onUpdated={load} />
+        <InvoiceModal key={selectedId} id={selectedId} onClose={() => setSelectedId(null)} onUpdated={load} />
       )}
       {showNew && (
         <NewInvoiceModal clients={clients} clientsLoading={clientsLoading} clientsError={clientsError} onClose={() => setShowNew(false)} onCreated={load} />

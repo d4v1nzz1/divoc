@@ -27,6 +27,16 @@ export default function AccountInvoiceActions({ invoices, busy, onOpen }: {
         <div className="min-w-0"><p className="break-words font-semibold">{invoice.folio ?? 'Sin folio'} · {(INVOICE_STATUS_LABELS as Record<string, string>)[invoice.status] ?? invoice.status}</p><p className="break-all text-xs text-slate-500">{invoice.uuid ?? 'Pendiente de UUID'}</p></div>
         <p className="text-sm">Total de factura {fmt.currencyDecimal(invoice.amount)} · Pagado {fmt.currencyDecimal(invoice.amountPaid)} {invoice.currency}</p>
       </div>
+      {invoice.coverage && <div className="space-y-1 rounded-lg bg-slate-50 p-3 text-sm" aria-label="Alcance del documento">
+        <p><span className="font-medium">Receptor:</span> {invoice.coverage.recipientName ?? 'Sin receptor registrado'}</p>
+        <p><span className="font-medium">Responsable de pago:</span> {invoice.coverage.responsibleName ?? 'Sin responsable identificado'}</p>
+        <p>Alcance: {invoice.coverage.billingScope === 'segment' ? 'Tramo completo' : invoice.coverage.billingScope === 'passenger' ? `Por pasajero: ${invoice.coverage.subjectPassengerName ?? 'Sin identificar'}` : 'Consultar documento'}</p>
+        {invoice.coverage.otherAccountCount > 0 && <p className="font-semibold text-amber-800">Documento compartido con {invoice.coverage.otherAccountCount} {invoice.coverage.otherAccountCount === 1 ? 'otra cuenta' : 'otras cuentas'}.</p>}
+        {!!invoice.coverage.segments.length && <p>Tramos de esta cuenta: {invoice.coverage.segments.map(s => s.folio).join(', ')}</p>}
+        {!!invoice.coverage.noteFolios.length && <p>Notas vinculadas de esta cuenta: {invoice.coverage.noteFolios.join(', ')}</p>}
+        <p>{invoice.coverage.accountLineAmount === null ? 'Sin desglose suficiente para identificar el importe de esta cuenta.' : `${invoice.status === 'draft' ? 'Importe en borrador' : invoice.status === 'cancelled' ? 'Importe histórico del documento cancelado' : 'Importe documentado'} de esta cuenta: ${fmt.currencyDecimal(invoice.coverage.accountLineAmount)} ${invoice.currency}`}</p>
+        <p className="text-xs text-slate-500">Este desglose describe el documento; no distribuye los abonos ni agrega saldo a la cuenta.</p>
+      </div>}
       <div className="space-y-1 text-sm" aria-label="Seguimiento del documento">
         <p className={invoice.collectionStatus === 'overdue' ? 'font-semibold text-rose-700' : 'font-medium text-slate-700'}>{followUp[invoice.collectionStatus] ?? 'Consulte el vencimiento en el documento'}</p>
         {invoice.documentType === 'credit_note' && <p>Nota de crédito</p>}
