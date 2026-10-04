@@ -56,12 +56,12 @@ export function ServiceInvoiceModal({ itinerary, onClose, onChanged, documents, 
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div><p className="font-semibold text-divoc-ink">{itinerary.folio} · {itinerary.customer.company ?? itinerary.customer.name}</p>
-          <p className="mt-1 text-sm text-slate-500">La cuenta conserva la cotización aceptada. Cierre, Nota, Factura y Pago tienen su propio estado.</p></div>
+          <p className="mt-1 text-sm text-slate-500">La cuenta conserva los importes registrados. Cierre, Nota, Factura y Pago tienen su propio estado.</p></div>
         <button className={button} disabled={busy || query.isFetching} onClick={() => { setConfirming(false); setConfirmDirect(false); void query.refetch() }}><RefreshCw className="mr-1 inline h-4 w-4" />Actualizar</button>
       </div>
       {notice && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
       {(error || query.error) && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error || (query.error as Error).message}</p>}
-      <fieldset disabled={busy || confirming} className="flex flex-wrap items-end gap-4 rounded-xl bg-slate-50 p-4 disabled:opacity-60">
+      {invoice?.quote && !query.error && <fieldset disabled={busy || confirming} className="flex flex-wrap items-end gap-4 rounded-xl bg-slate-50 p-4 disabled:opacity-60">
         <label className="text-sm font-medium">Acción<select aria-label="Acción de cierre" value={mode} onChange={e => setMode(e.target.value as typeof mode)} className="mt-1 block rounded-lg border border-slate-200 bg-white p-2">
           <option value="partial">Cerrar tramos realizados</option><option value="early">Terminar servicio anticipadamente</option>
         </select></label>
@@ -73,15 +73,17 @@ export function ServiceInvoiceModal({ itinerary, onClose, onChanged, documents, 
           {[0, 10, 15, 20].map(value => <option key={value} value={value}>{value}%</option>)}
         </select></label>
         <p className="max-w-sm text-xs text-slate-500">Se aplica donde el contrato admite propina. Los cierres existentes conservan sus importes.</p>
-      </fieldset>
+      </fieldset>}
       {query.isFetching && <p role="status" className="text-sm text-slate-500">Actualizando cuenta…</p>}
-      {invoice && <>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
+      {invoice && !query.error && <>
+        {!invoice.quote && <p role="status" className="rounded-xl bg-slate-50 p-4 text-sm">Sin cotización vinculada. Consulta los cierres y cobros registrados; esta vista no modifica sus condiciones ni permite un nuevo cierre.</p>}
+        <div className={'grid grid-cols-2 gap-3 ' + (invoice.quote ? 'lg:grid-cols-6' : 'lg:grid-cols-4')}>
           {[
-            ['Cotizado original', invoice.quote?.total ?? '0'], ['Total de este corte', invoice.totals.selected],
-            ['WT incluido en el corte', invoice.totals.waiting], ['Importe ya cerrado', invoice.totals.closed],
+            ['Cotizado original', invoice.quote?.total ?? null],
+            ...(invoice.quote ? [['Total de este corte', invoice.totals.selected], ['WT incluido en el corte', invoice.totals.waiting]] : []),
+            ['Importe ya cerrado', invoice.totals.closed],
             ['Pagos aplicados', invoice.totals.paid], ['Saldo cerrado pendiente', invoice.totals.outstanding],
-          ].map(([label, amount]) => <div key={label} className="rounded-xl border border-slate-200 p-3"><p className="text-xs text-slate-500">{label}</p><p className="mt-1 text-lg font-bold text-divoc-ink">{fmt.currencyDecimal(amount)}</p></div>)}
+          ].map(([label, amount]) => <div key={label} className="rounded-xl border border-slate-200 p-3"><p className="text-xs text-slate-500">{label}</p><p className="mt-1 text-lg font-bold text-divoc-ink">{amount == null ? 'Sin cotización vinculada' : fmt.currencyDecimal(amount)}</p></div>)}
         </div>
         {Number(invoice.totals.unappliedAdvances) > 0 && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">Anticipos sin aplicar: <strong>{fmt.currencyDecimal(invoice.totals.unappliedAdvances)}</strong>. Los anticipos del tramo se aplican al cerrar; los de tramos cancelados se conservan para conciliación en Facturación.</p>}
         {Number(invoice.totals.invoicePayments) > 0 && <p className="rounded-xl bg-cyan-50 p-3 text-sm text-cyan-800">El saldo de la cuenta ya descuenta {fmt.currencyDecimal(invoice.totals.invoicePayments)} de pagos en factura. Estos abonos se registran en el documento; no se distribuyen artificialmente entre los tramos.</p>}
@@ -106,7 +108,7 @@ export function ServiceInvoiceModal({ itinerary, onClose, onChanged, documents, 
             <td className="px-3 py-3 text-xs">{row.closed ? Number(row.outstanding) === 0 ? 'Liquidado' : Number(row.paid) > 0 ? 'Parcial · ' + fmt.currencyDecimal(row.paid) : 'Pendiente' : 'No aplica'}{row.paymentMethod && <p className="mt-1 text-slate-400">{({ cash: 'Efectivo', card: 'Tarjeta', transfer: 'Transferencia', credit: 'Crédito' } as Record<string, string>)[row.paymentMethod] ?? row.paymentMethod}</p>}</td>
           </tr>)}</tbody></table>
         </div>
-        <div className="rounded-xl border border-slate-200 p-4">
+        {invoice.quote && <div className="rounded-xl border border-slate-200 p-4">
           <p className="font-semibold text-divoc-ink">{invoice.closeIds.length} nuevos cierres · {invoice.cancelIds.length} tramos por cancelar</p>
           {invoice.blocks.length > 0 && <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-amber-800">{invoice.blocks.map(block => <li key={block}>{block}</li>)}</ul>}
           <label className="mt-3 block text-sm font-medium">Motivo del corte<textarea aria-label="Motivo del corte" disabled={busy || confirming} value={reason} onChange={e => { setReason(e.target.value); setRequestId(crypto.randomUUID()) }} maxLength={1000} rows={2} className="mt-1 w-full rounded-lg border border-slate-200 p-2" placeholder={mode === 'early' ? 'El cliente ya no requiere los siguientes tramos…' : 'Corte financiero de los tramos realizados…'} /></label>
@@ -120,7 +122,7 @@ export function ServiceInvoiceModal({ itinerary, onClose, onChanged, documents, 
               : <button className={primary} disabled={busy || query.isFetching || !!query.error || invoice.blocks.length > 0 || reason.trim().length < 3 || (Number(invoice.directPaymentTotal) > 0 && !confirmDirectPayment)} onClick={() => setConfirming(true)}>{mode === 'early' ? 'Revisar terminación anticipada' : 'Revisar cierre de tramos'}</button>}
             {onGoToBilling && <button className={button} disabled={busy} onClick={() => { onClose(); onGoToBilling() }}>Abrir Facturación</button>}
           </div>
-        </div>
+        </div>}
         {documents}
       </>}
     </div>

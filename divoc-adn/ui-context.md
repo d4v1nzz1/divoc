@@ -1,5 +1,12 @@
 # UI Context · DIVOC
 
+D11 local: Cuenta y tarjeta de Reservaciones muestran cierres sin cotización
+aceptada, con “Sin cotización vinculada” y fecha de alta identificada como
+aceptación o captura del primer cierre. Tramos y cierre consulta importes
+guardados sin controles de nuevo cierre ni cifras de un corte nuevo.
+Al fallar la consulta oculta importes anteriores hasta actualizar. Mantiene
+permisos de documentos/cobros. Móvil/escritorio verificados, no desplegado.
+
 Facturación reviews new receipt allocations before saving: account/segment/person,
 balance, proposed amount and remaining balance. Operators may edit and re-review
 or restore the proportional proposal. Notes/reference retained; uncertain commands

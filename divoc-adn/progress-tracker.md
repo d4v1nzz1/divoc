@@ -1,3 +1,26 @@
+## 2026-10-04 — B3.3/D11 implementado y probado localmente
+
+- Rama `feat/accounts-without-quote-20261004`, base `3ee710f`; API/shared `4ad4db8`.
+  Cuenta admite históricos, regularizados y cierres previos sin cotización.
+  Listado, clientes y detalle comparten elegibilidad; borradores sin cierre,
+  evidencia archivada e itinerarios fusionados no habilitan acceso.
+- Cotizado/folio ausentes null. Fecha identificada: aceptación o captura del
+  primer cierre; ejecución, cobros y vencimientos conservados. Sin migración.
+- OPS muestra importes registrados y omite formulario/cifras de nuevo corte
+  cuando no hay cotización. Acceso desde lista y tarjeta de Reservaciones.
+  Permisos de documentos/cobros conservados; Coordinación sin facturas.
+- Typecheck 11 paquetes, build OPS y 15 pruebas OPS aprobados. 44 PostgreSQL
+  y 7 rutas/permisos = 51 aprobadas. 18 escenarios nuevos y 48 de regresión
+  del resumen sobre artefactos Docker finales, con API sintética.
+- Docker API development/OPS y Compose aislado: salud y /invoice 200; API real
+  valida cuatro cuentas sin COT, listado/preview coincidentes, anónimo 401.
+  Lint no ejecuta análisis porque los paquetes no tienen scripts.
+- Sin despliegue; stack completo, operador y revisión independiente pendientes.
+  B3.3 sigue parcial: próximos pendientes y seguimiento documental/CxC.
+  D06 remanentes y D03/D14/D15 pendientes. Reporte:
+  `docs/ACCOUNTS_WITHOUT_QUOTE.md`.
+
+
 ## 2026-10-04 — B3.3/B4.3 cobro desde Cuenta implementado y probado
 
 - Rama `feat/account-collection-actions-20261004`, base `7f431a3`.

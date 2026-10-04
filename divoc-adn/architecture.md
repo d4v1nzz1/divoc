@@ -1,5 +1,13 @@
 # Architecture Context · DIVOC
 
+D11 local: listado, clientes y detalle comparten elegibilidad de itinerarios no
+fusionados con cotización aceptada o Service existente en tramo no archivado ni
+borrador. quoteFolio/quoted admiten null. openedAtSource distingue aceptación de
+captura del primer cierre (Service.createdAt); no modifica fechas de ejecución,
+recibos o vencimientos. Cierres sin COT usan MXN y el ledger existente. Sin
+migración, backfill ni ampliación de comandos. API/shared `4ad4db8`, rama
+`feat/accounts-without-quote-20261004`; ver `docs/ACCOUNTS_WITHOUT_QUOTE.md`.
+
 New reviewed invoice receipts persist `invoice-payment-allocation.v1` plans in
 audit and existing PaymentApplications with BOTH invoiceId and passengerChargeId.
 One Payment represents cash; applications represent its reviewed destinations.
