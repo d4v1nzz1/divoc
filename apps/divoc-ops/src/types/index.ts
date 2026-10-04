@@ -220,6 +220,8 @@ export interface ReservationDetail extends ReservationSummary {
   confirmedAt: string | null
   startedAt: string | null
   completedAt: string | null
+  creditAgreement?: import('@divoc/shared-types').ServiceCreditAgreement | null
+  archivedAt?: string | null
   cancelledAt: string | null
   cancellationReason: string | null
   passengerToken: string | null

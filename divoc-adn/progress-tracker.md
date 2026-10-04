@@ -1,3 +1,14 @@
+## 2026-10-03 — OPS agreement and evidence panel
+
+- Separate OPS commit consumes API `ae8b934`: register/change/withdraw an agreed
+  deadline and attest a missing actual end, with reason/reference and history.
+  Stale edits require reload; financially closed records remain read-only.
+- TypeScript/Vite and 15 OPS tests passed. Six browser runs across ADMIN/OPS/
+  COORDINADOR and 390/1440 px passed, including 24 synthetic saves, six conflicts,
+  history and closed-state checks. Asia/Tokyo browser, no errors or overflow.
+- Local implementation only. D06 remains partial; independent/operator review
+  and full-stack release rehearsal are outstanding. No accounting policy changed.
+
 ## 2026-10-03 — D06 pre-close agreements and missing completion evidence
 
 - API/shared on `a14126c`, branch `feat/service-credit-agreements-20261004`:

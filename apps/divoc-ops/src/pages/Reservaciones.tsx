@@ -1,6 +1,7 @@
 import PassengerBillingPanel, { BillingStateBadge } from '@/components/reservations/PassengerBillingPanel'
 import { serviceCreditDate } from '@divoc/shared-types'
 import ServiceSchedulePanel from '@/components/reservations/ServiceSchedulePanel'
+import ServiceCreditTermsPanel from '@/components/reservations/ServiceCreditTermsPanel'
 import ServiceInvoiceCard from '@/components/reservations/ServiceInvoiceCard'
 import ForaneoPricingPanel from '@/components/reservations/ForaneoPricingPanel'
 import { DirectCollectionModeSelector } from '@/components/ui/DirectCollectionModeSelector'
@@ -132,6 +133,8 @@ const OPERATIONAL_EVENT_LABELS: Record<string, string> = {
   vehicle_reassigned: 'Unidad reasignada',
   scheduled_at_changed: 'Horario programado modificado',
   actual_service_at_changed: 'Horario real modificado',
+  completed_at_evidenced: 'Fin real registrado con evidencia',
+  credit_agreement_changed: 'Acuerdo de pago actualizado',
   destination_changed: 'Destino modificado',
   operational_status_changed: 'Estado operativo actualizado',
   service_cancelled: 'Servicio cancelado',
@@ -1757,6 +1760,9 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
         <ServiceSchedulePanel key={res.id} reservation={res} events={events}
           canEdit={Boolean(user && ['admin', 'ops', 'coordinador'].includes(user.role))}
           onEditing={setScheduleEditing} onSaved={async () => { await refreshReservation(); setItinerary(null); onUpdated() }} />
+        <ServiceCreditTermsPanel key={`credit-${res.id}`} reservation={res}
+          canEdit={Boolean(user && ['admin', 'ops', 'coordinador'].includes(user.role))}
+          onEditing={setScheduleEditing} onSaved={async () => { await refreshReservation(); setItinerary(null); onUpdated() }} />
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-0.5">Origen</p>
           <p className="text-divoc-ink">{res.pickup}</p>
@@ -1983,7 +1989,7 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
                     {!waitingTransition && event.actorName && <span className="font-normal text-content-secondary"> · {event.actorName}</span>}
                   </p>
                   {waitingTransition && <p className="text-xs text-slate-500">{waitingTransition.detail}</p>}
-                  {['scheduled_at_changed', 'actual_service_at_changed'].includes(event.type) && <div className="text-xs text-slate-600">
+                  {['scheduled_at_changed', 'actual_service_at_changed', 'completed_at_evidenced', 'credit_agreement_changed'].includes(event.type) && <div className="text-xs text-slate-600">
                     <p>{event.previousValue ? fmt.datetime(event.previousValue) : 'Sin registrar'} → {event.newValue ? fmt.datetime(event.newValue) : 'Sin registrar'}</p>
                     {(() => { const meta = event.metadata as { status?: string; operationalStatus?: string; reference?: string; previousScheduledEndAt?: string; newScheduledEndAt?: string } | null
                       return <>{meta?.status && <p>Estado al ajustar: {RESERVATION_STATUS_LABELS[meta.status] ?? meta.status}{meta.operationalStatus ? ` · ${OPERATIONAL_STATUS_LABELS[meta.operationalStatus as OperationalStatus] ?? meta.operationalStatus}` : ''}</p>}{meta?.reference && <p>Referencia: {meta.reference}</p>}{(meta?.previousScheduledEndAt || meta?.newScheduledEndAt) && <p>Fin programado: {meta.previousScheduledEndAt ? fmt.datetime(meta.previousScheduledEndAt) : 'Sin registrar'} → {meta.newScheduledEndAt ? fmt.datetime(meta.newScheduledEndAt) : 'Sin registrar'}</p>}</>
@@ -2185,6 +2191,10 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
               ? `Cortesía: la tarifa se pre-llenó en $0 (editable). Si queda saldo, el crédito cuenta desde la finalización real del tramo (${res.client?.creditDays ?? 0} días).`
               : isPrepaidPaymentType(res.paymentType)
               ? 'Pago anticipado: el efectivo ya recibido se conciliará contra los cargos finales. Cualquier diferencia quedará como saldo inmediato o crédito no aplicado.'
+              : res.creditAgreement?.agreedDueAt && res.creditAgreement.clientId !== (res.client?.id ?? null)
+                ? 'CxC: el cliente cambió. Revise el acuerdo de pago antes de cerrar.'
+              : res.creditAgreement?.agreedDueAt
+                ? `CxC: fecha pactada ${fmt.datetime(res.creditAgreement.agreedDueAt)}. Facturar después no reinicia el plazo.`
               : res.completedAt
                 ? `CxC: fecha límite ${fmt.date(serviceCreditDate({ completedAt: res.completedAt, creditDays: res.client?.creditDays ?? 0 })!.toISOString())}; ${res.client?.creditDays ?? 0} días desde la finalización real. Facturar después no reinicia el plazo.`
                 : 'CxC: fecha por definir. Registre evidencia de la finalización real antes de cerrar a crédito.'}

@@ -1,5 +1,14 @@
 # UI Context · DIVOC
 
+Reservaciones exposes payment agreement and missing completion evidence before
+financial close, with reason/reference, blank evidence inputs and attestation.
+Date-only agreements mean Ciudad Juarez day end; explicit times remain exact.
+Changed clients require reconfirmation; conflicts offer reload. Closed records
+are read-only. Six synthetic browser runs cover three roles at 390/1440 px,
+including 24 successful writes and six conflicts; no errors or overflow.
+Consumes API `ae8b934`; deploy compatible API/OPS after the additive migration.
+Local only, see `docs/SERVICE_CREDIT_AGREEMENTS.md`.
+
 Facturación now proposes the stored source deadline, never emission + client
 credit days. It shows each selected segment's date, asks for a document date and
 reason for mixed/missing/overridden dates, and preserves an agreed instant when
