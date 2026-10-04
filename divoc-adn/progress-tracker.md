@@ -6,6 +6,8 @@
   financial close. No permissions expanded.
 - OPS TypeScript/Vite, 15 existing tests and 16 synthetic browser cases passed.
   Mobile/desktop screenshots inspected. No lint tasks exist. No deployment.
+  Final workspace typecheck passed for all 11 participating packages. Owned test
+  database container and browser preview are stopped after verification.
 
 ## 2026-10-03 — D06 live credit deadlines and invoice source dates
 

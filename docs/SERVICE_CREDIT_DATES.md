@@ -56,6 +56,8 @@ de propina, comisión ni reconocimiento fiscal.
 
 ## Verificación
 
+`pnpm typecheck` final aprobado para los 11 paquetes con tarea en el workspace.
+
 - API general: 947 aprobadas, 120 omitidas (las optativas de base requieren su
   bandera). Después de la protección concurrente: 18 pruebas de facturas,
   13 de fechas y 5 de PostgreSQL aprobadas de nuevo.
