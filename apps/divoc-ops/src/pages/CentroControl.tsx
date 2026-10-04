@@ -706,7 +706,7 @@ export default function CentroControl() {
         .filter(inv => (inv.status === 'emitted' || inv.status === 'overdue') && inv.dueAt != null)
         .map(inv => ({
           id: inv.id,
-          date: inv.dueAt!.slice(0, 10),
+          date: businessDateKey(inv.dueAt!),
           label: inv.client?.commercialName ?? inv.client?.name ?? inv.responsiblePassenger?.name ?? inv.recipientName ?? 'Cuenta personal',
           amount: (parseFloat(inv.amount) - parseFloat(inv.amountPaid)).toFixed(2),
           overdue: inv.isOverdue || inv.status === 'overdue',
@@ -714,7 +714,7 @@ export default function CentroControl() {
         }))
       const collectionEvents: DueDateEvent[] = collections.map(c => ({
         id: c.serviceId,
-        date: c.scheduledCollectionAt.slice(0, 10),
+        date: businessDateKey(c.scheduledCollectionAt),
         label: c.client,
         amount: c.total,
         overdue: new Date(c.scheduledCollectionAt).getTime() < now,
@@ -911,18 +911,18 @@ export default function CentroControl() {
   const watchEvents: DueDateEvent[] = [
     ...summary.pendingInvoices.map(invoice => ({
       id: invoice.id,
-      date: invoice.dueAt.slice(0, 10) as IsoDate,
+      date: businessDateKey(invoice.dueAt) as IsoDate,
       label: invoice.client,
       amount: invoice.balance,
-      overdue: invoice.status === 'overdue' || invoice.dueAt.slice(0, 10) < summary.operationalDate,
+      overdue: invoice.status === 'overdue' || businessDateKey(invoice.dueAt) < summary.operationalDate,
       kind: 'invoice_due' as const,
     })),
     ...summary.upcomingCollections.map(collection => ({
       id: collection.serviceId,
-      date: collection.scheduledCollectionAt.slice(0, 10) as IsoDate,
+      date: businessDateKey(collection.scheduledCollectionAt) as IsoDate,
       label: collection.client,
       amount: collection.total,
-      overdue: collection.scheduledCollectionAt.slice(0, 10) < summary.operationalDate,
+      overdue: businessDateKey(collection.scheduledCollectionAt) < summary.operationalDate,
       kind: 'cxc_collection' as const,
     })),
   ]

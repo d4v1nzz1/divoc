@@ -1,3 +1,12 @@
+## 2026-10-03 — OPS stored deadlines and invoice agreement prompts
+
+- Separate OPS commit consumes API/shared `c0d8325`. Emission edits preserve
+  payment deadlines; mixed or missing dates require a reviewed document date
+  and reason. Calendar uses Ciudad Juarez dates; source deadline is shown before
+  financial close. No permissions expanded.
+- OPS TypeScript/Vite, 15 existing tests and 16 synthetic browser cases passed.
+  Mobile/desktop screenshots inspected. No lint tasks exist. No deployment.
+
 ## 2026-10-03 — D06 live credit deadlines and invoice source dates
 
 - API/shared on `8338620`: individual, INVOICE and consolidated credit closes

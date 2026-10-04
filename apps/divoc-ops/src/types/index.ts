@@ -883,6 +883,7 @@ export interface ClientStatement {
 // Invoices
 
 export interface InvoiceServiceLine {
+  scheduledCollectionAt?: string | null
   id: string
   total: string
   paidAt: string | null
@@ -906,7 +907,7 @@ export interface InvoiceNoteLine {
     passengerName: string
     scheduledAt: string
     paymentType: PaymentType
-    service: { total: string; paidAt: string | null } | null
+    service: { total: string; paidAt: string | null; scheduledCollectionAt?: string | null } | null
   }[]
 }
 

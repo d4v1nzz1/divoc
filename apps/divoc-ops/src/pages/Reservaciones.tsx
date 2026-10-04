@@ -1,4 +1,5 @@
 import PassengerBillingPanel, { BillingStateBadge } from '@/components/reservations/PassengerBillingPanel'
+import { serviceCreditDate } from '@divoc/shared-types'
 import ServiceSchedulePanel from '@/components/reservations/ServiceSchedulePanel'
 import ServiceInvoiceCard from '@/components/reservations/ServiceInvoiceCard'
 import ForaneoPricingPanel from '@/components/reservations/ForaneoPricingPanel'
@@ -2181,10 +2182,12 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
             {res.paymentType === 'direct'
               ? 'Cobro directo: se registrará como cobrado hoy mismo.'
               : res.paymentType === 'courtesy'
-              ? `Cortesía: la tarifa se pre-llenó en $0 (editable). Si queda un monto mayor a $0, se calendarizará para cobro el ${fmt.date(new Date(Date.now() + (res.client?.creditDays ?? 0) * 86_400_000).toISOString())} igual que CxC.`
+              ? `Cortesía: la tarifa se pre-llenó en $0 (editable). Si queda saldo, el crédito cuenta desde la finalización real del tramo (${res.client?.creditDays ?? 0} días).`
               : isPrepaidPaymentType(res.paymentType)
               ? 'Pago anticipado: el efectivo ya recibido se conciliará contra los cargos finales. Cualquier diferencia quedará como saldo inmediato o crédito no aplicado.'
-              : `CxC: se calendarizará para cobro el ${fmt.date(new Date(Date.now() + (res.client?.creditDays ?? 0) * 86_400_000).toISOString())} (${res.client?.creditDays ?? 0} días de crédito de ${res.client?.name ?? 'este cliente'}).`}
+              : res.completedAt
+                ? `CxC: fecha límite ${fmt.date(serviceCreditDate({ completedAt: res.completedAt, creditDays: res.client?.creditDays ?? 0 })!.toISOString())}; ${res.client?.creditDays ?? 0} días desde la finalización real. Facturar después no reinicia el plazo.`
+                : 'CxC: fecha por definir. Registre evidencia de la finalización real antes de cerrar a crédito.'}
           </p>
           <div className="flex gap-2">
             <button

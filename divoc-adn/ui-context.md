@@ -1,5 +1,13 @@
 # UI Context · DIVOC
 
+Facturación now proposes the stored source deadline, never emission + client
+credit days. It shows each selected segment's date, asks for a document date and
+reason for mixed/missing/overridden dates, and preserves an agreed instant when
+all selected deadlines match. Reservaciones explains actual completion as the
+credit basis; calendar day keys use Ciudad Juarez rather than UTC string slices.
+Verified with 16 browser cases (admin/ops, mobile/desktop, four date scenarios,
+browser zone Asia/Tokyo). No deployment; see `docs/SERVICE_CREDIT_DATES.md`.
+
 QuotePricingStructure previews new saved pricing through the same integer-cent
 calculator as the API. It shows service base including registered waiting and a
 separate eligible nighttime charge before discount/VAT. Accepted structures use

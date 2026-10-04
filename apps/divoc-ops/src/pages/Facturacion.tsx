@@ -1,4 +1,5 @@
 import { ForaneoPricingDetails } from '@divoc/ui'
+import { businessDateKey, businessDayRange, commonCollectionDate } from '@divoc/shared-types'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   AlertCircle,
@@ -39,12 +40,6 @@ function localDate(value = new Date()): string {
 
 function toIso(date: string): string {
   return new Date(`${date}T12:00:00`).toISOString()
-}
-
-function addDays(date: string, days: number): string {
-  const value = new Date(`${date}T12:00:00`)
-  value.setDate(value.getDate() + days)
-  return localDate(value)
 }
 
 const REMINDER_CHANNEL_LABELS: Record<string, string> = {
@@ -94,13 +89,20 @@ export function NewInvoiceModal({
   const [folio, setFolio] = useState('')
   const [uuid, setUuid] = useState('')
   const [issuedAt, setIssuedAt] = useState(localDate())
-  const [dueAt, setDueAt] = useState(localDate())
-  const [termsInitialized, setTermsInitialized] = useState(false)
-  useEffect(() => {
-    if (!accountScope?.clientId || termsInitialized) return
-    const client = clients.find(row => row.id === accountScope.clientId)
-    if (client) { setDueAt(addDays(issuedAt, client.creditDays)); setTermsInitialized(true) }
-  }, [accountScope?.clientId, clients, issuedAt, termsInitialized])
+  const [dueAt, setDueAt] = useState('')
+  const [dueDateReason, setDueDateReason] = useState('')
+  const collectionDates = billingScope === 'segment'
+    ? segments.filter(row => selected.has(row.serviceId)).map(row => ({ id: row.serviceId, folio: row.reservationFolio, dueAt: row.scheduledCollectionAt }))
+    : [
+      ...allocations.filter(row => selected.has(row.id)).map(row => ({ id: row.serviceId, folio: row.reservationFolio, dueAt: row.scheduledCollectionAt })),
+      ...services.filter(row => selected.has(row.id)).map(row => ({ id: row.id, folio: row.reservation.folio, dueAt: row.scheduledCollectionAt })),
+      ...serviceNotes.filter(row => selected.has(row.id)).flatMap(row => row.lines.map(line => ({ id: line.serviceId, folio: line.reservationFolio, dueAt: line.service?.scheduledCollectionAt }))),
+    ]
+  const selectedDates = [...new Map(collectionDates.map(row => [row.id, row])).values()]
+  const suggestedDueAt = commonCollectionDate(selectedDates.map(row => row.dueAt)) ?? ''
+  const selectionKey = [...selected].sort().join(',')
+  useEffect(() => { setDueAt(suggestedDueAt); setDueDateReason('') }, [selectionKey, suggestedDueAt])
+  const needsDueReason = !suggestedDueAt || dueAt !== suggestedDueAt
   const [pdfUrl, setPdfUrl] = useState('')
   const [xmlUrl, setXmlUrl] = useState('')
   const [notes, setNotes] = useState('')
@@ -140,14 +142,11 @@ export function NewInvoiceModal({
 
   function changeClient(value: string) {
     setClientId(value)
-    const client = clients.find(item => item.id === value)
-    if (client) setDueAt(addDays(issuedAt, client.creditDays))
+    setSelected(new Set())
   }
 
   function changeIssuedAt(value: string) {
     setIssuedAt(value)
-    const client = clients.find(item => item.id === clientId)
-    if (client) setDueAt(addDays(value, client.creditDays))
   }
 
   const total = useMemo(
@@ -192,6 +191,9 @@ export function NewInvoiceModal({
       setError('Selecciona al menos un cargo.')
       return
     }
+    if (documentType === 'invoice' && (!dueAt || (needsDueReason && dueDateReason.trim().length < 5))) {
+      setError('Defina la fecha límite de pago y, si no coincide con los cargos, el motivo o acuerdo.'); return
+    }
     if (billingScope === 'segment') {
       if (!clientId) { setError('Seleccione la empresa responsable del tramo completo.'); return }
       if (selectedSegments.some(row => !row.invoiceEligible)) {
@@ -234,7 +236,12 @@ export function NewInvoiceModal({
         folio: folio.trim() || undefined,
         uuid: uuid.trim() || undefined,
         issuedAt: toIso(issuedAt),
-        dueAt: documentType === 'invoice' ? toIso(dueAt) : undefined,
+        dueAt: documentType === 'invoice'
+          ? !needsDueReason && selectedDates.every(row => row.dueAt === selectedDates[0]?.dueAt)
+            ? selectedDates[0]!.dueAt!
+            : businessDayRange(dueAt).to.toISOString()
+          : undefined,
+        dueDateReason: documentType === 'invoice' && needsDueReason ? dueDateReason.trim() : undefined,
         pdfUrl: pdfUrl.trim() || undefined,
         xmlUrl: xmlUrl.trim() || undefined,
         notes: notes.trim() || undefined,
@@ -426,6 +433,17 @@ export function NewInvoiceModal({
           {documentType === 'invoice' && <div>
             <label className={label} htmlFor="invoice-due-at">Fecha límite de pago *</label>
             <input id="invoice-due-at" type="date" className={input} value={dueAt} onChange={e => setDueAt(e.target.value)} />
+          </div>}
+          {documentType === 'invoice' && selectedDates.length > 0 && <div className="col-span-2 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
+            <p>Facturar después no reinicia el crédito. Vencimientos registrados por tramo:</p>
+            <ul className="mt-2 space-y-1">{selectedDates.map((row, index) => <li key={row.id ?? index}>
+              {row.folio}: {row.dueAt ? businessDateKey(row.dueAt) : 'Fecha por definir'}
+            </li>)}</ul>
+            {needsDueReason && <div className="mt-3">
+              <label className={label} htmlFor="invoice-due-reason">Motivo o acuerdo de la fecha del documento *</label>
+              <input id="invoice-due-reason" className={input} maxLength={500} value={dueDateReason} onChange={e => setDueDateReason(e.target.value)} />
+              <p className="mt-1">Esta fecha queda documentada; conserva los vencimientos originales de los tramos.</p>
+            </div>}
           </div>}
           <div>
             <label className={label} htmlFor="invoice-pdf-url">URL del PDF (opcional)</label>
