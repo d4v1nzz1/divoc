@@ -115,6 +115,7 @@ describe('service-notes.service', () => {
     })
 
     expect(note).toMatchObject({ total: '116.00', passengerName: 'Ana', recipient: { type: 'client', name: 'Empresa' } })
+    expect(note.lines[0]?.passengerChargeId).toBe('charge-1')
     expect(prisma.serviceNote.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({
         subjectKey: 'itinerary:passenger-1',

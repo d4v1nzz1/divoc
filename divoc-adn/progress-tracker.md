@@ -1,4 +1,11 @@
 
+## 2026-10-04 — B5.1 cobertura de notas: API validada, pantalla en verificación
+
+- Rama `feat/account-note-coverage-20261004`, base `8020126`. Historial propio en Cuenta, visible aun sin cargos editables: receptor guardado, alcance, conceptos, tramos, fechas y cancelación.
+- Proyección aditiva de identificadores de cargos en notas/documentos. Vínculos directos o intersección de cargos, nunca por coincidencia de importe/tramo. IDs de factura limitados a la cuenta y a permisos fiscales existentes.
+- 44 pruebas aprobadas: 23 API/permisos, 20 OPS y una PostgreSQL con 90 migraciones. Nota de dos cargos, factura parcial, cambio de nombre del cliente y cancelaciones conservan snapshots; sin cobros nuevos.
+- Typecheck de 11 paquetes aprobado. Dos fixtures corregidos durante validación (firma de cancelación y forma de documento); API development construida. Lint ejecutado sin scripts. Imagen OPS, navegador y actualización de localhost en curso.
+
 ## 2026-10-04 — B5.4 costos vinculados implementados y disponibles en localhost
 
 - Rama `feat/account-linked-costs-20261004`, base `972913e`; API/shared `db468a7`.

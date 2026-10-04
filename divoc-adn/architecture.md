@@ -1,5 +1,7 @@
 # Architecture Context · DIVOC
 
+Notas de Cuenta B5.1: ServiceNoteLineView expone passengerChargeId existente; la cobertura fiscal devuelve IDs únicos de cargos sólo de la cuenta consultada. Vínculo documental por referencia directa o intersección de cargos, sin inferir por tramo/importe. Proyección fiscal conserva ADMIN/OPS; no hay migración ni nuevos movimientos. Ver docs/ACCOUNT_NOTE_COVERAGE.md.
+
 Costos de Cuenta B5.4: GET /api/invoice-accounts/:id/costs conserva elegibilidad de Cuenta y permisos de combustible (ADMIN/OPS/Coordinación). Consulta FuelLog.reservation y FuelLogService, deduplica la carga y sus tramos, y calcula conteo/cobertura/subtotal completo en snapshot RepeatableRead antes de paginar. Una compra con vínculos fuera de los tramos visibles de la cuenta se muestra como compartida, sin atribuir ni sumar su importe al subtotal. El subtotal sólo describe compras vinculadas exclusivamente a esa cuenta, no consumo ni margen. Incluye estado needs_review como evidencia pendiente. Sin migración ni escrituras.
 
 Seguimiento por cuenta B5.3: `view=unbilled` filtra cuentas con cierres que conservan saldo sin factura emitida. `unbilledCloses` cuenta cierres mediante `getUnbilledCollections` restringido a cada lote y usando el mismo cliente transaccional del listado (RepeatableRead). Conteos y resumen existentes se calculan antes de paginar, con importes de la cuenta completa; no se agrega un segundo saldo. Conciliación conserva anticipos sin aplicar y abonos compartidos sin asignación. Sin migraciones ni comandos nuevos.

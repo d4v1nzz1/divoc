@@ -1297,6 +1297,7 @@ export interface PublicQuoteAcceptanceView {
 }
 
 export interface ServiceNoteLineView {
+  passengerChargeId?: string | null
   foraneoPricing?: ForaneoPricingView | null
   id: string
   reservationId: string

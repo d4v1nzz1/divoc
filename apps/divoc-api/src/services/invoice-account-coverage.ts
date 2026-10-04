@@ -8,7 +8,7 @@ export const accountCoverageSelect = {
   services: { select: { reservation: { select: reservation } } },
   serviceNotes: { select: { folio: true, itineraryId: true } },
   paymentRequest: { select: { reservation: { select: reservation } } },
-  lines: { select: { total: true, reservationFolio: true,
+  lines: { select: { total: true, reservationFolio: true, passengerChargeId: true,
     passengerCharge: { select: { allocation: { select: { service: { select: { reservation: { select: reservation } } } } } } },
   } },
 } satisfies Prisma.InvoiceSelect
@@ -38,6 +38,7 @@ export function invoiceAccountCoverage(row: Row, accountId: string): NonNullable
     otherAccountCount: [...accounts].filter(id => id !== accountId).length,
     segments: [...segments.values()].sort((a, b) => a.folio.localeCompare(b.folio)),
     noteFolios: [...new Set(row.serviceNotes.filter(n => n.itineraryId === accountId).map(n => n.folio))].sort(),
+    passengerChargeIds: [...new Set(row.lines.filter(line => line.passengerCharge.allocation.service.reservation.itineraryId === accountId).map(line => line.passengerChargeId))].sort(),
     // A legacy link or an incomplete line sum cannot establish this account's amount.
     accountLineAmount: accountLines > 0 && total.eq(row.amount) ? accountTotal.toFixed(2) : null,
   }

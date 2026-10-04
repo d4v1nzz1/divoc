@@ -4,7 +4,7 @@ import { invoiceAccountCoverage } from './invoice-account-coverage'
 
 type Row = Parameters<typeof invoiceAccountCoverage>[0]
 const reservation = (id: string, itineraryId = 'A') => ({ id, itineraryId, folio: 'RSV-' + id })
-const line = (id: string, account: string, amount: string): Row['lines'][number] => ({ total: new Prisma.Decimal(amount),
+const line = (id: string, account: string, amount: string): Row['lines'][number] => ({ total: new Prisma.Decimal(amount), passengerChargeId: 'charge-' + id,
   reservationFolio: 'RSV-' + id, passengerCharge: { allocation: { service: { reservation: reservation(id, account) } } } })
 const row = (): Row => ({ amount: new Prisma.Decimal('1044.00'), billingScope: 'segment', recipientName: 'Receptor fiscal',
   subjectPassengerName: null, client: { name: 'Responsable comercial' }, responsiblePassenger: null,
@@ -17,8 +17,9 @@ describe('documentary coverage for one account', () => {
     const input = row(), before = JSON.stringify(input)
     expect(invoiceAccountCoverage(input, 'A')).toEqual({ billingScope: 'segment', subjectPassengerName: null,
       recipientName: 'Receptor fiscal', responsibleName: 'Responsable comercial', otherAccountCount: 1,
-      segments: [{ id: '1', folio: 'RSV-1' }], noteFolios: ['NOT-A'], accountLineAmount: '522.00' })
+      segments: [{ id: '1', folio: 'RSV-1' }], noteFolios: ['NOT-A'], passengerChargeIds: ['charge-1'], accountLineAmount: '522.00' })
     expect(invoiceAccountCoverage(input, 'B').accountLineAmount).toBe('522.00')
+    expect(invoiceAccountCoverage(input, 'B').passengerChargeIds).toEqual(['charge-2'])
     expect(JSON.stringify(input)).toBe(before)
   })
   it('does not invent an amount from legacy service or note links', () => {

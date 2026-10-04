@@ -126,6 +126,7 @@ export function serializeServiceNote(note: NoteRow): ServiceNoteView {
       id: line.id,
       reservationId: line.reservationId,
       serviceId: line.serviceId,
+      passengerChargeId: line.passengerChargeId,
       sequence: line.sequence,
       reservationFolio: line.reservationFolio,
       scheduledAt: line.scheduledAt.toISOString(),

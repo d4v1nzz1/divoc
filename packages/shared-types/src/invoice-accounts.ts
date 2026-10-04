@@ -58,6 +58,7 @@ export interface InvoiceAccountDetail {
       recipientName: string | null; responsibleName: string | null
       otherAccountCount: number; accountLineAmount: string | null
       segments: Array<{ id: string; folio: string }>; noteFolios: string[]
+      passengerChargeIds?: string[]
     }
   }>
   history: Array<{ id: string; type: string; at: string; actor: string | null; reason: string | null; folio: string }>
