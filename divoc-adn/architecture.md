@@ -1,5 +1,7 @@
 # Architecture Context · DIVOC
 
+Seguimiento por cuenta B5.3: `view=unbilled` filtra cuentas con cierres que conservan saldo sin factura emitida. `unbilledCloses` cuenta cierres mediante `getUnbilledCollections` restringido a cada lote y usando el mismo cliente transaccional del listado (RepeatableRead). Conteos y resumen existentes se calculan antes de paginar, con importes de la cuenta completa; no se agrega un segundo saldo. Conciliación conserva anticipos sin aplicar y abonos compartidos sin asignación. Sin migraciones ni comandos nuevos.
+
 Bandeja documental B5.3: filtro opcional followUp en GET /api/invoices conserva listado previo cuando se omite. Snapshot RepeatableRead, clasificación única al leer, recorrido por lotes y agregados antes de paginar; una factura por ID, saldos por moneda y borradores excluidos de cartera. Permisos ADMIN/OPS existentes. API/shared `b20033e`; sin migración ni mutaciones. Ver `docs/INVOICE_FOLLOW_UP_QUEUE.md`.
 
 Cobertura documental de Cuenta: selección y proyección dedicadas, receptor guardado y responsable relacionado; referencias deduplicadas entre partidas, servicios, notas y solicitud de pago. Importe de la cuenta sólo cuando el total de partidas coincide con el documento; null en evidencia insuficiente. Sin asignar abonos ni cambiar ledger. Datos fiscales mantienen acceso ADMIN/OPS. API/shared `aaaf4dc`; sin migración. Ver `docs/ACCOUNT_DOCUMENT_COVERAGE.md`.

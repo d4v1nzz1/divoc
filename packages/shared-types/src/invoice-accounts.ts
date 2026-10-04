@@ -9,7 +9,7 @@ export const invoiceAccountFiltersSchema = z.object({
   from: accountDate.default(''),
   to: accountDate.default(''),
   sort: z.enum(['newest', 'oldest']).default('newest'),
-  view: z.enum(['all', 'operation', 'closing', 'collection', 'reconciliation']).default('all'),
+  view: z.enum(['all', 'operation', 'closing', 'collection', 'unbilled', 'reconciliation']).default('all'),
   state: z.enum(['all', 'open', 'closed']).default('all'),
   page: z.coerce.number().int().min(1).max(100000).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(20),
@@ -24,6 +24,7 @@ export interface InvoiceAccountSummary {
   openedAtSource: 'quote_acceptance' | 'financial_close'
   inOperation: boolean; pendingClosure: number; unappliedAdvances: string
   needsCollection: boolean; needsReconciliation: boolean
+  unbilledCloses: number
   quoted: string | null; closed: string; paid: string; outstanding: string
   segmentCount: number; closedCount: number; requiredCount: number
   sharedPartialInvoices: number

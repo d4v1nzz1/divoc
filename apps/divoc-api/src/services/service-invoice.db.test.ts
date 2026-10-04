@@ -102,7 +102,7 @@ database('INVOICE against isolated PostgreSQL', () => {
     const all = await listInvoiceAccounts({ clientId, limit: 1 })
     expect(all.data).toHaveLength(1)
     expect(all.summary).toEqual([{ currency: 'MXN', closed: '1044.00', paid: '0.00', outstanding: '1044.00', unappliedAdvances: '58.00' }])
-    expect(all.viewCounts).toEqual({ all: 2, operation: 0, closing: 0, collection: 2, reconciliation: 1 })
+    expect(all.viewCounts).toEqual({ all: 2, operation: 0, closing: 0, collection: 2, unbilled: 2, reconciliation: 1 })
     const reconcile = await listInvoiceAccounts({ clientId, view: 'reconciliation' })
     expect(reconcile.total).toBe(1)
     expect(reconcile.data[0]!.id).toBe(first.itineraryId)

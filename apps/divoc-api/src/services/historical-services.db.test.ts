@@ -35,16 +35,20 @@ database('historical intake against migrated PostgreSQL', () => {
     // Historical receipts already have explicit applications; invoicing must preserve them.
     const paidAllocation = svc.passengerAllocations.find(a => a.charges.some(c => c.paymentApplications.length))!
     const collection = async () => (await getInvoiceAccount(result.itineraryId, false)).unbilledCollections
+    const queue = () => listInvoiceAccounts({ clientId: client.id, view: 'unbilled', limit: 1 })
+    expect(await queue()).toMatchObject({ total: 1, viewCounts: { unbilled: 1 }, data: [{ id: result.itineraryId, unbilledCloses: 1, outstanding: '870.00' }] })
     expect(await collection()).toMatchObject([{ total: '870.00', scheduledCollectionAt: data.segments[0]!.dueAt }])
     const inv = await createInvoice({ billingScope: 'passenger', allocationIds: [paidAllocation.id], clientId: client.id,
       recipient: { type: 'client', id: client.id }, responsible: { type: 'client', id: client.id }, documentType: 'invoice',
       issuedAt: '2025-09-03T18:00:00.000Z', dueAt: data.segments[0]!.dueAt }, user.id, null)
     expect(inv.status).toBe('draft')
+    expect((await queue()).data[0]).toMatchObject({ unbilledCloses: 1, outstanding: '870.00' })
     expect(await collection()).toMatchObject([{ total: '870.00' }])
     const events = async () => (await getDashboardCalendar({ from: '2025-09-01', to: '2025-09-30' })).events
       .filter(e => e.id === 'cxc_collection:' + svc.id || e.id === 'invoice_due:' + inv.id)
     expect(await events()).toMatchObject([{ kind: 'cxc_collection', amount: '870.00', href: '/invoice?account=' + result.itineraryId }])
     await updateInvoice(inv.id, { uuid: randomUUID(), status: 'emitted' }, user.id, null)
+    expect((await queue()).data[0]).toMatchObject({ unbilledCloses: 1, outstanding: '870.00' })
     expect(await collection()).toMatchObject([{ total: '580.00' }])
     expect((await events()).map(e => e.amount).sort()).toEqual(['290.00', '580.00'])
     await updateInvoice(inv.id, { status: 'cancelled' }, user.id, null)
@@ -54,6 +58,22 @@ database('historical intake against migrated PostgreSQL', () => {
     await prisma.service.update({ where: { id: svc.id }, data: { scheduledCollectionAt: null } })
     expect(await collection()).toMatchObject([{ total: '870.00', scheduledCollectionAt: null, collectionStatus: 'undated' }])
     expect(await events()).toEqual([])
+    expect((await queue()).data[0]).toMatchObject({ unbilledCloses: 1, outstanding: '870.00' })
+    const remaining = svc.passengerAllocations.find(a => a.id !== paidAllocation.id)!
+    const second = await createInvoice({ billingScope: 'passenger', allocationIds: [remaining.id], clientId: client.id,
+      dueDateReason: 'Explicit document deadline for an undated close',
+      recipient: { type: 'client', id: client.id }, responsible: { type: 'client', id: client.id }, documentType: 'invoice',
+      issuedAt: '2025-09-03T18:00:00.000Z', dueAt: data.segments[0]!.dueAt }, user.id, null)
+    await updateInvoice(second.id, { uuid: randomUUID(), status: 'emitted' }, user.id, null)
+    // Cancelled first invoice leaves its unpaid portion; a replacement then covers it.
+    expect((await queue()).total).toBe(1)
+    const replacement = await createInvoice({ billingScope: 'passenger', allocationIds: [paidAllocation.id], clientId: client.id,
+      dueDateReason: 'Explicit document deadline for an undated close',
+      recipient: { type: 'client', id: client.id }, responsible: { type: 'client', id: client.id }, documentType: 'invoice',
+      issuedAt: '2025-09-03T18:00:00.000Z', dueAt: data.segments[0]!.dueAt }, user.id, null)
+    await updateInvoice(replacement.id, { uuid: randomUUID(), status: 'emitted' }, user.id, null)
+    expect(await queue()).toMatchObject({ total: 0, data: [], viewCounts: { all: 1, collection: 1, unbilled: 0 } })
+    expect((await listInvoiceAccounts({ clientId: client.id })).data[0]).toMatchObject({ outstanding: '870.00', unbilledCloses: 0 })
   }, 30000)
   it('opens an unquoted historical account with actual partial receipts and preserves execution and maturity', async () => {
     const { data, user, client } = await fixture()

@@ -21,18 +21,18 @@ export type UnbilledCollection = Omit<ServiceCollectionView, 'scheduledCollectio
  * Drafts reserve documentary coverage but do not extinguish a charge.
  * Emitted invoices own their billed portion in the calendar; never count it twice.
  */
-export async function getUnbilledCollections(input: { itineraryId?: string; from?: Date; to?: Date; datedOnly?: boolean; limit?: number } = {}): Promise<UnbilledCollection[]> {
+export async function getUnbilledCollections(input: { itineraryId?: string; itineraryIds?: string[]; from?: Date; to?: Date; datedOnly?: boolean; limit?: number } = {}, db: Pick<Prisma.TransactionClient, 'service'> = prisma): Promise<UnbilledCollection[]> {
   const result: UnbilledCollection[] = []
   const now = new Date()
   let cursor: string | undefined
   for (;;) {
-    const rows = await prisma.service.findMany({
+    const rows = await db.service.findMany({
       where: { paidAt: null,
         ...(input.from || input.to || input.datedOnly ? { scheduledCollectionAt: {
           ...(input.datedOnly ? { not: null } : {}), ...(input.from ? { gte: input.from } : {}), ...(input.to ? { lte: input.to } : {}),
         } } : {}),
         reservation: { archivedAt: null, requestDraft: false, itinerary: { mergedIntoId: null },
-          ...(input.itineraryId ? { itineraryId: input.itineraryId } : {}) },
+          ...(input.itineraryId ? { itineraryId: input.itineraryId } : input.itineraryIds ? { itineraryId: { in: input.itineraryIds } } : {}) },
       }, select, take: 200,
       orderBy: [{ scheduledCollectionAt: { sort: 'asc', nulls: 'last' } }, { id: 'asc' }],
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),

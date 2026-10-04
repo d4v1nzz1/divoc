@@ -17,6 +17,16 @@ const service = (charges: ReturnType<typeof charge>[] | null, legacyInvoice: Ret
 })
 describe('unbilled collection reader', () => {
   beforeEach(() => { vi.clearAllMocks() })
+  it('uses the caller snapshot and restricts account batches, including an empty batch', async () => {
+    const findMany = vi.fn().mockResolvedValue([service([charge(100)])])
+    const db = { service: { findMany } } as unknown as Pick<Prisma.TransactionClient, 'service'>
+    expect(await getUnbilledCollections({ itineraryIds: ['account'] }, db)).toHaveLength(1)
+    expect(findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: expect.objectContaining({ reservation: expect.objectContaining({ itineraryId: { in: ['account'] } }) }) }))
+    findMany.mockResolvedValue([])
+    expect(await getUnbilledCollections({ itineraryIds: [] }, db)).toEqual([])
+    expect(findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: expect.objectContaining({ reservation: expect.objectContaining({ itineraryId: { in: [] } }) }) }))
+    expect(prisma.service.findMany).not.toHaveBeenCalled()
+  })
   it.each([
     [service([charge(1160, 290)]), '870.00'],
     [service([charge(1160, 290, invoice('draft'))]), '870.00'],

@@ -1,3 +1,10 @@
+
+## 2026-10-04 — B5.3 seguimiento por cuenta: API validada
+
+- Rama `feat/account-follow-up-20261004`, base `4373e65`. `view=unbilled` identifica cierres con saldo sin factura emitida mediante lector compartido dentro del snapshot de cuentas. Conteos antes de paginar; importes existentes de cuenta completa, sin duplicar obligaciones.
+- 24 pruebas unitarias/permisos + 27 PostgreSQL aprobadas: 202 cuentas en dos lotes, monedas separadas, borrador/parcial/cancelación/cobertura completa y cierres sin fecha. Suites DB ejecutadas en serie tras detectar interferencia entre fixtures concurrentes; fecha explícita documentada en nuevo fixture.
+- Tipos de 11 paquetes aprobados; API repetida tras agregar pruebas, también aprobada. Docker API development construido. UI implementada, Docker OPS/navegador/localhost pendientes.
+
 ## 2026-10-04 — B5.3 bandeja documental implementada y disponible en localhost
 
 - Rama `feat/invoice-follow-up-queue-20261004`, base `038d172`; API/shared `b20033e`.

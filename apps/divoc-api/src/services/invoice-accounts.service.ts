@@ -84,6 +84,9 @@ export async function listInvoiceAccounts(input: InvoiceAccountFilters): Promise
       select: { total: true, allocation: { select: { serviceId: true } }, paymentApplications: { select: { amount: true } } },
     }) : []
     const ids = dated.map(({ row }) => row.id)
+    const unbilled = await getUnbilledCollections({ itineraryIds: ids }, tx)
+    const unbilledCounts = new Map<string, number>()
+    for (const close of unbilled) unbilledCounts.set(close.itineraryId, (unbilledCounts.get(close.itineraryId) ?? 0) + 1)
     const collections = await accountInvoiceCollections(tx, ids)
     const advances = await tx.payment.findMany({ where: { kind: 'advance', paymentRequest: { reservation: { itineraryId: { in: ids } } } },
       select: { amount: true, applications: { select: { amount: true } }, paymentRequest: { select: { reservation: { select: { itineraryId: true } } } } },
@@ -116,6 +119,7 @@ export async function listInvoiceAccounts(input: InvoiceAccountFilters): Promise
         pendingClosure: required.filter(r => r.status === 'completed' && r.operationalStatus === 'completed' && !r.service).length,
         unappliedAdvances: unappliedAdvances.toFixed(2), needsCollection: outstanding.sub(invoicePayments).gt(0),
         needsReconciliation: unappliedAdvances.gt(0) || collections.get(row.id)!.sharedPartialInvoices > 0,
+        unbilledCloses: unbilledCounts.get(row.id) ?? 0,
         quoteFolio: quote?.folio ?? null, currency: quote?.currency ?? 'MXN', quoted: quote?.budgetTotal.toFixed(2) ?? null,
         closed: sum(amounts.map(a => a.closed)).toFixed(2), paid: sum(amounts.map(a => a.paid)).add(invoicePayments).toFixed(2),
         outstanding: outstanding.sub(invoicePayments).toFixed(2), segmentCount: row.reservations.length,
@@ -128,8 +132,9 @@ export async function listInvoiceAccounts(input: InvoiceAccountFilters): Promise
     const matchesView = (row: InvoiceAccountSummary, view: InvoiceAccountView) => view === 'all'
       || (view === 'operation' && row.inOperation) || (view === 'closing' && row.pendingClosure > 0)
       || (view === 'collection' && row.needsCollection) || (view === 'reconciliation' && row.needsReconciliation)
-    const viewCounts: InvoiceAccountList['viewCounts'] = { all: matching.length, operation: 0, closing: 0, collection: 0, reconciliation: 0 }
-    for (const view of ['operation', 'closing', 'collection', 'reconciliation'] as const) viewCounts[view] = matching.filter(row => matchesView(row, view)).length
+      || (view === 'unbilled' && row.unbilledCloses > 0)
+    const viewCounts: InvoiceAccountList['viewCounts'] = { all: matching.length, operation: 0, closing: 0, collection: 0, unbilled: 0, reconciliation: 0 }
+    for (const view of ['operation', 'closing', 'collection', 'unbilled', 'reconciliation'] as const) viewCounts[view] = matching.filter(row => matchesView(row, view)).length
     const filtered = matching.filter(row => matchesView(row, filters.view)).sort((a, b) => {
       if (a.openedAt !== b.openedAt) {
         if (!a.openedAt) return 1

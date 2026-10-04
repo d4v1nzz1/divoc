@@ -12,7 +12,7 @@ describe('Account access and filters', () => {
     const app = Fastify()
     await app.register(jwt, { secret: 'account-test-only-secret' })
     await app.register(invoiceAccountRoutes)
-    vi.mocked(listInvoiceAccounts).mockResolvedValue({ data: [], total: 0, page: 1, limit: 20, summary: [], viewCounts: { all: 0, operation: 0, closing: 0, collection: 0, reconciliation: 0 } })
+    vi.mocked(listInvoiceAccounts).mockResolvedValue({ data: [], total: 0, page: 1, limit: 20, summary: [], viewCounts: { all: 0, operation: 0, closing: 0, collection: 0, unbilled: 0, reconciliation: 0 } })
     vi.mocked(listInvoiceAccountClients).mockResolvedValue([])
     vi.mocked(getInvoiceAccount).mockResolvedValue({} as never)
     const headers = role ? { authorization: 'Bearer ' + app.jwt.sign({ sub: id, email: 'test@example.test', role }) } : {}
