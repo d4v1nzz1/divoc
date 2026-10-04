@@ -9,7 +9,8 @@ import { useAuth } from '@/contexts/AuthContext'
 const button = 'rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold disabled:opacity-40'
 const field = 'mt-1 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm'
 const defaults = () => invoiceAccountFiltersSchema.parse({ limit: 20 })
-const views: Array<[InvoiceAccountView, string]> = [['all', 'Todas'], ['operation', 'En operación'], ['closing', 'Por cerrar'], ['collection', 'Por cobrar'], ['reconciliation', 'Por conciliar']]
+const views: Array<[InvoiceAccountView, string]> = [['all', 'Todas'], ['operation', 'En operación'], ['closing', 'Por cerrar'], ['collection', 'Por cobrar'], ['unbilled', 'Sin factura emitida'], ['reconciliation', 'Por conciliar']]
+export type AccountFollowUpSection = 'overview' | 'close' | 'advances' | 'invoices'
 type SavedView = { name: string; filters: InvoiceAccountFilterValues }
 const normalize = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 const dateSource = (row: InvoiceAccountSummary) => row.openedAtSource === 'financial_close' ? 'Captura del primer cierre' : 'Aceptación de cotización'
@@ -44,6 +45,7 @@ function Pending({ row }: { row: InvoiceAccountSummary }) {
     [row.inOperation, 'En operación', 'bg-blue-50 text-blue-800'],
     [row.pendingClosure > 0, `${row.pendingClosure} por cerrar`, 'bg-amber-50 text-amber-800'],
     [row.needsCollection, 'Por cobrar', 'bg-rose-50 text-rose-800'],
+    [row.unbilledCloses > 0, `${row.unbilledCloses} ${row.unbilledCloses === 1 ? 'cierre' : 'cierres'} sin factura emitida`, 'bg-amber-50 text-amber-800'],
     [row.needsReconciliation, 'Por conciliar', 'bg-violet-50 text-violet-800'],
   ]
   return <div className="flex flex-wrap gap-1">{labels.filter(([show]) => show).map(([, label, color]) => <span key={label} className={'rounded-full px-2 py-1 text-xs font-medium ' + color}>{label}</span>)}
@@ -51,10 +53,11 @@ function Pending({ row }: { row: InvoiceAccountSummary }) {
   </div>
 }
 
-export default function InvoiceAccountList({ onSelect, active }: { onSelect: (id: string) => void; active: boolean }) {
+export default function InvoiceAccountList({ onSelect, active, initialView }: { onSelect: (id: string, section?: AccountFollowUpSection) => void; active: boolean; initialView?: InvoiceAccountView }) {
   const { user } = useAuth()
   const storageKey = 'divoc:invoice-filters:v1:' + user?.id
   const [filters, setFilters] = useState<InvoiceAccountFilterValues>(() => {
+    if (initialView) return { ...defaults(), view: initialView }
     try { const parsed = invoiceAccountFiltersSchema.safeParse(JSON.parse(localStorage.getItem(storageKey) ?? '{}')); return parsed.success ? { ...parsed.data, limit: 20 } : defaults() } catch { return defaults() }
   })
   const [saved, setSaved] = useState<SavedView[]>(() => {
@@ -86,7 +89,7 @@ export default function InvoiceAccountList({ onSelect, active }: { onSelect: (id
   })
   const customers = useQuery({ queryKey: ['invoice-account-client-options'], queryFn: () => api.reservations.invoiceAccountClients(), staleTime: 60000 })
   const clients = customers.data?.clients ?? []
-  const result = valid ? query.data : undefined
+  const result = valid && !query.isFetching && !query.error ? query.data : undefined
   useEffect(() => { if (result && filters.page > Math.max(1, Math.ceil(result.total / filters.limit))) setFilters(current => ({ ...current, page: Math.max(1, Math.ceil(result.total / current.limit)) })) }, [result, filters.page, filters.limit])
   function update(patch: Partial<InvoiceAccountFilterValues>) { setFilters(current => ({ ...current, ...patch, page: 1 })); setSavedName('') }
   function clear() { setFilters(defaults()); setTerm(''); setSavedName('') }
@@ -110,6 +113,14 @@ export default function InvoiceAccountList({ onSelect, active }: { onSelect: (id
     if (persistViews(next)) { setSavedName(name); setShowSave(false); setNewName('') }
   }
   const clientLabel = filters.clientId === 'unlinked' ? 'Sin empresa vinculada' : clients.find(c => c.id === filters.clientId)?.name ?? 'Cliente seleccionado'
+  function actions(row: InvoiceAccountSummary) {
+    const fiscal = user?.role === 'admin' || user?.role === 'ops'
+    return <div className="mt-2 flex flex-wrap gap-2 text-xs">
+      {row.unbilledCloses > 0 && <button className={button} onClick={() => onSelect(row.id, 'overview')}>Revisar cierres sin factura</button>}
+      {Number(row.unappliedAdvances) > 0 && <button className={button} onClick={() => onSelect(row.id, 'advances')}>Revisar anticipos sin aplicar</button>}
+      {row.sharedPartialInvoices > 0 && <button className={button} onClick={() => onSelect(row.id, fiscal ? 'invoices' : 'overview')}>{fiscal ? 'Conciliar abonos compartidos' : 'Consultar cuenta por conciliar'}</button>}
+    </div>
+  }
   const chips: Array<[string, () => void]> = []
   if (filters.clientId !== 'all') chips.push([clientLabel, () => update({ clientId: 'all' })])
   if (filters.from || filters.to) chips.push([`Alta: ${filters.from || 'Inicio'} — ${filters.to || 'Hoy y posteriores'}`, () => update({ from: '', to: '' })])
@@ -144,6 +155,8 @@ export default function InvoiceAccountList({ onSelect, active }: { onSelect: (id
     </section>
     <nav aria-label="Pendientes de cuentas" className="flex flex-wrap gap-2">{views.map(([key, label]) => <button key={key} aria-pressed={filters.view === key} onClick={() => update({ view: key })} className={filters.view === key ? 'rounded-lg bg-divoc-navy px-3 py-2 text-sm font-semibold text-white' : button}>{label} <span className="ml-1 opacity-70">{result?.viewCounts?.[key] ?? '—'}</span></button>)}</nav>
     <p className="text-xs text-slate-500">Una cuenta puede tener varios pendientes. Los contadores respetan cliente, fechas, búsqueda y cierres.</p>
+    {filters.view === 'unbilled' && <p className="text-sm text-slate-600">Cuentas con cierres que aún tienen saldo sin factura emitida; los borradores conservan el pendiente. Los importes muestran la cuenta completa, incluida su parte facturada. Abre la cuenta para revisar cada cierre y su fecha de cobro.</p>}
+    {filters.view === 'reconciliation' && <p className="text-sm text-slate-600">Revisa anticipos recibidos sin aplicar y abonos compartidos sin asignación. Los abonos compartidos aún pueden reducir el saldo mostrado; confirma su aplicación antes de cobrar.</p>}
     {query.error && <p role="alert" className="text-sm text-red-700">{(query.error as Error).message}</p>}
     {query.isFetching && valid && <p role="status" className="text-sm text-slate-500">Consultando cuentas…</p>}
     {result && <>
@@ -152,8 +165,8 @@ export default function InvoiceAccountList({ onSelect, active }: { onSelect: (id
       {!result.data.length && <div className="rounded-xl bg-slate-50 p-8 text-center"><p className="text-slate-500">No hay cuentas para esta búsqueda.</p><button onClick={clear} className="mt-3 text-sm font-semibold underline">Limpiar filtros</button></div>}
       {!!result.data.length && <>
         <div className="hidden overflow-x-auto rounded-xl border border-slate-200 md:block"><table className="w-full min-w-[850px] text-left text-sm"><thead className="bg-slate-50 text-xs text-slate-500"><tr>{['Cliente / Cuenta', 'Fecha de alta', 'Cierres / Tramos', 'Importe cerrado', 'Saldo cerrado', 'Pendientes'].map(label => <th key={label} className="px-4 py-3">{label}</th>)}</tr></thead>
-          <tbody>{result.data.map(row => <tr key={row.id} className="border-t border-slate-100 hover:bg-cyan-50/30"><td className="max-w-[280px] px-4 py-4"><p className="truncate font-medium" title={row.customer}>{row.customer}</p><button className="mt-1 font-semibold text-cyan-800 underline decoration-cyan-200 underline-offset-4" onClick={() => onSelect(row.id)} aria-label={'Abrir cuenta ' + row.folio}>{row.folio}</button><p className="mt-1 text-xs text-slate-500">{row.quoteFolio ?? 'Sin cotización vinculada'}</p></td><td className="whitespace-nowrap px-4 py-4">{day(row.openedAt)}<span className="block text-xs text-slate-500">{dateSource(row)}</span></td><td className="px-4 py-4"><p>{row.closedCount}/{row.requiredCount} cierres</p><p className="text-xs text-slate-500">{row.segmentCount} tramos</p></td><td className="px-4 py-4 font-medium tabular-nums">{fmt.currencyDecimal(row.closed)}<span className="block text-xs font-normal text-slate-500">{row.currency}</span></td><td className="px-4 py-4 font-semibold tabular-nums">{fmt.currencyDecimal(row.outstanding)}<span className="block text-xs font-normal text-slate-500">{row.currency}</span></td><td className="max-w-[240px] px-4 py-4"><Pending row={row} />{row.sharedPartialInvoices > 0 && <p className="mt-1 text-xs text-violet-700">Abonos en factura compartida</p>}</td></tr>)}</tbody></table></div>
-        <div className="grid gap-3 md:hidden">{result.data.map(row => <button key={row.id} aria-label={'Abrir cuenta ' + row.folio} onClick={() => onSelect(row.id)} className="min-w-0 rounded-xl border border-slate-200 p-4 text-left"><p className="truncate text-sm font-medium">{row.customer}</p><p className="mt-1 font-semibold text-cyan-800">{row.folio}</p><p className="mt-1 text-xs text-slate-500">{row.quoteFolio ?? 'Sin cotización vinculada'}</p><p className="mt-1 text-xs text-slate-500">{dateSource(row)}</p><p className="my-2 text-xs text-slate-500">Alta: {day(row.openedAt)} · {row.closedCount}/{row.requiredCount} cierres · {row.segmentCount} tramos</p><Pending row={row} /><dl className="mt-3 grid grid-cols-2 gap-3 text-sm"><div><dt className="text-xs text-slate-500">Importe cerrado</dt><dd>{fmt.currencyDecimal(row.closed)}</dd></div><div><dt className="text-xs text-slate-500">Saldo cerrado · {row.currency}</dt><dd className="font-semibold">{fmt.currencyDecimal(row.outstanding)}</dd></div></dl></button>)}</div>
+          <tbody>{result.data.map(row => <tr key={row.id} className="border-t border-slate-100 hover:bg-cyan-50/30"><td className="max-w-[280px] px-4 py-4"><p className="truncate font-medium" title={row.customer}>{row.customer}</p><button className="mt-1 font-semibold text-cyan-800 underline decoration-cyan-200 underline-offset-4" onClick={() => onSelect(row.id)} aria-label={'Abrir cuenta ' + row.folio}>{row.folio}</button><p className="mt-1 text-xs text-slate-500">{row.quoteFolio ?? 'Sin cotización vinculada'}</p></td><td className="whitespace-nowrap px-4 py-4">{day(row.openedAt)}<span className="block text-xs text-slate-500">{dateSource(row)}</span></td><td className="px-4 py-4"><p>{row.closedCount}/{row.requiredCount} cierres</p><p className="text-xs text-slate-500">{row.segmentCount} tramos</p></td><td className="px-4 py-4 font-medium tabular-nums">{fmt.currencyDecimal(row.closed)}<span className="block text-xs font-normal text-slate-500">{row.currency}</span></td><td className="px-4 py-4 font-semibold tabular-nums">{fmt.currencyDecimal(row.outstanding)}<span className="block text-xs font-normal text-slate-500">{row.currency}</span></td><td className="max-w-[240px] px-4 py-4"><Pending row={row} />{row.sharedPartialInvoices > 0 && <p className="mt-1 text-xs text-violet-700">Abonos en factura compartida</p>}{actions(row)}</td></tr>)}</tbody></table></div>
+        <div className="grid gap-3 md:hidden">{result.data.map(row => <article key={row.id} className="min-w-0 rounded-xl border border-slate-200 p-4 text-left"><p className="truncate text-sm font-medium">{row.customer}</p><button aria-label={'Abrir cuenta ' + row.folio} onClick={() => onSelect(row.id)} className="mt-1 font-semibold text-cyan-800 underline">{row.folio}</button><p className="mt-1 text-xs text-slate-500">{row.quoteFolio ?? 'Sin cotización vinculada'}</p><p className="mt-1 text-xs text-slate-500">{dateSource(row)}</p><p className="my-2 text-xs text-slate-500">Alta: {day(row.openedAt)} · {row.closedCount}/{row.requiredCount} cierres · {row.segmentCount} tramos</p><Pending row={row} /><dl className="mt-3 grid grid-cols-2 gap-3 text-sm"><div><dt className="text-xs text-slate-500">Importe cerrado</dt><dd>{fmt.currencyDecimal(row.closed)}</dd></div><div><dt className="text-xs text-slate-500">Saldo cerrado · {row.currency}</dt><dd className="font-semibold">{fmt.currencyDecimal(row.outstanding)}</dd></div></dl>{actions(row)}</article>)}</div>
       </>}
       <p className="text-xs text-slate-500">El saldo considera cargos cerrados y pagos atribuibles a la cuenta. Los abonos compartidos sin asignación requieren conciliación.</p>
       <div className="flex items-center justify-between gap-2"><button className={button} disabled={filters.page <= 1 || query.isFetching} onClick={() => setFilters(f => ({ ...f, page: f.page - 1 }))}>Anterior</button><span className="text-sm">Página {filters.page} de {Math.max(1, Math.ceil(result.total / filters.limit))}</span><button className={button} disabled={filters.page * filters.limit >= result.total || query.isFetching} onClick={() => setFilters(f => ({ ...f, page: f.page + 1 }))}>Siguiente</button></div>

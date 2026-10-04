@@ -1,9 +1,14 @@
 
-## 2026-10-04 — B5.3 seguimiento por cuenta: API validada
+## 2026-10-04 — B5.3 seguimiento por cuenta implementado y disponible en localhost
 
-- Rama `feat/account-follow-up-20261004`, base `4373e65`. `view=unbilled` identifica cierres con saldo sin factura emitida mediante lector compartido dentro del snapshot de cuentas. Conteos antes de paginar; importes existentes de cuenta completa, sin duplicar obligaciones.
-- 24 pruebas unitarias/permisos + 27 PostgreSQL aprobadas: 202 cuentas en dos lotes, monedas separadas, borrador/parcial/cancelación/cobertura completa y cierres sin fecha. Suites DB ejecutadas en serie tras detectar interferencia entre fixtures concurrentes; fecha explícita documentada en nuevo fixture.
-- Tipos de 11 paquetes aprobados; API repetida tras agregar pruebas, también aprobada. Docker API development construido. UI implementada, Docker OPS/navegador/localhost pendientes.
+- Rama `feat/account-follow-up-20261004`, base `4373e65`; API/shared `aed7108`.
+- Facturación enlaza a cierres sin factura y conciliación. Cuentas agrega filtro `unbilled`, conteo de cierres y acciones por motivo: Resumen, Anticipos y Facturas/pagos según rol. Móvil conserva botones independientes; regresar conserva filtros.
+- Lector compartido dentro del snapshot de cuentas; conteos antes de paginar, cada cuenta una vez y saldo existente de cuenta completa. Sin sumar facturas, asignar abonos ni cambiar fechas/permisos.
+- 24 API unitarias/permisos + 27 PostgreSQL + 15 OPS aprobadas. 202 cuentas/dos lotes, monedas separadas y ciclo borrador/parcial/cancelación/cobertura completa. Las suites DB pasan en serie; corrida concurrente inicial tuvo interferencia entre fixtures.
+- Tipos de 11 paquetes y Docker API development/OPS aprobados; lint sin scripts. Seis recorridos nuevos repetidos sobre imagen final y diez regresiones aprobados, sin escrituras ni errores JS.
+- Localhost:5198 actualizado preservando datos. API/navegador reales: cuatro cuentas/cuatro cierres sin factura, $4,300 MXN de saldo de cuentas y coincidencia con detalle; cero conciliaciones en la copia (casos sintéticos verificados). Recursos desechables retirados.
+- B5.3 implementado localmente para los pendientes definidos; aceptación operativa y revisión integral B5.1/B5.2 pendientes. Próximo: B5.4, costos vinculados y cobertura de atribución. D06 remanentes y D03/D14/D15 siguen pendientes; sin despliegue productivo.
+- Reporte técnico: `docs/ACCOUNT_FOLLOW_UP.md`; reporte raíz: `docs/IMPLEMENTACION_SEGUIMIENTO_CUENTAS_B5.md`.
 
 ## 2026-10-04 — B5.3 bandeja documental implementada y disponible en localhost
 

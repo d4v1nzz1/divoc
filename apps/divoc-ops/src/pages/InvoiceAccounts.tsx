@@ -1,4 +1,5 @@
-import InvoiceAccountList from '@/components/reservations/InvoiceAccountList'
+import InvoiceAccountList, { type AccountFollowUpSection } from '@/components/reservations/InvoiceAccountList'
+import { invoiceAccountFiltersSchema, type InvoiceAccountView } from '@divoc/shared-types'
 import InvoiceAccountOverview from '@/components/reservations/InvoiceAccountOverview'
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -29,31 +30,34 @@ const eventLabels: Record<string, string> = {
 
 export default function InvoiceAccounts() {
   const [params] = useSearchParams()
+  const parsed = invoiceAccountFiltersSchema.safeParse({ view: params.get('view') ?? undefined })
+  const initialView = params.has('view') && parsed.success ? parsed.data.view : undefined
   return <>
     <TopBar title="Invoice" />
     <div className="flex-1 bg-white p-4 md:p-6">
-      <InvoiceAccountsModal inline initialAccountId={params.get('account') ?? undefined} />
+      <InvoiceAccountsModal key={initialView ?? 'saved'} inline initialView={initialView} initialAccountId={params.get('account') ?? undefined} />
     </div>
   </>
 }
 
-export function InvoiceAccountsModal({ initialAccountId, onClose, onChanged, inline = false }: { initialAccountId?: string; onClose?: () => void; onChanged?: () => Promise<void>; inline?: boolean }) {
+export function InvoiceAccountsModal({ initialAccountId, initialView, onClose, onChanged, inline = false }: { initialAccountId?: string; initialView?: InvoiceAccountView; onClose?: () => void; onChanged?: () => Promise<void>; inline?: boolean }) {
   const [selected, setSelected] = useState(initialAccountId ?? '')
+  const [section, setSection] = useState<AccountFollowUpSection>('overview')
   const [busy, setBusy] = useState(false)
-  const list = <InvoiceAccountList active={!selected} onSelect={setSelected} />
+  const list = <InvoiceAccountList initialView={initialView} active={!selected} onSelect={(id, target = 'overview') => { setSection(target); setSelected(id) }} />
   const modal = (!inline || selected) && createPortal(<Modal title="Invoice · Administración de cuentas" size="full" onClose={() => {
     if (!busy) { if (inline) setSelected(''); else onClose?.() }
   }}>
-    {selected ? <Account key={selected} id={selected} onChanged={onChanged} busy={busy} setBusy={setBusy} onBack={() => setSelected('')} /> : list}
+    {selected ? <Account key={selected} id={selected} initialSection={section} onChanged={onChanged} busy={busy} setBusy={setBusy} onBack={() => setSelected('')} /> : list}
   </Modal>, document.body)
   return <>{inline && list}{modal}</>
 }
 
-function Account({ id, busy, setBusy, onBack, onChanged }: { onChanged?: () => Promise<void>; id: string; busy: boolean; setBusy: (value: boolean) => void; onBack: () => void }) {
+function Account({ id, initialSection, busy, setBusy, onBack, onChanged }: { initialSection: AccountFollowUpSection; onChanged?: () => Promise<void>; id: string; busy: boolean; setBusy: (value: boolean) => void; onBack: () => void }) {
   const { user } = useAuth()
   const fiscal = user?.role === 'admin' || user?.role === 'ops'
   const client = useQueryClient()
-  const [tab, setTab] = useState<Tab>('overview')
+  const [tab, setTab] = useState<Tab>(initialSection === 'invoices' && !fiscal ? 'overview' : initialSection)
   const [editor, setEditor] = useState('')
   const [invoiceIntent, setInvoiceIntent] = useState<AccountInvoiceIntent>()
   const [savedNotice, setSavedNotice] = useState('')

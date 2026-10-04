@@ -1,5 +1,7 @@
 # UI Context · DIVOC
 
+Seguimiento B5.3: Facturación enlaza a `/invoice?view=unbilled` y `/invoice?view=reconciliation`. El enlace explícito inicia una búsqueda limpia para evitar ocultar pendientes por filtros guardados. Cuenta agrega Sin factura emitida y acciones para revisar cierres en Resumen, anticipos en Anticipos y abonos compartidos en Facturas/pagos; Coordinación permanece en Resumen sin acceso fiscal. Móvil usa tarjetas con botones independientes. Al volver se conserva el filtro; carga/error ocultan resultados y cifras anteriores. Los totales corresponden a toda la cuenta, con advertencia de conciliación antes de cobrar.
+
 Facturación inicia con pendientes documentales y permite regresar a Todos los documentos/exportaciones. Conteos por categoría, saldo de todo el filtro por moneda, total y pendiente de cada fila, acción exacta. Cifras ocultas durante carga/error; respuestas obsoletas descartadas. Diez recorridos finales aprobados. Actualizado en localhost:5198/facturacion; copia de datos preservada.
 
 Las tarjetas de factura muestran receptor, responsable, alcance, tramos/notas de la cuenta, vínculo con otras cuentas e importe documental identificable. Borrador/cancelación explícitos y saldo por conciliar preservado. Calendario abre `/facturacion?invoice=<id>`; la URL selecciona el documento aun fuera de la página listada. Seis recorridos con 16 estados + 34 de cobros aprobados. Actualizado en localhost:5198, sin despliegue productivo.
