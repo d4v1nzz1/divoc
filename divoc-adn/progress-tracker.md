@@ -1,3 +1,23 @@
+## 2026-10-04 — B3.3/B4.3 cobro desde Cuenta implementado y probado
+
+- Rama `feat/account-collection-actions-20261004`, base `7f431a3`.
+  Resumen y Facturas/pagos abren cobro/conciliación dentro del mismo diálogo.
+  Siguiente paso abre directamente una única factura cuando corresponde; con varias,
+  se elige el documento. Se explican los destinos en facturas compartidas.
+- Conserva los comandos y permisos de D09. Coordinación no consulta facturas.
+  Refresca también cuentas relacionadas; un fallo posterior al guardado informa
+  que el cambio quedó registrado y oculta cifras anteriores. Recupera respuestas
+  perdidas incluso después de liquidar la factura, usando la misma clave.
+- Typecheck de 11 paquetes, build final y 15 pruebas OPS aprobados. 34 escenarios
+  nuevos + 16 pagos + 20 conciliación + 48 resumen = 118 recorridos de navegador
+  con API sintética aprobados. Capturas inspeccionadas. Lint sin scripts.
+- Docker OPS/Compose aislado: HTTP 200 en /invoice, ocho SHA-256 iguales.
+  Recursos propios retirados; compartidos preservados. Sin API/migración/despliegue.
+  Stack completo, revisión independiente y aceptación humana pendientes.
+- Próximo: acceso a cuentas históricas/regularizadas sin cotización (D11) y resto
+  de proyección B3.3. B3/B4 permanecen parciales. D06 remanentes y D03/D14/D15
+  siguen pendientes. Detalle: `docs/ACCOUNT_COLLECTION_ACTIONS.md`.
+
 ## 2026-10-04 - OPS historical receipt reconciliation
 
 - Separate OPS commit consumes API `17fbc73`. Review existing receipts, adjust

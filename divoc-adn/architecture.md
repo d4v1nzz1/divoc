@@ -349,3 +349,12 @@ overdue or paid MXN invoices with coherent granular charges only.
 Cash/balance legacy paidAt fallback now excludes services backed by receipts on
 charges or their invoices: Payment already supplies that income. Genuine old
 paid services without receipt evidence retain the fallback. No ledger rewrite.
+
+## 2026-10-04 — Collection actions within Account
+
+OPS reuses the invoice payment and reconciliation commands from Account. No API,
+storage or permission changes. Invalidate all invoice-account, invoice-accounts,
+service-invoice and service-invoice-card query prefixes after financial updates
+so related accounts sharing a document refresh their authoritative balances.
+Never apply optimistic monetary changes. On post-save refresh failure, preserve
+the successful-write notice and suppress stale account data until refreshed.

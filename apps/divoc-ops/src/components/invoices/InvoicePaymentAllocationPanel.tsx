@@ -51,6 +51,7 @@ export default function InvoicePaymentAllocationPanel({ invoiceId, balance, onSa
     } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
   const input = 'mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm'
+  if (balance <= 0 && !pending) return <p role="status" className="mb-3 rounded-lg bg-emerald-50 p-3 text-sm">La factura está liquidada. Consulte los pagos y sus destinos registrados.</p>
   return <section aria-label="Reparto del abono" className="mb-4 space-y-3 rounded-xl border border-emerald-200 p-4">
     <h3 className="font-semibold">Revisar reparto del abono</h3>
     {pending && <p role="status">Hay un pago pendiente de verificar. Reintente con los mismos datos para evitar duplicarlo.</p>}

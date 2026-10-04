@@ -3,12 +3,13 @@ import type { InvoiceAccountDetail, ServiceInvoicePreviewInput } from '@divoc/sh
 import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
 import { describeInvoiceAccount, type AccountSection } from './invoice-account-overview'
+import AccountInvoiceActions, { type AccountInvoiceIntent } from './AccountInvoiceActions'
 
 const input: ServiceInvoicePreviewInput = { mode: 'partial', tipPercent: 0 }
 const button = 'rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold disabled:opacity-40'
 
-export default function InvoiceAccountOverview({ account, fiscal, busy, onNavigate }: {
-  account: InvoiceAccountDetail; fiscal: boolean; busy: boolean; onNavigate: (section: AccountSection) => void
+export default function InvoiceAccountOverview({ account, fiscal, busy, onNavigate, onOpenInvoice }: {
+  account: InvoiceAccountDetail; fiscal: boolean; busy: boolean; onNavigate: (section: AccountSection) => void; onOpenInvoice: (id: string, intent?: AccountInvoiceIntent) => void
 }) {
   const query = useQuery({
     queryKey: ['service-invoice', account.itinerary.id, input],
@@ -19,6 +20,9 @@ export default function InvoiceAccountOverview({ account, fiscal, busy, onNaviga
   const presentation = invoice ? describeInvoiceAccount(account, invoice, fiscal) : null
   const refreshing = busy || query.isFetching
   const mixedAdvanceCurrencies = account.paymentRequests.some(request => request.currency !== 'MXN')
+  const nextInvoice = fiscal && presentation?.action.section === 'invoices' && account.invoices.length === 1
+    && (presentation.shared || (Number(invoice?.totals.outstanding) > 0 && Number(invoice?.totals.unappliedAdvances) === 0))
+    && ['emitted', 'overdue', 'paid'].includes(account.invoices[0]!.status) ? account.invoices[0] : null
   return <section aria-label="Resumen de la cuenta" className="space-y-4">
     {query.isFetching && <p role="status" className="text-sm text-slate-500">Consultando resumen de la cuenta…</p>}
     {query.error && <div role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-700"><p>No se pudo actualizar el resumen. {invoice ? 'Los importes anteriores no se muestran hasta actualizar.' : 'Intente nuevamente.'}</p><button className={button + ' mt-2'} disabled={refreshing} onClick={() => void query.refetch()}>Reintentar resumen</button></div>}
@@ -37,7 +41,10 @@ export default function InvoiceAccountOverview({ account, fiscal, busy, onNaviga
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Siguiente paso</p>
           <h3 className="mt-2 text-xl font-semibold text-divoc-ink">{presentation.action.title}</h3>
           <p className="mt-2 text-sm text-slate-600">{presentation.action.description}</p>
-          <button className="mt-4 rounded-lg bg-divoc-navy px-4 py-2 text-sm font-semibold text-white disabled:opacity-40" disabled={refreshing} onClick={() => onNavigate(presentation.action.section)}>{presentation.action.label}</button>
+          <button className="mt-4 rounded-lg bg-divoc-navy px-4 py-2 text-sm font-semibold text-white disabled:opacity-40" disabled={refreshing}
+            onClick={() => nextInvoice ? onOpenInvoice(nextInvoice.id, presentation.shared ? 'reconciliation' : 'payment') : onNavigate(presentation.action.section)}>
+            {nextInvoice ? presentation.shared ? 'Conciliar abonos de factura' : 'Revisar cobro de factura' : presentation.action.label}
+          </button>
         </div>
       </div>
       {presentation.shared && <p role="status" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">Hay abonos en facturas compartidas pendientes de atribuir. El saldo de esta cuenta requiere conciliación antes de determinar cuánto falta cobrar. No se reparte el abono automáticamente.</p>}
@@ -49,6 +56,7 @@ export default function InvoiceAccountOverview({ account, fiscal, busy, onNaviga
         <Metric label="Anticipos sin aplicar" value={mixedAdvanceCurrencies ? 'Ver por solicitud' : fmt.currencyDecimal(invoice.totals.unappliedAdvances)} detail={mixedAdvanceCurrencies ? 'Consulte la moneda de cada solicitud' : 'Pendientes de aplicación o conciliación · MXN'} />
       </dl>
       <p className="text-xs text-slate-500">Los pagos atribuibles cubren cargos cerrados; no representan un total independiente de dinero recibido. Los anticipos sin aplicar se muestran aparte.</p>
+      {fiscal && <AccountInvoiceActions invoices={account.invoices} busy={refreshing} onOpen={onOpenInvoice} />}
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="rounded-xl border border-slate-200 p-4"><h3 className="font-semibold">Tramos y cierre</h3>
           {!invoice.rows.length && <p className="mt-3 text-sm text-slate-500">No hay tramos disponibles en esta cuenta.</p>}

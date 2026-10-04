@@ -88,15 +88,15 @@ const root = path.resolve(__dirname, '..'), origin = 'https://reconciliation.exa
       if (scenario === 'stale') {
         await page.getByRole('button', { name: 'Volver a revisar con la misma clave' }).click();
         await page.getByRole('button', { name: 'Proponer conciliación', exact: true }).click(); await confirm.click();
-        assert.equal(calls[0].idempotencyKey, calls[1].idempotencyKey);
       }
       if (scenario === 'retry') {
         await page.getByRole('alert').waitFor(); await page.reload({ waitUntil: 'domcontentloaded' }); await open();
         assert.equal(await page.getByLabel('Motivo y respaldo de la conciliación').isDisabled(), true);
         await page.getByRole('button', { name: 'Verificar conciliación registrada' }).click();
-        assert.deepEqual(calls[0], calls[1]);
       }
       await page.getByText('Conciliado por Operador prueba', { exact: false }).waitFor();
+      if (scenario === 'stale') assert.equal(calls[0].idempotencyKey, calls[1].idempotencyKey);
+      if (scenario === 'retry') assert.deepEqual(calls[0], calls[1]);
       await page.getByText('Aplicado a RSV-1', { exact: false }).first().waitFor();
       assert.equal(JSON.stringify(payments), originalPayments); assert.equal(invoice.amountPaid, originalPaid);
       assert.equal(invoice.paymentReconciliations.length, 1);

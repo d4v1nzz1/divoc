@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createPortal } from 'react-dom'
 import { useSearchParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
-import { INVOICE_STATUS_LABELS } from '@divoc/shared-types'
+import AccountInvoiceActions, { type AccountInvoiceIntent } from '@/components/reservations/AccountInvoiceActions'
 import TopBar from '@/components/layout/TopBar'
 import Modal from '@/components/ui/Modal'
 import { ServiceInvoiceModal } from '@/components/reservations/ServiceInvoiceEditor'
@@ -55,6 +55,9 @@ function Account({ id, busy, setBusy, onBack, onChanged }: { onChanged?: () => P
   const client = useQueryClient()
   const [tab, setTab] = useState<Tab>('overview')
   const [editor, setEditor] = useState('')
+  const [invoiceIntent, setInvoiceIntent] = useState<AccountInvoiceIntent>()
+  const [savedNotice, setSavedNotice] = useState('')
+  const [refreshFailed, setRefreshFailed] = useState(false)
   const [error, setError] = useState('')
   const query = useQuery({ queryKey: ['invoice-account', id], queryFn: () => api.reservations.invoiceAccount(id), retry: false, refetchOnWindowFocus: false })
   const account = query.data
@@ -65,14 +68,30 @@ function Account({ id, busy, setBusy, onBack, onChanged }: { onChanged?: () => P
     enabled: fiscal && editor === 'new' && !!account && !account.itinerary.customer.clientId,
   })
   async function refresh() {
-    const result = await query.refetch()
-    if (result.error) throw result.error
-    await onChanged?.()
-    await Promise.all([
-      client.invalidateQueries({ queryKey: ['invoice-accounts'] }),
-      client.invalidateQueries({ queryKey: ['service-invoice', id] }),
-      client.invalidateQueries({ queryKey: ['service-invoice-card', id] }),
+    // A shared invoice can affect accounts other than the one currently open.
+    const results = await Promise.allSettled([
+      client.invalidateQueries({ queryKey: ['invoice-account'] }, { throwOnError: true }),
+      client.invalidateQueries({ queryKey: ['invoice-accounts'] }, { throwOnError: true }),
+      client.invalidateQueries({ queryKey: ['service-invoice'] }, { throwOnError: true }),
+      client.invalidateQueries({ queryKey: ['service-invoice-card'] }, { throwOnError: true }),
     ])
+    const failure = results.find((r): r is PromiseRejectedResult => r.status === 'rejected')
+    if (failure) throw failure.reason
+    setRefreshFailed(false)
+    await onChanged?.()
+    setSavedNotice(previous => previous ? 'Cambio guardado. Cuentas y saldos actualizados.' : '')
+  }
+  function openInvoice(invoiceId: string, intent?: AccountInvoiceIntent) {
+    if (!fiscal || busy || query.isFetching || refreshFailed) return
+    setTab('invoices'); setEditor(invoiceId); setInvoiceIntent(intent); setError('')
+  }
+  function invoiceUpdated() {
+    setSavedNotice('Cambio guardado. Actualizando cuentas y saldos…'); setError('')
+    void refresh().then(() => setSavedNotice('Cambio guardado. Cuentas y saldos actualizados.')).catch(e => {
+      setRefreshFailed(true)
+      setSavedNotice('El cambio ya se guardó. Use Actualizar cuenta antes de continuar; no vuelva a registrar el mismo pago.')
+      setError((e as Error).message)
+    })
   }
   return <div className="min-w-0 space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -81,10 +100,11 @@ function Account({ id, busy, setBusy, onBack, onChanged }: { onChanged?: () => P
       <button className={button} disabled={busy || query.isFetching} onClick={() => { setError(''); void refresh().catch(e => setError((e as Error).message)) }}>Actualizar cuenta</button>
     </div>
     {(error || query.error) && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error || (query.error as Error).message}</p>}
+    {savedNotice && <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">{savedNotice}</p>}
     {query.isPending && <p role="status">Cargando cuenta…</p>}
-    {account && <>
+    {account && !query.error && !refreshFailed && <>
       <nav aria-label="Administración de la cuenta" className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">{tabs.filter(([key]) => key !== 'invoices' || fiscal).map(([key, label]) => <button key={key} aria-current={tab === key ? 'page' : undefined} disabled={busy} className={tab === key ? primary : button} onClick={() => { setTab(key); setEditor(''); setError('') }}>{label}</button>)}</nav>
-      {tab === 'overview' && <InvoiceAccountOverview account={account} fiscal={fiscal} busy={busy || query.isFetching} onNavigate={section => { setTab(section); setEditor(''); setError('') }} />}
+      {tab === 'overview' && <InvoiceAccountOverview account={account} fiscal={fiscal} busy={busy || query.isFetching} onOpenInvoice={openInvoice} onNavigate={section => { setTab(section); setEditor(''); setError('') }} />}
       {tab === 'close' && <ServiceInvoiceModal embedded itinerary={account.itinerary} externalBusy={false} onBusyChange={setBusy} onClose={onBack} onChanged={refresh} />}
       {tab === 'notes' && <PassengerBillingPanel itinerary={account.itinerary} busy={busy} setBusy={setBusy} setError={setError} onChanged={refresh} onGoToBilling={fiscal ? () => { setTab('invoices'); setEditor('new') } : undefined} />}
       {tab === 'advances' && <AccountAdvances account={account} busy={busy} setBusy={setBusy} onChanged={refresh} />}
@@ -92,16 +112,13 @@ function Account({ id, busy, setBusy, onBack, onChanged }: { onChanged?: () => P
         {editor ? <button className={button} disabled={busy} onClick={() => setEditor('')}>Volver a facturas y pagos</button> : <>
           <div className="flex flex-wrap items-start justify-between gap-3"><p className="max-w-2xl text-sm text-slate-500">Registra un CFDI y sus pagos usando los cargos de esta cuenta. Un documento existente puede reunir otras cuentas; sus importes y pagos corresponden al documento completo.</p><button className={primary} onClick={() => setEditor('new')}>Registrar factura / CFDI</button></div>
           {!account.invoices.length && <p className="rounded-xl bg-slate-50 p-5 text-sm">Todavía no hay facturas vinculadas. Primero cierra los tramos que vas a facturar.</p>}
-          {account.invoices.map(invoice => <button key={invoice.id} className="flex w-full flex-wrap justify-between gap-3 rounded-xl border border-slate-200 p-4 text-left hover:bg-slate-50" onClick={() => setEditor(invoice.id)}>
-            <div><p className="font-semibold">{invoice.folio ?? 'Sin folio'} · {(INVOICE_STATUS_LABELS as Record<string, string>)[invoice.status] ?? invoice.status}</p><p className="break-all text-xs text-slate-500">{invoice.uuid ?? 'Pendiente de UUID'}</p></div>
-            <div className="text-sm">Total {fmt.currencyDecimal(invoice.amount)} · Pagado {fmt.currencyDecimal(invoice.amountPaid)} {invoice.currency}<p className="font-semibold text-cyan-700">Administrar factura y pagos →</p></div>
-          </button>)}
+          <AccountInvoiceActions invoices={account.invoices} busy={busy || query.isFetching} onOpen={openInvoice} />
         </>}
         {editor === 'new' && <NewInvoiceModal embedded onBusyChange={setBusy} clients={customer.data ? [customer.data.client] : customers.data?.data ?? []}
           clientsLoading={account.itinerary.customer.clientId ? customer.isPending : customers.isPending} clientsError={(customer.error ?? customers.error)?.message ?? ''}
           accountScope={{ itineraryId: id, clientId: account.itinerary.customer.clientId, reservationIds: account.itinerary.segments.map(s => s.id), noteIds: account.itinerary.notes.map(n => n.id) }}
           onClose={() => setEditor('')} onCreated={() => { void refresh().catch(e => setError((e as Error).message)) }} />}
-        {editor && editor !== 'new' && <InvoiceModal key={editor} embedded id={editor} onBusyChange={setBusy} onClose={() => setEditor('')} onUpdated={() => { void refresh().catch(e => setError((e as Error).message)) }} />}
+        {editor && editor !== 'new' && <InvoiceModal key={`${editor}-${invoiceIntent ?? 'detail'}`} embedded id={editor} initialAction={invoiceIntent} accountFolio={account.itinerary.folio} onBusyChange={setBusy} onClose={() => setEditor('')} onUpdated={invoiceUpdated} />}
       </div>}
       {tab === 'history' && <div className="space-y-3"><p className="text-sm text-slate-500">Eventos de los tramos. Los documentos y movimientos de pago conservan su detalle en sus respectivas pestañas.</p>
         {!account.history.length && <p>No hay eventos registrados.</p>}

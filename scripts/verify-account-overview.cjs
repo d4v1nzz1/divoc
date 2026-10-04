@@ -51,7 +51,8 @@ function fixture(scenario, updated = false) {
   return { invoice, account: { itinerary, paymentRequests: advance || cancelled || scenario === 'currency' ? [request] : [], invoices: [], history: [], historyHasMore: false } };
 }
 
-(async () => {
+module.exports = { fixture };
+if (require.main === module) (async () => {
   fs.mkdirSync(output, { recursive: true });
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   const report = { cases: [], writes: [], errors: [] };

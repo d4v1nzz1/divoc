@@ -290,3 +290,14 @@ historical service/commission reports. Preserve a pending exact command by user 
 invoice in sessionStorage, reuse the same key after conflict, and display actor,
 date and reason in invoice history. Existing roles are unchanged. No new receipt
 or editable original payment fields appear in this flow.
+
+## 2026-10-04 — Account payment entry points
+
+Resumen and Facturas/pagos expose per-document review actions. A single eligible
+document can open from Siguiente paso; multiple documents require selection.
+Unapplied advances retain reconciliation guidance rather than automatically
+suggesting another collection. Reuse one embedded InvoiceModal, focus its payment
+section and identify the origin account and whole-document scope. Validate the
+latest detail before opening the requested ordinary command. Allow exact pending
+payment verification on already-paid documents. Detail loading failures suppress
+stale content and offer retry. ADMIN/OPS only; coordinator access is unchanged.

@@ -1,6 +1,6 @@
 import { ForaneoPricingDetails } from '@divoc/ui'
 import { businessDateKey, businessDayRange, commonCollectionDate } from '@divoc/shared-types'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertCircle,
   Bell,
@@ -476,7 +476,7 @@ export function NewInvoiceModal({
 
 // ---------- Invoice Detail Modal ----------
 
-export function InvoiceModal({ id, onClose, onUpdated, embedded = false, onBusyChange }: { id: string; onClose: () => void; onUpdated: () => void; embedded?: boolean; onBusyChange?: (busy: boolean) => void }) {
+export function InvoiceModal({ id, onClose, onUpdated, embedded = false, onBusyChange, initialAction, accountFolio }: { id: string; onClose: () => void; onUpdated: () => void; embedded?: boolean; onBusyChange?: (busy: boolean) => void; initialAction?: 'payment' | 'reconciliation'; accountFolio?: string }) {
   const [invoice, setInvoice] = useState<InvoiceDetail | null>(null)
   // UX-051: changing an invoice status moves receivables and cannot be undone from
   // this screen, so it is confirmed first.
@@ -491,6 +491,8 @@ export function InvoiceModal({ id, onClose, onUpdated, embedded = false, onBusyC
   const [evidenceNotes, setEvidenceNotes] = useState('')
   const [showPayment, setShowPayment] = useState(false)
   const [showReconciliation, setShowReconciliation] = useState(false)
+  const actionApplied = useRef(false)
+  const paymentsHeading = useRef<HTMLParagraphElement>(null)
   const [paymentAmount, setPaymentAmount] = useState('')
   const [paymentMethod, setPaymentMethod] = useState<(typeof DIRECT_PAYMENT_METHODS)[number]>('transfer')
   const [paymentReference, setPaymentReference] = useState('')
@@ -513,10 +515,30 @@ export function InvoiceModal({ id, onClose, onUpdated, embedded = false, onBusyC
       setFiscalPdfUrl(r.invoice.pdfUrl ?? '')
       setFiscalXmlUrl(r.invoice.xmlUrl ?? '')
       setLoading(false)
-    }).catch(e => { setError(e.message); setLoading(false) })
+    }).catch(e => { setInvoice(null); setError(e.message); setLoading(false) })
   }, [id])
 
   useEffect(() => { load() }, [load])
+
+  useEffect(() => {
+    if (!invoice || !initialAction || actionApplied.current) return
+    actionApplied.current = true
+    const ordinary = invoice.documentType === 'invoice' && ['standard', 'final'].includes(invoice.purpose)
+      && ['emitted', 'overdue', 'paid'].includes(invoice.status) && invoice.currency === 'MXN'
+    if (!ordinary) { setError('Este documento no admite este cobro ordinario. Revise su tipo, moneda y estado en el detalle.'); return }
+    if (initialAction === 'payment') {
+      if (invoice.status === 'paid' && (!invoice.lines.length || invoice.paymentApplications.some(a => a.passengerChargeId == null))) { setError('La factura está liquidada. Consulte sus pagos registrados.'); return }
+      setShowPayment(true)
+    } else if (invoice.lines.length && (invoice.paymentApplications.some(a => a.passengerChargeId == null) || !!invoice.paymentReconciliations?.length)) {
+      setShowReconciliation(true)
+    } else setError('No hay abonos sin atribuir que puedan conciliarse aquí. Consulte los destinos y el historial registrados.')
+  }, [invoice, initialAction])
+
+  useEffect(() => {
+    if (loading || (!showPayment && !showReconciliation)) return
+    paymentsHeading.current?.scrollIntoView({ block: 'start' })
+    paymentsHeading.current?.focus({ preventScroll: true })
+  }, [loading, showPayment, showReconciliation])
 
   async function recordPayment() {
     const amount = Number(paymentAmount)
@@ -612,7 +634,7 @@ export function InvoiceModal({ id, onClose, onUpdated, embedded = false, onBusyC
   }
 
   if (loading) return <FinancialPanel embedded={embedded} title="Factura" onClose={onClose}><p className="py-12 text-center text-sm text-content-secondary">Cargando…</p></FinancialPanel>
-  if (!invoice) return <FinancialPanel embedded={embedded} title="Error" onClose={onClose}><p className="text-sm text-red-500">{error}</p></FinancialPanel>
+  if (!invoice) return <FinancialPanel embedded={embedded} title="Error" onClose={onClose}><p role="alert" className="text-sm text-red-500">{error}</p><button className="mt-3 rounded-lg border px-3 py-2 text-sm" onClick={() => { setError(''); load() }}>Reintentar factura</button></FinancialPanel>
 
   const input = 'w-full text-sm border border-line-control rounded-xl px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 text-divoc-ink'
   const label = 'block text-xs font-medium text-slate-500 mb-1'
@@ -746,7 +768,7 @@ export function InvoiceModal({ id, onClose, onUpdated, embedded = false, onBusyC
 
       <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
         <div className="mb-3 flex items-center justify-between gap-3">
-          <p className="text-sm font-semibold text-divoc-ink">Pagos registrados</p>
+          <p ref={paymentsHeading} tabIndex={-1} className="text-sm font-semibold text-divoc-ink">Pagos registrados</p>
           {invoice.documentType === 'invoice' && ['standard', 'final'].includes(invoice.purpose) && invoice.status !== 'paid' && invoice.status !== 'cancelled' && invoice.status !== 'draft' && (
             <button onClick={() => { setShowPayment(value => !value); setShowReconciliation(false) }} disabled={busy}
               className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
@@ -754,6 +776,7 @@ export function InvoiceModal({ id, onClose, onUpdated, embedded = false, onBusyC
             </button>
           )}
         </div>
+        {accountFolio && <p className="mb-3 rounded-lg bg-blue-50 p-3 text-sm text-blue-900">Está en la cuenta {accountFolio}. Este cobro corresponde a la factura completa y puede cubrir otras cuentas; confirme los destinos del reparto.</p>}
         {invoice.documentType === 'invoice' && ['emitted', 'overdue', 'paid'].includes(invoice.status) && invoice.lines.length > 0
           && (invoice.paymentApplications.some(a => a.passengerChargeId == null) || !!invoice.paymentReconciliations?.length) && (
           <button disabled={busy} className="mb-3 rounded-lg border border-amber-300 px-3 py-2 text-sm" onClick={() => { setShowReconciliation(v => !v); setShowPayment(false) }}>Revisar conciliación de abonos</button>
