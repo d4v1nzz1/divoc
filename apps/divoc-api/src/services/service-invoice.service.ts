@@ -174,6 +174,7 @@ async function buildInvoice(db: Prisma.TransactionClient, itineraryId: string, i
     blocks, closeIds: pending.map(row => row.id), cancelIds: cancel.map(row => row.id),
     directPaymentTotal: rowSum(rows.filter(row => pending.some(item => item.id === row.id && item.paymentType === 'direct')), 'total'),
     totals: {
+      newCharges: rowSum(rows.filter(row => pending.some(item => item.id === row.id)), 'total'),
       closed: rowSum(rows.filter(row => row.closed), 'total'), selected: rowSum(rows.filter(row => row.selected), 'total'),
       waiting: rowSum(rows.filter(row => row.selected), 'waiting'), paid: new Prisma.Decimal(rowSum(rows, 'paid')).add(invoicePayments).toFixed(2),
       outstanding: new Prisma.Decimal(rowSum(rows, 'outstanding')).sub(invoicePayments).toFixed(2),

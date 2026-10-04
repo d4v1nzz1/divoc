@@ -1,5 +1,7 @@
 # Architecture Context · DIVOC
 
+Cierre guiado B4.1: preview añade totals.newCharges calculado con Decimal sobre nuevos cierres, separado del acumulado selected. Misma transacción, fórmulas, hash de versión y comando existentes; campo aditivo opcional para consumidores previos. Sin migración. Ver docs/GUIDED_SERVICE_CLOSE.md.
+
 Accesos B3.4: GET /invoice-accounts/:id/access devuelve sólo accountId o null y reutiliza invoiceAccountEligibility, con los mismos roles de Cuenta. La UI usa el ID de itinerario; no calcula admisión a partir de la última cotización ni confunde IDs de tramos/versiones. Sin migración ni comandos nuevos. Ver docs/ACCOUNT_SOURCE_ACCESS.md.
 
 Cuenta B5.2: GET /invoice-accounts/:id usa RepeatableRead desde elegibilidad hasta todos sus lectores internos (incluidos esperas/tarifas, cambios de cotización/términos, notas, cargos y anticipos). Añade overview, generado con el lector existente del preview en ese mismo cliente transaccional. El endpoint de preview independiente conserva su propia transacción para editores. Sin migración, cambios de fórmulas ni movimientos. Ver docs/ACCOUNT_DETAIL_SNAPSHOT.md.

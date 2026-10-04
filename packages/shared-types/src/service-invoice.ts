@@ -26,6 +26,7 @@ export interface ServiceInvoiceView {
   cancelIds: string[]
   directPaymentTotal: string
   totals: {
+    newCharges?: string
     closed: string; selected: string; waiting: string; paid: string; outstanding: string
     unappliedAdvances: string
     invoicePayments: string

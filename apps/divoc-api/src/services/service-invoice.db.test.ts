@@ -115,6 +115,7 @@ database('INVOICE against isolated PostgreSQL', () => {
     const preview = await previewServiceInvoice(f.itineraryId, f.input)
     expect(preview.blocks).toEqual([])
     expect(preview.totals.selected).toBe('522.00')
+    expect(preview.totals.newCharges).toBe('522.00')
     expect(preview.totals.waiting).toBe('150.00')
     if (process.env.INVOICE_FIXTURE_DIR) writeFileSync(join(process.env.INVOICE_FIXTURE_DIR, 'invoice-before.json'), JSON.stringify({
       itinerary: await getItinerary(f.itineraryId), reservation: await getReservation(f.rows[2]!.id), early: preview,
@@ -141,6 +142,9 @@ database('INVOICE against isolated PostgreSQL', () => {
     const partial = { ...f, input: { ...f.input, mode: 'partial' as const, throughReservationId: f.rows[0]!.id } }
     await closeServiceInvoice(f.itineraryId, await command(partial), f.user.id, null)
     const first = await prisma.service.findUnique({ where: { reservationId: f.rows[0]!.id } })
+    const remaining = await previewServiceInvoice(f.itineraryId, f.input)
+    expect(remaining.totals.selected).toBe('522.00')
+    expect(remaining.totals.newCharges).toBe('377.00')
     expect(await prisma.reservation.count({ where: { itineraryId: f.itineraryId, status: 'cancelled' } })).toBe(0)
     await closeServiceInvoice(f.itineraryId, await command(f), f.user.id, null)
     expect(await prisma.service.findUnique({ where: { reservationId: f.rows[0]!.id } })).toEqual(first)
