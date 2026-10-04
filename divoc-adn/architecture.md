@@ -1,5 +1,7 @@
 # Architecture Context · DIVOC
 
+Cierres sin factura emitida: `getUnbilledCollections` comparte saldo/fecha entre Cuenta, CxC y calendario. Cargos menos aplicaciones existentes; borradores/cancelaciones no ocultan saldo, documentos ordinarios/finales emitidos representan su porción. Legados sin cargos usan cierre y enlace documental guardados. Límite de próximos cobros se aplica después de filtrar saldos; lectura por lotes. Sin migración ni redistribución. API/shared `febe1b9`; ver `docs/UNBILLED_ACCOUNT_COLLECTIONS.md`.
+
 Fechas documentales en Cuenta: InvoiceAccountDetail proyecta issuedAt/dueAt,
 documentType/purpose y collectionStatus calculado al leer, sin persistir cambios.
 Indicador del documento completo: borrador/cancelado primero, luego cobertura y

@@ -1,3 +1,13 @@
+## 2026-10-04 — B3.3/B3.4/B5.2 cierres sin factura implementados y probados
+
+- Rama `feat/unbilled-account-collections-20261004`, base `e2f30ca`; API/shared `febe1b9`.
+- Lectura compartida de saldo de cierres para Cuenta, CxC y calendario. Borradores conservan deuda, emisión parcial separa importes y cancelación recupera el pendiente. Aplicaciones de abonos y fechas guardadas intactas; null permanece sin fecha.
+- Cuenta enlaza al día del calendario; eventos CxC y tabla de próximos cobros abren la misma cuenta. Fiscalidad y comandos de pago conservan permisos.
+- 28 API/permisos + 45 PostgreSQL + 15 OPS aprobadas; 24 nuevos recorridos y 34 de regresión de cobros. Typecheck de 11 paquetes y builds Docker API development/OPS aprobados.
+- PostgreSQL tuvo una expectativa inicial equivocada sobre un abono histórico explícito; se corrigió solo el test y los 13 casos históricos pasaron. Compose aislado saludable: ocho saldos coinciden vía API real. Recursos propios retirados.
+- Lint sin scripts; stack completo, revisión independiente, operador y release pendientes. Sin despliegue. B3.3/B3.4/B5.2 parciales; siguiente: alcance/cobertura documental y accesos exactos.
+- D06 remanentes y D03/D14/D15 siguen pendientes. Reporte: `docs/UNBILLED_ACCOUNT_COLLECTIONS.md`.
+
 ## 2026-10-04 — B3.3/B5.1 fechas documentales implementadas y probadas
 
 - Rama `feat/account-document-deadlines-20261004`, base `a59b37f`; API/shared `2a882c8`.

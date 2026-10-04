@@ -1,5 +1,7 @@
 # UI Context · DIVOC
 
+Cuenta incorpora “Cierres pendientes de cobro sin factura emitida”: saldo ya incluido, vencimiento guardado o fecha ausente. Enlace al día en Calendario general y regreso desde el evento a Cuenta; tabla CxC abre seguimiento de la cuenta. ADMIN/OPS/Coordinación conservan permisos. 24 recorridos nuevos + 34 de cobros aprobados. Sin despliegue.
+
 Cuenta muestra fecha documental y vencimiento guardados con año y horario de
 Juárez en Resumen y Facturas/pagos. Indicadores distinguen borrador, cancelado,
 cubierto, vencido, por vencer y fecha ausente. Revisar borrador abre el documento

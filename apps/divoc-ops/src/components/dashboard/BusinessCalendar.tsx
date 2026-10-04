@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ComponentType } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   CalendarCheck,
   CalendarDays,
@@ -184,9 +184,18 @@ function EventChip({ event, onSelect }: { event: DashboardCalendarEvent; onSelec
 
 export default function BusinessCalendar({ events, counts, loading, error, onRangeChange, onRetry }: BusinessCalendarProps) {
   const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const requested = params.get('calendarDate') ?? ''
+  const validDate = /^\d{4}-\d{2}-\d{2}$/.test(requested) && !Number.isNaN(Date.parse(requested))
+    && new Date(requested).toISOString().slice(0, 10) === requested ? requested : null
   const today = businessDateKey()
-  const [anchor, setAnchor] = useState(today)
-  const [selectedDate, setSelectedDate] = useState(today)
+  const [anchor, setAnchor] = useState(validDate ?? today)
+  const [selectedDate, setSelectedDate] = useState(validDate ?? today)
+  useEffect(() => {
+    if (!validDate) return
+    setAnchor(validDate); setSelectedDate(validDate)
+    document.getElementById('business-calendar')?.scrollIntoView()
+  }, [validDate])
   const [enabledKinds, setEnabledKinds] = useState<Record<DashboardCalendarEventKind, boolean>>({
     reservation: true,
     invoice_due: true,
@@ -244,7 +253,7 @@ export default function BusinessCalendar({ events, counts, loading, error, onRan
   }
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lux" aria-labelledby="business-calendar-title">
+    <section id="business-calendar" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lux" aria-labelledby="business-calendar-title">
       <header className="border-b border-slate-200 bg-gradient-to-r from-slate-50 via-white to-amber-50/50 px-4 py-4 sm:px-6">
         <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
           <div className="flex items-start gap-3">

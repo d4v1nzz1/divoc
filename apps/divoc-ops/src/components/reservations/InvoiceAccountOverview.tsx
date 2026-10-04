@@ -4,6 +4,7 @@ import { api } from '@/lib/api'
 import { fmt } from '@/lib/format'
 import { describeInvoiceAccount, type AccountSection } from './invoice-account-overview'
 import AccountInvoiceActions, { type AccountInvoiceIntent } from './AccountInvoiceActions'
+import AccountUnbilledCollections from './AccountUnbilledCollections'
 
 const input: ServiceInvoicePreviewInput = { mode: 'partial', tipPercent: 0 }
 const button = 'rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold disabled:opacity-40'
@@ -56,6 +57,7 @@ export default function InvoiceAccountOverview({ account, fiscal, busy, onNaviga
         <Metric label="Anticipos sin aplicar" value={mixedAdvanceCurrencies ? 'Ver por solicitud' : fmt.currencyDecimal(invoice.totals.unappliedAdvances)} detail={mixedAdvanceCurrencies ? 'Consulte la moneda de cada solicitud' : 'Pendientes de aplicación o conciliación · MXN'} />
       </dl>
       <p className="text-xs text-slate-500">Los pagos atribuibles cubren cargos cerrados; no representan un total independiente de dinero recibido. Los anticipos sin aplicar se muestran aparte.</p>
+      <AccountUnbilledCollections collections={account.unbilledCollections} busy={refreshing} onReview={() => onNavigate('close')} />
       {fiscal && <AccountInvoiceActions invoices={account.invoices} busy={refreshing} onOpen={onOpenInvoice} />}
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="rounded-xl border border-slate-200 p-4"><h3 className="font-semibold">Tramos y cierre</h3>

@@ -826,6 +826,7 @@ export interface TodaySummary {
 export interface UpcomingCollection {
   id: string
   serviceId: string
+  itineraryId: string
   folio: string
   client: string
   total: string

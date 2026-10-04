@@ -5,7 +5,7 @@ import {
   ListTodo, Loader2, Plus, ReceiptText, RefreshCw, Users, WalletCards, X,
 } from 'lucide-react'
 import { DueDateCalendar, type DueDateEvent, type IsoDate } from '@divoc/ui'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import TopBar from '@/components/layout/TopBar'
 import ClientLogo from '@/components/clients/ClientLogo'
 import Spinner from '@/components/ui/Spinner'
@@ -664,6 +664,7 @@ function DueDateWatch({ events, today }: { events: DueDateEvent[]; today: string
 }
 
 export default function CentroControl() {
+  const navigate = useNavigate()
   const { user } = useAuth()
   const connectionState = useOpsConnectionState()
   const canManageAssignments = canManageOperationalAssignments(user)
@@ -1125,9 +1126,9 @@ export default function CentroControl() {
                       <button
                         key={collection.serviceId}
                         type="button"
-                        aria-label={`Registrar cobro de ${fmt.currency(collection.total)} para ${collection.client}`}
-                        title="Registrar cobro"
-                        onClick={() => setPendingCollection({ id: collection.id, client: collection.client, total: collection.total })}
+                        aria-label={`Abrir cuenta de ${collection.client} por ${fmt.currency(collection.total)}`}
+                        title="Ver cuenta y seguimiento"
+                        onClick={() => collection.itineraryId ? navigate('/invoice?account=' + encodeURIComponent(collection.itineraryId)) : setPendingCollection({ id: collection.id, client: collection.client, total: collection.total })}
                         disabled={collectingId === collection.id}
                         className="flex w-full items-center gap-2 py-2 text-left text-[11px] transition hover:text-content-accent disabled:opacity-40"
                       >
