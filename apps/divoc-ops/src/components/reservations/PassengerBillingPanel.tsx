@@ -16,13 +16,14 @@ export function BillingStateBadge({ label, tone = 'neutral' }: {
   return <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap ${classes}`}>{label}</span>
 }
 
-export default function PassengerBillingPanel({ itinerary, busy, setBusy, setError, onChanged, onGoToBilling }: {
+export default function PassengerBillingPanel({ itinerary, busy, setBusy, setError, onChanged, onGoToBilling, showNoteHistory = true }: {
   itinerary: ItineraryView
   busy: boolean
   setBusy: (value: boolean) => void
   setError: (value: string) => void
   onChanged: () => Promise<void>
   onGoToBilling?: () => void
+  showNoteHistory?: boolean
 }) {
   const allocations = itinerary.billingAllocations ?? []
   const [billingScope, setBillingScope] = useState<'segment' | 'passenger'>('segment')
@@ -260,7 +261,7 @@ export default function PassengerBillingPanel({ itinerary, busy, setBusy, setErr
           </div>
         )
       })}
-      {(itinerary.notes ?? []).length > 0 && (
+      {showNoteHistory && (itinerary.notes ?? []).length > 0 && (
         <div>
           <p className="mb-2 text-xs font-semibold uppercase text-content-secondary">Historial de Notas</p>
           <div className="space-y-2">{itinerary.notes.map(note => (

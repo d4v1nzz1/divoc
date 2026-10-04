@@ -1,10 +1,13 @@
 
-## 2026-10-04 — B5.1 cobertura de notas: API validada, pantalla en verificación
+## 2026-10-04 — B5.1 cobertura de notas implementada y disponible en localhost
 
-- Rama `feat/account-note-coverage-20261004`, base `8020126`. Historial propio en Cuenta, visible aun sin cargos editables: receptor guardado, alcance, conceptos, tramos, fechas y cancelación.
-- Proyección aditiva de identificadores de cargos en notas/documentos. Vínculos directos o intersección de cargos, nunca por coincidencia de importe/tramo. IDs de factura limitados a la cuenta y a permisos fiscales existentes.
-- 44 pruebas aprobadas: 23 API/permisos, 20 OPS y una PostgreSQL con 90 migraciones. Nota de dos cargos, factura parcial, cambio de nombre del cliente y cancelaciones conservan snapshots; sin cobros nuevos.
-- Typecheck de 11 paquetes aprobado. Dos fixtures corregidos durante validación (firma de cancelación y forma de documento); API development construida. Lint ejecutado sin scripts. Imagen OPS, navegador y actualización de localhost en curso.
+- Rama `feat/account-note-coverage-20261004`, base `8020126`; API/shared `9723534`. Historial propio en Cuenta, visible aun sin cargos editables: receptor guardado, alcance, conceptos, tramos, versión, emisor y cancelación.
+- Referencias directas y cargos compartidos identifican documentos relacionados; borradores/cancelados conservan estado, sin inferir vínculos por importe/tramo ni acreditar cobro. IDs fiscales limitados a la cuenta; Coordinación conserva consulta de notas. Foráneo muestra una referencia por tramo, sin sumarla al total de nota.
+- Se conservan PDF y cancelación con motivo. Receptor no se sustituye por cliente actual ni se presume responsable. Sin migración, nuevos movimientos ni cambios de política fiscal.
+- 44 pruebas aprobadas: 23 API/permisos, 20 OPS y una PostgreSQL con 90 migraciones. Ciclo de nota/factura parcial/cancelación conserva snapshots y no crea recibos. Cinco pruebas de vínculos repetidas tras completar el fixture de tipos, aprobadas.
+- 12 recorridos sobre la imagen final: 6 de notas y 6 de regresión de documentos, tres roles/escritorio/móvil; sin escrituras ni errores JavaScript. Typecheck de 11 paquetes y Docker API development/OPS aprobados. Se corrigieron dos fixtures durante typecheck; lint ejecutado sin scripts disponibles.
+- Localhost:5198 actualizado conservando base/usuarios. Consulta de 30 cuentas con nueve notas; proyección y pestaña real verificadas sin errores. Contenedores desechables de prueba/artefacto retirados; preview continúa activo.
+- Evidencia: `docs/ACCOUNT_NOTE_COVERAGE.md` en worktree y `docs/IMPLEMENTACION_COBERTURA_NOTAS_B5.md` en checkout raíz. B5.1 sigue parcial por demás flujos y aceptación; siguiente unidad B5.2, revisión integral de Cuenta/CxC/calendario. D06 remanentes y D03/D14/D15 permanecen pendientes.
 
 ## 2026-10-04 — B5.4 costos vinculados implementados y disponibles en localhost
 

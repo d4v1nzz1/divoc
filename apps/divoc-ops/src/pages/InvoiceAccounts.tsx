@@ -13,6 +13,7 @@ import { ServiceInvoiceModal } from '@/components/reservations/ServiceInvoiceEdi
 import PassengerBillingPanel from '@/components/reservations/PassengerBillingPanel'
 import AccountAdvances from '@/components/reservations/AccountAdvances'
 import AccountCosts from '@/components/reservations/AccountCosts'
+import AccountNoteHistory from '@/components/reservations/AccountNoteHistory'
 import { InvoiceModal, NewInvoiceModal } from './Facturacion'
 import { useAuth } from '@/contexts/AuthContext'
 import { api } from '@/lib/api'
@@ -112,7 +113,7 @@ function Account({ id, initialSection, busy, setBusy, onBack, onChanged }: { ini
       <nav aria-label="Administración de la cuenta" className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">{tabs.filter(([key]) => key !== 'invoices' || fiscal).map(([key, label]) => <button key={key} aria-current={tab === key ? 'page' : undefined} disabled={busy} className={tab === key ? primary : button} onClick={() => { setTab(key); setEditor(''); setError('') }}>{label}</button>)}</nav>
       {tab === 'overview' && <InvoiceAccountOverview account={account} fiscal={fiscal} busy={busy || query.isFetching} onOpenInvoice={openInvoice} onNavigate={section => { setTab(section); setEditor(''); setError('') }} />}
       {tab === 'close' && <ServiceInvoiceModal embedded itinerary={account.itinerary} externalBusy={false} onBusyChange={setBusy} onClose={onBack} onChanged={refresh} />}
-      {tab === 'notes' && <PassengerBillingPanel itinerary={account.itinerary} busy={busy} setBusy={setBusy} setError={setError} onChanged={refresh} onGoToBilling={fiscal ? () => { setTab('invoices'); setEditor('new') } : undefined} />}
+      {tab === 'notes' && <><AccountNoteHistory account={account} fiscal={fiscal} busy={busy || query.isFetching} setBusy={setBusy} setError={setError} onChanged={refresh} onOpenInvoice={openInvoice} /><PassengerBillingPanel showNoteHistory={false} itinerary={account.itinerary} busy={busy} setBusy={setBusy} setError={setError} onChanged={refresh} onGoToBilling={fiscal ? () => { setTab('invoices'); setEditor('new') } : undefined} /></>}
       {tab === 'advances' && <AccountAdvances account={account} busy={busy} setBusy={setBusy} onChanged={refresh} />}
       {tab === 'costs' && <AccountCosts id={id} />}
       {tab === 'invoices' && fiscal && <div className="space-y-4">
