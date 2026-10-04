@@ -9,6 +9,7 @@ vi.mock('@divoc/db', () => {
     mul(o: number | Decimal) { return new Decimal(this.value * (o instanceof Decimal ? o.value : Number(o))) }
     div(o: number | Decimal) { return new Decimal(this.value / (o instanceof Decimal ? o.value : Number(o))) }
     comparedTo(o: number | Decimal) { return this.value - (o instanceof Decimal ? o.value : Number(o)) }
+    lte(o: number | Decimal) { return this.comparedTo(o) <= 0 }
     toFixed(n: number) { return this.value.toFixed(n) }
     toString() { return String(this.value) }
   }
@@ -41,13 +42,16 @@ describe('dashboard-today.service — upcomingCollections', () => {
   })
 
   it('lists scheduled CxC services awaiting collection, mapped by folio/client/total', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-10-04T18:00:00Z'))
     const scheduledAt = new Date('2026-08-01T00:00:00.000Z')
     vi.mocked(prisma.service.findMany).mockResolvedValue([
       {
         id: 'service-1',
+        invoice: null, passengerAllocations: [],
         total: new Prisma.Decimal(1200) as never,
         scheduledCollectionAt: scheduledAt,
-        reservation: { id: 'res-1', folio: 'DIV-1', client: { name: 'Cliente Norteño', commercialName: null } },
+        reservation: { id: 'res-1', itineraryId: 'account-1', folio: 'DIV-1', client: { name: 'Cliente Norteño', commercialName: null } },
       },
     ] as never)
 
@@ -59,7 +63,7 @@ describe('dashboard-today.service — upcomingCollections', () => {
       }),
     )
     expect(summary.upcomingCollections).toEqual([
-      { id: 'res-1', serviceId: 'service-1', folio: 'DIV-1', client: 'Cliente Norteño', total: '1200.00', scheduledCollectionAt: scheduledAt },
+      { id: 'res-1', serviceId: 'service-1', itineraryId: 'account-1', folio: 'DIV-1', client: 'Cliente Norteño', total: '1200.00', scheduledCollectionAt: scheduledAt, collectionStatus: 'overdue' },
     ])
   })
 

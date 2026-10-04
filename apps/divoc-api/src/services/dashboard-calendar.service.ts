@@ -145,7 +145,7 @@ export async function getDashboardCalendar(range: DashboardCalendarRange): Promi
       allDay: true,
       amount: collection.total,
       status: 'scheduled',
-      href: '/centro-control#vencimientos',
+      href: collection.itineraryId ? `/invoice?account=${encodeURIComponent(collection.itineraryId)}` : '/centro-control#vencimientos',
     }] : []),
     ...interventions.map((intervention): DashboardCalendarEvent => ({
       id: `patrimonial:${intervention.id}`,

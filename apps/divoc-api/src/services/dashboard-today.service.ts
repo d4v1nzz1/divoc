@@ -1,3 +1,4 @@
+import { getUnbilledCollections } from './unbilled-collections.service'
 import { prisma, Prisma } from '@divoc/db'
 import {
   BUSINESS_TIME_ZONE,
@@ -86,47 +87,9 @@ function paymentLabel(row: TripRow): string {
   return 'CXC'
 }
 
-const SCHEDULED_COLLECTION_SELECT = {
-  id: true, total: true, scheduledCollectionAt: true,
-  passengerAllocations: {
-    select: { charges: { where: { activeInvoiceId: null }, select: { total: true, paymentApplications: { select: { amount: true } } } } },
-  },
-  reservation: { select: { id: true, folio: true, client: { select: { name: true, commercialName: true } } } },
-} as const
-
-function mapScheduledCollection(svc: {
-  id: string
-  total: Prisma.Decimal
-  scheduledCollectionAt: Date | null
-  passengerAllocations?: Array<{ charges: Array<{ total: Prisma.Decimal; paymentApplications?: Array<{ amount: Prisma.Decimal }> }> }>
-  reservation: { id: string; folio: string; client: { name: string; commercialName: string | null } | null }
-}) {
-  const granularTotal = svc.passengerAllocations?.flatMap(allocation => allocation.charges)
-    .reduce((sum, charge) => sum.add(charge.total).sub((charge.paymentApplications ?? []).reduce((paid, a) => paid.add(a.amount), new Prisma.Decimal(0))), new Prisma.Decimal(0))
-  return {
-    id: svc.reservation.id,
-    serviceId: svc.id,
-    folio: svc.reservation.folio,
-    client: svc.reservation.client
-      ? (svc.reservation.client.commercialName ?? svc.reservation.client.name)
-      : '—',
-    total: (svc.passengerAllocations?.length ? granularTotal! : svc.total).toFixed(2),
-    scheduledCollectionAt: svc.scheduledCollectionAt,
-  }
-}
-
-// Date-ranged, uncapped — feeds the CxC due-date calendar's month/week navigation.
-// Separate from getTodaySummary()'s upcomingCollectionServices (take:20, no range,
-// tied to the fixed "Cobros CxC programados" table) by design — same shape, different
-// purpose. No invoiceId filter: a service can already be invoiced and still show here,
-// matching the existing table's behavior.
+// Calendar and Account share the same unbilled balance reader.
 export async function getScheduledCollections(from: Date, to: Date) {
-  const services = await prisma.service.findMany({
-    where: { scheduledCollectionAt: { gte: from, lte: to }, paidAt: null },
-    select: SCHEDULED_COLLECTION_SELECT,
-    orderBy: { scheduledCollectionAt: 'asc' },
-  })
-  return services.map(mapScheduledCollection).filter(service => Math.abs(Number(service.total)) >= 0.005)
+  return getUnbilledCollections({ from, to })
 }
 
 const TRIP_SELECT = {
@@ -205,12 +168,7 @@ export async function getTodaySummary(dateKey: string = businessDateKey()) {
       },
       orderBy: { createdAt: 'desc' },
     }),
-    prisma.service.findMany({
-      where: { scheduledCollectionAt: { not: null }, paidAt: null },
-      select: SCHEDULED_COLLECTION_SELECT,
-      orderBy: { scheduledCollectionAt: 'asc' },
-      take: 20,
-    }),
+    getUnbilledCollections({ datedOnly: true, limit: 20 }),
   ])
 
   const tariffIndex = new Map<string, Prisma.Decimal>()
@@ -323,8 +281,7 @@ export async function getTodaySummary(dateKey: string = businessDateKey()) {
     status: inv.status,
   }))
 
-  const upcomingCollections = upcomingCollectionServices.map(mapScheduledCollection)
-    .filter(service => Math.abs(Number(service.total)) >= 0.005)
+  const upcomingCollections = upcomingCollectionServices
 
   const autoAlerts: { id: string; message: string; severity: 'info' | 'warning' | 'urgent' }[] = []
   if (unassignedCount > 0) {

@@ -36,7 +36,7 @@ describe('dashboard-calendar.service', () => {
       client: { name: 'Empresa Demo', commercialName: 'Demo' },
     }] as never)
     vi.mocked(getScheduledCollections).mockResolvedValue([{
-      id: 'reservation-2', serviceId: 'service-2', folio: 'DIV-101', client: 'Cliente CxC',
+      id: 'reservation-2', serviceId: 'service-2', itineraryId: 'account-2', folio: 'DIV-101', client: 'Cliente CxC',
       total: '850.00', scheduledCollectionAt: new Date('2026-09-17T06:00:00.000Z'),
     }] as never)
     vi.mocked(prisma.patrimonialRecord.findMany).mockResolvedValue([{
@@ -54,6 +54,7 @@ describe('dashboard-calendar.service', () => {
     ])
     expect(result.counts).toEqual({ reservation: 1, invoice_due: 1, cxc_collection: 1, patrimonial: 1 })
     expect(result.events[1]).toMatchObject({ amount: '1100.00', href: '/facturacion' })
+    expect(result.events[2]).toMatchObject({ amount: '850.00', href: '/invoice?account=account-2' })
     expect(result.events[3]).toMatchObject({ title: 'XYZ-789 · Revisión mecánica', endAt: '2026-09-19T20:00:00.000Z' })
   })
 

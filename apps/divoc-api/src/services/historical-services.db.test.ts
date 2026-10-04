@@ -5,6 +5,7 @@ import { createHistoricalService } from './historical-services.service'
 import { historicalPayload } from './historical-services.test-data'
 import { getInvoiceAccount, listInvoiceAccounts, listInvoiceAccountClients } from './invoice-accounts.service'
 import { previewServiceInvoice } from './service-invoice.service'
+import { getDashboardCalendar } from './dashboard-calendar.service'
 import { getCashFlowStatement, getBalanceSheet } from './accounting.service'
 import { getScheduledCollections } from './dashboard-today.service'
 import { calculateCreditExposure } from './credit-alerts.service'
@@ -25,6 +26,35 @@ async function fixture() {
 }
 
 database('historical intake against migrated PostgreSQL', () => {
+  it('keeps draft and partial invoice debt visible once across Account and calendar, preserving the stored deadline', async () => {
+    const { data, user, client } = await fixture()
+    data.segments[0]!.fare = 1000
+    data.segments[0]!.payments = [{ kind: 'settlement', amount: 290, method: 'transfer', receivedAt: '2025-09-02T18:00:00.000Z' }]
+    const result = await createHistoricalService(data, user.id, null)
+    const svc = await prisma.service.findUniqueOrThrow({ where: { reservationId: result.reservations[0]!.id }, include: { passengerAllocations: { include: { charges: { include: { paymentApplications: true } } } } } })
+    // Historical receipts already have explicit applications; invoicing must preserve them.
+    const paidAllocation = svc.passengerAllocations.find(a => a.charges.some(c => c.paymentApplications.length))!
+    const collection = async () => (await getInvoiceAccount(result.itineraryId, false)).unbilledCollections
+    expect(await collection()).toMatchObject([{ total: '870.00', scheduledCollectionAt: data.segments[0]!.dueAt }])
+    const inv = await createInvoice({ billingScope: 'passenger', allocationIds: [paidAllocation.id], clientId: client.id,
+      recipient: { type: 'client', id: client.id }, responsible: { type: 'client', id: client.id }, documentType: 'invoice',
+      issuedAt: '2025-09-03T18:00:00.000Z', dueAt: data.segments[0]!.dueAt }, user.id, null)
+    expect(inv.status).toBe('draft')
+    expect(await collection()).toMatchObject([{ total: '870.00' }])
+    const events = async () => (await getDashboardCalendar({ from: '2025-09-01', to: '2025-09-30' })).events
+      .filter(e => e.id === 'cxc_collection:' + svc.id || e.id === 'invoice_due:' + inv.id)
+    expect(await events()).toMatchObject([{ kind: 'cxc_collection', amount: '870.00', href: '/invoice?account=' + result.itineraryId }])
+    await updateInvoice(inv.id, { uuid: randomUUID(), status: 'emitted' }, user.id, null)
+    expect(await collection()).toMatchObject([{ total: '580.00' }])
+    expect((await events()).map(e => e.amount).sort()).toEqual(['290.00', '580.00'])
+    await updateInvoice(inv.id, { status: 'cancelled' }, user.id, null)
+    expect(await collection()).toMatchObject([{ total: '870.00' }])
+    expect(await events()).toMatchObject([{ kind: 'cxc_collection', amount: '870.00' }])
+    expect((await prisma.service.findUniqueOrThrow({ where: { id: svc.id } })).scheduledCollectionAt).toEqual(svc.scheduledCollectionAt)
+    await prisma.service.update({ where: { id: svc.id }, data: { scheduledCollectionAt: null } })
+    expect(await collection()).toMatchObject([{ total: '870.00', scheduledCollectionAt: null, collectionStatus: 'undated' }])
+    expect(await events()).toEqual([])
+  }, 30000)
   it('opens an unquoted historical account with actual partial receipts and preserves execution and maturity', async () => {
     const { data, user, client } = await fixture()
     data.segments[0]!.fare = 1000

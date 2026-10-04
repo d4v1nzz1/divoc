@@ -4,6 +4,7 @@ import { getItinerary } from './itineraries.service'
 import { getPaymentRequestsForItinerary } from './advance-payments.service'
 import { accountInvoiceCollections } from './account-collections.service'
 import { invoiceAccountCollectionStatus } from './invoice-account-document'
+import { getUnbilledCollections } from './unbilled-collections.service'
 
 const excluded = ['cancelled', 'no_show', 'merged'] as const
 // Admission is based on existing evidence, never on a passenger name or a draft.
@@ -150,7 +151,7 @@ export async function listInvoiceAccounts(input: InvoiceAccountFilters): Promise
 export async function getInvoiceAccount(id: string, fiscalAccess: boolean): Promise<InvoiceAccountDetail> {
   const exists = await prisma.itinerary.findFirst({ where: { id, AND: [eligible] }, select: { id: true } })
   if (!exists) throw Object.assign(new Error('Cuenta de servicio no encontrada'), { statusCode: 404 })
-  const [itinerary, paymentRequests, invoices, events] = await Promise.all([
+  const [itinerary, paymentRequests, invoices, events, unbilledCollections] = await Promise.all([
     getItinerary(id), getPaymentRequestsForItinerary(id),
     fiscalAccess ? prisma.invoice.findMany({
       where: { OR: [
@@ -167,9 +168,11 @@ export async function getInvoiceAccount(id: string, fiscalAccess: boolean): Prom
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 101,
       select: { id: true, type: true, createdAt: true, actorName: true, reason: true, reservation: { select: { folio: true } } },
     }),
+    getUnbilledCollections({ itineraryId: id }),
   ])
   const now = new Date()
   return { itinerary, paymentRequests,
+    unbilledCollections: unbilledCollections.map(row => ({ ...row, scheduledCollectionAt: row.scheduledCollectionAt?.toISOString() ?? null })),
     invoices: invoices.map(row => ({ ...row, amount: row.amount.toFixed(2), amountPaid: row.amountPaid.toFixed(2),
       issuedAt: row.issuedAt.toISOString(), dueAt: row.dueAt?.toISOString() ?? null,
       collectionStatus: invoiceAccountCollectionStatus(row, now) })),
