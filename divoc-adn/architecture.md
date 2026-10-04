@@ -1,5 +1,13 @@
 # Architecture Context · DIVOC
 
+Manual regularization accepts optional dueDateBasis (completion/agreement/stored).
+The server resolves civil credit days from the captured actual end and selected
+client during preview/confirm; its hash includes client terms. Existing close
+dates, including null, cannot be replaced through regularization. The resolved
+date/basis is recorded with the regularization and new-close audit. Missing actual
+times remain blank in context; scheduled times are reference only. No migration.
+See `docs/REGULARIZATION_CREDIT_DATES.md`; local implementation, not deployed.
+
 Pre-close explicit agreements use nullable Reservation.creditAgreement JSONB,
 strict `service-credit-agreement.v1`, tied to the current client. The additive
 migration also adds agreement/evidence events; no historical backfill. Individual,

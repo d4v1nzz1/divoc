@@ -1,3 +1,17 @@
+## 2026-10-03 — D06 actual dates for manual regularization
+
+- API/shared on `57036c3`: blank missing actual times, server-resolved civil
+  credit days from captured completion or explicit agreement; existing financial
+  deadline (including null) preserved. Preview exposes the resolved date and
+  detects changed client terms. No migration; old explicit commands supported.
+- Passed: 17 PostgreSQL cases, 955 general API tests (137 skipped), all 11
+  workspace typechecks and Docker builder. Two implementation files match image
+  SHA-256. Isolated Compose PostgreSQL/migrate/API starts; health HTTP 200/db ok.
+  Full production stack and release remain separate; no lint scripts exist.
+- Ordinary prepaid residual term awaits Daniel's answer (credit days versus
+  immediately at actual completion, unless agreed). No inferred policy change.
+  See `docs/REGULARIZATION_CREDIT_DATES.md`.
+
 ## 2026-10-03 — OPS agreement and evidence panel
 
 - Separate OPS commit consumes API `ae8b934`: register/change/withdraw an agreed

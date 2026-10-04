@@ -14,10 +14,12 @@ export const regularizationProposalSchema = z.object({
   extraKm: z.number().finite().min(0).max(100000), extraKmAmount: money,
   extras: z.array(z.object({ description: z.string().trim().min(3).max(300), amount: money }).strict()).max(30),
   servicePercent: z.number().min(0).max(100), nightPercent: z.number().min(0).max(100),
-  commissionPercent: z.number().min(0).max(100), dueAt: z.string().datetime(),
+  commissionPercent: z.number().min(0).max(100), dueAt: z.union([z.string().datetime(), z.literal('')]),
+  dueDateBasis: z.enum(['completedAt', 'agreement', 'stored']).optional(),
   reason: z.string().trim().min(10).max(2000), notes: z.string().trim().max(5000).default(''),
   evidenceIds: z.array(z.string().uuid()).max(5).default([]),
 }).strict().superRefine((p, ctx) => {
+  if ((p.dueDateBasis ?? 'agreement') === 'agreement' && !p.dueAt) ctx.addIssue({ code: 'custom', path: ['dueAt'], message: 'Capture la fecha pactada' })
   if (Date.parse(p.startedAt) >= Date.parse(p.completedAt)) ctx.addIssue({ code: 'custom', path: ['completedAt'], message: 'El término debe ser posterior al inicio' })
   if (Date.parse(p.completedAt) > Date.now()) ctx.addIssue({ code: 'custom', path: ['completedAt'], message: 'El servicio debe haber concluido' })
   if (p.waitingAmount > 0 && p.waitingMinutes === 0) ctx.addIssue({ code: 'custom', path: ['waitingMinutes'], message: 'Capture los minutos de espera' })
@@ -35,6 +37,7 @@ export type RegularizationProposal = z.infer<typeof regularizationProposalSchema
 export type RegularizationCommand = z.infer<typeof regularizationCommandSchema>
 export type RegularizationCollection = z.infer<typeof regularizationCollectionSchema>
 export interface RegularizationPreview {
+  dueAt?: string | null; dueDateBasis?: 'completedAt' | 'agreement' | 'stored'; creditDays?: number;
   previewHash: string; reservationId: string; folio: string; previousStatus: string;
   total: string; paid: string; balance: string; fare: string; vatAmount: string; serviceAmount: string; nightAmount: string;
   commissionBase: string; commissionPercent: number; commissionPotential: string;

@@ -36,6 +36,52 @@ async function confirm(f: Awaited<ReturnType<typeof fixture>>) {
 
 db('manual regularization on isolated PostgreSQL', () => {
   beforeAll(() => { const url = new URL(process.env.DATABASE_URL ?? ''); if (url.hostname !== '127.0.0.1' || !url.pathname.includes('regularization_test')) throw new Error('Dedicated local regularization_test DB required') })
+  it('leaves missing actual times blank despite a scheduled end and offers completion-based credit', async () => {
+    const f = await fixture()
+    await prisma.reservation.update({ where: { id: f.reservation.id }, data: { scheduledEndAt: new Date('2025-08-01T16:00:00Z') } })
+    const context = await regularizationContext(f.reservation.id, f.actor.id)
+    expect(context.proposal).toMatchObject({ startedAt: '', completedAt: '', dueAt: '', dueDateBasis: 'completedAt' })
+    await expect(previewRegularization(f.reservation.id, { ...f.p, completedAt: '', dueDateBasis: 'completedAt', dueAt: '' }, f.actor.id)).rejects.toThrow()
+  })
+  it('uses reviewed completion plus civil credit days, stores the decision and rejects a stale client term', async () => {
+    const f = await fixture()
+    await prisma.client.update({ where: { id: f.client.id }, data: { creditDays: 30 } })
+    f.p = { ...f.p, startedAt: '2025-10-03T16:00:00.000Z', completedAt: '2025-10-03T18:00:00.000Z', dueDateBasis: 'completedAt', dueAt: '' }
+    const preview = await previewRegularization(f.reservation.id, f.p, f.actor.id)
+    expect(preview).toMatchObject({ dueAt: '2025-11-03T06:59:59.999Z', dueDateBasis: 'completedAt', creditDays: 30 })
+    await prisma.client.update({ where: { id: f.client.id }, data: { creditDays: 31 } })
+    await expect(confirmRegularization(f.reservation.id, { proposal: f.p, previewHash: preview.previewHash, idempotencyKey: randomUUID() }, f.actor.id, null)).rejects.toMatchObject({ statusCode: 409 })
+    expect(await prisma.service.count({ where: { reservationId: f.reservation.id } })).toBe(0)
+    const { command } = await confirm(f)
+    const saved = await prisma.reservationRegularization.findUniqueOrThrow({ where: { reservationId: f.reservation.id } })
+    expect(saved.proposal).toMatchObject({ dueAt: '2025-11-04T06:59:59.999Z', dueDateBasis: 'completedAt' })
+    const service = await prisma.service.findUniqueOrThrow({ where: { reservationId: f.reservation.id } })
+    expect(service.scheduledCollectionAt?.toISOString()).toBe('2025-11-04T06:59:59.999Z')
+    expect(await confirmRegularization(f.reservation.id, command, f.actor.id, null)).toMatchObject({ reservationId: f.reservation.id })
+  })
+  it('prefills a client-bound agreement and preserves an explicit instant', async () => {
+    const f = await fixture()
+    await prisma.reservation.update({ where: { id: f.reservation.id }, data: { creditAgreement: {
+      version: 'service-credit-agreement.v1', clientId: f.client.id, agreedDueAt: f.p.dueAt,
+      reason: 'Convenio previo documentado', reference: 'REF-TEST', recordedById: f.actor.id, recordedAt: '2025-08-01T10:00:00.000Z',
+    } } })
+    expect((await regularizationContext(f.reservation.id, f.actor.id)).proposal).toMatchObject({ dueAt: f.p.dueAt, dueDateBasis: 'agreement' })
+    const { preview } = await confirm(f)
+    expect(preview).toMatchObject({ dueAt: f.p.dueAt, dueDateBasis: 'agreement' })
+    expect((await prisma.service.findUniqueOrThrow({ where: { reservationId: f.reservation.id } })).scheduledCollectionAt?.toISOString()).toBe(f.p.dueAt)
+  })
+  it.each([null, '2025-08-09T17:32:43.123Z'])('preserves existing close deadline %s and rejects attempts to change it', async storedDate => {
+    const f = await fixture()
+    f.p.passengers = [{ name: 'Pasajero original' }]
+    await prisma.service.create({ data: { reservationId: f.reservation.id, fare: 100, total: 116, scheduledCollectionAt: storedDate ? new Date(storedDate) : null } })
+    const context = await regularizationContext(f.reservation.id, f.actor.id)
+    expect(context.proposal).toMatchObject({ dueDateBasis: 'stored', dueAt: storedDate ?? '' })
+    await expect(previewRegularization(f.reservation.id, f.p, f.actor.id)).rejects.toMatchObject({ statusCode: 409 })
+    f.p = { ...f.p, dueDateBasis: 'stored', dueAt: storedDate ?? '' }
+    const { preview } = await confirm(f)
+    expect(preview).toMatchObject({ dueDateBasis: 'stored', dueAt: storedDate })
+    expect((await prisma.service.findUniqueOrThrow({ where: { reservationId: f.reservation.id } })).scheduledCollectionAt?.toISOString() ?? null).toBe(storedDate)
+  })
   it.each(['cxc','direct','courtesy'] as const)('recovers %s preserving identity, audit, resources and unpaid cash', async kind => {
     const f = await fixture(kind), beforeCash = await getCashFlowStatement(new Date('2025-01-01'),new Date('2025-12-31'))
     const { result,preview,command } = await confirm(f)

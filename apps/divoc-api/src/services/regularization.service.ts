@@ -1,7 +1,7 @@
 import { invoiceServiceReceipts } from './service-receipts'
 import { createHash } from 'node:crypto'
 import { prisma, Prisma } from '@divoc/db'
-import { regularizationProposalSchema, type RegularizationProposal, type RegularizationCommand, type RegularizationCollection, type RegularizationPreview } from '@divoc/shared-types'
+import { serviceCreditDate, serviceCreditAgreementSchema, regularizationProposalSchema, type RegularizationProposal, type RegularizationCommand, type RegularizationCollection, type RegularizationPreview } from '@divoc/shared-types'
 import { calculateServiceFinancials } from './financial-calculation'
 import { createFinancialCloseRecords } from './financial-close.service'
 
@@ -39,10 +39,12 @@ export async function regularizationContext(id: string, userId: string) {
   await requireRegularizationAdmin(userId)
   const r = await row(id, prisma)
   const snapshot = r.pricingSnapshot as Record<string, unknown> | null
+  const agreement = serviceCreditAgreementSchema.safeParse(r.creditAgreement)
+  const agreedDueAt = agreement.success && agreement.data.clientId === r.clientId ? agreement.data.agreedDueAt : null
   const proposal = {
     driverId: r.driverId ?? '', vehicleId: r.vehicleId ?? '', clientId: r.clientId ?? '',
-    startedAt: (r.startedAt ?? r.actualServiceAt ?? r.scheduledAt).toISOString(),
-    completedAt: (r.completedAt ?? r.scheduledEndAt)?.toISOString() ?? '',
+    startedAt: (r.startedAt ?? r.actualServiceAt)?.toISOString() ?? '',
+    completedAt: r.completedAt?.toISOString() ?? '',
     pickup: r.pickup, dropoff: r.dropoff, category: r.category ?? 'local',
     passengers: r.passengerAssignments.length ? r.passengerAssignments.map(a => ({
       itineraryPassengerId: a.itineraryPassengerId, passengerId: a.itineraryPassenger.passengerId ?? undefined,
@@ -53,7 +55,8 @@ export async function regularizationContext(id: string, userId: string) {
     servicePercent: Number(r.service?.servicePercent ?? snapshot?.servicePercent ?? (r.contractTypeSnapshot === 'service_included' ? 10 : 0)),
     nightPercent: Number(r.service?.nightPercent ?? snapshot?.nightPercent ?? 0),
     commissionPercent: Number(r.service?.commissionPercent ?? r.driver?.commissionPct ?? 0),
-    dueAt: (r.service?.scheduledCollectionAt ?? new Date(r.scheduledAt.getTime() + (r.client?.creditDays ?? 0) * 86400000)).toISOString(),
+    dueAt: r.service ? r.service.scheduledCollectionAt?.toISOString() ?? '' : agreedDueAt ?? '',
+    dueDateBasis: r.service ? 'stored' as const : agreedDueAt ? 'agreement' as const : 'completedAt' as const,
     reason: '', notes: '', evidenceIds: [],
   }
   let issue: string | null = null
@@ -79,6 +82,14 @@ async function prepare(id: string, input: RegularizationProposal, userId: string
     db.regularizationEvidence.findMany({ where: { id: { in: p.evidenceIds } }, select: { id: true, actorId: true, regularizationId: true, sha256: true } }),
   ])
   if (!driver || !vehicle || !client) throw fail('Seleccione chofer, unidad y cliente existentes', 422)
+  const dueDateBasis = p.dueDateBasis ?? 'agreement'
+  if (r.service) {
+    if (dueDateBasis === 'completedAt' || (p.dueAt || null) !== (r.service.scheduledCollectionAt?.toISOString() ?? null)) {
+      throw fail('El cierre existente conserva su vencimiento. Utilice el procedimiento de corrección de fechas.')
+    }
+  } else if (dueDateBasis === 'stored') throw fail('No existe un cierre del cual conservar la fecha.', 422)
+  const dueAt = r.service ? r.service.scheduledCollectionAt : dueDateBasis === 'completedAt'
+    ? serviceCreditDate({ completedAt: p.completedAt, creditDays: client.creditDays }) : new Date(p.dueAt)
   if (evidence.length !== p.evidenceIds.length || evidence.some(e => e.actorId !== userId || e.regularizationId)) throw fail('Una evidencia no está disponible o pertenece a otra captura')
   const passengerIds = p.passengers.flatMap(v => v.passengerId ? [v.passengerId] : [])
   if (new Set(passengerIds).size !== passengerIds.length) throw fail('Hay pasajeros repetidos', 422)
@@ -123,13 +134,15 @@ async function prepare(id: string, input: RegularizationProposal, userId: string
     ['Origen', r.pickup, p.pickup], ['Destino', r.dropoff, p.dropoff], ['Tipo', r.category ?? '', p.category],
     ['Pasajeros', r.passengerAssignments.map(a => a.itineraryPassenger.name).join(', ') || r.passengerName, p.passengers.map(a => a.name).join(', ')],
     ['Tarifa y adicionales sin impuestos/recargos', r.service?.fare.toFixed(2) ?? r.budgetAmount?.toFixed(2) ?? 'Sin importe', fare.toFixed(2)],
+    ['Vencimiento del saldo', r.service?.scheduledCollectionAt?.toISOString() ?? 'Sin registrar', dueAt?.toISOString() ?? 'Sin registrar'],
   ].map(([field, before, after]) => ({ field: field!, before: before!, after: after! }))
   const preview: RegularizationPreview = { previewHash: hash({ p, r: json(r), driver: json(driver), vehicle: json(vehicle), client: json(client), evidence }),
     reservationId: id, folio: r.folio, previousStatus: r.status, fare: fare.toFixed(2), total: financials.total.toFixed(2),
     paid: paid.toFixed(2), balance: financials.total.sub(paid).toFixed(2), vatAmount: financials.vatAmount.toFixed(2),
     serviceAmount: financials.serviceAmount.toFixed(2), nightAmount: financials.nightAmount.toFixed(2),
     commissionBase: commissionBase.toFixed(2), commissionPercent: p.commissionPercent,
-    commissionPotential: commissionBase.mul(p.commissionPercent).div(100).toFixed(2), changes }
+    commissionPotential: commissionBase.mul(p.commissionPercent).div(100).toFixed(2), changes,
+    dueAt: dueAt?.toISOString() ?? null, dueDateBasis: r.service ? 'stored' : dueDateBasis, creditDays: client.creditDays }
   return { r, p, actor, driver, fare, preview }
 }
 export async function previewRegularization(id: string, p: RegularizationProposal, userId: string) {
@@ -191,9 +204,11 @@ export async function confirmRegularization(id: string, input: RegularizationCom
     if (!r.service) await createFinancialCloseRecords(tx, {
       reservationId: id, fare, tip: new Prisma.Decimal(0), scheduledAt: new Date(p.startedAt),
       vatRate: r.vatRateSnapshot, contractType: r.contractTypeSnapshot, historical: { service: p.servicePercent, night: p.nightPercent },
-      paymentMethod: 'credit', paymentType: r.paymentType, paidAt: null, scheduledCollectionAt: new Date(p.dueAt),
+      paymentMethod: 'credit', paymentType: r.paymentType, paidAt: null, scheduledCollectionAt: preview.dueAt ? new Date(preview.dueAt) : null,
       source: 'ops', userId, ip, notes: p.notes,
-      snapshot: { budgetAmountAtClose: String(p.fare), waitingCostAtClose: String(p.waitingAmount), waitingMarksAtClose: 0 },
+      snapshot: { budgetAmountAtClose: String(p.fare), waitingCostAtClose: String(p.waitingAmount), waitingMarksAtClose: 0,
+        creditTermsAtClose: { version: 'service-credit-date.v1', basis: preview.dueDateBasis === 'completedAt' ? 'completedAt' : 'agreement',
+          completedAt: p.completedAt, creditDays: preview.creditDays!, dueAt: preview.dueAt!, timeZone: 'America/Ciudad_Juarez' } },
     })
     const service = await tx.service.update({ where: { reservationId: id }, data: {
       commissionPercent: p.commissionPercent, commissionBase: preview.commissionBase, commissionDriverId: driver.id, commissionDriverName: driver.name,
@@ -203,7 +218,8 @@ export async function confirmRegularization(id: string, input: RegularizationCom
     if (!r.service && !actualPaid.eq(preview.paid)) throw fail('El saldo de anticipos cambió; vuelva a revisar la vista previa')
     const after = await tx.reservation.findUniqueOrThrow({ where: { id }, include: { service: true, stops: true, passengerAssignments: true } })
     const record = await tx.reservationRegularization.create({ data: { reservationId: id, idempotencyKey: input.idempotencyKey,
-      payloadHash, actorId: userId, actorName: actor.name, reason: p.reason, notes: p.notes, before: json(r), after: json(after), proposal: json(p) } })
+      payloadHash, actorId: userId, actorName: actor.name, reason: p.reason, notes: p.notes, before: json(r), after: json(after),
+      proposal: json({ ...p, dueAt: preview.dueAt ?? '', dueDateBasis: preview.dueDateBasis }) } })
     if (p.evidenceIds.length) {
       const linked = await tx.regularizationEvidence.updateMany({ where: { id: { in: p.evidenceIds }, actorId: userId, regularizationId: null }, data: { regularizationId: record.id } })
       if (linked.count !== p.evidenceIds.length) throw fail('Una evidencia cambió; vuelva a revisar')
