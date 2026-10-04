@@ -395,7 +395,9 @@ async function buildItineraryView(
           itinerary.quotePricing,
           quoteContractTerms,
           waitingCostTotal,
-          rows.filter(row => !['cancelled', 'no_show', 'merged'].includes(row.status)),
+          rows.filter(row => !['cancelled', 'no_show', 'merged'].includes(row.status)).map(row => ({
+            ...row, registeredWaitingAmount: row.service ? segments.find(segment => segment.id === row.id)?.waitingCost ?? '0.00' : '0.00',
+          })),
         ),
     quoteHasUnpublishedChanges,
     manifestLocked,

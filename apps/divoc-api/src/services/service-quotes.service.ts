@@ -406,6 +406,9 @@ function fingerprintDesign(
   const normalized = {
     budgetTotal: new Prisma.Decimal(budgetTotal).toFixed(2),
     quotePricing: quotePricing ? {
+      ...(quotePricing.calculationVersion ? { calculationVersion: quotePricing.calculationVersion,
+        serviceBaseAmount: quotePricing.serviceBaseAmount, nightBaseAmount: quotePricing.nightBaseAmount,
+        nightAmount: quotePricing.nightAmount, nightPercent: quotePricing.nightPercent } : {}),
       baseTariffCost: quotePricing.baseTariffCost,
       ...(quotePricing.foraneoSegments?.length ? { foraneoSegments: quotePricing.foraneoSegments.map(row => ({ reservationId: row.reservationId, distanceKm: row.pricing.distanceKm, ratePerKm: row.pricing.ratePerKm, concepts: row.pricing.concepts })) } : {}),
       servicePercent: quotePricing.servicePercent,
@@ -591,6 +594,9 @@ function buildDocumentSnapshot(
       }] : [],
       total: draft.budgetTotal.toFixed(2),
       financialBreakdown: draft.quotePricing ? {
+        ...(draft.quotePricing.calculationVersion ? { calculationVersion: draft.quotePricing.calculationVersion,
+          serviceBaseAmount: draft.quotePricing.serviceBaseAmount, nightBaseAmount: draft.quotePricing.nightBaseAmount,
+          nightAmount: draft.quotePricing.nightAmount, nightPercent: draft.quotePricing.nightPercent } : {}),
         baseTariffCost: draft.quotePricing.baseTariffCost,
         foraneoSegments: draft.quotePricing.foraneoSegments,
         distanceTotal: draft.quotePricing.distanceTotal,

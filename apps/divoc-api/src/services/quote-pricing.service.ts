@@ -1,4 +1,4 @@
-import { readForaneoPricing } from '@divoc/shared-types'
+import { readForaneoPricing, calculateOrdinaryQuote, ORDINARY_QUOTE_VERSION, type OrdinaryQuoteSegment } from '@divoc/shared-types'
 import { syncCommercialDraft } from './quotation-draft-sync'
 import { prisma, Prisma } from '@divoc/db'
 import { quoteDiscountSchema } from '@divoc/shared-types'
@@ -13,6 +13,7 @@ import type {
 import { emitDashboardUpdate, emitToOps } from '../realtime/socket'
 
 type StoredQuotePricing = {
+  calculationVersion?: typeof ORDINARY_QUOTE_VERSION
   servicePercent: number
   tolls: number
   floorFee: number
@@ -33,7 +34,8 @@ type QuoteContractClient = {
 type RegisteredWaitingReservation = {
   id: string
   folio: string
-  service?: { id: string } | null
+  // Only existence of a financial close is needed; callers select different fields.
+  service?: object | null
   events?: Array<{ metadata: Prisma.JsonValue | null }>
 }
 
@@ -105,6 +107,9 @@ function decimal(value: number): Prisma.Decimal {
 function storedPricing(value: Prisma.JsonValue | null): StoredQuotePricing | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   const candidate = value as Record<string, unknown>
+  if (candidate.calculationVersion !== undefined && candidate.calculationVersion !== ORDINARY_QUOTE_VERSION) {
+    throw Object.assign(new Error('Versión de cálculo de cotización no soportada'), { statusCode: 422 })
+  }
   const numericKeys = [
     'servicePercent', 'tolls', 'floorFee', 'pets', 'additionalPurchases', 'waitingTime', 'vatPercent',
   ] as const
@@ -113,10 +118,23 @@ function storedPricing(value: Prisma.JsonValue | null): StoredQuotePricing | nul
   return candidate as StoredQuotePricing
 }
 
+export function getQuoteCalculationVersion(value: Prisma.JsonValue | null) {
+  return storedPricing(value)?.calculationVersion ?? null
+}
+
 export function calculateQuotePricing(
   baseTariffCost: Prisma.Decimal,
   input: StoredQuotePricing,
+  segments?: OrdinaryQuoteSegment[],
 ): QuotePricingBreakdownView {
+  if (input.calculationVersion === ORDINARY_QUOTE_VERSION) {
+    const discount = quoteDiscountSchema.parse(input.discount ?? { type: 'none', value: 0, reason: '' })
+    return { ...calculateOrdinaryQuote({
+      baseTariffCost: baseTariffCost.toFixed(2), servicePercent: String(input.servicePercent), vatPercent: String(input.vatPercent),
+      tolls: String(input.tolls), floorFee: String(input.floorFee), pets: String(input.pets), additionalPurchases: String(input.additionalPurchases),
+      waitingTime: String(input.waitingTime), discount: { ...discount, value: String(discount.value) }, segments: segments ?? [],
+    }), updatedAt: input.updatedAt, updatedByName: input.updatedByName }
+  }
   const servicePercent = decimal(input.servicePercent)
   const vatPercent = decimal(input.vatPercent)
   const tolls = decimal(input.tolls)
@@ -168,12 +186,22 @@ export function calculateQuotePricing(
   }
 }
 
+type PricingReservation = RegisteredWaitingReservation & {
+  category?: string | null; foraneoPricing?: unknown; budgetAmount?: Prisma.Decimal | null; scheduledAt?: Date
+  registeredWaitingAmount?: string | null
+}
+export function quotePricingSegments(reservations: PricingReservation[]): OrdinaryQuoteSegment[] {
+  const waits = resolveRegisteredWaitingTime(reservations)
+  return reservations.map(row => ({ amount: row.budgetAmount?.toFixed(2) ?? '0.00', scheduledAt: row.scheduledAt?.toISOString() ?? '',
+    category: row.category, waitingAmount: row.registeredWaitingAmount ?? waits.segments.find(wait => wait.reservationId === row.id)?.amount ?? '0.00' }))
+}
+
 export function resolveQuotePricing(
   baseTariffCost: Prisma.Decimal,
   value: Prisma.JsonValue | null,
   contractTerms: QuoteContractTermsView,
   registeredWaitingTime?: Prisma.Decimal,
-  reservations?: Array<{ id: string; folio: string; category?: string | null; foraneoPricing?: unknown }>,
+  reservations?: PricingReservation[],
 ): QuotePricingBreakdownView | null {
   const stored = storedPricing(value)
   if (!stored) return null
@@ -189,7 +217,7 @@ export function resolveQuotePricing(
     waitingTime: registeredWaitingTime == null
       ? stored.waitingTime
       : Number(registeredWaitingTime.toFixed(2)),
-  })
+  }, quotePricingSegments(reservations ?? []))
   const foraneoSegments = (reservations ?? []).filter(row => row.category === 'foraneo').map(row => {
     const pricing = readForaneoPricing(row.foraneoPricing)
     if (!pricing) throw Object.assign(new Error(`Capture distancia y conceptos del tramo ${row.folio}`), { statusCode: 422 })
@@ -225,10 +253,13 @@ export async function updateItineraryQuotePricing(
         serviceQuotes: { where: { status: 'accepted' }, take: 1, select: { id: true } },
         reservations: {
           where: { status: { notIn: ['cancelled', 'no_show', 'merged'] } },
+          orderBy: { itinerarySequence: 'asc' },
           select: {
             id: true,
             folio: true,
             budgetAmount: true,
+            scheduledAt: true,
+            category: true,
             service: { select: { id: true } },
             events: {
               where: { type: 'financial_closed' },
@@ -251,6 +282,7 @@ export async function updateItineraryQuotePricing(
     const contractTerms = resolveQuoteContractTerms(itinerary.client)
     const registeredWaitingTime = resolveRegisteredWaitingTime(itinerary.reservations)
     const stored: StoredQuotePricing = {
+      calculationVersion: ORDINARY_QUOTE_VERSION,
       servicePercent: data.servicePercent ?? Number(contractTerms.servicePercent),
       tolls: data.tolls,
       floorFee: data.floorFee,
@@ -266,7 +298,7 @@ export async function updateItineraryQuotePricing(
       (sum, row) => sum.add(row.budgetAmount ?? 0),
       new Prisma.Decimal(0),
     )
-    const calculated = calculateQuotePricing(baseTariffCost, stored)
+    const calculated = calculateQuotePricing(baseTariffCost, stored, quotePricingSegments(itinerary.reservations))
     if (new Prisma.Decimal(calculated.invoiceTotal).greaterThan('9999999999.99')) {
       throw Object.assign(new Error('El total neto excede el máximo permitido para una cotización'), { statusCode: 422 })
     }

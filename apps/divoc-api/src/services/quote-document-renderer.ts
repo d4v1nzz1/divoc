@@ -64,6 +64,11 @@ export interface QuoteDocumentV1 {
     total: string
     taxDisclosure: string
     financialBreakdown?: {
+      calculationVersion?: 'ordinary-quote.v2'
+      serviceBaseAmount?: string
+      nightBaseAmount?: string
+      nightPercent?: string
+      nightAmount?: string
       foraneoSegments?: QuotePricingBreakdownView['foraneoSegments']
       distanceTotal?: string
       foraneoConceptsTotal?: string
@@ -316,9 +321,11 @@ export async function renderQuoteDocument(document: QuoteDocumentV1): Promise<Bu
       ...(b.foraneoSegments?.length ? [...(Number(b.tariffOnlyCost) ? [['Costo base tarifario · otros tramos', b.tariffOnlyCost!] as [string, string]] : []), ['Distancia recorrida', b.distanceTotal!] as [string, string], ['Conceptos foráneos', b.foraneoConceptsTotal!] as [string, string]] : [['Costo base tarifario', b.baseTariffCost] as [string, string]]),
       ['Peaje', b.tolls], ['Derecho de piso', b.floorFee], ['Mascotas', b.pets], ['Compras adicionales', b.additionalPurchases],
       ['Subtotal sin servicio', b.additionalCostsSubtotal],
+      ...(b.serviceBaseAmount != null ? [['Base de servicio con WT', b.serviceBaseAmount] as [string, string]] : []),
       [`Servicio (${b.servicePercent}%)`, b.serviceAmount],
       ['Subtotal del servicio', b.serviceSubtotal],
       ['WT · Waiting Time', b.waitingTime],
+      ...(b.nightAmount != null ? [[`Recargo horario (${b.nightPercent}%)`, b.nightAmount] as [string, string]] : []),
       ...(showDiscount && b.discount && b.discount.type !== 'none' ? [
         ['Subtotal antes de descuento', b.preDiscountSubtotal!],
         [b.discount.type === 'percentage' ? `Descuento (${b.discount.value}%)` : 'Descuento (monto fijo)', `-${b.discount.amount}`],

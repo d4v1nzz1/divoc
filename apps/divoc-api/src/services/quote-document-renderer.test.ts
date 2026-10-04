@@ -176,6 +176,21 @@ function quoteDocument(lineCount = 2): QuoteDocumentV1 {
 }
 
 describe('official quote document renderer', () => {
+  it('shows the versioned waiting base and night charge before discount and VAT', async () => {
+    const document = quoteDocument(1)
+    const b = calculateQuotePricing(new Prisma.Decimal(1000), {
+      calculationVersion: 'ordinary-quote.v2', servicePercent: 10, vatPercent: 16, tolls: 0, floorFee: 0, pets: 0,
+      additionalPurchases: 0, waitingTime: 200, discount: { type: 'percentage', value: 10, reason: 'Convenio' }, updatedAt: 'test', updatedByName: 'Ops',
+    }, [{ amount: '1000', waitingAmount: '200', scheduledAt: '2030-01-10T08:00:00Z' }])
+    document.totals.financialBreakdown = b
+    document.totals.total = b.invoiceTotal
+    const text = inspectPdf(await renderQuoteDocument(document)).pageTexts.join(' ')
+    expect(text).toContain('Base de servicio con WT')
+    expect(text).toContain('Recargo horario (15.00%)')
+    expect(text).toContain('$1,584.79 MXN')
+    expect(text.indexOf('Recargo horario')).toBeLessThan(text.indexOf('Descuento (10.00%)'))
+    expect(text.indexOf('Descuento (10.00%)')).toBeLessThan(text.indexOf('IVA (16.00%)'))
+  })
   it('uses the official color vectors and turquoise taglines on every new PDF page', async () => {
     const pdf = await renderQuoteDocument(quoteDocument(18))
     const { pages, pageTexts } = inspectPdf(pdf)

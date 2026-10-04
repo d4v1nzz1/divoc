@@ -1,26 +1,33 @@
 import { isDeepStrictEqual } from 'node:util'
 import { Prisma, prisma } from '@divoc/db'
-import { quotationDraftSchema, type QuotationDraft, type QuotationDetail, type QuotationState, type SaveQuotationPayload } from '@divoc/shared-types'
-import { calculateQuotePricing } from './quote-pricing.service'
+import { ORDINARY_QUOTE_VERSION, quotationDraftSchema, type QuotationDraft, type QuotationDetail, type QuotationState, type SaveQuotationPayload, type QuotePricingBreakdownView } from '@divoc/shared-types'
+import { calculateQuotePricing, getQuoteCalculationVersion } from './quote-pricing.service'
 import { getLatestQuoteForItinerary } from './service-quotes.service'
 
 const fail = (message: string, statusCode = 409) => Object.assign(new Error(message), { statusCode })
 const activeQuote = { status: { in: ['published', 'accepted'] as Array<'published' | 'accepted'> } }
 const select = {
   id: true, folio: true, commercialRevision: true, commercialDraft: true, quotationRejectionReason: true,
-  customerName: true, customerCompany: true, updatedAt: true,
+  customerName: true, customerCompany: true, updatedAt: true, quotePricing: true,
   client: { select: { name: true } },
   reservations: { where: { archivedAt: null, status: { not: 'cancelled' as const } }, orderBy: { itinerarySequence: 'asc' as const }, select: { id: true, requestDraft: true } },
   serviceQuotes: { where: activeQuote, orderBy: { version: 'desc' as const }, take: 1, select: {
-    id: true, status: true, validUntil: true, budgetTotal: true,
+    id: true, status: true, validUntil: true, budgetTotal: true, snapshot: true,
     deliveries: { where: { status: 'sent' as const }, take: 1, select: { id: true } },
   } },
 } satisfies Prisma.ItinerarySelect
 
-export function quotationPricing(draft: QuotationDraft, actor = 'DIVOC') {
+export function quotationPricing(draft: QuotationDraft, actor = 'DIVOC', version: typeof ORDINARY_QUOTE_VERSION | null = ORDINARY_QUOTE_VERSION) {
   return calculateQuotePricing(draft.segments.reduce((sum, segment) => sum.add(segment.amount), new Prisma.Decimal(0)), {
-    ...draft, waitingTime: 0, updatedAt: new Date().toISOString(), updatedByName: actor,
-  })
+    ...draft, calculationVersion: version ?? undefined, waitingTime: 0, updatedAt: new Date().toISOString(), updatedByName: actor,
+  }, draft.segments.map((segment, index) => ({ amount: String(segment.amount), scheduledAt: segment.scheduledAt,
+    category: draft.serviceDesign?.reservations[index]?.category })))
+}
+
+function savedPricing(row: Prisma.ItineraryGetPayload<{ select: typeof select }>, draft: QuotationDraft) {
+  const calculated = quotationPricing(draft, 'DIVOC', getQuoteCalculationVersion(row.quotePricing))
+  const frozen = (row.serviceQuotes[0]?.snapshot as { totals?: { financialBreakdown?: Partial<QuotePricingBreakdownView> } } | undefined)?.totals?.financialBreakdown
+  return frozen ? { ...calculated, ...frozen } : calculated
 }
 
 function summary(row: Prisma.ItineraryGetPayload<{ select: typeof select }>) {
@@ -35,7 +42,7 @@ function summary(row: Prisma.ItineraryGetPayload<{ select: typeof select }>) {
     customerName: row.customerName ?? draft.customerName, customerCompany: row.customerCompany,
     clientName: row.client?.name ?? null, scheduledAt: draft.segments[0]?.scheduledAt ?? null,
     route: `${draft.segments[0]?.pickup ?? ''} → ${draft.segments.at(-1)?.dropoff ?? ''}`,
-    segmentCount: draft.segments.length, total: quote?.budgetTotal.toFixed(2) ?? quotationPricing(draft).invoiceTotal,
+    segmentCount: draft.segments.length, total: quote?.budgetTotal.toFixed(2) ?? savedPricing(row, draft).invoiceTotal,
     validUntil: quote?.validUntil.toISOString() ?? draft.validUntil, updatedAt: row.updatedAt.toISOString(),
     reservationId: row.reservations.find(r => !r.requestDraft)?.id ?? null,
   }
@@ -71,7 +78,7 @@ export async function getQuotation(id: string): Promise<QuotationDetail> {
     getLatestQuoteForItinerary(id),
     prisma.serviceQuote.findMany({ where: { itineraryId: id }, orderBy: { version: 'desc' }, select: { id: true, folio: true, version: true, status: true, publishedAt: true } }),
   ])
-  return { ...summary(row), draft, rejectionReason: row.quotationRejectionReason, pricing: quotationPricing(draft), quote,
+  return { ...summary(row), draft, rejectionReason: row.quotationRejectionReason, pricing: savedPricing(row, draft), quote,
     history: history.map(row => ({ ...row, publishedAt: row.publishedAt.toISOString() })) }
 }
 
@@ -82,7 +89,7 @@ export async function saveQuotation(input: SaveQuotationPayload, userId: string,
   // All draft materialization stays in one transaction; there are no operational RSVs yet.
   await prisma.$transaction(async tx => {
     const previous = await tx.itinerary.findUnique({ where: { id }, select: {
-      commercialDraft: true, commercialRevision: true, quotationRejectionReason: true,
+      commercialDraft: true, commercialRevision: true, quotationRejectionReason: true, quotePricing: true,
       serviceQuotes: { where: { status: 'accepted' }, take: 1, select: { id: true } },
     } })
     if (previous && (!previous.commercialDraft || previous.serviceQuotes.length || previous.quotationRejectionReason)) throw fail('La cotización está cerrada; duplíquela para preparar otra propuesta')
@@ -90,7 +97,8 @@ export async function saveQuotation(input: SaveQuotationPayload, userId: string,
     if (previousDraft?.sourceRequestId !== draft.sourceRequestId && previousDraft) throw fail('La solicitud de origen no puede cambiar', 422)
     if (draft.sourceRequestId && !await tx.reservationRequest.findFirst({ where: { id: draft.sourceRequestId, itineraryId: id, status: { notIn: ['cancelled', 'rejected', 'converted'] } }, select: { id: true } })) throw fail('La solicitud está cerrada o no corresponde a esta cotización', 422)
     // Retrying creation with the same command ID never creates another proposal.
-    if (previous && (revision === 0 || revision === previous.commercialRevision) && isDeepStrictEqual(previous.commercialDraft, draft)) return
+    if (previous && (revision === 0 || revision === previous.commercialRevision) && isDeepStrictEqual(previous.commercialDraft, draft)
+      && getQuoteCalculationVersion(previous.quotePricing) === ORDINARY_QUOTE_VERSION) return
     if ((previous?.commercialRevision ?? 0) !== revision || (!previous && revision !== 0)) throw fail('La cotización cambió. Recargue antes de guardar')
     const client = draft.clientId ? await tx.client.findUnique({ where: { id: draft.clientId }, select: { id: true, rateGroupId: true, contractType: true, vatRate: true, tipAllowed: true } }) : null
     if (draft.clientId && !client) throw fail('Cliente no encontrado', 422)
@@ -102,7 +110,7 @@ export async function saveQuotation(input: SaveQuotationPayload, userId: string,
       const passengerIds = [...new Set(design.passengers.flatMap(p => p.passengerId ? [p.passengerId] : []))]
       if (await tx.passenger.count({ where: { id: { in: passengerIds } } }) !== passengerIds.length) throw fail('Pasajero no encontrado', 422)
     }
-    const quotePricing = { servicePercent: draft.servicePercent, vatPercent: draft.vatPercent, tolls: draft.tolls, floorFee: draft.floorFee,
+    const quotePricing = { calculationVersion: ORDINARY_QUOTE_VERSION, servicePercent: draft.servicePercent, vatPercent: draft.vatPercent, tolls: draft.tolls, floorFee: draft.floorFee,
       pets: draft.pets, additionalPurchases: draft.additionalPurchases, waitingTime: 0, discount: draft.discount,
       updatedAt: pricing.updatedAt, updatedByName: actor.name }
     const data = {

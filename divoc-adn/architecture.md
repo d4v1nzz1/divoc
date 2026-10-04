@@ -1,5 +1,12 @@
 # Architecture Context · DIVOC
 
+New quote writes use `ordinary-quote.v2` in Itinerary.quotePricing and immutable
+ServiceQuote financial breakdowns. An integer-cent calculator in shared-types
+is consumed by the API and OPS editor; it includes registered waiting in service
+and eligible ordinary nighttime charges before discount/VAT. No marker preserves
+legacy pricing. Close engines and tip rules are unchanged; full close allocation
+remains separate. See `docs/ORDINARY_QUOTE_PRICING.md`. Local only.
+
 New ServiceQuote snapshots carry `advancePaymentBasis: quoted-total.v1`: the
 gross quoted amount and exact per-segment advance allocations. Quote acceptance
 and request synchronization share one serializable transaction. Snapshots without

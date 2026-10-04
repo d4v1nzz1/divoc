@@ -26,6 +26,7 @@ const itinerary = () => ({
   id: 'itinerary-1', quotePricing: pricing, client: null, serviceQuotes: [],
   reservations: [{
     id: 'res-1', folio: 'RSV-1', budgetAmount: new Prisma.Decimal(1500), service: { id: 'service-1' },
+    scheduledAt: new Date('2030-01-10T18:00:00Z'), category: 'local',
     events: [{ metadata: { waitingCostAtClose: '130.00' } }],
   }],
 })
@@ -48,7 +49,7 @@ describe('saving manual quote discounts', () => {
     expect(tx.auditLog.create).toHaveBeenCalledWith({ data: expect.objectContaining({
       userId: 'actor-1', resource: 'itinerary_quote_pricing', resourceId: 'itinerary-1', ip: '127.0.0.1',
       payload: expect.objectContaining({ discount: pricing.discount, updatedAt: expect.any(String), calculated: expect.objectContaining({
-        preDiscountSubtotal: '2000.00', preTaxSubtotal: '1800.00', vatAmount: '288.00', invoiceTotal: '2088.00',
+        preDiscountSubtotal: '2013.00', preTaxSubtotal: '1811.70', vatAmount: '289.87', invoiceTotal: '2101.57',
       }) }),
     }) })
   })
@@ -61,7 +62,7 @@ describe('saving manual quote discounts', () => {
   it('removes the discount only when explicitly selecting none', async () => {
     await updateItineraryQuotePricing('itinerary-1', { ...payload, discount: { type: 'none', value: 0, reason: '' } }, 'actor-1', null)
     expect(tx.itinerary.update.mock.calls[0]![0].data.quotePricing.discount.type).toBe('none')
-    expect(tx.auditLog.create.mock.calls[0]![0].data.payload.calculated.invoiceTotal).toBe('2320.00')
+    expect(tx.auditLog.create.mock.calls[0]![0].data.payload.calculated.invoiceTotal).toBe('2335.08')
   })
 
   it('blocks discounts on accepted quotes before writing', async () => {
@@ -72,7 +73,7 @@ describe('saving manual quote discounts', () => {
   })
 
   it('rejects excessive fixed amounts before writing', async () => {
-    await expect(updateItineraryQuotePricing('itinerary-1', { ...payload, discount: { type: 'fixed', value: 2000.01, reason: 'Convenio' } }, 'actor-1', null)).rejects.toMatchObject({ statusCode: 422 })
+    await expect(updateItineraryQuotePricing('itinerary-1', { ...payload, discount: { type: 'fixed', value: 2013.01, reason: 'Convenio' } }, 'actor-1', null)).rejects.toMatchObject({ statusCode: 422 })
     expect(tx.itinerary.update).not.toHaveBeenCalled()
     expect(tx.auditLog.create).not.toHaveBeenCalled()
   })

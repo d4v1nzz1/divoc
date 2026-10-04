@@ -1,4 +1,5 @@
 export * from './foraneo'
+export * from './ordinary-quote-pricing'
 export * from './invoice-accounts'
 import type { ForaneoPricingView } from './foraneo'
 import { z } from 'zod'
@@ -1151,6 +1152,11 @@ export interface QuoteContractTermsView {
 /** Server-calculated quotation structure. Amounts are strings so decimal money
  * never crosses the API boundary as imprecise floating-point data. */
 export interface QuotePricingBreakdownView {
+  calculationVersion?: 'ordinary-quote.v2'
+  serviceBaseAmount?: string
+  nightBaseAmount?: string
+  nightPercent?: string
+  nightAmount?: string
   foraneoSegments?: Array<{ reservationId: string; folio: string; pricing: ForaneoPricingView }>
   tariffOnlyCost?: string
   distanceTotal?: string

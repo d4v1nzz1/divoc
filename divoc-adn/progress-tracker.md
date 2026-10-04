@@ -1,3 +1,22 @@
+## 2026-10-03 — Cuenta del servicio B2: ordinary quote calculation
+
+- Implemented D12/D13 for new saved quote pricing in branch
+  `feat/quote-ordinary-pricing-20261004`, parent `5411491`. Integer-cent shared
+  calculation includes waiting in service and nighttime surcharge before discount
+  and VAT. Published documents retain their frozen rules; explicit draft saves
+  opt into the new version. No database migration or deployment.
+- API regression: 933 passed, 108 skipped before the final added PDF case;
+  final focused PDF suite 15 passed. Seven dedicated PostgreSQL cases passed,
+  including quote/advance/close agreement, registered waiting, legacy documents,
+  stale schedules, unknown versions and explicit upgrade/idempotent retry.
+- Contract and limits: `docs/ORDINARY_QUOTE_PRICING.md`. Global discount/extra
+  allocation at close remains blocked pending B4. Tip policy remains unchanged.
+- Docker builder and 61 scoped tests passed; seven implementation files matched
+  by SHA-256. OPS TypeScript/Vite and 15 existing tests passed. Browser: 18 cases
+  across three roles and two widths passed using synthetic API; captures reviewed.
+  No lint scripts; full stack/runtime rehearsal remains pending. API and UI are
+  committed separately and require a coordinated release.
+
 ## 2026-10-03 — Cuenta del servicio B2: quoted-total advances
 
 - Implemented D04 in isolated branch `feat/quote-total-advance-20261003`, based on
