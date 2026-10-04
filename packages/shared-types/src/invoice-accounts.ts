@@ -36,7 +36,12 @@ export interface InvoiceAccountList {
 export interface InvoiceAccountDetail {
   itinerary: ItineraryView
   paymentRequests: PaymentRequestView[]
-  invoices: Array<{ id: string; folio: string | null; uuid: string | null; status: string; amount: string; amountPaid: string; currency: string }>
+  invoices: Array<{
+    id: string; folio: string | null; uuid: string | null; status: string
+    documentType: string; purpose: string; issuedAt: string; dueAt: string | null
+    amount: string; amountPaid: string; currency: string
+    collectionStatus: 'draft' | 'cancelled' | 'paid' | 'overdue' | 'pending' | 'undated' | 'other'
+  }>
   history: Array<{ id: string; type: string; at: string; actor: string | null; reason: string | null; folio: string }>
   historyHasMore: boolean
 }

@@ -215,6 +215,12 @@ database('INVOICE against isolated PostgreSQL', () => {
     expect(list.data[0]).toMatchObject({ closed: '522.00', paid: '100.00', outstanding: '422.00' })
     expect((await previewServiceInvoice(f.itineraryId, f.input)).totals).toMatchObject({ paid: '100.00', outstanding: '422.00', invoicePayments: '100.00' })
     expect((await getInvoiceAccount(f.itineraryId, true)).invoices.map(i => i.id)).toContain(invoice.id)
+    const stored = await prisma.invoice.findUniqueOrThrow({ where: { id: invoice.id } })
+    expect((await getInvoiceAccount(f.itineraryId, true)).invoices.find(i => i.id === invoice.id)).toMatchObject({
+      documentType: 'invoice', purpose: 'standard', dueAt: '2031-01-01T12:00:00.000Z',
+      issuedAt: stored.issuedAt.toISOString(), collectionStatus: 'pending', amountPaid: '100.00',
+    })
+    expect(await prisma.invoice.findUniqueOrThrow({ where: { id: invoice.id } })).toEqual(stored)
     expect((await getInvoiceAccount(f.itineraryId, false)).invoices).toEqual([])
     expect((await listInvoiceAccounts({ ...filters, state: 'closed', page: 2 })).data).toEqual([])
     await prisma.itinerary.update({ where: { id: f.itineraryId }, data: { mergedIntoId: (await fixture()).itineraryId } })

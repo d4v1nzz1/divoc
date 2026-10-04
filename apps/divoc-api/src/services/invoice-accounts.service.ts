@@ -3,6 +3,7 @@ import { businessDateKey, invoiceAccountFiltersSchema, type InvoiceAccountDetail
 import { getItinerary } from './itineraries.service'
 import { getPaymentRequestsForItinerary } from './advance-payments.service'
 import { accountInvoiceCollections } from './account-collections.service'
+import { invoiceAccountCollectionStatus } from './invoice-account-document'
 
 const excluded = ['cancelled', 'no_show', 'merged'] as const
 // Admission is based on existing evidence, never on a passenger name or a draft.
@@ -159,15 +160,19 @@ export async function getInvoiceAccount(id: string, fiscalAccess: boolean): Prom
         { paymentRequest: { reservation: { itineraryId: id } } },
       ] },
       orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }],
-      select: { id: true, folio: true, uuid: true, status: true, amount: true, amountPaid: true, currency: true },
+      select: { id: true, folio: true, uuid: true, status: true, amount: true, amountPaid: true, currency: true,
+        documentType: true, purpose: true, issuedAt: true, dueAt: true },
     }) : Promise.resolve([]),
     prisma.reservationEvent.findMany({ where: { reservation: { itineraryId: id } },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 101,
       select: { id: true, type: true, createdAt: true, actorName: true, reason: true, reservation: { select: { folio: true } } },
     }),
   ])
+  const now = new Date()
   return { itinerary, paymentRequests,
-    invoices: invoices.map(row => ({ ...row, amount: row.amount.toFixed(2), amountPaid: row.amountPaid.toFixed(2) })),
+    invoices: invoices.map(row => ({ ...row, amount: row.amount.toFixed(2), amountPaid: row.amountPaid.toFixed(2),
+      issuedAt: row.issuedAt.toISOString(), dueAt: row.dueAt?.toISOString() ?? null,
+      collectionStatus: invoiceAccountCollectionStatus(row, now) })),
     history: events.slice(0, 100).map(row => ({ id: row.id, type: row.type, at: row.createdAt.toISOString(), actor: row.actorName, reason: row.reason, folio: row.reservation.folio })),
     historyHasMore: events.length > 100,
   }
