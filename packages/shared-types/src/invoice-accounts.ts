@@ -17,6 +17,16 @@ export const invoiceAccountFiltersSchema = z.object({
 export type InvoiceAccountFilters = z.input<typeof invoiceAccountFiltersSchema>
 export type InvoiceAccountFilterValues = z.output<typeof invoiceAccountFiltersSchema>
 export type InvoiceAccountView = InvoiceAccountFilterValues['view']
+export const invoiceAccountCostFiltersSchema = z.object({
+  page: z.coerce.number().int().min(1).max(100000).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+}).strict()
+export interface InvoiceAccountCosts {
+  data: Array<{ id: string; segments: Array<{ id: string; folio: string; status: string }>; vehiclePlate: string;
+    filledAt: string; liters: string; amount: string; shared: boolean; needsReview: boolean }>
+  page: number; limit: number; total: number
+  summary: { amount: string; currency: 'MXN'; totalSegments: number; linkedSegments: number; sharedRecords: number; reviewRecords: number; exclusiveRecords: number }
+}
 export interface InvoiceAccountClient { id: string; name: string; commercialName: string | null }
 export interface InvoiceAccountSummary {
   id: string; folio: string; customer: string; quoteFolio: string | null; currency: string

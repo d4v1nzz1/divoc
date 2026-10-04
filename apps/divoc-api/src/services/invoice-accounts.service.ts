@@ -10,7 +10,7 @@ import { accountCoverageSelect, invoiceAccountCoverage } from './invoice-account
 const excluded = ['cancelled', 'no_show', 'merged'] as const
 // Admission is based on existing evidence, never on a passenger name or a draft.
 // Keep this predicate identical for the list, client picker and direct links.
-const eligible: Prisma.ItineraryWhereInput = {
+export const invoiceAccountEligibility: Prisma.ItineraryWhereInput = {
   mergedIntoId: null,
   OR: [
     { serviceQuotes: { some: { status: 'accepted' } } },
@@ -21,7 +21,7 @@ const sum = (values: Prisma.Decimal[]) => values.reduce((total, value) => total.
 
 export async function listInvoiceAccountClients() {
   return prisma.client.findMany({
-    where: { itineraries: { some: eligible } },
+    where: { itineraries: { some: invoiceAccountEligibility } },
     select: { id: true, name: true, commercialName: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }],
   })
 }
@@ -30,7 +30,7 @@ export async function listInvoiceAccounts(input: InvoiceAccountFilters): Promise
   const filters = invoiceAccountFiltersSchema.parse(input)
   const open: Prisma.ReservationWhereInput = { archivedAt: null, requestDraft: false, status: { notIn: [...excluded] }, service: null }
   const where: Prisma.ItineraryWhereInput = {
-    AND: [eligible],
+    AND: [invoiceAccountEligibility],
     ...(filters.clientId === 'unlinked' ? { clientId: null } : filters.clientId !== 'all' ? { clientId: filters.clientId } : {}),
     ...(filters.state === 'open' ? { reservations: { some: open } }
       : filters.state === 'closed' ? { reservations: { none: open } } : {}),
@@ -155,7 +155,7 @@ export async function listInvoiceAccounts(input: InvoiceAccountFilters): Promise
 }
 
 export async function getInvoiceAccount(id: string, fiscalAccess: boolean): Promise<InvoiceAccountDetail> {
-  const exists = await prisma.itinerary.findFirst({ where: { id, AND: [eligible] }, select: { id: true } })
+  const exists = await prisma.itinerary.findFirst({ where: { id, AND: [invoiceAccountEligibility] }, select: { id: true } })
   if (!exists) throw Object.assign(new Error('Cuenta de servicio no encontrada'), { statusCode: 404 })
   const [itinerary, paymentRequests, invoices, events, unbilledCollections] = await Promise.all([
     getItinerary(id), getPaymentRequestsForItinerary(id),

@@ -1,4 +1,11 @@
 
+## 2026-10-04 — B5.4 lectura de costos validada
+
+- Rama `feat/account-linked-costs-20261004`, base `972913e`. Consulta de combustible con vínculos legados y múltiples de Rendimiento; cada compra una vez, compartidas fuera del subtotal, registros needs_review explícitos y cobertura completa antes de paginar.
+- Misma elegibilidad de Cuenta/permisos de combustible; sin migración, reparto, nuevo movimiento contable ni efecto en saldo o margen. Otros gastos sin vínculo comprobable quedan fuera; propinas/comisiones no se reclasifican.
+- 9 pruebas API/permisos + 5 PostgreSQL + 15 OPS aprobadas; incluye 201 compras atravesando lotes. API typecheck y Docker development aprobados. Revisión de tipos restante, Docker OPS y navegador en curso; preview pendiente.
+- Reporte: `docs/ACCOUNT_LINKED_COSTS.md`.
+
 ## 2026-10-04 — B5.3 seguimiento por cuenta implementado y disponible en localhost
 
 - Rama `feat/account-follow-up-20261004`, base `4373e65`; API/shared `aed7108`.
