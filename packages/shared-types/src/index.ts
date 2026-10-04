@@ -2466,6 +2466,7 @@ export const recordInvoicePaymentSchema = z.object({
 export type RecordInvoicePaymentPayload = z.infer<typeof recordInvoicePaymentSchema>
 
 export const invoiceFiltersSchema = z.object({
+  followUp: z.enum(['all', 'draft', 'overdue', 'pending', 'undated']).optional(),
   status: z.enum(INVOICE_STATUSES).optional(),
   clientId: z.string().uuid().optional(),
   from: z.string().datetime().optional(),
@@ -2477,6 +2478,11 @@ export const invoiceFiltersSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
 }).strict()
 export type InvoiceFilters = z.infer<typeof invoiceFiltersSchema>
+export type InvoiceFollowUp = NonNullable<InvoiceFilters['followUp']>
+export interface InvoiceFollowUpSummary {
+  counts: Record<Exclude<InvoiceFollowUp, 'all'>, number>
+  balances: Array<{ currency: string; outstanding: string }>
+}
 
 // Date range for the CxC due-date calendar's scheduled-collections query
 // (Service.scheduledCollectionAt) — same range-query pattern as invoiceFiltersSchema's

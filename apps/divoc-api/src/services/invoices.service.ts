@@ -1,5 +1,7 @@
 import { prisma, Prisma } from '@divoc/db'
 import { invoiceCreditTerms } from './invoice-credit-date'
+import { invoiceAccountCollectionStatus } from './invoice-account-document'
+import type { InvoiceFollowUpSummary } from '@divoc/shared-types'
 import { prepareInvoicePaymentAllocation } from './invoice-payment-allocation.service'
 import type {
   CreateInvoicePayload,
@@ -184,6 +186,36 @@ export async function listInvoices(filters: InvoiceFilters) {
         }
       : {}),
   }
+
+  if (filters.followUp) return prisma.$transaction(async tx => {
+    const counts: InvoiceFollowUpSummary['counts'] = { draft: 0, overdue: 0, pending: 0, undated: 0 }
+    const balances = new Map<string, Prisma.Decimal>()
+    const data: Array<Prisma.InvoiceGetPayload<{ select: typeof invoiceSummarySelect }> & { isOverdue: boolean; followUpStatus: keyof typeof counts; followUpBalance: string | null }> = []
+    const now = new Date(), offset = (filters.page - 1) * filters.limit
+    let total = 0, cursor: string | undefined
+    for (;;) {
+      const rows = await tx.invoice.findMany({ where, select: invoiceSummarySelect,
+        orderBy: [{ dueAt: { sort: 'asc', nulls: 'last' } }, { id: 'asc' }], take: 200,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      })
+      if (!rows.length) break
+      cursor = rows.at(-1)!.id
+      for (const row of rows) {
+        const state = invoiceAccountCollectionStatus(row, now)
+        if (state !== 'draft' && state !== 'overdue' && state !== 'pending' && state !== 'undated') continue
+        counts[state]++
+        if (filters.followUp !== 'all' && filters.followUp !== state) continue
+        if (state !== 'draft') balances.set(row.currency, (balances.get(row.currency) ?? new Prisma.Decimal(0)).add(row.amount.sub(row.amountPaid)))
+        if (total >= offset && data.length < filters.limit) data.push({ ...row, isOverdue: state === 'overdue', followUpStatus: state,
+          followUpBalance: state === 'draft' ? null : row.amount.sub(row.amountPaid).toFixed(2) })
+        total++
+      }
+      if (rows.length < 200) break
+    }
+    return { data, meta: { page: filters.page, limit: filters.limit, total, totalPages: Math.ceil(total / filters.limit) },
+      followUpSummary: { counts, balances: [...balances].sort(([a], [b]) => a.localeCompare(b)).map(([currency, outstanding]) => ({ currency, outstanding: outstanding.toFixed(2) })) },
+    }
+  }, { isolationLevel: 'RepeatableRead', timeout: 30000 })
 
   const [total, data] = await prisma.$transaction([
     prisma.invoice.count({ where }),
