@@ -1,5 +1,14 @@
 # UI Context · DIVOC
 
+Facturación reviews new receipt allocations before saving: account/segment/person,
+balance, proposed amount and remaining balance. Operators may edit and re-review
+or restore the proportional proposal. Notes/reference retained; uncertain commands
+survive reload with the same idempotency key. History exposes saved applications.
+Legacy unallocated invoices show an explicit no-allocation warning. ADMIN/OPS only.
+16 synthetic browser cases at 390/1440 px passed, including stale review, custom
+80/20, lost response and legacy flow. API `8988d68`; local only, not deployed.
+Details: `docs/INVOICE_PAYMENT_ALLOCATION.md`.
+
 Regularizar servicio leaves missing actual timestamps empty. New closes offer
 completion-based credit days or an explicit deadline; the review shows the date
 resolved by the API. Existing financial dates are read-only, including missing

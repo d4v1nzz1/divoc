@@ -741,6 +741,8 @@ export const api = {
   },
 
   invoices: {
+    previewPayment: (id: string, data: import('@divoc/shared-types').PreviewInvoicePayment) =>
+      req<import('@divoc/shared-types').InvoicePaymentAllocationPreview>(`/invoices/${id}/payments/preview`, { method: 'POST', body: JSON.stringify(data) }),
     list: (params: Record<string, string | number> = {}) =>
       req<Paginated<InvoiceSummary>>(`/invoices${qs(params)}`),
     get: (id: string) =>

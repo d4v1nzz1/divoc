@@ -1,3 +1,12 @@
+## 2026-10-04 — OPS payment allocation review and recovery
+
+- Separate OPS commit consumes API `8988d68`. Proportional/manual review, explicit
+  confirmation, visible saved applications and reload-safe uncertain commands.
+  Legacy invoices retain payment entry with explicit attribution warning.
+- Final OPS TypeScript/Vite, 15 existing tests and 16 synthetic browser cases
+  passed (ADMIN/OPS, 390/1440 px, Asia/Tokyo). Captures inspected; no errors or
+  overflow. Independent/operator review and production release remain pending.
+
 ## 2026-10-04 — D09 reviewed invoice payment allocations
 
 - API/shared on `140c025`: cent-based proportional/manual preview and versioned

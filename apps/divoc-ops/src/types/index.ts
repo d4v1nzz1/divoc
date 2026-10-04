@@ -969,6 +969,7 @@ export interface InvoiceDetail extends InvoiceSummary {
   updatedAt: string
   services: InvoiceServiceLine[]
   lines: Array<{
+    passengerChargeId?: string
     id: string
     foraneoPricing?: import('@divoc/shared-types').ForaneoPricingView | null
     allocationId: string
@@ -995,6 +996,7 @@ export interface InvoiceDetail extends InvoiceSummary {
   payments: InvoicePayment[]
   paymentApplications: Array<{
     id: string
+    passengerChargeId?: string | null
     amount: string
     createdAt: string
     payment: {

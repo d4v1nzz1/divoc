@@ -9,6 +9,7 @@ import {
   Plus,
 } from 'lucide-react'
 import TopBar from '@/components/layout/TopBar'
+import InvoicePaymentAllocationPanel from '@/components/invoices/InvoicePaymentAllocationPanel'
 import ExportButtons from '@/components/ui/ExportButtons'
 import StatusBadge from '@/components/ui/StatusBadge'
 import FinancialPanel from '@/components/ui/FinancialPanel'
@@ -751,8 +752,11 @@ export function InvoiceModal({ id, onClose, onUpdated, embedded = false, onBusyC
             </button>
           )}
         </div>
-        {showPayment && (
+        {showPayment && invoice.lines.length > 0 && invoice.paymentApplications.every(a => a.passengerChargeId != null) ? (
+          <InvoicePaymentAllocationPanel invoiceId={id} balance={balance} onBusyChange={setBusy} onCancel={() => setShowPayment(false)} onSaved={() => { setShowPayment(false); load(); onUpdated() }} />
+        ) : showPayment && (
           <div className="mb-4 grid gap-3 rounded-xl border border-emerald-200 bg-white p-3 md:grid-cols-2">
+            <p className="text-sm text-amber-800 md:col-span-2">Esta factura tiene cargos o abonos anteriores pendientes de conciliación. El pago se registrará en la factura sin repartirlo entre cuentas.</p>
             <div>
               <label className={label} htmlFor="invoice-payment-amount">Importe *</label>
               <input id="invoice-payment-amount" type="number" min="0.01" step="0.01" max={Math.max(0, balance)} className={input}
@@ -781,7 +785,7 @@ export function InvoiceModal({ id, onClose, onUpdated, embedded = false, onBusyC
             <div className="flex justify-end gap-2 md:col-span-2">
               <button onClick={() => setShowPayment(false)} disabled={busy} className="rounded-lg border border-slate-200 px-3 py-2 text-xs">Cancelar</button>
               <button onClick={recordPayment} disabled={busy || !paymentAmount} className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">
-                {busy ? 'Registrando…' : 'Confirmar pago'}
+                {busy ? 'Registrando…' : 'Confirmar pago sin reparto'}
               </button>
             </div>
           </div>
@@ -806,6 +810,10 @@ export function InvoiceModal({ id, onClose, onUpdated, embedded = false, onBusyC
                   <span className="text-slate-600">{fmt.datetime(payment.receivedAt)} · {PAYMENT_LABELS[payment.method] ?? payment.method}</span>
                   {payment.reference && <span className="ml-2 font-mono text-xs text-content-secondary">{payment.reference}</span>}
                   {payment.notes && <p className="text-xs text-content-secondary">{payment.notes}</p>}
+                  {invoice.paymentApplications.filter(a => a.payment.id === payment.id && a.passengerChargeId).map(a => {
+                    const line = invoice.lines.find(l => l.passengerChargeId === a.passengerChargeId)
+                    return <p key={a.id} className="text-xs text-content-secondary">Aplicado a {line?.reservationFolio ?? 'cargo registrado'} · {line?.passengerName}: {fmt.currencyDecimal(a.amount)}</p>
+                  })}
                 </div>
                 <span className="font-medium text-divoc-ink">{fmt.currencyDecimal(payment.amount)}</span>
               </div>
