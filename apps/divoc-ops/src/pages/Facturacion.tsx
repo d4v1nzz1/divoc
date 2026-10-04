@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import TopBar from '@/components/layout/TopBar'
 import InvoicePaymentAllocationPanel from '@/components/invoices/InvoicePaymentAllocationPanel'
+import InvoicePaymentReconciliationPanel from '@/components/invoices/InvoicePaymentReconciliationPanel'
 import ExportButtons from '@/components/ui/ExportButtons'
 import StatusBadge from '@/components/ui/StatusBadge'
 import FinancialPanel from '@/components/ui/FinancialPanel'
@@ -489,6 +490,7 @@ export function InvoiceModal({ id, onClose, onUpdated, embedded = false, onBusyC
   const [reminderNotes, setReminderNotes] = useState('')
   const [evidenceNotes, setEvidenceNotes] = useState('')
   const [showPayment, setShowPayment] = useState(false)
+  const [showReconciliation, setShowReconciliation] = useState(false)
   const [paymentAmount, setPaymentAmount] = useState('')
   const [paymentMethod, setPaymentMethod] = useState<(typeof DIRECT_PAYMENT_METHODS)[number]>('transfer')
   const [paymentReference, setPaymentReference] = useState('')
@@ -746,12 +748,19 @@ export function InvoiceModal({ id, onClose, onUpdated, embedded = false, onBusyC
         <div className="mb-3 flex items-center justify-between gap-3">
           <p className="text-sm font-semibold text-divoc-ink">Pagos registrados</p>
           {invoice.documentType === 'invoice' && ['standard', 'final'].includes(invoice.purpose) && invoice.status !== 'paid' && invoice.status !== 'cancelled' && invoice.status !== 'draft' && (
-            <button onClick={() => setShowPayment(value => !value)} disabled={busy}
+            <button onClick={() => { setShowPayment(value => !value); setShowReconciliation(false) }} disabled={busy}
               className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
               Registrar pago
             </button>
           )}
         </div>
+        {invoice.documentType === 'invoice' && ['emitted', 'overdue', 'paid'].includes(invoice.status) && invoice.lines.length > 0
+          && (invoice.paymentApplications.some(a => a.passengerChargeId == null) || !!invoice.paymentReconciliations?.length) && (
+          <button disabled={busy} className="mb-3 rounded-lg border border-amber-300 px-3 py-2 text-sm" onClick={() => { setShowReconciliation(v => !v); setShowPayment(false) }}>Revisar conciliación de abonos</button>
+        )}
+        {showReconciliation && <InvoicePaymentReconciliationPanel invoiceId={id} onBusyChange={setBusy} onCancel={() => setShowReconciliation(false)}
+          onSaved={() => { setShowReconciliation(false); load(); onUpdated() }} />}
+        {invoice.paymentReconciliations?.map(r => <p key={r.id} className="mb-3 break-words text-xs text-slate-600">Conciliado por {r.actorName} · {fmt.datetime(r.createdAt)} · {r.reason}</p>)}
         {showPayment && invoice.lines.length > 0 && invoice.paymentApplications.every(a => a.passengerChargeId != null) ? (
           <InvoicePaymentAllocationPanel invoiceId={id} balance={balance} onBusyChange={setBusy} onCancel={() => setShowPayment(false)} onSaved={() => { setShowPayment(false); load(); onUpdated() }} />
         ) : showPayment && (

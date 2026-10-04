@@ -1,3 +1,12 @@
+## 2026-10-04 - OPS historical receipt reconciliation
+
+- Separate OPS commit consumes API `17fbc73`. Review existing receipts, adjust
+  destinations, require reason and preserve pending commands across reloads.
+  Confirmed history shows actor/date/reason; original payment metadata stays read-only.
+- Final OPS build, 15 existing tests and 20 synthetic browser cases passed.
+  Mobile/desktop captures inspected. No errors or overflow; human acceptance pending.
+- Unit documentation and next steps follow below. No deployment.
+
 ## 2026-10-04 — D09 conciliación histórica implementada y probada localmente
 
 - Rama `feat/historical-payment-reconciliation-20261004`, base `e3835bf`.

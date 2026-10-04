@@ -278,3 +278,15 @@ Its wide modal retains per-leg operational, financial, document and payment
 states. Partial closure and early termination have explicit review steps;
 direct collection additionally requires receipt acknowledgment. Nested OPS
 modals restrict Escape/Tab handling to the topmost dialog.
+
+## 2026-10-04 — Review historical invoice receipts
+
+Facturación adds “Revisar conciliación de abonos” for invoices with unallocated
+receipts, including paid invoices; it remains available after reconciliation for
+safe recovery. ADMIN/OPS see all receipts in original date order, previous estimated
+service allocations, editable destinations and successive available balances.
+Reason is required; edits invalidate review. Explain the possible correction of
+historical service/commission reports. Preserve a pending exact command by user and
+invoice in sessionStorage, reuse the same key after conflict, and display actor,
+date and reason in invoice history. Existing roles are unchanged. No new receipt
+or editable original payment fields appear in this flow.

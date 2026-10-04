@@ -960,6 +960,7 @@ export interface InvoicePayment {
 }
 
 export interface InvoiceDetail extends InvoiceSummary {
+  paymentReconciliations?: Array<{ id: string; actorName: string; reason: string; createdAt: string }>
   pdfUrl: string | null
   xmlUrl: string | null
   evidenceNotes: string | null

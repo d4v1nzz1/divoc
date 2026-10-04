@@ -741,6 +741,10 @@ export const api = {
   },
 
   invoices: {
+    previewReconciliation: (id: string, data: import('@divoc/shared-types').PreviewInvoiceReconciliation) =>
+      req<import('@divoc/shared-types').InvoiceReconciliationPreview>(`/invoices/${id}/payment-reconciliation/preview`, { method: 'POST', body: JSON.stringify(data) }),
+    confirmReconciliation: (id: string, data: import('@divoc/shared-types').ConfirmInvoiceReconciliation) =>
+      req<import('@divoc/shared-types').InvoiceReconciliationResult>(`/invoices/${id}/payment-reconciliation`, { method: 'POST', body: JSON.stringify(data) }),
     previewPayment: (id: string, data: import('@divoc/shared-types').PreviewInvoicePayment) =>
       req<import('@divoc/shared-types').InvoicePaymentAllocationPreview>(`/invoices/${id}/payments/preview`, { method: 'POST', body: JSON.stringify(data) }),
     list: (params: Record<string, string | number> = {}) =>
