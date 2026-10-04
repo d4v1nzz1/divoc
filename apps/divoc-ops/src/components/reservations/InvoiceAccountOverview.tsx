@@ -1,33 +1,24 @@
-import { useQuery } from '@tanstack/react-query'
-import type { InvoiceAccountDetail, ServiceInvoicePreviewInput } from '@divoc/shared-types'
-import { api } from '@/lib/api'
+import type { InvoiceAccountDetail } from '@divoc/shared-types'
 import { fmt } from '@/lib/format'
 import { describeInvoiceAccount, type AccountSection } from './invoice-account-overview'
 import AccountInvoiceActions, { type AccountInvoiceIntent } from './AccountInvoiceActions'
 import AccountUnbilledCollections from './AccountUnbilledCollections'
 
-const input: ServiceInvoicePreviewInput = { mode: 'partial', tipPercent: 0 }
 const button = 'rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold disabled:opacity-40'
 
 export default function InvoiceAccountOverview({ account, fiscal, busy, onNavigate, onOpenInvoice }: {
   account: InvoiceAccountDetail; fiscal: boolean; busy: boolean; onNavigate: (section: AccountSection) => void; onOpenInvoice: (id: string, intent?: AccountInvoiceIntent) => void
 }) {
-  const query = useQuery({
-    queryKey: ['service-invoice', account.itinerary.id, input],
-    queryFn: () => api.reservations.previewServiceInvoice(account.itinerary.id, input),
-    retry: false, refetchOnWindowFocus: false,
-  })
-  const invoice = query.data?.invoice
+  const invoice = account.overview
   const presentation = invoice ? describeInvoiceAccount(account, invoice, fiscal) : null
-  const refreshing = busy || query.isFetching
+  const refreshing = busy
   const mixedAdvanceCurrencies = account.paymentRequests.some(request => request.currency !== 'MXN')
   const nextInvoice = fiscal && presentation?.action.section === 'invoices' && account.invoices.length === 1
     && (presentation.shared || (Number(invoice?.totals.outstanding) > 0 && Number(invoice?.totals.unappliedAdvances) === 0))
     && ['emitted', 'overdue', 'paid'].includes(account.invoices[0]!.status) ? account.invoices[0] : null
   return <section aria-label="Resumen de la cuenta" className="space-y-4">
-    {query.isFetching && <p role="status" className="text-sm text-slate-500">Consultando resumen de la cuenta…</p>}
-    {query.error && <div role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-700"><p>No se pudo actualizar el resumen. {invoice ? 'Los importes anteriores no se muestran hasta actualizar.' : 'Intente nuevamente.'}</p><button className={button + ' mt-2'} disabled={refreshing} onClick={() => void query.refetch()}>Reintentar resumen</button></div>}
-    {invoice && presentation && !query.error && <>
+    {!invoice && <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-700">El resumen no está disponible. Actualice la cuenta para consultar los importes.</p>}
+    {invoice && presentation && <>
       <div className="flex flex-wrap gap-2 text-xs" aria-label="Estado de la cuenta">
         {[presentation.operationLabel, presentation.closeLabel, presentation.collectionLabel].map(label => <span key={label} className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1">{label}</span>)}
       </div>

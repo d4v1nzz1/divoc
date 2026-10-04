@@ -48,7 +48,7 @@ function fixture(scenario, updated = false) {
     quoteTermsAddendum: null, quoteContractTerms: null, quoteContractTermsIssue: null, quotePricing: null, quoteHasUnpublishedChanges: false,
     manifestLocked: true, manifestComplete: true, passengerManifest: [], passengerTotals: [], mergedInto: null, activeMerge: null, nextPendingSegment: null,
     totals: { budgetTotal: total, waitingCostTotal: '0.00', adjustmentTotal: '0.00', fareTotal: '1000.00', tipTotal: '0.00', serviceTotal: '0.00', nightTotal: '0.00', vatTotal: '160.00', noteTotal: closed, finalAmountAccumulated: closed }, segments };
-  return { invoice, account: { itinerary, paymentRequests: advance || cancelled || scenario === 'currency' ? [request] : [], invoices: [], history: [], historyHasMore: false } };
+  return { invoice, account: { overview: invoice, itinerary, paymentRequests: advance || cancelled || scenario === 'currency' ? [request] : [], invoices: [], history: [], historyHasMore: false } };
 }
 
 module.exports = { fixture };
@@ -60,8 +60,8 @@ if (require.main === module) (async () => {
     for (const width of [1440, 390]) for (const role of ['admin', 'ops', 'coordinador']) {
       const page = await browser.newPage({ viewport: { width, height: 1000 } });
       page.setDefaultTimeout(15000);
-      let scenario = 'credit', updated = false, failPreview = false, failDetail = false, previewGate = null;
-      let previews = 0;
+      let scenario = 'credit', updated = false, failDetail = false, detailGate = null, omitOverview = false;
+      let details = 0, previews = 0;
       page.on('pageerror', error => report.errors.push(error.message));
       await page.addInitScript(role => {
         localStorage.setItem('divoc_token', 'synthetic');
@@ -69,19 +69,23 @@ if (require.main === module) (async () => {
       }, role);
       await page.routeWebSocket('**/*', socket => socket.close());
       await page.route('**/socket.io/**', route => route.abort());
+      if (process.env.OPS_DIST) await page.route('**/*', async route => {
+        const pathname = new URL(route.request().url()).pathname;
+        const file = pathname.startsWith('/assets/') ? pathname.slice(1) : 'index.html';
+        return route.fulfill({ path: path.join(process.env.OPS_DIST, file), contentType: file.endsWith('.js') ? 'application/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html' });
+      });
       await page.route('**/api/**', async route => {
         const req = route.request(), pathname = new URL(req.url()).pathname;
         const data = fixture(scenario, updated);
+        if (omitOverview) delete data.account.overview;
         if (pathname.endsWith('/invoice/preview')) {
           previews++;
-          assert.deepEqual(req.postDataJSON(), { mode: 'partial', tipPercent: 0 });
-          if (previewGate) await previewGate;
-          return route.fulfill({ status: failPreview ? 503 : 200, json: failPreview ? { message: 'Resumen temporalmente no disponible' } : { invoice: data.invoice } });
+          return route.fulfill({ json: { invoice: { ...data.invoice, totals: { ...data.invoice.totals, outstanding: '999999.00' } } } });
         }
         if (req.method() !== 'GET') report.writes.push({ method: req.method(), pathname });
         let json = { data: [], meta: { total: 0, page: 1, limit: 20, totalPages: 1 } };
         if (pathname === '/api/dashboard/today') json = { afterHoursTrips: [], morningTrips: [], afternoonTrips: [], kpis: {}, alerts: { auto: [], manual: [] } };
-        if (pathname === '/api/invoice-accounts/' + id) return route.fulfill({ status: failDetail ? 503 : 200, json: failDetail ? { message: 'Cuenta temporalmente no disponible' } : data.account });
+        if (pathname === '/api/invoice-accounts/' + id) { details++; if (detailGate) await detailGate; return route.fulfill({ status: failDetail ? 503 : 200, json: failDetail ? { message: 'Cuenta temporalmente no disponible' } : data.account }); }
         if (pathname === '/api/invoice-accounts/clients') json = { clients: [] };
         if (pathname === '/api/invoice-accounts') json = { data: [], total: 0, page: 1, limit: 20, summary: [], viewCounts: { all: 0, operation: 0, closing: 0, collection: 0, reconciliation: 0 } };
         await route.fulfill({ json });
@@ -111,19 +115,27 @@ if (require.main === module) (async () => {
         report.cases.push({ width, role, scenario });
       }
       scenario = 'credit';
+      omitOverview = true;
+      await page.goto(`${base}/invoice?account=${id}`);
+      await overview.getByRole('alert').waitFor();
+      assert.equal(await overview.locator('[data-testid="account-balance"]').count(), 0);
+      assert.equal(previews, 0, 'A missing summary must not trigger a second financial read');
+      omitOverview = false;
       await page.goto(`${base}/invoice?account=${id}`);
       await overview.locator('[data-testid="account-balance"]').waitFor();
       await page.screenshot({ path: path.join(output, `${role}-${width}.png`), fullPage: true });
       // Authoritative response changes on refresh; no monetary recalculation in UI.
       updated = true;
       await modal.getByRole('button', { name: 'Actualizar cuenta', exact: true }).click();
-      await page.waitForFunction(() => document.querySelector('[data-testid="account-balance"]')?.textContent === '$0.00');
-      failPreview = true;
+      await page.waitForFunction(() => document.querySelector('[data-testid="account-balance"]')?.textContent === '$0.00').catch(async error => {
+        console.error({ width, role, details, previews, body: await modal.innerText() }); throw error;
+      });
+      failDetail = true;
       await modal.getByRole('button', { name: 'Actualizar cuenta', exact: true }).click();
-      await overview.getByRole('button', { name: 'Reintentar resumen' }).waitFor();
+      await modal.getByRole('alert').waitFor();
       assert.equal(await overview.locator('[data-testid="account-balance"]').count(), 0, 'Do not present cached amounts after failed refresh');
-      failPreview = false;
-      await overview.getByRole('button', { name: 'Reintentar resumen' }).click();
+      failDetail = false;
+      await modal.getByRole('button', { name: 'Actualizar cuenta', exact: true }).click();
       await overview.locator('[data-testid="account-balance"]').waitFor();
       await overview.getByRole('button', { name: 'Ver notas', exact: true }).click();
       assert.equal(await modal.getByRole('button', { name: 'Notas', exact: true }).getAttribute('aria-current'), 'page');
@@ -136,15 +148,15 @@ if (require.main === module) (async () => {
         assert.equal(await modal.getByRole('button', { name: 'Facturas y pagos', exact: true }).getAttribute('aria-current'), 'page');
       }
       // Initial loading and retry, rather than a fabricated zero balance.
-      let releasePreview;
-      previewGate = new Promise(resolve => { releasePreview = resolve; });
-      const previous = previews;
+      let releaseDetail;
+      detailGate = new Promise(resolve => { releaseDetail = resolve; });
+      const previous = details;
       await page.goto(`${base}/invoice?account=${id}`);
-      await overview.getByRole('status').waitFor();
+      await modal.getByRole('status').waitFor();
       assert.equal(await overview.locator('[data-testid="account-balance"]').count(), 0);
-      releasePreview(); previewGate = null;
+      releaseDetail(); detailGate = null;
       await overview.locator('[data-testid="account-balance"]').waitFor();
-      assert(previews > previous);
+      assert(details > previous); assert.equal(previews, 0);
       failDetail = true;
       await page.goto(`${base}/invoice?account=${id}`);
       await modal.getByRole('alert').waitFor();

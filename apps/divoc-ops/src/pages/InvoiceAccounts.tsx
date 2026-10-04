@@ -74,6 +74,12 @@ function Account({ id, initialSection, busy, setBusy, onBack, onChanged }: { ini
     enabled: fiscal && editor === 'new' && !!account && !account.itinerary.customer.clientId,
   })
   async function refresh() {
+    // Invalidate the imperative API cache before refetching the screen queries.
+    // Otherwise a manual refresh can reuse its still-fresh account response.
+    await client.invalidateQueries({
+      predicate: query => typeof query.queryKey[1] === 'string' && /^\/invoice-accounts(?:[/?]|$)/.test(query.queryKey[1]),
+      refetchType: 'none',
+    })
     // A shared invoice can affect accounts other than the one currently open.
     const results = await Promise.allSettled([
       client.invalidateQueries({ queryKey: ['invoice-account'] }, { throwOnError: true }),

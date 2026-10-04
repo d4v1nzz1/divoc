@@ -1,10 +1,14 @@
 
-## 2026-10-04 — B5.2 detalle y resumen coherentes de Cuenta en validación
+## 2026-10-04 — B5.2 detalle y resumen coherentes de Cuenta disponibles en localhost
 
-- Rama `feat/account-detail-snapshot-20261004`, base `e71af11`. Detalle y `overview` se calculan en una misma transacción RepeatableRead, incluidos lectores internos de cotización/términos, esperas, notas, anticipos y cargos. Sin migración ni cambio de fórmulas.
-- OPS consume el resumen incluido en Cuenta; elimina la consulta independiente. Carga, error/reintento y resumen ausente no inventan importes.
-- 82 pruebas API/PostgreSQL y 20 OPS aprobadas. Dos conexiones verifican cambios concurrentes y la igualdad completa del estado anterior; siguiente lectura recibe el nuevo estado. Ambos permisos fiscales cubiertos. Base propia con 90 migraciones, retirada.
-- Typecheck global aprobado. En curso: imágenes, navegador y actualización de localhost conservando datos.
+- Rama `feat/account-detail-snapshot-20261004`, base `e71af11`; API/shared `a8d73a7`. Detalle y resumen financiero comparten RepeatableRead: lectores internos de cotización/términos, esperas, notas, anticipos, cargos, facturas e historial. Sin migración ni cambio de fórmulas.
+- OPS consume `overview` incluido en Cuenta; no consulta otro preview. Actualizar cuenta invalida primero la caché de las rutas de Cuenta. Navegador detectó y permitió corregir la reutilización de una respuesta durante 30 segundos. Carga/error/resumen ausente no inventan importes.
+- 102 pruebas aprobadas: 66 unitarias/permisos API, 16 PostgreSQL y 20 OPS. Dos conexiones verifican una escritura concurrente durante la lectura; respuesta anterior completa y siguiente estado nuevo, con/sin acceso fiscal. Base propia con 90 migraciones, retirada.
+- 48 escenarios de resumen y 34 de cobro/conciliación en navegador, sobre imagen final: tres roles, escritorio/móvil, actualización inmediata, carga/error/reintento, ausencia de resumen, pagos compartidos y cuenta relacionada. Sin errores JS. Escrituras de los casos de cobro sólo sintéticas.
+- Typecheck global de 11 paquetes, comprobación final OPS y builds Docker aprobados. Lint sin scripts. Ajustes de fixtures de transacciones y del instrumento Prisma durante validación; corridas finales aprobadas.
+- Localhost:5198 conserva base y usuarios: 30 cuentas comparadas con su resumen y listado, 3 referencias documentales y 4 cierres sin factura. Actualización en navegador real sin petición independiente de preview ni errores.
+- Evidencia: `docs/ACCOUNT_DETAIL_SNAPSHOT.md` y reporte raíz `docs/IMPLEMENTACION_DETALLE_COHERENTE_CUENTA_B5.md`. Lectura coherente por respuesta; consultas separadas no prometen un mismo instante. Costos y editores conservan lecturas propias. Aceptación/revisión integral restante, release y D06 remanentes/D03/D14/D15 pendientes.
+- Siguiente unidad: B3.4, accesos a la misma Cuenta desde cotizaciones y reservaciones.
 
 ## 2026-10-04 — B5.2 calendario y refacturación implementados en localhost
 

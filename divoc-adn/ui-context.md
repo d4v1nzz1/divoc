@@ -1,5 +1,7 @@
 # UI Context · DIVOC
 
+Cuenta B5.2: Resumen consume overview de la respuesta completa de Cuenta y elimina su consulta/caché independiente del preview. Actualizar cuenta invalida primero la caché de las rutas de Cuenta y renueva documentos e importes juntos; si overview falta, se informa indisponibilidad sin inventar saldo ni consultar otra fuente. Error/reintento de Cuenta y permisos existentes conservados; editores mantienen sus verificaciones al guardar.
+
 Calendario B5.2: vencimientos muestran saldo pendiente con moneda (MXN/USD según documento) y seguimiento por fecha guardada. Cierres usan MXN. Documentos liquidados no aparecen ni cuentan como pendientes; enlaces a cuenta/factura exacta conservados. No se suma cartera entre monedas ni se modifica la fecha al consultar.
 
 Notas de Cuenta B5.1: historial independiente de cargos editables, con receptor/conceptos/tramos guardados, versión, emisor y cancelación. Facturas relacionadas muestran vínculo directo o cargos comunes, estado y acceso al documento exacto; relación no acredita pago ni cobertura fiscal completa. Coordinación consulta notas sin proyección fiscal. Foráneo conserva referencia del tramo sin sumarla a la nota. PDF/cancelación reutilizan comandos existentes.
