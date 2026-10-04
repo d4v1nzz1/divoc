@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 import { Calculator, ShieldCheck, Loader2, Save, Link2 } from 'lucide-react'
-import { quoteDiscountSchema, type QuoteDiscount, type UpdateQuotePricingPayload } from '@divoc/shared-types'
+import { calculateOrdinaryQuote, quoteDiscountSchema, type QuoteDiscount, type UpdateQuotePricingPayload } from '@divoc/shared-types'
 import type { ItineraryView } from '@/types'
 import ForaneoPricingPanel from '@/components/reservations/ForaneoPricingPanel'
 import { api } from '@/lib/api'
@@ -125,10 +125,6 @@ function QuoteResultRow({ operator, label, value, displayValue, strong = false }
   )
 }
 
-function truncateQuoteMoney(value: number): number {
-  return Math.floor((value + Number.EPSILON) * 100) / 100
-}
-
 export default function QuotePricingStructure({ itinerary, busy, setBusy, setError, onChanged }: {
   itinerary: ItineraryView
   busy: boolean
@@ -180,26 +176,30 @@ export default function QuotePricingStructure({ itinerary, busy, setBusy, setErr
     const valid = baseTariffCost != null && (servicePercent === 0 || servicePercent === 10) && (vatPercent === 8 || vatPercent === 16)
       && values.every(value => value != null && Number.isFinite(value) && value >= 0 && value <= 999999999.99)
     if (!valid || baseTariffCost == null || servicePercent == null || vatPercent == null) return null
-    const additionalCostsSubtotal = baseTariffCost
-      + parsed.tolls! + parsed.floorFee! + parsed.pets! + parsed.additionalPurchases!
-    const serviceAmount = truncateQuoteMoney(additionalCostsSubtotal * servicePercent / 100)
-    const serviceSubtotal = additionalCostsSubtotal + serviceAmount
-    const preDiscountSubtotal = Math.round((serviceSubtotal + parsed.waitingTime!) * 100) / 100
     const discount = quoteDiscountSchema.safeParse(discountDraft.type === 'none'
       ? { type: 'none', value: 0, reason: '' }
       : { ...discountDraft, value: discountDraft.value === '' ? NaN : Number(discountDraft.value) })
-    // Work in centavos and hundredths of a percent to avoid floating-point truncation errors.
-    const discountValue = Number(discountDraft.value)
-    const discountAmount = discountDraft.type === 'none' ? 0
-      : discountDraft.type === 'percentage'
-        ? Math.floor(Math.round(preDiscountSubtotal * 100) * Math.round(discountValue * 100) / 10000) / 100
-        : discountValue
-    const discountIssue = !discount.success ? 'Capture un valor válido (máximo dos decimales) y el motivo del descuento.'
-      : discountAmount > preDiscountSubtotal ? 'El descuento no puede exceder el subtotal disponible.' : null
-    const preTaxSubtotal = discountIssue ? null : Math.round((preDiscountSubtotal - discountAmount) * 100) / 100
-    const vatAmount = preTaxSubtotal == null ? null : Math.floor(Math.round(preTaxSubtotal * 100) * vatPercent / 100) / 100
-    return { parsed, serviceAmount, serviceSubtotal, additionalCostsSubtotal, preDiscountSubtotal, discountAmount: discountIssue ? null : discountAmount, discount: discount.success ? discount.data : null, discountIssue, preTaxSubtotal, vatAmount, invoiceTotal: preTaxSubtotal == null || vatAmount == null ? null : Math.round((preTaxSubtotal + vatAmount) * 100) / 100 }
-  }, [baseTariffCost, draft, discountDraft])
+    try {
+      if (!discount.success) throw new Error('Capture un valor válido (máximo dos decimales) y el motivo del descuento.')
+      const result = locked ? itinerary.quotePricing : calculateOrdinaryQuote({
+        ...draft, baseTariffCost: itinerary.totals.budgetTotal!, discount: { ...discount.data, value: String(discount.data.value) },
+        segments: quotedSegments.map(row => ({ amount: row.budgetAmount ?? '0.00', scheduledAt: row.scheduledAt,
+          category: row.category, waitingAmount: row.isClosed ? row.waitingCost ?? '0.00' : '0.00' })),
+      })
+      if (!result) return null
+      return { parsed, discount: discount.data, discountIssue: null,
+        serviceAmount: Number(result.serviceAmount), serviceSubtotal: Number(result.serviceSubtotal),
+        serviceBaseAmount: result.serviceBaseAmount == null ? null : Number(result.serviceBaseAmount),
+        nightAmount: result.nightAmount == null ? null : Number(result.nightAmount),
+        additionalCostsSubtotal: Number(result.additionalCostsSubtotal), preDiscountSubtotal: Number(result.preDiscountSubtotal),
+        discountAmount: Number(result.discount.amount), preTaxSubtotal: Number(result.preTaxSubtotal),
+        vatAmount: Number(result.vatAmount), invoiceTotal: Number(result.invoiceTotal) }
+    } catch (error) {
+      return { parsed, discount: null, discountIssue: (error as Error).message,
+        serviceAmount: null, serviceSubtotal: null, serviceBaseAmount: null, nightAmount: null,
+        additionalCostsSubtotal: null, preDiscountSubtotal: null, discountAmount: null, preTaxSubtotal: null, vatAmount: null, invoiceTotal: null }
+    }
+  }, [baseTariffCost, draft, discountDraft, itinerary, locked])
 
   function setField(field: keyof QuotePricingDraft, value: string) {
     setSaved(false)
@@ -290,8 +290,8 @@ export default function QuotePricingStructure({ itinerary, busy, setBusy, setErr
                 value={draft.servicePercent} disabled={locked || busy} onChange={setField} />
               <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-3">
                 <p className="text-xs font-semibold text-blue-800">Costo del servicio · automático</p>
-                <p className="mt-3 text-right text-xl font-bold tabular-nums text-blue-900">{calculation ? fmt.currencyDecimal(calculation.serviceAmount) : '—'}</p>
-                <p className="mt-2 text-[11px] text-blue-700">(Costo base + costos adicionales) × porcentaje de servicio</p>
+                <p className="mt-3 text-right text-xl font-bold tabular-nums text-blue-900">{calculation?.serviceAmount != null ? fmt.currencyDecimal(calculation.serviceAmount) : '—'}</p>
+                <p className="mt-2 text-[11px] text-blue-700">{calculation?.serviceBaseAmount != null ? '(Tarifa + adicionales + Waiting Time) × servicio' : 'Base y porcentaje conservados de la cotización'}</p>
               </div>
             </div>
 
@@ -386,11 +386,13 @@ export default function QuotePricingStructure({ itinerary, busy, setBusy, setErr
               <QuoteResultRow operator="+" label="Mascotas" value={Number(draft.pets || 0)} />
               <QuoteResultRow operator="+" label="Compras adicionales" value={Number(draft.additionalPurchases || 0)} />
               <QuoteResultRow operator="=" label="Subtotal sin costo de servicio (base + adicionales)" value={calculation?.additionalCostsSubtotal ?? null} />
+              {calculation?.serviceBaseAmount != null && <QuoteResultRow operator="=" label="Base de servicio (incluye Waiting Time)" value={calculation.serviceBaseAmount} />}
               <QuoteResultRow operator="×" label="Porcentaje de servicio" value={null} displayValue={servicePercent == null ? '—' : `${servicePercent}%`} />
               <QuoteResultRow operator="=" label="Costo del servicio" value={calculation?.serviceAmount ?? null} />
               <QuoteResultRow operator="+" label="Subtotal sin costo de servicio (base + adicionales)" value={calculation?.additionalCostsSubtotal ?? null} />
               <QuoteResultRow operator="=" label="Subtotal del servicio" value={calculation?.serviceSubtotal ?? null} />
               <QuoteResultRow operator="+" label="WT · Waiting Time" value={Number(draft.waitingTime || 0)} />
+              {calculation?.nightAmount != null && <QuoteResultRow operator="+" label="Recargo horario (15% en tramos de 00:00 a 04:59)" value={calculation.nightAmount} />}
               <QuoteResultRow operator="=" label="Subtotal antes del descuento" value={calculation?.preDiscountSubtotal ?? null} />
               <QuoteResultRow operator="−" label={discountDraft.type === 'percentage' ? `Descuento manual (${discountDraft.value || '0'}%)` : 'Descuento manual'} value={calculation?.discountAmount ?? null} />
               <QuoteResultRow operator="=" label="Subtotal antes de impuestos" value={calculation?.preTaxSubtotal ?? null} />
@@ -401,6 +403,8 @@ export default function QuotePricingStructure({ itinerary, busy, setBusy, setErr
             </div>
             <p className="mt-3 text-[11px] leading-4 text-slate-500">El contrato vigente define la selección inicial; cualquier excepción elegida aquí se guarda y audita para esta cotización. Waiting Time proviene de los cierres financieros de los tramos. Los importes porcentuales se truncan a centavos y el servidor vuelve a calcular todo.</p>
             <div className="mt-auto pt-5">
+              {calculation?.discountIssue && <p role="alert" className="mb-3 text-xs text-red-700">{calculation.discountIssue}</p>}
+              {!locked && itinerary.quotePricing && !itinerary.quotePricing.calculationVersion && <p className="mb-3 text-xs text-slate-600">Esta vista previa incluye espera en el servicio y recargo horario. Guardar actualizará el borrador; los documentos publicados conservan sus importes.</p>}
               {locked && <p className="mb-3 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">Estructura bloqueada porque la cotización ya fue aceptada.</p>}
               {itinerary.quotePricing && !locked && <p className="mb-3 text-xs text-slate-500">Último guardado por {itinerary.quotePricing.updatedByName} · {fmt.datetime(itinerary.quotePricing.updatedAt)}</p>}
               <button type="button" onClick={() => void savePricing()} disabled={busy || locked || !calculation || !!calculation.discountIssue}

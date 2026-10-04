@@ -95,7 +95,9 @@ function QuotationEditor({ initial, onClose, onChange }: { initial: QuotationDet
   const clients = useQuery({ queryKey: ['quotation-clients', clientSearch], queryFn: () => api.clients.list({ search: clientSearch, limit: 100 }) })
   const closed = detail?.state === 'accepted' || detail?.state === 'rejected'
   const dirty = JSON.stringify(draft) !== baseline
-  const total = parsed.success && calculation.data ? calculation.data.pricing.invoiceTotal : null
+  const calculationIsCurrent = JSON.stringify(calculationDraft) === JSON.stringify(draft)
+  const displayedPricing = detail && !dirty ? detail.pricing : parsed.success && calculationIsCurrent && !calculation.isFetching && !calculation.error ? calculation.data?.pricing : null
+  const total = displayedPricing?.invoiceTotal ?? null
   function set<K extends keyof QuotationDraft>(key: K, value: QuotationDraft[K]) { setDraft(current => ({ ...current, [key]: value })); setNotice('') }
   function segment(index: number, changes: Partial<QuotationDraft['segments'][number]>) { set('segments', draft.segments.map((row, i) => i === index ? { ...row, ...changes } : row)) }
   function validate() {
@@ -169,6 +171,14 @@ function QuotationEditor({ initial, onClose, onChange }: { initial: QuotationDet
           </>}
         </fieldset>
         <aside className="min-w-0 space-y-4 self-start lg:sticky lg:top-0"><QuotationPdfPreview detail={detail} dirty={dirty} />
+          {displayedPricing && <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4 text-sm" aria-label="Desglose de cotización">
+            <p className="font-semibold text-divoc-navy">Importe cotizado</p>
+            <p>Servicio ({displayedPricing.servicePercent}%): {fmt.currencyDecimal(displayedPricing.serviceAmount)}</p>
+            {displayedPricing.nightAmount != null && <p>Recargo horario (15%): {fmt.currencyDecimal(displayedPricing.nightAmount)}</p>}
+            <p>Descuento: {fmt.currencyDecimal(displayedPricing.discount.amount)}</p>
+            <p>IVA ({displayedPricing.vatPercent}%): {fmt.currencyDecimal(displayedPricing.vatAmount)}</p>
+            <p className="font-semibold">Total: {fmt.currencyDecimal(displayedPricing.invoiceTotal)}</p>
+          </div>}
           {detail?.state === 'accepted' && <div className="rounded-xl bg-emerald-50 p-4 text-sm text-emerald-800"><p className="font-semibold">Reservación generada</p><p className="mt-1 text-xs">Administre los tramos, chofer y unidad desde Reservaciones.</p>{detail.reservationId && <button className={`${secondary} mt-3 w-full`} onClick={() => navigate(`/reservaciones?open=${detail.reservationId}`)}>Abrir reservación<ArrowRight className="h-4 w-4" /></button>}</div>}
           {detail?.rejectionReason && <p className="rounded-xl bg-red-50 p-4 text-sm text-red-700">Motivo: {detail.rejectionReason}</p>}
         </aside>
@@ -190,7 +200,7 @@ function QuotationEditor({ initial, onClose, onChange }: { initial: QuotationDet
       </div>}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
         <div className="flex flex-wrap gap-2">{detail && <button className={secondary} disabled={busy} onClick={duplicate}><Copy className="h-4 w-4" />Duplicar</button>}{!closed && detail && <button className={secondary} disabled={busy || dirty} onClick={() => { setNote(''); setAction('reject') }}>Registrar rechazo</button>}{detail?.quote && <button className={secondary} disabled={busy} onClick={() => void run(() => api.reservations.downloadQuotePdf(detail.quote!.id, detail.quote!.folio))}><FileText className="h-4 w-4" />PDF publicado</button>}</div>
-        <div className="flex flex-wrap gap-2">{!closed && <><button className={secondary} disabled={busy} onClick={() => void run(async () => { await save(); setNotice('Borrador guardado.') })}>Guardar borrador</button>{step < 2 ? <button className={primary} disabled={busy} onClick={() => setStep(step + 1)}>Continuar<ArrowRight className="h-4 w-4" /></button> : <><button className={secondary} disabled={busy} onClick={() => void run(async () => { const saved = dirty || !detail ? await save() : detail; await api.quotations.preview(saved.id) })}>Vista previa</button><button className={secondary} disabled={busy} onClick={() => void run(() => publish(false))}>Publicar PDF</button><button className={primary} disabled={busy} onClick={() => void run(() => publish(true))}><Mail className="h-4 w-4" />{detail?.quote && !dirty ? 'Enviar cotización' : 'Publicar y enviar'}</button></>}{detail?.quote?.status === 'published' && detail.state !== 'expired' && !dirty && <button className={primary} disabled={busy} onClick={() => { setNote(''); setAcceptedAt(new Date().toISOString()); setAction('accept') }}><Check className="h-4 w-4" />Registrar aceptación</button>}</>}</div>
+        <div className="flex flex-wrap gap-2">{!closed && <><button className={secondary} disabled={busy || Boolean(detail && !dirty)} onClick={() => void run(async () => { await save(); setNotice('Borrador guardado.') })}>Guardar borrador</button>{step < 2 ? <button className={primary} disabled={busy} onClick={() => setStep(step + 1)}>Continuar<ArrowRight className="h-4 w-4" /></button> : <><button className={secondary} disabled={busy} onClick={() => void run(async () => { const saved = dirty || !detail ? await save() : detail; await api.quotations.preview(saved.id) })}>Vista previa</button><button className={secondary} disabled={busy} onClick={() => void run(() => publish(false))}>Publicar PDF</button><button className={primary} disabled={busy} onClick={() => void run(() => publish(true))}><Mail className="h-4 w-4" />{detail?.quote && !dirty ? 'Enviar cotización' : 'Publicar y enviar'}</button></>}{detail?.quote?.status === 'published' && detail.state !== 'expired' && !dirty && <button className={primary} disabled={busy} onClick={() => { setNote(''); setAcceptedAt(new Date().toISOString()); setAction('accept') }}><Check className="h-4 w-4" />Registrar aceptación</button>}</>}</div>
       </div>
       {busy && <p role="status" className="text-right text-sm text-slate-500">Procesando…</p>}
       {detail?.state === 'accepted' && itineraryQuery.data && <ServiceInvoiceCard itinerary={itineraryQuery.data.itinerary} onChanged={async () => { await itineraryQuery.refetch(); await refresh() }} />}

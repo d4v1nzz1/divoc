@@ -1,3 +1,13 @@
+## 2026-10-03 — OPS consumer of ordinary quote calculation
+
+- Separate OPS change consumes the shared calculator from API/shared commit
+  `8efe768`. Explicit service-with-waiting base and nighttime charge; preserved
+  saved quote details; recalculation loading guard and unchanged-draft save guard.
+- Final TypeScript/Vite build and 15 OPS tests passed. Browser: 18 combinations
+  (admin/ops/coordinador, 390/1440, daytime/nighttime/legacy accepted), synthetic
+  API save and reload, no page errors or horizontal overflow; captures inspected.
+- No production activation. Release API and OPS together. B2 remains partial.
+
 ## 2026-10-03 — Cuenta del servicio B2: ordinary quote calculation
 
 - Implemented D12/D13 for new saved quote pricing in branch

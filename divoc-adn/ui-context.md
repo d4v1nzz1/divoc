@@ -1,5 +1,13 @@
 # UI Context · DIVOC
 
+QuotePricingStructure previews new saved pricing through the same integer-cent
+calculator as the API. It shows service base including registered waiting and a
+separate eligible nighttime charge before discount/VAT. Accepted structures use
+server values. The commercial editor shows frozen pricing until a draft changes,
+hides stale results while recalculating, and disables saving unchanged drafts.
+Evidence: `scripts/verify-ordinary-quote.cjs`, 18 browser cases at 390/1440 px.
+Depends on API commit `8efe768`; local only, release both together.
+
 INVOICE accounts now open on Resumen: server-provided closed amounts, attributable
 payments, unapplied advances, explicit partial totals and role-aware navigation.
 Shared partial receipts remain unresolved; foreign-currency advances are shown
