@@ -5,6 +5,7 @@ import { getPaymentRequestsForItinerary } from './advance-payments.service'
 import { accountInvoiceCollections } from './account-collections.service'
 import { invoiceAccountCollectionStatus } from './invoice-account-document'
 import { getUnbilledCollections } from './unbilled-collections.service'
+import { readServiceInvoicePreview } from './service-invoice.service'
 import { accountCoverageSelect, invoiceAccountCoverage } from './invoice-account-coverage'
 
 const excluded = ['cancelled', 'no_show', 'merged'] as const
@@ -155,36 +156,39 @@ export async function listInvoiceAccounts(input: InvoiceAccountFilters): Promise
 }
 
 export async function getInvoiceAccount(id: string, fiscalAccess: boolean): Promise<InvoiceAccountDetail> {
-  const exists = await prisma.itinerary.findFirst({ where: { id, AND: [invoiceAccountEligibility] }, select: { id: true } })
-  if (!exists) throw Object.assign(new Error('Cuenta de servicio no encontrada'), { statusCode: 404 })
-  const [itinerary, paymentRequests, invoices, events, unbilledCollections] = await Promise.all([
-    getItinerary(id), getPaymentRequestsForItinerary(id),
-    fiscalAccess ? prisma.invoice.findMany({
-      where: { OR: [
-        { services: { some: { reservation: { itineraryId: id } } } },
-        { serviceNotes: { some: { itineraryId: id } } },
-        { lines: { some: { passengerCharge: { allocation: { service: { reservation: { itineraryId: id } } } } } } },
-        { paymentRequest: { reservation: { itineraryId: id } } },
-      ] },
-      orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }],
-      select: { id: true, folio: true, uuid: true, status: true, amount: true, amountPaid: true, currency: true,
-        documentType: true, purpose: true, issuedAt: true, dueAt: true, ...accountCoverageSelect },
-    }) : Promise.resolve([]),
-    prisma.reservationEvent.findMany({ where: { reservation: { itineraryId: id } },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 101,
-      select: { id: true, type: true, createdAt: true, actorName: true, reason: true, reservation: { select: { folio: true } } },
-    }),
-    getUnbilledCollections({ itineraryId: id }),
-  ])
-  const now = new Date()
-  return { itinerary, paymentRequests,
-    unbilledCollections: unbilledCollections.map(row => ({ ...row, scheduledCollectionAt: row.scheduledCollectionAt?.toISOString() ?? null })),
-    invoices: invoices.map(row => ({ id: row.id, folio: row.folio, uuid: row.uuid, status: row.status,
-      documentType: row.documentType, purpose: row.purpose, currency: row.currency,
-      coverage: invoiceAccountCoverage(row, id), amount: row.amount.toFixed(2), amountPaid: row.amountPaid.toFixed(2),
-      issuedAt: row.issuedAt.toISOString(), dueAt: row.dueAt?.toISOString() ?? null,
-      collectionStatus: invoiceAccountCollectionStatus(row, now) })),
-    history: events.slice(0, 100).map(row => ({ id: row.id, type: row.type, at: row.createdAt.toISOString(), actor: row.actorName, reason: row.reason, folio: row.reservation.folio })),
-    historyHasMore: events.length > 100,
-  }
+  return prisma.$transaction(async tx => {
+    const exists = await tx.itinerary.findFirst({ where: { id, AND: [invoiceAccountEligibility] }, select: { id: true } })
+    if (!exists) throw Object.assign(new Error('Cuenta de servicio no encontrada'), { statusCode: 404 })
+    const [itinerary, paymentRequests, invoices, events, unbilledCollections, overview] = await Promise.all([
+      getItinerary(id, tx), getPaymentRequestsForItinerary(id, tx),
+      fiscalAccess ? tx.invoice.findMany({
+        where: { OR: [
+          { services: { some: { reservation: { itineraryId: id } } } },
+          { serviceNotes: { some: { itineraryId: id } } },
+          { lines: { some: { passengerCharge: { allocation: { service: { reservation: { itineraryId: id } } } } } } },
+          { paymentRequest: { reservation: { itineraryId: id } } },
+        ] },
+        orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }],
+        select: { id: true, folio: true, uuid: true, status: true, amount: true, amountPaid: true, currency: true,
+          documentType: true, purpose: true, issuedAt: true, dueAt: true, ...accountCoverageSelect },
+      }) : Promise.resolve([]),
+      tx.reservationEvent.findMany({ where: { reservation: { itineraryId: id } },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 101,
+        select: { id: true, type: true, createdAt: true, actorName: true, reason: true, reservation: { select: { folio: true } } },
+      }),
+      getUnbilledCollections({ itineraryId: id }, tx),
+      readServiceInvoicePreview(id, { mode: 'partial', tipPercent: 0 }, tx),
+    ])
+    const now = new Date()
+    return { itinerary, paymentRequests, overview,
+      unbilledCollections: unbilledCollections.map(row => ({ ...row, scheduledCollectionAt: row.scheduledCollectionAt?.toISOString() ?? null })),
+      invoices: invoices.map(row => ({ id: row.id, folio: row.folio, uuid: row.uuid, status: row.status,
+        documentType: row.documentType, purpose: row.purpose, currency: row.currency,
+        coverage: invoiceAccountCoverage(row, id), amount: row.amount.toFixed(2), amountPaid: row.amountPaid.toFixed(2),
+        issuedAt: row.issuedAt.toISOString(), dueAt: row.dueAt?.toISOString() ?? null,
+        collectionStatus: invoiceAccountCollectionStatus(row, now) })),
+      history: events.slice(0, 100).map(row => ({ id: row.id, type: row.type, at: row.createdAt.toISOString(), actor: row.actorName, reason: row.reason, folio: row.reservation.folio })),
+      historyHasMore: events.length > 100,
+    }
+  }, { isolationLevel: 'RepeatableRead', timeout: 30000 })
 }

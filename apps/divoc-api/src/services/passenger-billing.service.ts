@@ -216,8 +216,8 @@ export function serializeBillingAllocation(row: AllocationRow): PassengerBilling
   }
 }
 
-export async function listItineraryBillingAllocations(itineraryId: string) {
-  const rows = await prisma.passengerServiceAllocation.findMany({
+export async function listItineraryBillingAllocations(itineraryId: string, db: Pick<Prisma.TransactionClient, 'passengerServiceAllocation'> = prisma) {
+  const rows = await db.passengerServiceAllocation.findMany({
     where: { service: { reservation: { itineraryId, status: 'completed' } } },
     select: allocationSelect,
     orderBy: [

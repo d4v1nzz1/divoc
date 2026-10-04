@@ -39,8 +39,8 @@ function serialize(row: {
   }
 }
 
-export async function getActiveQuoteTerms(): Promise<QuoteTermsTemplateView> {
-  const row = await prisma.quoteTermsTemplate.findFirst({
+export async function getActiveQuoteTerms(db: Pick<Prisma.TransactionClient, 'quoteTermsTemplate'> = prisma): Promise<QuoteTermsTemplateView> {
+  const row = await db.quoteTermsTemplate.findFirst({
     where: { active: true },
     orderBy: { version: 'desc' },
     include: { createdBy: { select: { name: true } } },
@@ -50,8 +50,8 @@ export async function getActiveQuoteTerms(): Promise<QuoteTermsTemplateView> {
   }
 }
 
-export async function getQuoteTermsForSnapshot() {
-  return getActiveQuoteTerms()
+export async function getQuoteTermsForSnapshot(db: Pick<Prisma.TransactionClient, 'quoteTermsTemplate'> = prisma) {
+  return getActiveQuoteTerms(db)
 }
 
 export async function createQuoteTermsVersion(

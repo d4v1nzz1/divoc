@@ -142,8 +142,8 @@ export async function getPaymentRequestForReservation(reservationId: string): Pr
   return request ? serializePaymentRequest(request) : null
 }
 
-export async function getPaymentRequestsForItinerary(itineraryId: string): Promise<PaymentRequestView[]> {
-  const requests = await prisma.paymentRequest.findMany({
+export async function getPaymentRequestsForItinerary(itineraryId: string, db: Pick<Prisma.TransactionClient, 'paymentRequest'> = prisma): Promise<PaymentRequestView[]> {
+  const requests = await db.paymentRequest.findMany({
     where: { reservation: { itineraryId } },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     select: paymentRequestSelect,

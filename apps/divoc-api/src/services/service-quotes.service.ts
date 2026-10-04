@@ -211,7 +211,7 @@ type DraftLine = {
   }>
 }
 
-type QuoteDraftDb = Pick<Prisma.TransactionClient, 'itinerary'>
+type QuoteDraftDb = Pick<Prisma.TransactionClient, 'itinerary' | 'quoteTermsTemplate'>
 
 async function buildDraft(itineraryId: string, db: QuoteDraftDb = prisma) {
   const itinerary = await db.itinerary.findUnique({
@@ -365,7 +365,7 @@ async function buildDraft(itineraryId: string, db: QuoteDraftDb = prisma) {
     active,
   )
   const budgetTotal = quotePricing ? new Prisma.Decimal(quotePricing.invoiceTotal) : baseTariffTotal
-  const termsTemplate = await getQuoteTermsForSnapshot()
+  const termsTemplate = await getQuoteTermsForSnapshot(db)
   return {
     itinerary,
     clientId: effectiveClientId,
@@ -461,8 +461,8 @@ function fingerprintDesign(
   return crypto.createHash('sha256').update(JSON.stringify(normalized)).digest('hex')
 }
 
-export async function previewServiceQuote(itineraryId: string) {
-  const draft = await buildDraft(itineraryId)
+export async function previewServiceQuote(itineraryId: string, db: QuoteDraftDb = prisma) {
+  const draft = await buildDraft(itineraryId, db)
   return {
     itineraryId,
     itineraryFolio: draft.itinerary.folio,
@@ -797,8 +797,8 @@ export async function publishServiceQuote(
   return serializeServiceQuote(quote)
 }
 
-export async function getLatestQuoteForItinerary(itineraryId: string): Promise<ServiceQuoteView | null> {
-  const quote = await prisma.serviceQuote.findFirst({
+export async function getLatestQuoteForItinerary(itineraryId: string, db: Pick<Prisma.TransactionClient, 'serviceQuote'> = prisma): Promise<ServiceQuoteView | null> {
+  const quote = await db.serviceQuote.findFirst({
     where: { itineraryId, status: { not: 'cancelled' } },
     orderBy: { version: 'desc' },
     select: quoteSelect,
@@ -858,15 +858,15 @@ export async function getServiceQuotePdf(quoteId: string): Promise<{ filename: s
   return { filename: `cotizacion-${quote.folio}`, pdf, sha256 }
 }
 
-export async function currentQuoteHasUnpublishedChanges(itineraryId: string, quote: ServiceQuoteView | null): Promise<boolean> {
+export async function currentQuoteHasUnpublishedChanges(itineraryId: string, quote: ServiceQuoteView | null, db: QuoteDraftDb & Pick<Prisma.TransactionClient, 'serviceQuote'> = prisma): Promise<boolean> {
   if (!quote || quote.status === 'cancelled') return false
-  const stored = await prisma.serviceQuote.findUnique({
+  const stored = await db.serviceQuote.findUnique({
     where: { id: quote.id },
     select: { designFingerprint: true, schemaVersion: true },
   })
   if (stored?.designFingerprint) {
     try {
-      const draft = await buildDraft(itineraryId)
+      const draft = await buildDraft(itineraryId, db)
       return fingerprintDesign(
         draft.lines,
         draft.budgetTotal,
@@ -880,7 +880,7 @@ export async function currentQuoteHasUnpublishedChanges(itineraryId: string, quo
   }
   let preview: Awaited<ReturnType<typeof previewServiceQuote>>
   try {
-    preview = await previewServiceQuote(itineraryId)
+    preview = await previewServiceQuote(itineraryId, db)
   } catch {
     return true
   }

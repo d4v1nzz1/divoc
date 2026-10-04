@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { ItineraryView, PaymentRequestView } from './index'
+import type { ServiceInvoiceView } from './service-invoice'
 
 const accountDate = z.string().refine(value => value === '' || (/^\d{4}-\d{2}-\d{2}$/.test(value)
   && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value), 'Fecha inválida')
@@ -45,6 +46,8 @@ export interface InvoiceAccountList {
   summary: Array<{ currency: string; closed: string; paid: string; outstanding: string; unappliedAdvances: string }>
 }
 export interface InvoiceAccountDetail {
+  /** Returned with the account snapshot. Optional for older API consumers. */
+  overview?: ServiceInvoiceView
   itinerary: ItineraryView
   paymentRequests: PaymentRequestView[]
   unbilledCollections: ServiceCollectionView[]

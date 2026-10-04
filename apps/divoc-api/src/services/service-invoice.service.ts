@@ -187,8 +187,12 @@ async function buildInvoice(db: Prisma.TransactionClient, itineraryId: string, i
   return { view, closeInputs, segments, pending, cancel }
 }
 
+export async function readServiceInvoicePreview(itineraryId: string, input: ServiceInvoicePreviewInput, db: Prisma.TransactionClient) {
+  return (await buildInvoice(db, itineraryId, input)).view
+}
+
 export async function previewServiceInvoice(itineraryId: string, input: ServiceInvoicePreviewInput) {
-  return prisma.$transaction(async tx => (await buildInvoice(tx, itineraryId, input)).view,
+  return prisma.$transaction(tx => readServiceInvoicePreview(itineraryId, input, tx),
     { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30000 })
 }
 

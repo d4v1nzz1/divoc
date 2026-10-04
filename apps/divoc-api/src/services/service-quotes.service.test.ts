@@ -313,6 +313,7 @@ describe('service-quotes.service', () => {
     const create = vi.fn().mockResolvedValue(quoteRow({ version: 2 }))
     vi.mocked(prisma.$transaction).mockImplementation(async (callback: unknown) => {
       const tx = {
+        quoteTermsTemplate: prisma.quoteTermsTemplate,
         serviceQuote: { create },
         quoteDelivery: { updateMany: vi.fn() },
         reservationRequest: { updateMany: vi.fn() },
@@ -405,6 +406,7 @@ describe('service-quotes.service', () => {
     const createNotification = vi.fn().mockResolvedValue(notification)
     vi.mocked(prisma.$transaction).mockImplementation(async (callback: unknown) => {
       const tx = {
+        quoteTermsTemplate: prisma.quoteTermsTemplate,
         serviceQuote: {
           findFirst: vi.fn().mockResolvedValueOnce(acceptanceRow()).mockResolvedValueOnce(null),
           updateMany,
@@ -481,6 +483,7 @@ describe('service-quotes.service', () => {
     const confirmReservations = vi.fn().mockResolvedValue({ count: 2 })
     vi.mocked(prisma.$transaction).mockImplementation(async (callback: unknown) => {
       const tx = {
+        quoteTermsTemplate: prisma.quoteTermsTemplate,
         serviceQuote: {
           findFirst: vi.fn()
             .mockResolvedValueOnce(guestAcceptance)
@@ -608,6 +611,7 @@ describe('service-quotes.service', () => {
     const confirmReservations = vi.fn().mockResolvedValue({ count: 2 })
     vi.mocked(prisma.$transaction).mockImplementation(async (callback: unknown) => {
       const tx = {
+        quoteTermsTemplate: prisma.quoteTermsTemplate,
         serviceQuote: {
           findFirst: vi.fn().mockResolvedValueOnce(pendingAcceptance).mockResolvedValueOnce(null),
           updateMany: quoteClaim,
@@ -683,6 +687,7 @@ describe('service-quotes.service', () => {
     vi.mocked(prisma.quoteDelivery.create).mockResolvedValue({ id: 'delivery-1' } as never)
     vi.mocked(prisma.$transaction).mockImplementation(async (callback: unknown) => {
       const tx = {
+        quoteTermsTemplate: prisma.quoteTermsTemplate,
         quoteDelivery: { update: vi.fn(), updateMany: vi.fn() },
         auditLog: { create: vi.fn() },
         itinerary: { update: vi.fn() },
@@ -722,6 +727,7 @@ describe('service-quotes.service', () => {
     vi.mocked(prisma.quoteDelivery.create).mockResolvedValue({ id: 'delivery-1' } as never)
     vi.mocked(prisma.$transaction).mockImplementation(async (callback: unknown) => {
       const tx = {
+        quoteTermsTemplate: prisma.quoteTermsTemplate,
         quoteDelivery: { update: vi.fn(), updateMany: vi.fn() },
         auditLog: { create: vi.fn() },
         itinerary: { update: vi.fn() },
@@ -771,6 +777,7 @@ describe('service-quotes.service', () => {
     vi.mocked(prisma.quoteDelivery.create).mockResolvedValue({ id: 'delivery-1' } as never)
     vi.mocked(prisma.$transaction).mockImplementation(async (callback: unknown) => {
       const tx = {
+        quoteTermsTemplate: prisma.quoteTermsTemplate,
         quoteDelivery: { update: vi.fn(), updateMany: vi.fn() },
         auditLog: { create: vi.fn() },
         itinerary: { update: vi.fn() },

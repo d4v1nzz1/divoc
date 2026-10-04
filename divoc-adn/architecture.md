@@ -1,5 +1,7 @@
 # Architecture Context · DIVOC
 
+Cuenta B5.2: GET /invoice-accounts/:id usa RepeatableRead desde elegibilidad hasta todos sus lectores internos (incluidos esperas/tarifas, cambios de cotización/términos, notas, cargos y anticipos). Añade overview, generado con el lector existente del preview en ese mismo cliente transaccional. El endpoint de preview independiente conserva su propia transacción para editores. Sin migración, cambios de fórmulas ni movimientos. Ver docs/ACCOUNT_DETAIL_SNAPSHOT.md.
+
 Consistencia de cobros B5.2: calendario usa RepeatableRead para facturas/cierres/operación/patrimonio; getUnbilledCollections recibe el mismo cliente. Saldo documental Decimal positivo, moneda explícita y seguimiento por fecha guardada con clasificador de Cuenta. Nuevas facturas granulares reconocen aplicaciones explícitas por cargo de facturas canceladas, conservando recibos/aplicaciones/documentos originales y reglas de anticipos/purpose. Sin migración ni backfill. Ver docs/CALENDAR_COLLECTION_CONSISTENCY.md.
 
 Notas de Cuenta B5.1: ServiceNoteLineView expone passengerChargeId existente; la cobertura fiscal devuelve IDs únicos de cargos sólo de la cuenta consultada. Vínculo documental por referencia directa o intersección de cargos, sin inferir por tramo/importe. Proyección fiscal conserva ADMIN/OPS; no hay migración ni nuevos movimientos. Ver docs/ACCOUNT_NOTE_COVERAGE.md.

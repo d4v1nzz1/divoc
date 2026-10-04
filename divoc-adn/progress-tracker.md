@@ -1,4 +1,11 @@
 
+## 2026-10-04 — B5.2 detalle y resumen coherentes de Cuenta en validación
+
+- Rama `feat/account-detail-snapshot-20261004`, base `e71af11`. Detalle y `overview` se calculan en una misma transacción RepeatableRead, incluidos lectores internos de cotización/términos, esperas, notas, anticipos y cargos. Sin migración ni cambio de fórmulas.
+- OPS consume el resumen incluido en Cuenta; elimina la consulta independiente. Carga, error/reintento y resumen ausente no inventan importes.
+- 82 pruebas API/PostgreSQL y 20 OPS aprobadas. Dos conexiones verifican cambios concurrentes y la igualdad completa del estado anterior; siguiente lectura recibe el nuevo estado. Ambos permisos fiscales cubiertos. Base propia con 90 migraciones, retirada.
+- Typecheck global aprobado. En curso: imágenes, navegador y actualización de localhost conservando datos.
+
 ## 2026-10-04 — B5.2 calendario y refacturación implementados en localhost
 
 - Rama `feat/calendar-collection-consistency-20261004`, base `c4534a9`; API/shared `08af206`. Calendario lee facturas/cierres en RepeatableRead; saldo Decimal positivo, moneda documental e indicador por fecha guardada. No reinicia crédito ni agrega vencimientos liquidados.

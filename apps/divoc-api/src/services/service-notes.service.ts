@@ -157,8 +157,8 @@ export function serializeServiceNote(note: NoteRow): ServiceNoteView {
   }
 }
 
-export async function getLatestNoteForItinerary(itineraryId: string): Promise<ServiceNoteView | null> {
-  const note = await prisma.serviceNote.findFirst({
+export async function getLatestNoteForItinerary(itineraryId: string, db: Pick<Prisma.TransactionClient, 'serviceNote'> = prisma): Promise<ServiceNoteView | null> {
+  const note = await db.serviceNote.findFirst({
     where: { itineraryId },
     orderBy: { version: 'desc' },
     select: noteSelect,
@@ -166,8 +166,8 @@ export async function getLatestNoteForItinerary(itineraryId: string): Promise<Se
   return note ? serializeServiceNote(note) : null
 }
 
-export async function listNotesForItinerary(itineraryId: string): Promise<ServiceNoteView[]> {
-  const notes = await prisma.serviceNote.findMany({
+export async function listNotesForItinerary(itineraryId: string, db: Pick<Prisma.TransactionClient, 'serviceNote'> = prisma): Promise<ServiceNoteView[]> {
+  const notes = await db.serviceNote.findMany({
     where: { itineraryId },
     orderBy: [{ issuedAt: 'desc' }, { version: 'desc' }],
     select: noteSelect,

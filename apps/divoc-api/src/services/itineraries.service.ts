@@ -125,13 +125,14 @@ async function buildItineraryView(
     rateGroup: { id: string; name: string } | null
     mergedInto?: { id: string; folio: string } | null
   },
+  db: Prisma.TransactionClient = prisma,
 ): Promise<ItineraryView> {
-  const rows = await prisma.reservation.findMany({
+  const rows = await db.reservation.findMany({
     where: { itineraryId: itinerary.id, ...(itinerary.commercialDraft ? { archivedAt: null } : {}) },
     orderBy: { itinerarySequence: 'asc' },
     select: itinerarySegmentSelect,
   })
-  const roster = await prisma.itineraryPassenger.findMany({
+  const roster = await db.itineraryPassenger.findMany({
     where: { itineraryId: itinerary.id },
     orderBy: { sequence: 'asc' },
     select: { id: true, passengerId: true, name: true, phone: true, email: true, sequence: true },
@@ -139,7 +140,7 @@ async function buildItineraryView(
 
   const closedIds = rows.filter(r => r.service != null).map(r => r.id)
   const closeEvents = closedIds.length > 0
-    ? await prisma.reservationEvent.findMany({
+    ? await db.reservationEvent.findMany({
         where: { reservationId: { in: closedIds }, type: 'financial_closed' },
         orderBy: { createdAt: 'desc' },
         select: { reservationId: true, metadata: true },
@@ -165,13 +166,13 @@ async function buildItineraryView(
       const meta = closeMetaByReservation.get(row.id)
       waitingCost = meta?.waitingCostAtClose != null ? new Prisma.Decimal(meta.waitingCostAtClose) : null
     } else {
-      const marks = await getTotalWaitingMarksCount(row.id)
+      const marks = await getTotalWaitingMarksCount(row.id, db)
       waitingCost = await getEstimatedWaitingCost({
         category: row.category,
         rateGroupId: itinerary.rateGroup?.id ?? row.client?.rateGroupId,
         vehicleCapacity: row.vehicle?.capacity,
         marksCount: marks,
-      })
+      }, db)
     }
 
     const finalAmount = isClosed
@@ -297,12 +298,12 @@ async function buildItineraryView(
     && clientIds.size === 1
   const paymentTypes = new Set(completedRows.map(r => r.paymentType))
   const paymentEligible = paymentTypes.size === 1
-  const note = await getLatestNoteForItinerary(itinerary.id)
-  const notes = await listNotesForItinerary(itinerary.id)
-  const billingAllocations = await listItineraryBillingAllocations(itinerary.id)
-  const quote = await getLatestQuoteForItinerary(itinerary.id)
-  const quoteHasUnpublishedChanges = await currentQuoteHasUnpublishedChanges(itinerary.id, quote)
-  const activeMergeRow = await prisma.mergeOperation.findFirst({
+  const note = await getLatestNoteForItinerary(itinerary.id, db)
+  const notes = await listNotesForItinerary(itinerary.id, db)
+  const billingAllocations = await listItineraryBillingAllocations(itinerary.id, db)
+  const quote = await getLatestQuoteForItinerary(itinerary.id, db)
+  const quoteHasUnpublishedChanges = await currentQuoteHasUnpublishedChanges(itinerary.id, quote, db)
+  const activeMergeRow = await db.mergeOperation.findFirst({
     where: { primaryItineraryId: itinerary.id, status: 'active' },
     orderBy: { createdAt: 'desc' },
     select: {
@@ -545,13 +546,13 @@ export async function updateItineraryManifest(
   return buildItineraryView(itinerary)
 }
 
-export async function getItinerary(itineraryId: string): Promise<ItineraryView> {
-  const itinerary = await prisma.itinerary.findUnique({
+export async function getItinerary(itineraryId: string, db: Prisma.TransactionClient = prisma): Promise<ItineraryView> {
+  const itinerary = await db.itinerary.findUnique({
     where: { id: itineraryId },
     select: { id: true, folio: true, createdAt: true, directCollectionMode: true, designStatus: true, clientId: true, customerName: true, customerEmail: true, customerPhone: true, customerCompany: true, quoteTermsAddendum: true, quotePricing: true, commercialDraft: true, client: { select: { contractType: true, vatRate: true } }, rateGroup: { select: { id: true, name: true } }, mergedInto: { select: { id: true, folio: true } } },
   })
   if (!itinerary) throw Object.assign(new Error('Itinerary not found'), { statusCode: 404 })
-  return buildItineraryView(itinerary)
+  return buildItineraryView(itinerary, db)
 }
 
 export async function getItineraryForReservation(reservationId: string): Promise<ItineraryView> {
