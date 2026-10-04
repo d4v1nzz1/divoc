@@ -98,6 +98,17 @@ function Account({ id, initialSection, busy, setBusy, onBack, onChanged, backLab
     if (!fiscal || busy || query.isFetching || refreshFailed) return
     setTab('invoices'); setEditor(invoiceId); setInvoiceIntent(intent); setError('')
   }
+  async function closeUpdated() {
+    setSavedNotice('Cierre registrado. Actualizando cuenta…')
+    try {
+      await refresh()
+      setSavedNotice('Cierre registrado. Cuenta actualizada.')
+    } catch (failure) {
+      setRefreshFailed(true)
+      setSavedNotice('El cierre ya se guardó. Use Actualizar cuenta; no vuelva a registrar el cierre.')
+      throw failure
+    }
+  }
   function invoiceUpdated() {
     setSavedNotice('Cambio guardado. Actualizando cuentas y saldos…'); setError('')
     void refresh().then(() => setSavedNotice('Cambio guardado. Cuentas y saldos actualizados.')).catch(e => {
@@ -118,7 +129,7 @@ function Account({ id, initialSection, busy, setBusy, onBack, onChanged, backLab
     {account && !query.error && !refreshFailed && <>
       <nav aria-label="Administración de la cuenta" className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">{tabs.filter(([key]) => key !== 'invoices' || fiscal).map(([key, label]) => <button key={key} aria-current={tab === key ? 'page' : undefined} disabled={busy} className={tab === key ? primary : button} onClick={() => { setTab(key); setEditor(''); setError('') }}>{label}</button>)}</nav>
       {tab === 'overview' && <InvoiceAccountOverview account={account} fiscal={fiscal} busy={busy || query.isFetching} onOpenInvoice={openInvoice} onNavigate={section => { setTab(section); setEditor(''); setError('') }} />}
-      {tab === 'close' && <ServiceInvoiceModal embedded itinerary={account.itinerary} externalBusy={false} onBusyChange={setBusy} onClose={onBack} onChanged={refresh} />}
+      {tab === 'close' && <ServiceInvoiceModal embedded itinerary={account.itinerary} externalBusy={false} onBusyChange={setBusy} onClose={onBack} onChanged={closeUpdated} />}
       {tab === 'notes' && <><AccountNoteHistory account={account} fiscal={fiscal} busy={busy || query.isFetching} setBusy={setBusy} setError={setError} onChanged={refresh} onOpenInvoice={openInvoice} /><PassengerBillingPanel showNoteHistory={false} itinerary={account.itinerary} busy={busy} setBusy={setBusy} setError={setError} onChanged={refresh} onGoToBilling={fiscal ? () => { setTab('invoices'); setEditor('new') } : undefined} /></>}
       {tab === 'advances' && <AccountAdvances account={account} busy={busy} setBusy={setBusy} onChanged={refresh} />}
       {tab === 'costs' && <AccountCosts id={id} />}

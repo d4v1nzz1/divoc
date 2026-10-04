@@ -1,4 +1,15 @@
 
+## 2026-10-04 — B4.1 cierre guiado disponible en localhost
+
+- Rama `feat/guided-service-close-20261004`, base `1b91206`. Tres pasos: realizado, importes y efectos/confirmación. Revisión inmóvil y confirmación expresa de cobro directo. Los históricos sin cotización conservan consulta de cierres/documentos.
+- newCharges aditivo calculado con Decimal en el servidor diferencia cargos nuevos del acumulado. Caso probado: corte 522, cierre previo 145, cargos nuevos 377. No cambia fórmulas ni reparte globales.
+- Resultado incierto conserva comando exacto (clave/versión/campos) y bloquea otra acción hasta reintentar. Conflicto exige nueva revisión. Guardado confirmado seguido de fallo de lectura muestra aviso en Cuenta y sólo pide actualizar. Recuperación del editor en memoria, no persistencia tras recarga.
+- 41 pruebas aprobadas: 14 PostgreSQL, 7 permisos/validación API y 20 OPS. Base propia con 90 migraciones, retirada. Parcial/anticipado, cobro directo concurrente/idempotente, anticipos, conflicto, cargos previos, restricciones y rollback cubiertos.
+- 48 recorridos nuevos + 18 históricos sin cotización en imagen final: tres roles y escritorio/móvil. Revisión no escribe; respuesta perdida reintenta igual; guardado/lectura fallida no ofrece duplicar. Tipos globales y OPS final aprobados; Docker API development/OPS; lint sin scripts.
+- Se corrigió una inserción JSX durante implementación, un rótulo estrecho de pasos en móvil y el selector histórico que aún suponía una tarjeta móvil completa como botón. Corridas finales aprobadas.
+- Localhost conserva base/usuarios. 30 proyecciones verificadas contra sus filas de nuevos cierres. La copia local no tenía una propuesta habilitada para llegar a confirmación; los tres pasos se verificaron con casos aislados. Cero confirmaciones de cierre en datos locales. Ver `docs/GUIDED_SERVICE_CLOSE.md` y reporte raíz `docs/IMPLEMENTACION_CIERRE_GUIADO_B4.md`.
+- B4.1 implementado localmente; aceptación operativa y revisión independiente B2.5 pendientes. Siguiente B4.2: inventariar y definir distribución de extras/descuentos globales antes de habilitarla. D06 remanentes y D03/D14/D15 siguen pendientes.
+
 ## 2026-10-04 — B3.4 accesos a Cuenta disponibles en localhost
 
 - Rama `feat/account-source-access-20261004`, base `f660c65`. Cotizaciones actuales/anteriores y detalle de reservación abren la Cuenta del mismo itinerario. Regreso por botón, cierre y Escape, sin cambiar ruta ni perder captura local.
