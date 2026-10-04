@@ -42,6 +42,12 @@ export interface InvoiceAccountDetail {
     documentType: string; purpose: string; issuedAt: string; dueAt: string | null
     amount: string; amountPaid: string; currency: string
     collectionStatus: 'draft' | 'cancelled' | 'paid' | 'overdue' | 'pending' | 'undated' | 'other'
+    coverage: {
+      billingScope: string; subjectPassengerName: string | null
+      recipientName: string | null; responsibleName: string | null
+      otherAccountCount: number; accountLineAmount: string | null
+      segments: Array<{ id: string; folio: string }>; noteFolios: string[]
+    }
   }>
   history: Array<{ id: string; type: string; at: string; actor: string | null; reason: string | null; folio: string }>
   historyHasMore: boolean

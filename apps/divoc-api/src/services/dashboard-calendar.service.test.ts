@@ -53,7 +53,7 @@ describe('dashboard-calendar.service', () => {
       'reservation', 'invoice_due', 'cxc_collection', 'patrimonial',
     ])
     expect(result.counts).toEqual({ reservation: 1, invoice_due: 1, cxc_collection: 1, patrimonial: 1 })
-    expect(result.events[1]).toMatchObject({ amount: '1100.00', href: '/facturacion' })
+    expect(result.events[1]).toMatchObject({ amount: '1100.00', href: '/facturacion?invoice=invoice-1' })
     expect(result.events[2]).toMatchObject({ amount: '850.00', href: '/invoice?account=account-2' })
     expect(result.events[3]).toMatchObject({ title: 'XYZ-789 · Revisión mecánica', endAt: '2026-09-19T20:00:00.000Z' })
   })

@@ -274,6 +274,14 @@ database('INVOICE against isolated PostgreSQL', () => {
     await recordInvoicePayment(invoice.id, { amount: 100, method: 'transfer', receivedAt: new Date().toISOString(), idempotencyKey: randomUUID() }, first.user.id, null)
     for (const f of [first, second]) {
       expect((await previewServiceInvoice(f.itineraryId, f.input)).totals).toMatchObject({ paid: '0.00', outstanding: '522.00', sharedPartialInvoices: 1 })
+      const account = await getInvoiceAccount(f.itineraryId, true)
+      const document = account.invoices.find(i => i.id === invoice.id)!
+      expect(document).toMatchObject({ amount: '1044.00', amountPaid: '100.00', coverage: {
+        billingScope: 'segment', otherAccountCount: 1, accountLineAmount: '522.00',
+      } })
+      expect(document.coverage.segments).toHaveLength(3)
+      expect(document.coverage.segments.every(s => f.rows.some(r => r.id === s.id))).toBe(true)
+      expect((await getInvoiceAccount(f.itineraryId, false)).invoices).toEqual([])
     }
     await recordInvoicePayment(invoice.id, { amount: 944, method: 'transfer', receivedAt: new Date().toISOString(), idempotencyKey: randomUUID() }, first.user.id, null)
     for (const f of [first, second]) {

@@ -5,6 +5,7 @@ import { getPaymentRequestsForItinerary } from './advance-payments.service'
 import { accountInvoiceCollections } from './account-collections.service'
 import { invoiceAccountCollectionStatus } from './invoice-account-document'
 import { getUnbilledCollections } from './unbilled-collections.service'
+import { accountCoverageSelect, invoiceAccountCoverage } from './invoice-account-coverage'
 
 const excluded = ['cancelled', 'no_show', 'merged'] as const
 // Admission is based on existing evidence, never on a passenger name or a draft.
@@ -162,7 +163,7 @@ export async function getInvoiceAccount(id: string, fiscalAccess: boolean): Prom
       ] },
       orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }],
       select: { id: true, folio: true, uuid: true, status: true, amount: true, amountPaid: true, currency: true,
-        documentType: true, purpose: true, issuedAt: true, dueAt: true },
+        documentType: true, purpose: true, issuedAt: true, dueAt: true, ...accountCoverageSelect },
     }) : Promise.resolve([]),
     prisma.reservationEvent.findMany({ where: { reservation: { itineraryId: id } },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 101,
@@ -173,7 +174,9 @@ export async function getInvoiceAccount(id: string, fiscalAccess: boolean): Prom
   const now = new Date()
   return { itinerary, paymentRequests,
     unbilledCollections: unbilledCollections.map(row => ({ ...row, scheduledCollectionAt: row.scheduledCollectionAt?.toISOString() ?? null })),
-    invoices: invoices.map(row => ({ ...row, amount: row.amount.toFixed(2), amountPaid: row.amountPaid.toFixed(2),
+    invoices: invoices.map(row => ({ id: row.id, folio: row.folio, uuid: row.uuid, status: row.status,
+      documentType: row.documentType, purpose: row.purpose, currency: row.currency,
+      coverage: invoiceAccountCoverage(row, id), amount: row.amount.toFixed(2), amountPaid: row.amountPaid.toFixed(2),
       issuedAt: row.issuedAt.toISOString(), dueAt: row.dueAt?.toISOString() ?? null,
       collectionStatus: invoiceAccountCollectionStatus(row, now) })),
     history: events.slice(0, 100).map(row => ({ id: row.id, type: row.type, at: row.createdAt.toISOString(), actor: row.actorName, reason: row.reason, folio: row.reservation.folio })),

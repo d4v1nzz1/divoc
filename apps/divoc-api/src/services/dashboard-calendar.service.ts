@@ -132,7 +132,7 @@ export async function getDashboardCalendar(range: DashboardCalendarRange): Promi
       allDay: true,
       amount: balance(invoice.amount, invoice.amountPaid),
       status: invoice.status,
-      href: '/facturacion',
+      href: `/facturacion?invoice=${encodeURIComponent(invoice.id)}`,
     }] : []),
     ...collections.flatMap((collection): DashboardCalendarEvent[] => collection.scheduledCollectionAt ? [{
       id: `cxc_collection:${collection.serviceId}`,
