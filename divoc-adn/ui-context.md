@@ -1,5 +1,11 @@
 # UI Context · DIVOC
 
+INVOICE accounts now open on Resumen: server-provided closed amounts, attributable
+payments, unapplied advances, explicit partial totals and role-aware navigation.
+Shared partial receipts remain unresolved; foreign-currency advances are shown
+per request. The view does not introduce receipt commands or new money policies.
+See `docs/SERVICE_INVOICE.md`. Implemented locally; not deployed.
+
 Cotizaciones precedes Reservaciones in the sidebar. A searchable status-filtered board opens a responsive three-step modal (customer/service, amounts, conditions/delivery), with live totals, draft saves, PDF preview/publication and recorded acceptance. Named passengers are completed after acceptance and before assignment.
 
 

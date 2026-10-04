@@ -1,4 +1,5 @@
 import InvoiceAccountList from '@/components/reservations/InvoiceAccountList'
+import InvoiceAccountOverview from '@/components/reservations/InvoiceAccountOverview'
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createPortal } from 'react-dom'
@@ -17,7 +18,7 @@ import { fmt } from '@/lib/format'
 
 const button = 'rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold disabled:opacity-40'
 const primary = 'rounded-lg bg-divoc-navy px-4 py-2 text-sm font-semibold text-white disabled:opacity-40'
-const tabs = [['close', 'Tramos y cierre'], ['notes', 'Notas'], ['invoices', 'Facturas y pagos'], ['advances', 'Anticipos'], ['history', 'Historial']] as const
+const tabs = [['overview', 'Resumen'], ['close', 'Tramos y cierre'], ['notes', 'Notas'], ['invoices', 'Facturas y pagos'], ['advances', 'Anticipos'], ['history', 'Historial']] as const
 type Tab = typeof tabs[number][0]
 const eventLabels: Record<string, string> = {
   financial_closed: 'Cierre financiero', financial_close: 'Cierre financiero', service_cancelled: 'Servicio cancelado',
@@ -52,7 +53,7 @@ function Account({ id, busy, setBusy, onBack, onChanged }: { onChanged?: () => P
   const { user } = useAuth()
   const fiscal = user?.role === 'admin' || user?.role === 'ops'
   const client = useQueryClient()
-  const [tab, setTab] = useState<Tab>('close')
+  const [tab, setTab] = useState<Tab>('overview')
   const [editor, setEditor] = useState('')
   const [error, setError] = useState('')
   const query = useQuery({ queryKey: ['invoice-account', id], queryFn: () => api.reservations.invoiceAccount(id), retry: false, refetchOnWindowFocus: false })
@@ -83,6 +84,7 @@ function Account({ id, busy, setBusy, onBack, onChanged }: { onChanged?: () => P
     {query.isPending && <p role="status">Cargando cuenta…</p>}
     {account && <>
       <nav aria-label="Administración de la cuenta" className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">{tabs.filter(([key]) => key !== 'invoices' || fiscal).map(([key, label]) => <button key={key} aria-current={tab === key ? 'page' : undefined} disabled={busy} className={tab === key ? primary : button} onClick={() => { setTab(key); setEditor(''); setError('') }}>{label}</button>)}</nav>
+      {tab === 'overview' && <InvoiceAccountOverview account={account} fiscal={fiscal} busy={busy || query.isFetching} onNavigate={section => { setTab(section); setEditor(''); setError('') }} />}
       {tab === 'close' && <ServiceInvoiceModal embedded itinerary={account.itinerary} externalBusy={false} onBusyChange={setBusy} onClose={onBack} onChanged={refresh} />}
       {tab === 'notes' && <PassengerBillingPanel itinerary={account.itinerary} busy={busy} setBusy={setBusy} setError={setError} onChanged={refresh} onGoToBilling={fiscal ? () => { setTab('invoices'); setEditor('new') } : undefined} />}
       {tab === 'advances' && <AccountAdvances account={account} busy={busy} setBusy={setBusy} onChanged={refresh} />}

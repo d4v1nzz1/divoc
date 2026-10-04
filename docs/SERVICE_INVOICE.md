@@ -1,5 +1,28 @@
 # Invoice — cuenta del servicio
 
+## Resumen inicial de consulta
+
+La cuenta abre en **Resumen**, con operación/cierre separados, saldo de cargos
+cerrados, cotizado aceptado, pagos atribuibles y anticipos sin aplicar. Reutiliza
+el preview del servidor; los controles sólo navegan a las secciones existentes.
+No hay una nueva confirmación de cobro ni cálculo financiero en el navegador.
+
+El total parcial nunca se presenta como definitivo. Abonos compartidos sin
+atribución muestran **Por conciliar**; los anticipos cancelados siguen visibles.
+Las solicitudes en otra moneda se consultan individualmente, sin presentar su
+agregado como MXN. Un error de actualización oculta los importes previos hasta
+reintentar. La cuenta sin tramos y la cotización ausente tienen estados explícitos,
+sin ampliar la admisión de cuentas por parte de la API actual.
+
+COORDINADOR conserva anticipos/notas y no recibe accesos a facturas ordinarias.
+Los vencimientos permanecen en sus documentos: el resumen no cambia los plazos,
+la base del anticipo, el reparto de abonos, propinas o comisiones.
+
+Verificación específica: `scripts/verify-account-overview.cjs`, 48 combinaciones
+de ocho escenarios, tres roles y dos anchos, con carga/error/reintentos y refresh.
+Las respuestas son sintéticas y no se escriben datos de negocio. La regresión
+existente `scripts/verify-invoice-accounts.cjs` conserva sus recorridos completos.
+
 ## Administración central de cuentas
 
 El menú **Invoice** (`/invoice`) muestra directamente el listado de cuentas

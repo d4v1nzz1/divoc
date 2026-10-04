@@ -23,6 +23,24 @@
 
 # Progress Tracker · DIVOC
 
+## 2026-10-03 — INVOICE account overview, local implementation
+
+- New initial Resumen tab reuses the existing preview contract and navigates to
+  existing editors. No API/schema or monetary-rule changes. Shared receipt
+  attribution, partial closure and foreign-currency advances are explicit.
+- TypeScript/Vite passed; 15 existing OPS tests passed. Lint command reports
+  no configured tasks, so it is not counted as validation.
+- Specific browser check passed 48 scenario/role/viewport combinations with
+  loading/errors/retries/refresh and no business writes. Existing INVOICE browser
+  regression passed all six role/viewport combinations with mocked writes.
+- Docker panel image built and started in isolation: `/invoice` HTTP 200, index
+  and seven assets match the browser-tested build by SHA-256. Test container
+  stopped. No shared stack startup, migrations or production changes. Complete account projection,
+  new financial policies and operator review remain pending.
+- Scope and reproduction: `docs/SERVICE_INVOICE.md` and
+  `scripts/verify-account-overview.cjs`. Base `2a5b78e`; isolated branch
+  `feat/account-overview-20261003`. Main workspace edits preserved.
+
 ## 2026-10-01 — Invoice opens the account list directly
 
 - Menu/title/cards/modal now use Invoice. The module shows account cards and
