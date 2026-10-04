@@ -1,5 +1,12 @@
 # UI Context · DIVOC
 
+Regularizar servicio leaves missing actual timestamps empty. New closes offer
+completion-based credit days or an explicit deadline; the review shows the date
+resolved by the API. Existing financial dates are read-only, including missing
+dates. Eight ADMIN browser runs at 390/1440 px cover automatic/agreed/stored/null,
+with preview and confirmation; Asia/Tokyo browser, no errors or overflow.
+Consumes API `deec29e`; local only. See `docs/REGULARIZATION_CREDIT_DATES.md`.
+
 Reservaciones exposes payment agreement and missing completion evidence before
 financial close, with reason/reference, blank evidence inputs and attestation.
 Date-only agreements mean Ciudad Juarez day end; explicit times remain exact.

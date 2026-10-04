@@ -7,7 +7,7 @@ export const dateTime = (value: string) => value ? `${businessDateKey(value)} ·
 function displayChange(field: string, value: string) {
   if (field === 'Estado') return RESERVATION_STATUS_LABELS[value] ?? value
   if (field === 'Tipo') return TRIP_CATEGORY_LABELS[value as keyof typeof TRIP_CATEGORY_LABELS] ?? value
-  if ((field === 'Inicio real' || field === 'Término real') && !Number.isNaN(Date.parse(value))) return dateTime(value)
+  if ((field === 'Inicio real' || field === 'Término real' || field === 'Vencimiento del saldo') && !Number.isNaN(Date.parse(value))) return dateTime(value)
   if (field.startsWith('Tarifa') && value !== '' && Number.isFinite(Number(value))) return money(value)
   return value || 'Sin registrar'
 }
@@ -38,6 +38,7 @@ export default function RegularizationReview({ preview, command, busy, attested,
       <Section title="Resumen del servicio" description="Importes en MXN" icon={Wallet}>
         <dl className="space-y-3 text-ops-body">{[['Tarifa y adicionales', preview.fare], ['Recargo por servicio', preview.serviceAmount], ['Recargo nocturno', preview.nightAmount], ['IVA', preview.vatAmount]].map(([label, value]) => <div key={label} className="flex justify-between gap-3"><dt className="text-content-secondary">{label}</dt><dd className="shrink-0 tabular-nums">{money(value!)}</dd></div>)}</dl>
         <Metric label="Total del servicio" value={money(preview.total)} emphasized />
+        <div className="rounded-lg bg-surface-raised p-3"><p className="text-ops-control">Vencimiento del saldo: {dateTime(preview.dueAt === undefined ? command.proposal.dueAt : preview.dueAt ?? '')}</p><p className="mt-1 text-ops-caption text-content-secondary">{preview.dueDateBasis === 'completedAt' ? `${preview.creditDays} días desde el término real, al final del día de Ciudad Juárez.` : preview.dueDateBasis === 'stored' ? 'Se conserva la fecha del cierre existente.' : 'Fecha pactada registrada en la captura.'} Aplica si queda saldo por cobrar.</p></div>
         <dl className="space-y-3"><div className="flex justify-between gap-3"><dt className="text-content-secondary">Pagos aplicables</dt><dd className="tabular-nums">{money(preview.paid)}</dd></div><div className="flex justify-between gap-3 border-t border-line pt-3 text-ops-control"><dt>Saldo por cobrar</dt><dd className="tabular-nums">{money(preview.balance)}</dd></div></dl>
         <div className="rounded-lg bg-surface-raised p-3"><p className="text-ops-control">Comisión: {preview.commissionPercent}%</p><p className="mt-1 text-ops-caption text-content-secondary">Sobre {money(preview.commissionBase)}, sin IVA ni propina. Al cobrar el total: <strong className="text-content">{money(preview.commissionPotential)}</strong>. Se reconoce proporcionalmente a los cobros.</p></div>
       </Section>

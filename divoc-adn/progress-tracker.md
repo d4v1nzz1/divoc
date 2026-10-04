@@ -1,3 +1,12 @@
+## 2026-10-03 — OPS regularization deadline review
+
+- Separate OPS change consumes API `deec29e`: choose actual completion credit
+  days or an explicit agreement, review the resolved deadline, preserve existing
+  close dates in read-only form. TypeScript/Vite and 15 OPS tests passed.
+- Eight synthetic browser cases, ADMIN at 390/1440 px, passed with reviewed
+  captures. No errors or overflow; no deployment. The ordinary prepaid residual
+  decision remains pending. Evidence: `scripts/verify-regularization-credit.cjs`.
+
 ## 2026-10-03 — D06 actual dates for manual regularization
 
 - API/shared on `57036c3`: blank missing actual times, server-resolved civil
