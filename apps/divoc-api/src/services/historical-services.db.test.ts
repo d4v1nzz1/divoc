@@ -3,6 +3,8 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { prisma } from '@divoc/db'
 import { createHistoricalService } from './historical-services.service'
 import { historicalPayload } from './historical-services.test-data'
+import { getInvoiceAccount, listInvoiceAccounts, listInvoiceAccountClients } from './invoice-accounts.service'
+import { previewServiceInvoice } from './service-invoice.service'
 import { getCashFlowStatement, getBalanceSheet } from './accounting.service'
 import { getScheduledCollections } from './dashboard-today.service'
 import { calculateCreditExposure } from './credit-alerts.service'
@@ -23,6 +25,32 @@ async function fixture() {
 }
 
 database('historical intake against migrated PostgreSQL', () => {
+  it('opens an unquoted historical account with actual partial receipts and preserves execution and maturity', async () => {
+    const { data, user, client } = await fixture()
+    data.segments[0]!.fare = 1000
+    data.segments[0]!.payments = [{ kind: 'settlement', amount: 290, method: 'transfer', receivedAt: '2025-09-02T18:00:00.000Z' }]
+    const result = await createHistoricalService(data, user.id, null)
+    const snapshot = () => prisma.reservation.findUniqueOrThrow({ where: { id: result.reservations[0]!.id },
+      include: { service: { include: { payment: true, passengerAllocations: { include: { charges: { include: { paymentApplications: true } } } } } } } })
+    const before = await snapshot()
+    const list = await listInvoiceAccounts({ clientId: client.id })
+    expect(list.total).toBe(1)
+    expect(list.data[0]).toMatchObject({ id: result.itineraryId, quoted: null, quoteFolio: null, currency: 'MXN',
+      closed: '1160.00', paid: '290.00', outstanding: '870.00', openedAtSource: 'financial_close',
+      openedAt: before.service!.createdAt.toISOString(), inOperation: false, pendingClosure: 0 })
+    expect((await listInvoiceAccountClients()).some(c => c.id === client.id)).toBe(true)
+    const detail = await getInvoiceAccount(result.itineraryId, false)
+    expect(detail.itinerary.id).toBe(result.itineraryId)
+    expect(detail.itinerary.quote).toBeNull()
+    expect(detail.invoices).toEqual([])
+    expect(detail.history.some(e => e.type === 'historical_registered')).toBe(true)
+    const preview = await previewServiceInvoice(result.itineraryId, { mode: 'partial', tipPercent: 0 })
+    expect(preview.quote).toBeNull()
+    expect(preview.totals).toMatchObject({ closed: '1160.00', paid: '290.00', outstanding: '870.00' })
+    expect(await snapshot()).toEqual(before)
+    expect(before.completedAt?.toISOString()).toBe(data.segments[0]!.completedAt)
+    expect(before.service!.scheduledCollectionAt?.toISOString()).toBe(data.segments[0]!.dueAt)
+  })
   beforeAll(() => {
     const url = new URL(process.env.DATABASE_URL ?? '')
     if (!['localhost', '127.0.0.1'].includes(url.hostname) || !url.pathname.includes('historical_test')) throw new Error('Dedicated local historical_test database required')

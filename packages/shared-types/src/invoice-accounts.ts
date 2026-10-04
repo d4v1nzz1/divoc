@@ -19,11 +19,12 @@ export type InvoiceAccountFilterValues = z.output<typeof invoiceAccountFiltersSc
 export type InvoiceAccountView = InvoiceAccountFilterValues['view']
 export interface InvoiceAccountClient { id: string; name: string; commercialName: string | null }
 export interface InvoiceAccountSummary {
-  id: string; folio: string; customer: string; quoteFolio: string; currency: string
+  id: string; folio: string; customer: string; quoteFolio: string | null; currency: string
   clientId: string | null; openedAt: string | null
+  openedAtSource: 'quote_acceptance' | 'financial_close'
   inOperation: boolean; pendingClosure: number; unappliedAdvances: string
   needsCollection: boolean; needsReconciliation: boolean
-  quoted: string; closed: string; paid: string; outstanding: string
+  quoted: string | null; closed: string; paid: string; outstanding: string
   segmentCount: number; closedCount: number; requiredCount: number
   sharedPartialInvoices: number
 }

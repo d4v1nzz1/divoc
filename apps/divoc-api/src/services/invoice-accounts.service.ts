@@ -5,21 +5,29 @@ import { getPaymentRequestsForItinerary } from './advance-payments.service'
 import { accountInvoiceCollections } from './account-collections.service'
 
 const excluded = ['cancelled', 'no_show', 'merged'] as const
+// Admission is based on existing evidence, never on a passenger name or a draft.
+// Keep this predicate identical for the list, client picker and direct links.
+const eligible: Prisma.ItineraryWhereInput = {
+  mergedIntoId: null,
+  OR: [
+    { serviceQuotes: { some: { status: 'accepted' } } },
+    { reservations: { some: { archivedAt: null, requestDraft: false, service: { isNot: null } } } },
+  ],
+}
 const sum = (values: Prisma.Decimal[]) => values.reduce((total, value) => total.add(value), new Prisma.Decimal(0))
 
 export async function listInvoiceAccountClients() {
   return prisma.client.findMany({
-    where: { itineraries: { some: { mergedIntoId: null, serviceQuotes: { some: { status: 'accepted' } } } } },
+    where: { itineraries: { some: eligible } },
     select: { id: true, name: true, commercialName: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }],
   })
 }
 
 export async function listInvoiceAccounts(input: InvoiceAccountFilters): Promise<InvoiceAccountList> {
   const filters = invoiceAccountFiltersSchema.parse(input)
-  const open: Prisma.ReservationWhereInput = { archivedAt: null, status: { notIn: [...excluded] }, service: null }
+  const open: Prisma.ReservationWhereInput = { archivedAt: null, requestDraft: false, status: { notIn: [...excluded] }, service: null }
   const where: Prisma.ItineraryWhereInput = {
-    mergedIntoId: null,
-    serviceQuotes: { some: { status: 'accepted' } },
+    AND: [eligible],
     ...(filters.clientId === 'unlinked' ? { clientId: null } : filters.clientId !== 'all' ? { clientId: filters.clientId } : {}),
     ...(filters.state === 'open' ? { reservations: { some: open } }
       : filters.state === 'closed' ? { reservations: { none: open } } : {}),
@@ -46,12 +54,20 @@ export async function listInvoiceAccounts(input: InvoiceAccountFilters): Promise
         id: true, folio: true, clientId: true, customerName: true, customerCompany: true, client: { select: { name: true } },
         serviceQuotes: { where: { status: 'accepted' }, orderBy: [{ acceptedAt: { sort: 'desc', nulls: 'last' } }, { version: 'desc' }],
           select: { folio: true, budgetTotal: true, currency: true, acceptedAt: true } },
-        reservations: { where: { archivedAt: null }, select: { status: true, operationalStatus: true, service: { select: { id: true, total: true, paidAt: true } } } },
+        reservations: { where: { archivedAt: null, requestDraft: false }, select: { status: true, operationalStatus: true, service: { select: { id: true, total: true, paidAt: true, createdAt: true } } } },
       },
     })
     if (!rows.length) break
     cursor = rows.at(-1)!.id
-    const dated = rows.map(row => ({ row, openedAt: row.serviceQuotes.map(q => q.acceptedAt?.toISOString()).filter((d): d is string => !!d).sort()[0] ?? null }))
+    const dated = rows.map(row => ({
+      row,
+      // Capture of the first financial close is a listing date, not execution
+      // or maturity. Accepted quotes with missing dates still remain undated.
+      openedAt: (row.serviceQuotes.length
+        ? row.serviceQuotes.map(q => q.acceptedAt?.toISOString())
+        : row.reservations.map(r => r.service?.createdAt.toISOString()))
+        .filter((d): d is string => !!d).sort()[0] ?? null,
+    }))
       .filter(({ openedAt }) => {
         if (!filters.from && !filters.to) return true
         if (!openedAt) return false
@@ -77,7 +93,7 @@ export async function listInvoiceAccounts(input: InvoiceAccountFilters): Promise
       if (id) unapplied.set(id, (unapplied.get(id) ?? new Prisma.Decimal(0)).add(Prisma.Decimal.max(0, payment.amount.sub(sum(payment.applications.map(a => a.amount))))))
     }
     const data = dated.map(({ row, openedAt }): InvoiceAccountSummary => {
-      const quote = row.serviceQuotes[0]!
+      const quote = row.serviceQuotes[0]
       const amounts = row.reservations.flatMap(r => {
         if (!r.service) return []
         const chargeRows = chargesByService.get(r.service.id) ?? []
@@ -92,11 +108,12 @@ export async function listInvoiceAccounts(input: InvoiceAccountFilters): Promise
       return {
         id: row.id, folio: row.folio, customer: row.client?.name ?? row.customerCompany ?? row.customerName ?? 'Sin cliente',
         clientId: row.clientId, openedAt,
+        openedAtSource: quote ? 'quote_acceptance' : 'financial_close',
         inOperation: required.some(r => r.status !== 'completed' || r.operationalStatus !== 'completed'),
         pendingClosure: required.filter(r => r.status === 'completed' && r.operationalStatus === 'completed' && !r.service).length,
         unappliedAdvances: unappliedAdvances.toFixed(2), needsCollection: outstanding.sub(invoicePayments).gt(0),
         needsReconciliation: unappliedAdvances.gt(0) || collections.get(row.id)!.sharedPartialInvoices > 0,
-        quoteFolio: quote.folio, currency: quote.currency, quoted: quote.budgetTotal.toFixed(2),
+        quoteFolio: quote?.folio ?? null, currency: quote?.currency ?? 'MXN', quoted: quote?.budgetTotal.toFixed(2) ?? null,
         closed: sum(amounts.map(a => a.closed)).toFixed(2), paid: sum(amounts.map(a => a.paid)).add(invoicePayments).toFixed(2),
         outstanding: outstanding.sub(invoicePayments).toFixed(2), segmentCount: row.reservations.length,
         sharedPartialInvoices: collections.get(row.id)!.sharedPartialInvoices,
@@ -130,8 +147,8 @@ export async function listInvoiceAccounts(input: InvoiceAccountFilters): Promise
 }
 
 export async function getInvoiceAccount(id: string, fiscalAccess: boolean): Promise<InvoiceAccountDetail> {
-  const exists = await prisma.itinerary.findFirst({ where: { id, mergedIntoId: null, serviceQuotes: { some: { status: 'accepted' } } }, select: { id: true } })
-  if (!exists) throw Object.assign(new Error('Cuenta de servicio aceptado no encontrada'), { statusCode: 404 })
+  const exists = await prisma.itinerary.findFirst({ where: { id, AND: [eligible] }, select: { id: true } })
+  if (!exists) throw Object.assign(new Error('Cuenta de servicio no encontrada'), { statusCode: 404 })
   const [itinerary, paymentRequests, invoices, events] = await Promise.all([
     getItinerary(id), getPaymentRequestsForItinerary(id),
     fiscalAccess ? prisma.invoice.findMany({

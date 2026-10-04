@@ -192,7 +192,7 @@ database('INVOICE against isolated PostgreSQL', () => {
     const list = await listInvoiceAccounts({ search: f.quote.folio, state: 'closed', page: 1, limit: 1 })
     expect(list.data[0]).toMatchObject({ id: f.itineraryId, paid: '58.00', closed: '522.00', outstanding: '464.00', requiredCount: 3, closedCount: 3 })
   }, 30000)
-  it('lists only accepted accounts, filters before pagination and updates the shared ledger after invoice payments', async () => {
+  it('excludes unaccepted designs without closes, filters before pagination and updates the shared ledger after invoice payments', async () => {
     const f = await fixture()
     const filters = { search: f.quote.folio, state: 'open' as const, page: 1, limit: 1 }
     expect((await listInvoiceAccounts(filters)).data.map(r => r.id)).toEqual([f.itineraryId])
@@ -219,6 +219,39 @@ database('INVOICE against isolated PostgreSQL', () => {
     expect((await listInvoiceAccounts({ ...filters, state: 'closed', page: 2 })).data).toEqual([])
     await prisma.itinerary.update({ where: { id: f.itineraryId }, data: { mergedIntoId: (await fixture()).itineraryId } })
     expect((await listInvoiceAccounts({ ...filters, state: 'all' })).total).toBe(0)
+  }, 30000)
+  it('admits legacy closes without accepted quotes using capture date and never mutates their ledger', async () => {
+    const f = await fixture()
+    await closeServiceInvoice(f.itineraryId, await command(f), f.user.id, null)
+    await prisma.serviceQuote.update({ where: { id: f.quote.id }, data: { status: 'published' } })
+    const captured = businessDateTimeToInstant('2026-09-30', '23:59:59')
+    await prisma.service.updateMany({ where: { reservation: { itineraryId: f.itineraryId } }, data: { createdAt: captured } })
+    const snapshot = () => prisma.service.findMany({ where: { reservation: { itineraryId: f.itineraryId } },
+      orderBy: { id: 'asc' }, include: { payment: true, passengerAllocations: { include: { charges: { include: { paymentApplications: true } } } } } })
+    const before = await snapshot()
+    const filter = { clientId: f.quote.clientId!, from: '2026-09-30', to: '2026-09-30', limit: 1 }
+    const list = await listInvoiceAccounts(filter)
+    expect(list.total).toBe(1)
+    expect(list.data[0]).toMatchObject({ id: f.itineraryId, quoteFolio: null, quoted: null,
+      currency: 'MXN', closed: '522.00', outstanding: '522.00', paid: '0.00',
+      openedAt: captured.toISOString(), openedAtSource: 'financial_close' })
+    expect(list.summary).toEqual([{ currency: 'MXN', closed: '522.00', paid: '0.00', outstanding: '522.00', unappliedAdvances: '0.00' }])
+    expect(list.viewCounts).toMatchObject({ all: 1, collection: 1, operation: 0, closing: 0 })
+    expect((await listInvoiceAccounts({ ...filter, from: '2026-10-01', to: '2026-10-01' })).total).toBe(0)
+    expect((await listInvoiceAccounts({ ...filter, search: f.rows[0]!.folio })).total).toBe(1)
+    expect((await listInvoiceAccounts({ ...filter, search: 'missing-' + randomUUID() })).total).toBe(0)
+    expect((await listInvoiceAccountClients()).some(c => c.id === f.quote.clientId)).toBe(true)
+    expect((await getInvoiceAccount(f.itineraryId, false)).itinerary.id).toBe(f.itineraryId)
+    const preview = await previewServiceInvoice(f.itineraryId, f.input)
+    expect(preview.quote).toBeNull()
+    expect(preview.totals).toMatchObject({ closed: '522.00', paid: '0.00', outstanding: '522.00' })
+    await expect(closeServiceInvoice(f.itineraryId, await command(f), f.user.id, null)).rejects.toMatchObject({ statusCode: 422 })
+    expect(await snapshot()).toEqual(before)
+    // Archived financial evidence cannot admit an otherwise unaccepted account.
+    await prisma.reservation.updateMany({ where: { itineraryId: f.itineraryId }, data: { archivedAt: new Date() } })
+    expect((await listInvoiceAccounts({ clientId: f.quote.clientId! })).total).toBe(0)
+    await expect(getInvoiceAccount(f.itineraryId, true)).rejects.toMatchObject({ statusCode: 404 })
+    expect((await listInvoiceAccountClients()).some(c => c.id === f.quote.clientId)).toBe(false)
   }, 30000)
   it('does not assign a shared invoice partial payment to both accounts and counts its full settlement only once', async () => {
     const first = await fixture()

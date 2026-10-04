@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { getInvoiceAccount, listInvoiceAccounts } from './invoice-accounts.service'
+import { previewServiceInvoice } from './service-invoice.service'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { prisma, Prisma } from '@divoc/db'
 import type { RegularizationProposal } from '@divoc/shared-types'
@@ -35,6 +37,22 @@ async function confirm(f: Awaited<ReturnType<typeof fixture>>) {
 }
 
 db('manual regularization on isolated PostgreSQL', () => {
+  it('exposes a regularized account without a quote and keeps its stored close and audit unchanged', async () => {
+    const f = await fixture()
+    await confirm(f)
+    const snapshot = () => prisma.reservation.findUniqueOrThrow({ where: { id: f.reservation.id },
+      include: { regularization: true, service: { include: { payment: true } }, events: { orderBy: { id: 'asc' } } } })
+    const before = await snapshot()
+    const list = await listInvoiceAccounts({ clientId: f.client.id })
+    expect(list.data).toHaveLength(1)
+    expect(list.data[0]).toMatchObject({ id: f.itinerary.id, quoted: null, quoteFolio: null, currency: 'MXN',
+      openedAtSource: 'financial_close', closed: '116.00', paid: '0.00', outstanding: '116.00' })
+    expect((await getInvoiceAccount(f.itinerary.id, true)).history.some(e => e.type === 'service_manually_regularized')).toBe(true)
+    expect((await previewServiceInvoice(f.itinerary.id, { mode: 'partial', tipPercent: 0 })).totals)
+      .toMatchObject({ closed: '116.00', paid: '0.00', outstanding: '116.00' })
+    expect(await snapshot()).toEqual(before)
+    expect(before.service!.scheduledCollectionAt?.toISOString()).toBe(f.p.dueAt)
+  })
   beforeAll(() => { const url = new URL(process.env.DATABASE_URL ?? ''); if (url.hostname !== '127.0.0.1' || !url.pathname.includes('regularization_test')) throw new Error('Dedicated local regularization_test DB required') })
   it('leaves missing actual times blank despite a scheduled end and offers completion-based credit', async () => {
     const f = await fixture()
