@@ -1,5 +1,5 @@
 import { ForaneoPricingDetails } from '@divoc/ui'
-import { businessDateKey, businessDayRange, commonCollectionDate } from '@divoc/shared-types'
+import { businessDateKey, businessDayRange, commonCollectionDate, type InvoiceFollowUp, type InvoiceFollowUpSummary } from '@divoc/shared-types'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
@@ -928,10 +928,14 @@ export function InvoiceModal({ id, onClose, onUpdated, embedded = false, onBusyC
 }
 
 // ---------- Page ----------
+const followUpLabels = { draft: 'Borradores', overdue: 'Vencidos', pending: 'Por vencer', undated: 'Sin fecha' } as const
+const followUpActions = { draft: 'Completar borrador', overdue: 'Revisar cobro', pending: 'Consultar cobro', undated: 'Revisar fecha' } as const
 
 export default function Facturacion() {
   const connectionState = useOpsConnectionState()
-  const [result, setResult] = useState<Paginated<InvoiceSummary> | null>(null)
+  const [result, setResult] = useState<(Paginated<InvoiceSummary> & { followUpSummary?: InvoiceFollowUpSummary }) | null>(null)
+  const [followUp, setFollowUp] = useState<InvoiceFollowUp | ''>('all')
+  const requestId = useRef(0)
   const [clients, setClients] = useState<ClientSummary[]>([])
   const [clientsLoading, setClientsLoading] = useState(true)
   const [clientsError, setClientsError] = useState('')
@@ -951,14 +955,16 @@ export default function Facturacion() {
   const [showNew, setShowNew] = useState(false)
 
   const load = useCallback(() => {
+    const current = ++requestId.current
     setLoading(true); setError('')
     const params: Record<string, string | number> = { page, limit: 20 }
     if (status) params.status = status
+    if (followUp) params.followUp = followUp
     api.invoices.list(params)
-      .then(setResult)
-      .catch(e => setError(e.message))
-      .finally(() => setLoading(false))
-  }, [status, page])
+      .then(value => { if (current === requestId.current) setResult(value) })
+      .catch(e => { if (current === requestId.current) setError(e.message) })
+      .finally(() => { if (current === requestId.current) setLoading(false) })
+  }, [status, page, followUp])
 
   useEffect(() => { load() }, [load])
   useRealtimeRefresh(['invoices', 'payments', 'service-notes', 'clients'], load, { connectionState })
@@ -970,34 +976,38 @@ export default function Facturacion() {
       .finally(() => setClientsLoading(false))
   }, [])
 
-  const overdueCount = useMemo(
-    () => result?.data.filter(inv => inv.isOverdue || inv.status === 'overdue').length ?? 0,
-    [result],
-  )
-
   return (
     <>
       <TopBar title="Facturación" subtitle="Facturación CFDI · Cuentas por cobrar">
-        <ExportButtons reportKey="invoices" params={status ? { status } : {}} compact />
+        {!followUp && <ExportButtons reportKey="invoices" params={status ? { status } : {}} compact />}
       </TopBar>
       <div className="p-8">
         {requestedInvoice && !selectedId && <p role="alert" className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">El enlace no contiene una factura válida. Seleccione un documento del listado.</p>}
-        {overdueCount > 0 && (
-          <div className="mb-6 flex items-center gap-3 rounded-2xl border border-red-200 bg-red-50 px-5 py-4">
-            <AlertCircle className="h-5 w-5 shrink-0 text-red-500" />
-            <p className="text-sm font-semibold text-red-700">
-              {overdueCount} factura{overdueCount > 1 ? 's' : ''} vencida{overdueCount > 1 ? 's' : ''} en esta vista — dar seguimiento de cobranza.
-            </p>
-          </div>
-        )}
+        {followUp && <section aria-label="Pendientes de facturación" className="mb-6 space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+          <h2 className="font-semibold">Pendientes de facturación</h2>
+          <p className="text-sm text-slate-600">Borradores y cobros de facturas ordinarias o finales. Cada documento se cuenta una vez, aunque incluya varias cuentas.</p>
+          {loading ? <p role="status">Actualizando pendientes…</p> : !error && result?.followUpSummary && <>
+            <div className="flex flex-wrap gap-2">{Object.entries(followUpLabels).map(([key, label]) => <span key={key} className="rounded-lg bg-slate-100 px-3 py-2 text-sm">{label}: {result.followUpSummary!.counts[key as keyof typeof followUpLabels]}</span>)}</div>
+            <div aria-label="Saldo documental del filtro" className="text-sm"><p className="font-semibold">Saldo documental pendiente del filtro · todas las páginas</p>
+              {result.followUpSummary.balances.map(row => <p key={row.currency}>{fmt.currencyDecimal(row.outstanding)} {row.currency}</p>)}
+              {!result.followUpSummary.balances.length && <p>Sin saldo de facturas emitidas en este filtro.</p>}
+            </div>
+          </>}
+          <p className="text-xs text-slate-500">Los conteos abarcan todas las categorías. El saldo corresponde al filtro seleccionado; excluye borradores y cierres sin factura. No se suma al saldo de Cuenta. Para otros documentos o exportar, seleccione Todos los documentos.</p>
+        </section>}
 
         <div className="mb-6 flex flex-wrap items-center gap-3">
-          <select value={status} onChange={e => { setStatus(e.target.value); setPage(1) }}
+          <select aria-label="Seguimiento documental" value={followUp} onChange={e => { setFollowUp(e.target.value as InvoiceFollowUp | ''); setStatus(''); setPage(1) }} className="max-w-full rounded-xl border border-line-control bg-white px-4 py-2 text-sm">
+            <option value="all">Todos los pendientes</option>
+            {Object.entries(followUpLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            <option value="">Todos los documentos</option>
+          </select>
+          {!followUp && <select aria-label="Estado del documento" value={status} onChange={e => { setStatus(e.target.value); setPage(1) }}
             className="rounded-xl border border-line-control bg-white px-4 py-2 text-sm text-divoc-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2">
             <option value="">Todos los estados</option>
             {INVOICE_STATUSES.map(s => <option key={s} value={s}>{INVOICE_STATUS_LABELS[s]}</option>)}
-          </select>
-          {result && <span className="text-xs text-content-secondary">{result.meta.total} facturas</span>}
+          </select>}
+          {result && !loading && !error && <span className="text-xs text-content-secondary">{result.meta.total} documentos</span>}
           <button onClick={() => setShowNew(true)}
             className="ml-auto flex items-center gap-2 rounded-xl bg-gradient-to-r from-divoc-gold to-divoc-gold-2 px-5 py-2 text-sm font-semibold text-divoc-navy shadow-gold hover:opacity-90">
             <Plus className="h-4 w-4" /> Nueva factura
@@ -1009,17 +1019,17 @@ export default function Facturacion() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-100">
-                  {['Folio', 'Cliente', 'Emisión', 'Vencimiento', 'Monto', 'Estado'].map(h => (
+                  {['Folio', 'Cliente', 'Emisión', 'Vencimiento', 'Total del documento', 'Estado', 'Acción'].map(h => (
                     <th key={h} className="whitespace-nowrap px-5 py-3.5 text-left text-xs font-semibold uppercase tracking-wide text-content-secondary">{h}</th>
                   ))}
                 </tr>
               </thead>
               {loading
-                ? <SkeletonRow cols={6} />
+                ? <SkeletonRow cols={7} />
                 : error
-                ? <tbody><tr><td colSpan={6} className="p-8"><ErrorState message={error} onRetry={load} /></td></tr></tbody>
+                ? <tbody><tr><td colSpan={7} className="p-8"><ErrorState message={error} onRetry={load} /></td></tr></tbody>
                 : !result?.data.length
-                ? <EmptyState title="Sin facturas" subtitle="Las facturas creadas a partir de servicios completados aparecerán aquí." />
+                ? <EmptyState title={followUp ? 'Sin pendientes en este filtro' : 'Sin facturas'} subtitle="Cambie el filtro para consultar otros documentos." />
                 : <tbody className="divide-y divide-slate-50">
                     {result.data.map(inv => (
                       <tr key={inv.id} onClick={() => setSelectedId(inv.id)} className="cursor-pointer transition hover:bg-slate-50">
@@ -1029,11 +1039,15 @@ export default function Facturacion() {
                           <p className="text-xs text-content-secondary">{FISCAL_PURPOSE_LABELS[inv.purpose]} · {inv.billingScope === 'segment' ? 'Tramo completo' : `Pasajero: ${inv.subjectPassengerName ?? 'Sin identificar'}`}</p>
                         </td>
                         <td className="px-5 py-4 text-xs text-slate-500">{fmt.date(inv.issuedAt)}</td>
-                        <td className="px-5 py-4 text-xs text-slate-500">{inv.dueAt ? fmt.date(inv.dueAt) : 'No aplica'}</td>
-                        <td className="px-5 py-4 font-semibold text-divoc-ink">{fmt.currencyDecimal(inv.amount)}</td>
-                        <td className="px-5 py-4">
-                          <StatusBadge status={inv.isOverdue ? 'overdue' : inv.status} variant="invoice" />
+                        <td className="px-5 py-4 text-xs text-slate-500">{inv.dueAt ? fmt.date(inv.dueAt) : 'Sin fecha registrada'}</td>
+                        <td className="px-5 py-4 font-semibold text-divoc-ink">{fmt.currencyDecimal(inv.amount)} {inv.currency}
+                          {inv.followUpBalance != null && <p className="mt-1 text-xs font-normal">Pendiente: {fmt.currencyDecimal(inv.followUpBalance)} {inv.currency}</p>}
                         </td>
+                        <td className="px-5 py-4">
+                          {inv.followUpStatus ? <span className="text-xs font-medium">{followUpLabels[inv.followUpStatus]}</span>
+                            : <StatusBadge status={inv.isOverdue ? 'overdue' : inv.status} variant="invoice" />}
+                        </td>
+                        <td className="px-5 py-4"><button className="whitespace-nowrap rounded-lg border px-3 py-2 text-xs font-semibold" onClick={e => { e.stopPropagation(); setSelectedId(inv.id) }}>{inv.followUpStatus ? followUpActions[inv.followUpStatus] : 'Ver documento'}</button></td>
                       </tr>
                     ))}
                   </tbody>
@@ -1042,7 +1056,7 @@ export default function Facturacion() {
           </div>
         </div>
 
-        {result && (
+        {result && !loading && !error && (
           <Pagination page={page} totalPages={result.meta.totalPages} onChange={setPage} />
         )}
       </div>

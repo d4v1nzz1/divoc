@@ -1,3 +1,13 @@
+## 2026-10-04 — B5.3 bandeja documental implementada y disponible en localhost
+
+- Rama `feat/invoice-follow-up-queue-20261004`, base `038d172`; API/shared `b20033e`.
+- Facturación filtra borradores/vencidos/por vencer/sin fecha; acciones abren documento exacto. Conteos de todas las categorías y saldos de todo el filtro, por moneda, anteriores a paginación. Borradores fuera de cartera; sin sumar cierres ni repartir abonos.
+- Snapshot por lotes de 200, permisos ADMIN/OPS y listado normal conservados. Interfaz descarta respuestas obsoletas y oculta cifras al cargar/fallar; etiquetas por seguimiento actual.
+- 37 API unitarias/permisos + 5 PostgreSQL + 15 OPS aprobadas. Base de 221 documentos, 214 pendientes/11 páginas. Tipos de 11 paquetes y Docker API development/OPS aprobados; lint sin scripts.
+- Diez recorridos finales (4 nuevos y 6 regresiones) aprobados. Localhost:5198/facturacion actualizado: API/navegador reales verifican 2 documentos/$1,800 MXN y apertura exacta. Copia persistente conservada; recursos desechables retirados.
+- B5.3 parcial: siguen cierres sin factura y conciliación. Sin despliegue productivo; revisión independiente, stack completo y operador pendientes. D06 remanentes y D03/D14/D15 pendientes.
+- Reporte: `docs/INVOICE_FOLLOW_UP_QUEUE.md`.
+
 ## 2026-10-04 — B5.1/B3.4 cobertura documental implementada y disponible en localhost
 
 - Rama `feat/account-document-coverage-20261004`, base `1ca7c0f`; API/shared `aaaf4dc`.

@@ -1,5 +1,7 @@
 # Architecture Context · DIVOC
 
+Bandeja documental B5.3: filtro opcional followUp en GET /api/invoices conserva listado previo cuando se omite. Snapshot RepeatableRead, clasificación única al leer, recorrido por lotes y agregados antes de paginar; una factura por ID, saldos por moneda y borradores excluidos de cartera. Permisos ADMIN/OPS existentes. API/shared `b20033e`; sin migración ni mutaciones. Ver `docs/INVOICE_FOLLOW_UP_QUEUE.md`.
+
 Cobertura documental de Cuenta: selección y proyección dedicadas, receptor guardado y responsable relacionado; referencias deduplicadas entre partidas, servicios, notas y solicitud de pago. Importe de la cuenta sólo cuando el total de partidas coincide con el documento; null en evidencia insuficiente. Sin asignar abonos ni cambiar ledger. Datos fiscales mantienen acceso ADMIN/OPS. API/shared `aaaf4dc`; sin migración. Ver `docs/ACCOUNT_DOCUMENT_COVERAGE.md`.
 
 Cierres sin factura emitida: `getUnbilledCollections` comparte saldo/fecha entre Cuenta, CxC y calendario. Cargos menos aplicaciones existentes; borradores/cancelaciones no ocultan saldo, documentos ordinarios/finales emitidos representan su porción. Legados sin cargos usan cierre y enlace documental guardados. Límite de próximos cobros se aplica después de filtrar saldos; lectura por lotes. Sin migración ni redistribución. API/shared `febe1b9`; ver `docs/UNBILLED_ACCOUNT_COLLECTIONS.md`.

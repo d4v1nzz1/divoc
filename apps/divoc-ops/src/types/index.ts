@@ -915,6 +915,8 @@ export interface InvoiceNoteLine {
 }
 
 export interface InvoiceSummary {
+  followUpStatus?: 'draft' | 'overdue' | 'pending' | 'undated'
+  followUpBalance?: string | null
   id: string
   documentType: 'invoice' | 'credit_note'
   purpose: 'standard' | 'advance' | 'final' | 'payment_receipt'

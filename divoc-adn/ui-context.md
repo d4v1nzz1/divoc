@@ -1,5 +1,7 @@
 # UI Context · DIVOC
 
+Facturación inicia con pendientes documentales y permite regresar a Todos los documentos/exportaciones. Conteos por categoría, saldo de todo el filtro por moneda, total y pendiente de cada fila, acción exacta. Cifras ocultas durante carga/error; respuestas obsoletas descartadas. Diez recorridos finales aprobados. Actualizado en localhost:5198/facturacion; copia de datos preservada.
+
 Las tarjetas de factura muestran receptor, responsable, alcance, tramos/notas de la cuenta, vínculo con otras cuentas e importe documental identificable. Borrador/cancelación explícitos y saldo por conciliar preservado. Calendario abre `/facturacion?invoice=<id>`; la URL selecciona el documento aun fuera de la página listada. Seis recorridos con 16 estados + 34 de cobros aprobados. Actualizado en localhost:5198, sin despliegue productivo.
 
 Cuenta incorpora “Cierres pendientes de cobro sin factura emitida”: saldo ya incluido, vencimiento guardado o fecha ausente. Enlace al día en Calendario general y regreso desde el evento a Cuenta; tabla CxC abre seguimiento de la cuenta. ADMIN/OPS/Coordinación conservan permisos. 24 recorridos nuevos + 34 de cobros aprobados. Sin despliegue.
