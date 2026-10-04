@@ -1,5 +1,7 @@
 # Architecture Context · DIVOC
 
+Accesos B3.4: GET /invoice-accounts/:id/access devuelve sólo accountId o null y reutiliza invoiceAccountEligibility, con los mismos roles de Cuenta. La UI usa el ID de itinerario; no calcula admisión a partir de la última cotización ni confunde IDs de tramos/versiones. Sin migración ni comandos nuevos. Ver docs/ACCOUNT_SOURCE_ACCESS.md.
+
 Cuenta B5.2: GET /invoice-accounts/:id usa RepeatableRead desde elegibilidad hasta todos sus lectores internos (incluidos esperas/tarifas, cambios de cotización/términos, notas, cargos y anticipos). Añade overview, generado con el lector existente del preview en ese mismo cliente transaccional. El endpoint de preview independiente conserva su propia transacción para editores. Sin migración, cambios de fórmulas ni movimientos. Ver docs/ACCOUNT_DETAIL_SNAPSHOT.md.
 
 Consistencia de cobros B5.2: calendario usa RepeatableRead para facturas/cierres/operación/patrimonio; getUnbilledCollections recibe el mismo cliente. Saldo documental Decimal positivo, moneda explícita y seguimiento por fecha guardada con clasificador de Cuenta. Nuevas facturas granulares reconocen aplicaciones explícitas por cargo de facturas canceladas, conservando recibos/aplicaciones/documentos originales y reglas de anticipos/purpose. Sin migración ni backfill. Ver docs/CALENDAR_COLLECTION_CONSISTENCY.md.

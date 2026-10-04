@@ -5,7 +5,7 @@ import { historicalPayload } from './historical-services.test-data'
 import { createHistoricalService } from './historical-services.service'
 import { issueServiceNote } from './service-notes.service'
 import { createInvoice } from './invoices.service'
-import { getInvoiceAccount } from './invoice-accounts.service'
+import { getInvoiceAccount, getInvoiceAccountAccess } from './invoice-accounts.service'
 
 const database = process.env.RUN_DB_INTEGRATION === '1' ? describe : describe.skip
 async function fixture() {
@@ -40,6 +40,26 @@ database('Account detail snapshot on isolated PostgreSQL', () => {
   beforeAll(() => {
     const url = new URL(process.env.DATABASE_URL ?? '')
     if (url.hostname !== '127.0.0.1' || url.port !== '5556' || url.pathname !== '/account_snapshot_historical_test') throw new Error('Dedicated account snapshot database required')
+  })
+
+  it('offers access only with accepted-quote or active financial-close evidence', async () => {
+    const f = await fixture(), id = f.result.itineraryId
+    expect(await getInvoiceAccountAccess(id)).toEqual({ accountId: id })
+    const closedId = f.result.reservations[0]!.id
+    await prisma.reservation.update({ where: { id: closedId }, data: { archivedAt: new Date() } })
+    expect(await getInvoiceAccountAccess(id)).toEqual({ accountId: null })
+    await prisma.reservation.update({ where: { id: closedId }, data: { archivedAt: null, requestDraft: true } })
+    expect(await getInvoiceAccountAccess(id)).toEqual({ accountId: null })
+    const quote = await prisma.serviceQuote.findFirstOrThrow({ where: { itineraryId: id } })
+    await prisma.serviceQuote.update({ where: { id: quote.id }, data: { status: 'accepted', acceptedAt: new Date() } })
+    // Acceptance remains evidence even when a later quote is merely published.
+    await prisma.serviceQuote.create({ data: { ...f.quoteData, folio: 'LATER-' + f.marker, version: 2, budgetTotal: 232 } })
+    expect(await getInvoiceAccountAccess(id)).toEqual({ accountId: id })
+    const destination = await prisma.itinerary.create({ data: { folio: 'DEST-' + f.marker } })
+    await prisma.itinerary.update({ where: { id }, data: { mergedIntoId: destination.id } })
+    expect(await getInvoiceAccountAccess(id)).toEqual({ accountId: null })
+    expect(await getInvoiceAccountAccess(destination.id)).toEqual({ accountId: null })
+    expect(await getInvoiceAccountAccess(randomUUID())).toEqual({ accountId: null })
   })
 
   it.each([true, false])('keeps all detail readers on the same snapshot with fiscal access %s', async fiscal => {

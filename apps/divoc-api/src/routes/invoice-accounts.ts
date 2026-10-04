@@ -3,10 +3,15 @@ import { z } from 'zod'
 import { invoiceAccountFiltersSchema, invoiceAccountCostFiltersSchema } from '@divoc/shared-types'
 import { getInvoiceAccountCosts } from '../services/invoice-account-costs.service'
 import { requireRole } from '../middleware/rbac'
-import { getInvoiceAccount, listInvoiceAccounts, listInvoiceAccountClients } from '../services/invoice-accounts.service'
+import { getInvoiceAccount, getInvoiceAccountAccess, listInvoiceAccounts, listInvoiceAccountClients } from '../services/invoice-accounts.service'
 
 export async function invoiceAccountRoutes(app: FastifyInstance): Promise<void> {
   const access = requireRole('admin', 'ops', 'coordinador')
+  app.get('/api/invoice-accounts/:id/access', { preHandler: access }, async (request, reply) => {
+    const params = z.object({ id: z.string().uuid() }).safeParse(request.params)
+    if (!params.success) return reply.status(400).send({ error: 'Cuenta inválida' })
+    return reply.send(await getInvoiceAccountAccess(params.data.id))
+  })
   app.get('/api/invoice-accounts/:id/costs', { preHandler: access }, async (request, reply) => {
     const params = z.object({ id: z.string().uuid() }).safeParse(request.params)
     const filters = invoiceAccountCostFiltersSchema.safeParse(request.query)

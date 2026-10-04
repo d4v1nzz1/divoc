@@ -20,6 +20,11 @@ export const invoiceAccountEligibility: Prisma.ItineraryWhereInput = {
 }
 const sum = (values: Prisma.Decimal[]) => values.reduce((total, value) => total.add(value), new Prisma.Decimal(0))
 
+export async function getInvoiceAccountAccess(id: string) {
+  const account = await prisma.itinerary.findFirst({ where: { id, AND: [invoiceAccountEligibility] }, select: { id: true } })
+  return { accountId: account?.id ?? null }
+}
+
 export async function listInvoiceAccountClients() {
   return prisma.client.findMany({
     where: { itineraries: { some: invoiceAccountEligibility } },
