@@ -1,11 +1,13 @@
 
-## 2026-10-04 — B5.2 calendario y refacturación: lógica validada
+## 2026-10-04 — B5.2 calendario y refacturación implementados en localhost
 
-- Rama `feat/calendar-collection-consistency-20261004`, base `c4534a9`. Calendario consulta facturas/cierres en el mismo snapshot; saldo Decimal positivo, moneda documental e indicador de seguimiento por fecha guardada.
-- La prueba integral detectó un abono explícito omitido al crear factura de reemplazo. Corregido sólo para nuevas facturas granulares y aplicaciones por cargo provenientes de documentos cancelados; originales conservados. Anticipos y purpose mantienen sus reglas.
-- 91 pruebas aprobadas: 55 unitarias API, 16 PostgreSQL y 20 OPS. Ciclo 1160/435/725, pago final, factura compartida entre dos cuentas, cancelación y fecha ausente; 90 migraciones en base propia. Sin backfill ni reparto inferido.
-- Ajustes de fixture durante verificación: nuevas facturas exigen fecha (también protegida en BD), y preview exige modo/propina explícitos en su tipo. Eliminada referencia anterior al renombrar variable durante implementación. Corridas finales funcionales aprobadas; tipos/build/navegador/local pendientes.
-- Base desechable retirada tras pruebas. B5.2 parcial: después de esta unidad, revisar snapshot del detalle agregado de Cuenta. D06 remanentes y D03/D14/D15 siguen pendientes.
+- Rama `feat/calendar-collection-consistency-20261004`, base `c4534a9`; API/shared `08af206`. Calendario lee facturas/cierres en RepeatableRead; saldo Decimal positivo, moneda documental e indicador por fecha guardada. No reinicia crédito ni agrega vencimientos liquidados.
+- Prueba integral detectó abono explícito omitido al crear factura de reemplazo. Nuevas facturas granulares reconocen aplicaciones por cargo provenientes de documentos cancelados. Ejemplo 1160 - 290 - 145 = 725; recibo/aplicación/factura original conservados, sin redistribución ni backfill. Anticipos y purpose mantienen sus reglas.
+- 91 pruebas aprobadas: 55 unitarias API, 16 PostgreSQL y 20 OPS. Ciclo de borrador/emisión parcial/abono/cancelación/reemplazo/liquidación, factura compartida, originales conservados y fecha ausente. Base propia con 90 migraciones; retirada tras las pruebas.
+- 24 recorridos en imagen final: tres roles, 1440/390 px, ida/vuelta Cuenta-calendario, MXN/USD e indicadores con navegador Asia/Tokyo. Sin escrituras de prueba, errores JS ni desbordamiento horizontal. Tipos de 11 paquetes y Docker API development/OPS aprobados; lint sin scripts.
+- La validación corrigió supuestos de fixtures sobre fecha obligatoria y tipos del preview, además de una referencia de variable durante implementación. Corridas finales aprobadas. Arranque del preview excedió la espera inicial de salud; comprobación HTTP/API/navegador posterior aprobada.
+- Localhost:5198 conserva base/usuarios. 30 cuentas, tres documentos y cuatro cierres pendientes consultados: dos con fecha coinciden en calendario; los dos sin fecha permanecen fuera. En esta copia no hubo facturas elegibles como vencimientos; ese recorrido se probó en PostgreSQL y navegador sintético. Calendario real sin errores.
+- Evidencia en `docs/CALENDAR_COLLECTION_CONSISTENCY.md` y reporte raíz `docs/IMPLEMENTACION_CONSISTENCIA_CALENDARIO_B5.md`. Recursos de prueba retirados; preview activo. B5.2 parcial: siguiente unidad, snapshot del detalle agregado de Cuenta. Aceptación/release y D06 remanentes/D03/D14/D15 pendientes.
 
 ## 2026-10-04 — B5.1 cobertura de notas implementada y disponible en localhost
 

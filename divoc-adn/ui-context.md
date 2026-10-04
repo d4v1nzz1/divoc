@@ -1,5 +1,7 @@
 # UI Context · DIVOC
 
+Calendario B5.2: vencimientos muestran saldo pendiente con moneda (MXN/USD según documento) y seguimiento por fecha guardada. Cierres usan MXN. Documentos liquidados no aparecen ni cuentan como pendientes; enlaces a cuenta/factura exacta conservados. No se suma cartera entre monedas ni se modifica la fecha al consultar.
+
 Notas de Cuenta B5.1: historial independiente de cargos editables, con receptor/conceptos/tramos guardados, versión, emisor y cancelación. Facturas relacionadas muestran vínculo directo o cargos comunes, estado y acceso al documento exacto; relación no acredita pago ni cobertura fiscal completa. Coordinación consulta notas sin proyección fiscal. Foráneo conserva referencia del tramo sin sumarla a la nota. PDF/cancelación reutilizan comandos existentes.
 
 Costos vinculados B5.4: nueva pestaña en Cuenta con compras de combustible, tramos, unidad, litros, fecha guardada y cobertura. Total de todas las páginas; compras compartidas fuera del subtotal y registros pendientes de revisión explícitos. Ausencia de registros no significa costo cero; gastos generales, unidad/mantenimiento, comisiones y propinas fuera de la cobertura. No altera saldo del cliente ni calcula margen. Carga/error ocultan cifras anteriores; reintento y actualización disponibles.

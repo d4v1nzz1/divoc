@@ -409,7 +409,7 @@ export default function BusinessCalendar({ events, counts, loading, error, onRan
                           <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
                             <span className="flex items-center gap-1 font-semibold text-slate-600"><Clock3 className="h-3 w-3" />{eventTime(event)}</span>
                             <span className="text-content-secondary">{STATUS_LABELS[event.status] ?? event.status}</span>
-                            {event.amount && <span className="font-bold text-divoc-navy">{fmt.currencyDecimal(event.amount)}</span>}
+                            {event.amount && <span className="font-bold text-divoc-navy">{fmt.currencyDecimal(event.amount)}{event.currency ? ` ${event.currency}` : ''}</span>}
                           </span>
                         </span>
                       </div>

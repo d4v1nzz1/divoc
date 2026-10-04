@@ -47,7 +47,14 @@ const origin = 'https://unbilled.example.test', out = path.join(root, '.logs/unb
             const range = { from: url.searchParams.get('from'), to: url.searchParams.get('to') }; ranges.push(range);
             json = { range, generatedAt: date, counts: { reservation: 0, invoice_due: 0, cxc_collection: 1, patrimonial: 0 }, events: [{
               id: 'cxc_collection:service-test', entityId: 'service-test', kind: 'cxc_collection', title: 'Cobro RSV-EXAMPLE-1', detail: 'Cliente de ejemplo',
-              startAt: date, endAt: null, allDay: true, amount: total, status: 'scheduled', href: '/invoice?account=' + id }] };
+              startAt: date, endAt: null, allDay: true, amount: total, currency: 'MXN', status: 'overdue', href: '/invoice?account=' + id }] };
+            if (scenario === 'partial') {
+              json.counts.invoice_due = 2;
+              json.events.push(...[{ id: 'partial', amount: '290.00', currency: 'MXN', status: 'overdue' }, { id: 'usd', amount: '5.01', currency: 'USD', status: 'pending' }].map(doc => ({
+                ...doc, id: 'invoice_due:' + doc.id, entityId: doc.id, kind: 'invoice_due', title: 'Factura ' + doc.id, detail: 'Documento completo',
+                startAt: date, endAt: null, allDay: true, href: '/facturacion?invoice=' + doc.id,
+              })));
+            }
           }
           return route.fulfill({ json });
         }
@@ -74,6 +81,13 @@ const origin = 'https://unbilled.example.test', out = path.join(root, '.logs/unb
           assert.ok(page.url().includes('calendarDate=2025-09-15#business-calendar'));
           const agenda = page.getByRole('complementary', { name: 'Agenda del día seleccionado' });
           await agenda.getByRole('button', { name: /Cobro RSV-EXAMPLE-1/ }).waitFor();
+          assert.match(await agenda.getByRole('button', { name: /Cobro RSV-EXAMPLE-1/ }).innerText(), /MXN/);
+          if (scenario === 'partial') {
+            assert.match(await agenda.getByRole('button', { name: /Factura usd/ }).innerText(), /\$5\.01 USD/);
+            assert.match(await agenda.getByRole('button', { name: /Factura usd/ }).innerText(), /Pendiente/);
+            assert.match(await agenda.getByRole('button', { name: /Factura partial/ }).innerText(), /\$290\.00 MXN/);
+            assert.match(await agenda.getByRole('button', { name: /Factura partial/ }).innerText(), /Vencida/);
+          }
           assert.ok(ranges.some(r => r.from <= '2025-09-15' && r.to >= '2025-09-15'));
           if (scenario === 'partial' && role === 'admin') { await agenda.scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out, 'calendar-' + width + '.png') }); }
           await agenda.getByRole('button', { name: /Cobro RSV-EXAMPLE-1/ }).click();
