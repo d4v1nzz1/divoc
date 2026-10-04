@@ -1,5 +1,7 @@
 # UI Context · DIVOC
 
+Costos vinculados B5.4: nueva pestaña en Cuenta con compras de combustible, tramos, unidad, litros, fecha guardada y cobertura. Total de todas las páginas; compras compartidas fuera del subtotal y registros pendientes de revisión explícitos. Ausencia de registros no significa costo cero; gastos generales, unidad/mantenimiento, comisiones y propinas fuera de la cobertura. No altera saldo del cliente ni calcula margen. Carga/error ocultan cifras anteriores; reintento y actualización disponibles.
+
 Seguimiento B5.3: Facturación enlaza a `/invoice?view=unbilled` y `/invoice?view=reconciliation`. El enlace explícito inicia una búsqueda limpia para evitar ocultar pendientes por filtros guardados. Cuenta agrega Sin factura emitida y acciones para revisar cierres en Resumen, anticipos en Anticipos y abonos compartidos en Facturas/pagos; Coordinación permanece en Resumen sin acceso fiscal. Móvil usa tarjetas con botones independientes. Al volver se conserva el filtro; carga/error ocultan resultados y cifras anteriores. Los totales corresponden a toda la cuenta, con advertencia de conciliación antes de cobrar.
 
 Facturación inicia con pendientes documentales y permite regresar a Todos los documentos/exportaciones. Conteos por categoría, saldo de todo el filtro por moneda, total y pendiente de cada fila, acción exacta. Cifras ocultas durante carga/error; respuestas obsoletas descartadas. Diez recorridos finales aprobados. Actualizado en localhost:5198/facturacion; copia de datos preservada.

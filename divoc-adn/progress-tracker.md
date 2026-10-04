@@ -1,10 +1,15 @@
 
-## 2026-10-04 — B5.4 lectura de costos validada
+## 2026-10-04 — B5.4 costos vinculados implementados y disponibles en localhost
 
-- Rama `feat/account-linked-costs-20261004`, base `972913e`. Consulta de combustible con vínculos legados y múltiples de Rendimiento; cada compra una vez, compartidas fuera del subtotal, registros needs_review explícitos y cobertura completa antes de paginar.
-- Misma elegibilidad de Cuenta/permisos de combustible; sin migración, reparto, nuevo movimiento contable ni efecto en saldo o margen. Otros gastos sin vínculo comprobable quedan fuera; propinas/comisiones no se reclasifican.
-- 9 pruebas API/permisos + 5 PostgreSQL + 15 OPS aprobadas; incluye 201 compras atravesando lotes. API typecheck y Docker development aprobados. Revisión de tipos restante, Docker OPS y navegador en curso; preview pendiente.
-- Reporte: `docs/ACCOUNT_LINKED_COSTS.md`.
+- Rama `feat/account-linked-costs-20261004`, base `972913e`; API/shared `db468a7`.
+- Cuenta incorpora Costos vinculados: compras de combustible con vínculos legados y de Rendimiento, tramos, unidad, litros y fecha. Subtotal de compras vinculadas sólo a esta cuenta, cobertura de tramos y pendientes de revisión sobre todas las páginas.
+- Compras con enlaces a otras cuentas/tramos fuera de alcance se muestran una vez, con importe de referencia fuera del subtotal y sin reparto. Ausencia de registros no equivale a costo cero; no se calcula margen ni cambia el saldo del cliente.
+- Inventario documentado: gastos de unidad, patrimoniales y contabilidad general sin vínculo a cuenta; propinas entregadas y comisiones reconocidas fuera del subtotal. Sin reclasificación fiscal, migración ni nuevos movimientos.
+- 29 pruebas aprobadas (9 API/permisos, 5 PostgreSQL y 15 OPS); 201 compras cruzando lotes, vínculos duplicados/compartidos, tramos ocultos y cancelados. Tipos de 11 paquetes aprobados; primera corrida corrigió sólo modalidad faltante del chofer de prueba. Lint sin scripts.
+- Docker API development/OPS y doce recorridos finales (6 costos + 6 seguimiento) aprobados. Consulta con caché único para actualizar/reintentar y corregir paginación. Sin escrituras ni errores JS en navegador.
+- Localhost:5198 actualizado sobre la misma copia persistente. API verificó 30 cuentas, subtotal y cobertura; diez apariciones de cargas vinculadas entre esas cuentas. Pestaña real abierta sin errores. Comprobación inicial coincidió con arranque del proxy/API (502); verificación completa posterior aprobada. Recursos desechables retirados.
+- B5.4 implementado localmente dentro de la cobertura comprobable; aceptación/revisión integral y atribución de otros gastos pendientes. Próximo B5.1: alcance/cobertura de notas. D06 remanentes y D03/D14/D15 siguen pendientes; sin despliegue productivo.
+- Reporte técnico: `docs/ACCOUNT_LINKED_COSTS.md`; reporte raíz: `docs/IMPLEMENTACION_COSTOS_VINCULADOS_B5.md`.
 
 ## 2026-10-04 — B5.3 seguimiento por cuenta implementado y disponible en localhost
 

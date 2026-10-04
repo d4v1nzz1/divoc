@@ -330,6 +330,8 @@ export const api = {
     invoiceAccounts: (params: Partial<import('@divoc/shared-types').InvoiceAccountFilters>) =>
       req<import('@divoc/shared-types').InvoiceAccountList>(`/invoice-accounts${qs(params)}`),
     invoiceAccount: (id: string) => req<import('@divoc/shared-types').InvoiceAccountDetail>(`/invoice-accounts/${id}`),
+    // AccountCosts owns its query cache; refresh must read the current snapshot.
+    invoiceAccountCosts: (id: string, page: number) => performReq<import('@divoc/shared-types').InvoiceAccountCosts>(`/invoice-accounts/${id}/costs${qs({ page, limit: 20 })}`),
     updateSchedule: (id: string, body: import('@divoc/shared-types').UpdateServiceSchedulePayload) =>
       req<{ warnings: string[] }>(`/reservations/${id}/schedule`, { method: 'PATCH', body: JSON.stringify(body) }),
     updateCreditTerms: (id: string, body: import('@divoc/shared-types').UpdateServiceCreditTerms) =>

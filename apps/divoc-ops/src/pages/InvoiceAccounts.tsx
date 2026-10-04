@@ -12,6 +12,7 @@ import Modal from '@/components/ui/Modal'
 import { ServiceInvoiceModal } from '@/components/reservations/ServiceInvoiceEditor'
 import PassengerBillingPanel from '@/components/reservations/PassengerBillingPanel'
 import AccountAdvances from '@/components/reservations/AccountAdvances'
+import AccountCosts from '@/components/reservations/AccountCosts'
 import { InvoiceModal, NewInvoiceModal } from './Facturacion'
 import { useAuth } from '@/contexts/AuthContext'
 import { api } from '@/lib/api'
@@ -19,7 +20,7 @@ import { fmt } from '@/lib/format'
 
 const button = 'rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold disabled:opacity-40'
 const primary = 'rounded-lg bg-divoc-navy px-4 py-2 text-sm font-semibold text-white disabled:opacity-40'
-const tabs = [['overview', 'Resumen'], ['close', 'Tramos y cierre'], ['notes', 'Notas'], ['invoices', 'Facturas y pagos'], ['advances', 'Anticipos'], ['history', 'Historial']] as const
+const tabs = [['overview', 'Resumen'], ['close', 'Tramos y cierre'], ['notes', 'Notas'], ['invoices', 'Facturas y pagos'], ['advances', 'Anticipos'], ['costs', 'Costos vinculados'], ['history', 'Historial']] as const
 type Tab = typeof tabs[number][0]
 const eventLabels: Record<string, string> = {
   financial_closed: 'Cierre financiero', financial_close: 'Cierre financiero', service_cancelled: 'Servicio cancelado',
@@ -76,6 +77,7 @@ function Account({ id, initialSection, busy, setBusy, onBack, onChanged }: { ini
     const results = await Promise.allSettled([
       client.invalidateQueries({ queryKey: ['invoice-account'] }, { throwOnError: true }),
       client.invalidateQueries({ queryKey: ['invoice-accounts'] }, { throwOnError: true }),
+      client.invalidateQueries({ queryKey: ['invoice-account-costs', id] }, { throwOnError: true }),
       client.invalidateQueries({ queryKey: ['service-invoice'] }, { throwOnError: true }),
       client.invalidateQueries({ queryKey: ['service-invoice-card'] }, { throwOnError: true }),
     ])
@@ -112,6 +114,7 @@ function Account({ id, initialSection, busy, setBusy, onBack, onChanged }: { ini
       {tab === 'close' && <ServiceInvoiceModal embedded itinerary={account.itinerary} externalBusy={false} onBusyChange={setBusy} onClose={onBack} onChanged={refresh} />}
       {tab === 'notes' && <PassengerBillingPanel itinerary={account.itinerary} busy={busy} setBusy={setBusy} setError={setError} onChanged={refresh} onGoToBilling={fiscal ? () => { setTab('invoices'); setEditor('new') } : undefined} />}
       {tab === 'advances' && <AccountAdvances account={account} busy={busy} setBusy={setBusy} onChanged={refresh} />}
+      {tab === 'costs' && <AccountCosts id={id} />}
       {tab === 'invoices' && fiscal && <div className="space-y-4">
         {editor ? <button className={button} disabled={busy} onClick={() => setEditor('')}>Volver a facturas y pagos</button> : <>
           <div className="flex flex-wrap items-start justify-between gap-3"><p className="max-w-2xl text-sm text-slate-500">Registra un CFDI y sus pagos usando los cargos de esta cuenta. Un documento existente puede reunir otras cuentas; sus importes y pagos corresponden al documento completo.</p><button className={primary} onClick={() => setEditor('new')}>Registrar factura / CFDI</button></div>
