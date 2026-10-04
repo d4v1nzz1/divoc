@@ -1,3 +1,16 @@
+## 2026-10-03 — D06 pre-close agreements and missing completion evidence
+
+- API/shared on `a14126c`, branch `feat/service-credit-agreements-20261004`:
+  explicit client-bound payment dates, documented withdrawal and attested missing
+  completion. Additive JSONB/event migration, no historical date rewrites.
+  Serializable commands and individual-close version checks protect concurrency.
+- Passed: 955 general API tests (132 skipped), 36 isolated PostgreSQL cases,
+  full workspace typecheck and final Docker builder plus 82 focused tests inside
+  that image. Ten implementation files match by SHA-256. Final route fixture
+  typing correction verified in Docker. No lint scripts; full stack/release pending.
+- D06 remains partial: regularization suggestion and prepaid residual dates next.
+  Details and rollback compatibility: `docs/SERVICE_CREDIT_AGREEMENTS.md`.
+
 ## 2026-10-03 — OPS stored deadlines and invoice agreement prompts
 
 - Separate OPS commit consumes API/shared `c0d8325`. Emission edits preserve

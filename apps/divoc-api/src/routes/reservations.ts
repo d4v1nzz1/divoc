@@ -1,6 +1,8 @@
 import { saveForaneoPricingSchema } from '@divoc/shared-types'
 import { saveForaneoPricing } from '../services/foraneo-pricing.service'
 import { updateServiceSchedule } from '../services/service-schedules.service'
+import { updateServiceCreditTerms } from '../services/service-credit-terms.service'
+import { updateServiceCreditTermsSchema } from '@divoc/shared-types'
 import { updateServiceScheduleSchema } from '@divoc/shared-types'
 import { z } from 'zod'
 import { serviceInvoicePreviewSchema, closeServiceInvoiceSchema } from '@divoc/shared-types'
@@ -518,6 +520,18 @@ export async function reservationRoutes(app: FastifyInstance): Promise<void> {
   })
 
   // ---- Update data fields ----
+  app.patch('/api/reservations/:id/credit-terms', { preHandler: opsAdmin }, async (request, reply) => {
+    const params = z.object({ id: z.string().uuid() }).safeParse(request.params)
+    const parsed = updateServiceCreditTermsSchema.safeParse(request.body)
+    if (!params.success || !parsed.success) return reply.status(400).send({ error: 'Complete fecha, motivo, referencia y versión de la reservación.' })
+    try {
+      return reply.send(await updateServiceCreditTerms(params.data.id, parsed.data, request.user.sub, request.ip ?? null))
+    } catch (error) {
+      if (isStatusError(error)) return reply.status(error.statusCode).send({ error: error.message })
+      throw error
+    }
+  })
+
   app.patch(
     '/api/reservations/:id',
     { preHandler: opsAdmin },

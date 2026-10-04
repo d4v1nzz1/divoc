@@ -149,7 +149,7 @@ async function buildInvoice(db: Prisma.TransactionClient, itineraryId: string, i
         let creditTerms: ReturnType<typeof creditTermsAtClose> = { scheduledCollectionAt: null }
         try {
           creditTerms = creditTermsAtClose(row.completedAt, row.client?.creditDays ?? 0,
-            row.paymentType !== 'direct' && !isPrepaidPaymentType(row.paymentType) && financials.total.gt(0))
+            row.paymentType !== 'direct' && !isPrepaidPaymentType(row.paymentType) && financials.total.gt(0), row.creditAgreement, row.clientId)
         } catch (error) { view.block = (error as Error).message }
         closeInputs.push({
           reservationId: row.id, fare, ...tip, scheduledAt: row.scheduledAt, vatRate, contractType,

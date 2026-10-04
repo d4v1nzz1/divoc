@@ -32,6 +32,7 @@ vi.mock('@divoc/db', () => ({
     auditLog: { create: vi.fn() },
     user: { findFirst: vi.fn(), findUnique: vi.fn() },
     $transaction: vi.fn(),
+    $queryRaw: vi.fn().mockResolvedValue([]),
   },
   Prisma: {
     PrismaClientKnownRequestError: class extends Error {
@@ -912,6 +913,7 @@ describe('reservations.service — status transitions integration', () => {
 
   describe('completeReservation', () => {
     const closable = {
+      updatedAt: mockReservation.updatedAt,
       completedAt: new Date('2026-10-03T18:00:00Z'),
       status: 'completed', operationalStatus: 'completed',
       paymentType: 'cxc', service: null, client: { creditDays: 15 },

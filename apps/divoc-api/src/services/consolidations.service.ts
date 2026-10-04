@@ -213,7 +213,7 @@ export async function closeConsolidation(id: string, userId: string, method: Pay
       if (r.service) throw fail(`${r.folio}: ya tiene cierre financiero`)
       const f = p.financials as unknown as ReturnType<typeof inclusiveFinancials>
       const creditTerms = creditTermsAtClose(op.completedAt, r.client?.creditDays ?? 0,
-        r.paymentType !== 'direct' && new Prisma.Decimal(f.total).gt(0))
+        r.paymentType !== 'direct' && new Prisma.Decimal(f.total).gt(0), r.creditAgreement, r.clientId)
       await createFinancialCloseRecords(tx, {
         reservationId: r.id, fare: new Prisma.Decimal(f.fare), tip: new Prisma.Decimal(0),
         scheduledAt: op.scheduledAt, vatRate: r.vatRateSnapshot, contractType: r.contractTypeSnapshot,

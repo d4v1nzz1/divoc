@@ -11,6 +11,7 @@ import { getTripByToken } from './passenger-portal.service'
 import { transitionOperationalStatus } from './operational-flow.service'
 import { createInvoice } from './invoices.service'
 import { calculateCreditExposure } from './credit-alerts.service'
+import { updateServiceCreditTerms } from './service-credit-terms.service'
 
 const db = process.env.RUN_CONSOLIDATION_DB === '1' ? describe : describe.skip
 
@@ -55,7 +56,10 @@ db('consolidation integration with isolated PostgreSQL', () => {
     if (!['localhost', '127.0.0.1'].includes(url.hostname) || url.pathname !== '/consolidation_test') throw new Error('Dedicated local consolidation_test required')
   })
   it('preserves identity, operates once, closes separately and invoices the exact 1 + 3 example', async () => {
-    const f = await fixture(); const { result, input } = await confirm(f)
+    const f = await fixture()
+    await updateServiceCreditTerms(f.rows[0]!.id, { kind: 'agreement', agreedDueAt: '2026-10-20T17:30:00.000Z',
+      expectedUpdatedAt: f.rows[0]!.updatedAt.toISOString(), reason: 'Fecha pactada antes de consolidar', reference: 'Correo de autorización' }, f.user.id, null)
+    const { result, input } = await confirm(f)
     expect((await confirmConsolidation(input, f.user.id)).id).toBe(result.id)
     const original = await prisma.reservation.findMany({ where: { id: { in: f.rows.map(r => r.id) } }, orderBy: { passengers: 'asc' } })
     expect(original.map(r => r.passengers)).toEqual([1, 3])
@@ -84,7 +88,8 @@ db('consolidation integration with isolated PostgreSQL', () => {
     await closeConsolidation(result.id, f.user.id, 'transfer')
     const services = await prisma.service.findMany({ where: { reservationId: { in: f.rows.map(r => r.id) } }, include: { passengerAllocations: { include: { charges: true } } } })
     expect(services).toHaveLength(2)
-    expect(services.every(service => service.scheduledCollectionAt?.toISOString() === '2026-09-26T05:59:59.999Z')).toBe(true)
+    expect(services.find(service => service.reservationId === f.rows[0]!.id)?.scheduledCollectionAt?.toISOString()).toBe('2026-10-20T17:30:00.000Z')
+    expect(services.find(service => service.reservationId === f.rows[1]!.id)?.scheduledCollectionAt?.toISOString()).toBe('2026-09-26T05:59:59.999Z')
     const exposure = await calculateCreditExposure(f.client.id)
     expect(exposure.openBudgetBalance.toFixed(2)).toBe('0.00')
     expect(exposure.total.toFixed(2)).toBe('2585.51')

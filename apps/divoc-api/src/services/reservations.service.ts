@@ -381,6 +381,8 @@ const reservationDetailSelect = {
   confirmedAt: true,
   startedAt: true,
   completedAt: true,
+  creditAgreement: true,
+  archivedAt: true,
   cancelledAt: true,
   cancellationReason: true,
   passengerToken: true,
@@ -1789,7 +1791,7 @@ export async function completeReservation(
   const existing = await prisma.reservation.findUnique({
     where: { id },
     select: {
-      requestDraft: true, status: true, operationalStatus: true, paymentType: true, budgetAmount: true, category: true, scheduledAt: true, completedAt: true,
+      requestDraft: true, status: true, operationalStatus: true, paymentType: true, budgetAmount: true, category: true, scheduledAt: true, completedAt: true, updatedAt: true, creditAgreement: true, clientId: true,
       vatRateSnapshot: true, contractTypeSnapshot: true, tipAllowedSnapshot: true,
       service: { select: { id: true } },
       client: { select: { creditDays: true, rateGroupId: true } },
@@ -1831,7 +1833,7 @@ export async function completeReservation(
   const paidAt = existing.paymentType === 'direct' ? now : null
   const zeroCourtesy = existing.paymentType === 'courtesy' && fare.equals(0) && tipSelection.tip.equals(0)
   const creditTerms = creditTermsAtClose(existing.completedAt, existing.client?.creditDays ?? 0,
-    existing.paymentType !== 'direct' && !zeroCourtesy && !isPrepaidPaymentType(existing.paymentType))
+    existing.paymentType !== 'direct' && !zeroCourtesy && !isPrepaidPaymentType(existing.paymentType), existing.creditAgreement, existing.clientId)
 
   // Presupuesto + WT snapshot for this close — `data.fare` is whatever ops
   // confirmed/edited in the UI (never recalculated here), but this snapshot
@@ -1846,6 +1848,11 @@ export async function completeReservation(
   })
 
   const updated = await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM reservations WHERE id = ${id}::uuid FOR UPDATE`
+    const current = await tx.reservation.findUniqueOrThrow({ where: { id }, select: { updatedAt: true, service: { select: { id: true } } } })
+    if (current.service || current.updatedAt.getTime() !== existing.updatedAt.getTime()) {
+      throw Object.assign(new Error('La reservación cambió. Recargue antes de confirmar el cierre.'), { statusCode: 409 })
+    }
     await createFinancialCloseRecords(tx, {
       reservationId: id,
       fare,

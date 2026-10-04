@@ -220,6 +220,8 @@ export const RESERVATION_EVENT_TYPES = [
   'vehicle_assigned',
   'vehicle_reassigned',
   'actual_service_at_changed',
+  'completed_at_evidenced',
+  'credit_agreement_changed',
   'scheduled_at_changed',
   'destination_changed',
   'operational_status_changed',
@@ -2829,3 +2831,4 @@ export interface QuotationDetail extends QuotationSummary {
 }
 export * from './service-invoice'
 export * from './service-credit-date'
+export * from './service-credit-terms'

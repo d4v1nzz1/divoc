@@ -40,7 +40,11 @@ de lectura son opcionales para que el consumidor identifique respuestas antiguas
 como fecha por definir. API y OPS deben publicarse juntos: el backend nuevo exige
 motivo para excepciones que el frontend anterior no sabe capturar.
 
-Pendiente para terminar D06: captura de una fecha pactada antes del nuevo cierre
+Actualización: la [segunda unidad D06](SERVICE_CREDIT_AGREEMENTS.md) implementa
+acuerdos previos y evidencia de fin real ausente. Siguen pendientes regularización
+y remanentes de anticipos; corregir un fin real existente es otro alcance.
+
+Pendientes identificados al entregar esta primera unidad: captura de una fecha pactada antes del nuevo cierre
 ordinario; asistencia de evidencia/corrección para operaciones antiguas sin
 `completedAt`; quitar la sugerencia por fecha programada en el formulario de
 regularización; revisar el vencimiento del remanente de anticipos (hoy conserva

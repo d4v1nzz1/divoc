@@ -84,6 +84,8 @@ enum ReservationEventType {
   vehicle_assigned
   vehicle_reassigned
   actual_service_at_changed
+  completed_at_evidenced
+  credit_agreement_changed
   scheduled_at_changed
   destination_changed
   operational_status_changed
@@ -1124,6 +1126,9 @@ model Reservation {
   completedAt        DateTime? @map("completed_at")
   cancelledAt        DateTime? @map("cancelled_at")
   cancellationReason String?   @map("cancellation_reason")
+
+  // Explicit collection agreement, independently audited before financial close.
+  creditAgreement Json? @map("credit_agreement") @db.JsonB
 
   // Confirmación del driver sobre su asignación (pestaña "Próximos viajes")
   driverConfirmedAt DateTime? @map("driver_confirmed_at")

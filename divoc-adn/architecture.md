@@ -1,5 +1,13 @@
 # Architecture Context · DIVOC
 
+Pre-close explicit agreements use nullable Reservation.creditAgreement JSONB,
+strict `service-credit-agreement.v1`, tied to the current client. The additive
+migration also adds agreement/evidence events; no historical backfill. Individual,
+INVOICE and consolidated closes snapshot the agreement. Missing completion can
+be attested before financial close without overwriting existing evidence. Writes
+are serializable, versioned and atomic with event/audit; individual close locks
+and rechecks the reservation. See `docs/SERVICE_CREDIT_AGREEMENTS.md`. Local only.
+
 New live credit closes use `service-credit-date.v1`: actual `completedAt` plus
 client credit days as civil days in America/Ciudad_Juarez, due at local day end.
 The existing Service deadline is retained; basis/terms are snapshotted in close
