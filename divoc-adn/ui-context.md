@@ -356,3 +356,6 @@ allocation or collection. General-extra proposals require review of explicit
 destinations, conditions and later changes before application. Unavailable data
 shows the server reason; no invented zero matrix. No save-allocation action or
 new permissions; ADMIN/OPS/Coordinación retain existing preview access.
+
+
+Centro de Aprendizaje amplía el catálogo a cuatro manuales: dinero, operación/despacho, comercial/reservaciones y conductor. Búsqueda por tema y descarga HTML autónoma existentes. Sin cambios al lector ni permisos. Ver docs/MANUALES_OPERATIVOS.md.

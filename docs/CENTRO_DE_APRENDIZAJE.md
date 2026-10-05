@@ -59,7 +59,9 @@ si ya estuvieran disponibles.
 Cada guía debe incluir: a quién va dirigida, requisitos, pasos con capturas,
 un ejemplo completo, resultado esperado, errores frecuentes y lista de cierre.
 Las primeras tres cubren la mayor parte del recorrido cotidiano entre venta,
-coordinación y ejecución. Esta lista propone documentos; aún no están redactados.
+coordinación y ejecución y ya cuentan con manuales ilustrados en HTML y fuentes
+Markdown. Se incorporan al catálogo junto con Flujo del dinero. Los manuales de
+prioridad 4 a 8 siguen propuestos; no se presentan como disponibles.
 
 ## Validación
 

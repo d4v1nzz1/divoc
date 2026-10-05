@@ -109,6 +109,7 @@ const http = require('node:http');
       await modal.getByRole('button', { name: 'Intentar de nuevo' }).click();
       await frame.locator('h1').waitFor();
       await modal.getByRole('button', { name: 'Biblioteca', exact: true }).click();
+      await page.waitForFunction(() => document.activeElement?.id === 'learning-search');
       assert.equal(await search.evaluate(element => element === document.activeElement), true);
       await modal.getByRole('button', { name: 'Cerrar', exact: true }).click();
       report.cases.push({ width, role, search: true, reader: true, download: true, nestedEscape: true, focus: true, missingFileRetry: true, routePreserved: true });

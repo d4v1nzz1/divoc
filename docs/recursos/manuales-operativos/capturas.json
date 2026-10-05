@@ -1,0 +1,93 @@
+{
+  "captures": [
+    {
+      "name": "operacion-centro",
+      "route": "/centro-control",
+      "synthetic": true
+    },
+    {
+      "name": "operacion-gantt",
+      "route": "/operaciones",
+      "synthetic": true
+    },
+    {
+      "name": "operacion-asignacion",
+      "route": "/reservaciones",
+      "synthetic": true
+    },
+    {
+      "name": "comercial-solicitud",
+      "route": "/solicitudes",
+      "synthetic": true
+    },
+    {
+      "name": "comercial-en-revision",
+      "route": "/solicitudes",
+      "synthetic": true
+    },
+    {
+      "name": "comercial-diseno",
+      "route": "/cotizaciones/nueva",
+      "synthetic": true
+    },
+    {
+      "name": "comercial-importes",
+      "route": "/cotizaciones",
+      "synthetic": true
+    },
+    {
+      "name": "comercial-envio",
+      "route": "/cotizaciones",
+      "synthetic": true
+    },
+    {
+      "name": "comercial-publicar",
+      "route": "/cotizaciones",
+      "synthetic": true
+    },
+    {
+      "name": "comercial-aceptacion",
+      "route": "/cotizaciones",
+      "synthetic": true
+    },
+    {
+      "name": "conductor-hoy",
+      "route": "/",
+      "synthetic": true
+    },
+    {
+      "name": "conductor-confirmar",
+      "route": "/viaje/10000000-0000-4000-8000-000000000001",
+      "synthetic": true
+    },
+    {
+      "name": "conductor-espera",
+      "route": "/viaje/10000000-0000-4000-8000-000000000001",
+      "synthetic": true
+    },
+    {
+      "name": "conductor-completar",
+      "route": "/viaje/10000000-0000-4000-8000-000000000001",
+      "synthetic": true
+    },
+    {
+      "name": "conductor-cobro",
+      "route": "/viaje/10000000-0000-4000-8000-000000000001/cobro",
+      "synthetic": true
+    },
+    {
+      "name": "conductor-metodo",
+      "route": "/viaje/10000000-0000-4000-8000-000000000001/cobro",
+      "synthetic": true
+    },
+    {
+      "name": "conductor-perfil",
+      "route": "/perfil",
+      "synthetic": true
+    }
+  ],
+  "errors": [],
+  "interceptedCommands": [
+    "/api/notifications/notification-demo/claim"
+  ]
+}

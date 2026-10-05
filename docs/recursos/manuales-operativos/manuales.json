@@ -1,0 +1,127 @@
+[
+  {
+    "slug": "operacion-diaria-y-despacho",
+    "title": "Manual de Usuario - Operación diaria y despacho · DIVOC",
+    "chapters": 7,
+    "screenshots": 5,
+    "bytes": 1135801,
+    "sha256": "313d075734b96672bbd0af6176da63ef38576e93e8af23b6389bcfb8cbd859e7",
+    "figures": [
+      {
+        "source": "recursos/manuales-operativos/operacion-centro.png",
+        "alt": "Centro de Control con un servicio de ejemplo pendiente de asignar.",
+        "sha256": "c5519ff381ef7178d591bff716d61136e3423338e972c9c35eb70a50fc69ad0b"
+      },
+      {
+        "source": "recursos/manuales-operativos/operacion-gantt.png",
+        "alt": "Gantt de operaciones con conductores de ejemplo y servicios distribuidos por horario.",
+        "sha256": "0b6226a35996c8164e94125e88e3a0b59f4a440339a5e78a93e4eff5457bb2cb"
+      },
+      {
+        "source": "recursos/manuales-operativos/operacion-asignacion.png",
+        "alt": "Formulario de asignación con Carlos Ejemplo y la unidad DEMO-001 seleccionados antes de confirmar.",
+        "sha256": "890518741690e12da1b3aed7c6cf3de91f3cad28f7740b89fa3fa8397f0f2944"
+      },
+      {
+        "source": "recursos/manuales-operativos/conductor-confirmar.png",
+        "alt": "Portal del conductor con el detalle del servicio y la acción Confirmar viaje.",
+        "sha256": "6b7bb8b47f5ea56913b4e857dc393de23294db16493422e964f7e7ba198b556d"
+      },
+      {
+        "source": "recursos/manuales-operativos/conductor-espera.png",
+        "alt": "El conductor describe el motivo antes de iniciar una espera durante el recorrido.",
+        "sha256": "9bdfb1be701d6475c48fb1eae0c05e4ee0e49004e97a94b8cf8299fd1daafcbd"
+      }
+    ]
+  },
+  {
+    "slug": "solicitudes-cotizaciones-y-reservaciones",
+    "title": "Manual de Usuario - Solicitudes, cotizaciones y reservaciones · DIVOC",
+    "chapters": 7,
+    "screenshots": 7,
+    "bytes": 663011,
+    "sha256": "511c62db3c8086926797cad45960fb298859fc77130089450b01def047d6d5ce",
+    "figures": [
+      {
+        "source": "recursos/manuales-operativos/comercial-solicitud.png",
+        "alt": "Detalle de SOL-EJEMPLO-01 recibida, antes de tomarla para revisión.",
+        "sha256": "8ec4a73897aa46a2ca55407bfd0c236d5c058bcc0187ec521ec5f6058f80aee3"
+      },
+      {
+        "source": "recursos/manuales-operativos/comercial-en-revision.png",
+        "alt": "La misma solicitud en revisión, con la acción Diseñar y cotizar disponible.",
+        "sha256": "2312a6d6af3cf5f43f4794f18bcd1313a01a87b40fc8c6b347d569d81819c125"
+      },
+      {
+        "source": "recursos/manuales-operativos/comercial-diseno.png",
+        "alt": "Diseño de ejemplo con Ana agregada al padrón; los demás campos se revisan antes de guardar.",
+        "sha256": "05b246855aabbb6e7afb498f660b8fe6319fcc72651758785269bdf60c228b65"
+      },
+      {
+        "source": "recursos/manuales-operativos/comercial-importes.png",
+        "alt": "Editor de importes de una cotización de ejemplo por $1,160.00 MXN.",
+        "sha256": "e6ddd1ebe2f5d086ec0bbfa2ae99601f866b647b72dd89fb4ccfca20b65ea826"
+      },
+      {
+        "source": "recursos/manuales-operativos/comercial-envio.png",
+        "alt": "Condiciones, correo y método de pago de la cotización de ejemplo.",
+        "sha256": "927cb379e406dce68808bb7b178c47f062acb6e268234d0332ce415d2554e82d"
+      },
+      {
+        "source": "recursos/manuales-operativos/comercial-publicar.png",
+        "alt": "Acciones para guardar, revisar, publicar, enviar y registrar la aceptación de la propuesta.",
+        "sha256": "183873385e99bf0e532e519d0d924c0a12bc05d28db614d65b9a69886902b42c"
+      },
+      {
+        "source": "recursos/manuales-operativos/comercial-aceptacion.png",
+        "alt": "Formulario de aceptación con canal, fecha y evidencia de ejemplo, antes de confirmar.",
+        "sha256": "8cd06844c0ef38524bd4c8ecd14d4c997f958a63bdb283e3f29e589ad301e785"
+      }
+    ]
+  },
+  {
+    "slug": "trabajo-del-conductor",
+    "title": "Manual de Usuario - Trabajo del conductor · DIVOC",
+    "chapters": 8,
+    "screenshots": 7,
+    "bytes": 2162668,
+    "sha256": "0f8dbc3e91419247b0bbc915d5fc35e90b29d60c17ac4e320c47f17864e281aa",
+    "figures": [
+      {
+        "source": "recursos/manuales-operativos/conductor-hoy.png",
+        "alt": "Pantalla Hoy de Carlos Ejemplo con el servicio de Ana y acceso a Ver servicio.",
+        "sha256": "44a0d45408eed236ef131007fbcc239639bceee4b8e08847b3d5f1e202cf607d"
+      },
+      {
+        "source": "recursos/manuales-operativos/conductor-confirmar.png",
+        "alt": "Detalle del viaje con Confirmar viaje y datos de la asignación de ejemplo.",
+        "sha256": "6b7bb8b47f5ea56913b4e857dc393de23294db16493422e964f7e7ba198b556d"
+      },
+      {
+        "source": "recursos/manuales-operativos/conductor-espera.png",
+        "alt": "Formulario del conductor para describir e iniciar una espera durante el tránsito.",
+        "sha256": "9bdfb1be701d6475c48fb1eae0c05e4ee0e49004e97a94b8cf8299fd1daafcbd"
+      },
+      {
+        "source": "recursos/manuales-operativos/conductor-completar.png",
+        "alt": "Variante a crédito: el conductor puede Completar servicio sin registrar un cobro al pasajero.",
+        "sha256": "e4f014bf747f5f3ad1acdb286e93b308ff720b732095f3e07427f4c1291e1efb"
+      },
+      {
+        "source": "recursos/manuales-operativos/conductor-cobro.png",
+        "alt": "Cobro directo de ejemplo por $1,160.00 MXN, efectivo y propina 0%, antes de confirmar.",
+        "sha256": "f44a41afeb3c3746295c2c155807abd99cb8bc705ba18ddc28e50ab479b254b5"
+      },
+      {
+        "source": "recursos/manuales-operativos/conductor-metodo.png",
+        "alt": "Selección de Transferencia para el mismo cobro; elegir el método no registra el pago.",
+        "sha256": "bb83072e2b269f5f8447dcb61128fef849ae8cb695508ac663dcad67b709e152"
+      },
+      {
+        "source": "recursos/manuales-operativos/conductor-perfil.png",
+        "alt": "Perfil de Carlos Ejemplo con datos ilustrativos de licencia y estado.",
+        "sha256": "6f1f15ac30f1fe930f9ad9028ffe92796d65037f6e08397530bfa2608a3441ee"
+      }
+    ]
+  }
+]

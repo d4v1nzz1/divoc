@@ -1,3 +1,10 @@
+## 2026-10-05 — Tres manuales operativos preparados para publicar
+
+- Daniel autorizó los manuales de Operación diaria y despacho; Solicitudes, cotizaciones y reservaciones; Trabajo del conductor, con despliegue directo a Hetzner.
+- Fuentes Markdown y HTML autónomos: 22 pasos, 17 capturas originales y 19 apariciones, ejemplos ficticios y listas de comprobación. Catálogo OPS ampliado a cuatro manuales.
+- Capturas desde interfaz publicada con API interceptada. Sin registros reales. Tipos/build de OPS, 20 pruebas existentes y seis recorridos de guías a 1440/390 px aprobados: índice, imágenes, impresión, descarga y archivo sin red.
+- Detalle en docs/MANUALES_OPERATIVOS.md. Reglas y aceptación operativa pendientes del plan financiero sin cambios.
+
 ## 2026-10-05 — Centro de Aprendizaje publicado y verificado
 
 - OPS ad0cebf, tag release-20261005-learning-center-final. Biblioteca modal en el menú lateral, búsqueda, manual ilustrado del Flujo del dinero, lectura, descarga HTML y apertura independiente. Preparada para más manuales.
