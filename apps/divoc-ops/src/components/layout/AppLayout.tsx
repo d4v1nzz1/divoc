@@ -1,4 +1,6 @@
 import { Outlet } from 'react-router-dom'
+import { useCallback, useState } from 'react'
+import LearningCenter from '@/components/learning/LearningCenter'
 import { AssistanceProvider } from '@divoc/ui'
 import OperationalAssistant from './OperationalAssistant'
 import Sidebar from './Sidebar'
@@ -20,18 +22,21 @@ function RealtimeIndicator() {
 }
 
 export default function AppLayout() {
+  const [learningOpen, setLearningOpen] = useState(false)
+  const closeLearning = useCallback(() => setLearningOpen(false), [])
   return (
     <RealtimeProvider>
       <NotificationsProvider>
         <AssistanceProvider>
         <div className="flex h-screen overflow-hidden bg-slate-50">
-          <Sidebar />
+          <Sidebar onOpenLearningCenter={() => setLearningOpen(true)} />
           <main className="min-w-0 flex-1 overflow-y-auto flex flex-col">
             <Outlet />
           </main>
           <NotificationDrawer />
           <RealtimeIndicator />
           <OperationalAssistant />
+          {learningOpen && <LearningCenter onClose={closeLearning} />}
         </div>
         </AssistanceProvider>
       </NotificationsProvider>

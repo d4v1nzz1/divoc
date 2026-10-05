@@ -1,3 +1,10 @@
+## 2026-10-05 — Centro de Aprendizaje implementado
+
+- Acceso lateral OPS, biblioteca con búsqueda por tema y lector del manual ilustrado de Flujo del dinero. Apertura independiente, descarga HTML, imágenes ampliables, regreso y teclado entre modal/documento.
+- Catálogo extensible de documentos revisados; carga del HTML sólo al abrirlo. Error/reintento ante archivo ausente. No hay cambios API/DB ni ampliación de permisos.
+- Tipos, build Docker, 20 pruebas OPS y seis recorridos ADMIN/OPS/Coordinación a 1440/390 px aprobados. Cero errores JS, desbordamiento y escrituras de negocio.
+- Alcance, mantenimiento y ocho manuales recomendados en docs/CENTRO_DE_APRENDIZAJE.md. Pendientes financieros/contables del plan conservados.
+
 
 ## 2026-10-04 — Release del flujo del dinero activada en Hetzner
 

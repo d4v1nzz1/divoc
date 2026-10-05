@@ -1,0 +1,72 @@
+{
+  "cases": [
+    {
+      "width": 1440,
+      "role": "admin",
+      "search": true,
+      "reader": true,
+      "download": true,
+      "nestedEscape": true,
+      "focus": true,
+      "missingFileRetry": true,
+      "routePreserved": true
+    },
+    {
+      "width": 1440,
+      "role": "ops",
+      "search": true,
+      "reader": true,
+      "download": true,
+      "nestedEscape": true,
+      "focus": true,
+      "missingFileRetry": true,
+      "routePreserved": true
+    },
+    {
+      "width": 1440,
+      "role": "coordinador",
+      "search": true,
+      "reader": true,
+      "download": true,
+      "nestedEscape": true,
+      "focus": true,
+      "missingFileRetry": true,
+      "routePreserved": true
+    },
+    {
+      "width": 390,
+      "role": "admin",
+      "search": true,
+      "reader": true,
+      "download": true,
+      "nestedEscape": true,
+      "focus": true,
+      "missingFileRetry": true,
+      "routePreserved": true
+    },
+    {
+      "width": 390,
+      "role": "ops",
+      "search": true,
+      "reader": true,
+      "download": true,
+      "nestedEscape": true,
+      "focus": true,
+      "missingFileRetry": true,
+      "routePreserved": true
+    },
+    {
+      "width": 390,
+      "role": "coordinador",
+      "search": true,
+      "reader": true,
+      "download": true,
+      "nestedEscape": true,
+      "focus": true,
+      "missingFileRetry": true,
+      "routePreserved": true
+    }
+  ],
+  "errors": [],
+  "writes": []
+}

@@ -1,5 +1,7 @@
 # UI Context · DIVOC
 
+Centro de Aprendizaje: acceso fijo encima del usuario del menú lateral. Biblioteca buscable y lector modal de HTML ilustrado, descarga, nueva pestaña y regreso sin cambiar la pantalla de trabajo. Catálogo sólo con manuales disponibles. Carga diferida, fallo/reintento, Escape de captura independiente y retorno de foco al acceso. Ver docs/CENTRO_DE_APRENDIZAJE.md.
+
 Cierre guiado B4.1: realizado → importes → efectos/confirmación; revisión fija, cargos nuevos y acumulado separados, cobro directo explícito. Respuesta incierta conserva el comando exacto en memoria para reintentar y bloquea navegación; conflicto vuelve al primer paso. Guardado y fallo de actualización se distinguen con aviso del padre Cuenta. Históricos sin cotización conservan desglose de consulta. Reglas de globales/propinas sin ampliar.
 
 Accesos B3.4: cotizaciones actuales/anteriores y reservaciones abren la Cuenta existente con regreso identificado al origen. Modal/Drawer de origen permanecen montados, suspendidos visualmente y para teclado, conservando captura y contexto; no hay dos diálogos activos. Disponibilidad sin caché intermedia, error/reintento y ausencia explícitos; permisos fiscales existentes. Abrir Cuenta no guarda cambios del origen.
