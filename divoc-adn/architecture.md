@@ -1,6 +1,6 @@
 # Architecture Context · DIVOC
 
-Centro de Aprendizaje (OPS): catálogo tipado local y HTML autónomos/versionados en public/manuales, servidos como recursos estáticos sin datos privados. Iframe del mismo origen separa estilos; integración de teclado respeta el diálogo nativo de imágenes. Sólo documentos revisados del repositorio, sin cargas ni URLs externas. Sin endpoints o migraciones.
+Centro de Aprendizaje (OPS): catálogo tipado local y HTML autónomos/versionados en public/manuales, servidos como recursos estáticos sin datos privados. HTML obtenido por fetch y montado en iframe srcDoc separa estilos y conserva X-Frame-Options DENY del servidor; integración de teclado respeta el diálogo nativo de imágenes. Sólo documentos revisados del repositorio, sin cargas ni URLs externas. Sin endpoints o migraciones.
 
 ## 2026-10-04 — Frozen quoted waiting evidence
 

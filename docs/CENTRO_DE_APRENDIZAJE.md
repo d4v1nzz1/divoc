@@ -13,6 +13,9 @@ los usuarios que ya pueden entrar a OPS; no concede permisos operativos nuevos.
   apertura en otra pestaña y descarga HTML con las imágenes integradas.
 - Carga del documento únicamente al abrirlo. Error de carga con reintento;
   detecta también la página SPA que el servidor devuelve si falta el archivo.
+- El lector obtiene el HTML y lo monta como documento independiente mediante
+  `srcDoc`, compatible con `X-Frame-Options: DENY` de producción. No se relajan
+  cabeceras del servidor. La descarga conserva el archivo autónomo original.
 - Escape cierra primero una captura ampliada; fuera de ella, cierra el Centro.
   El foco vuelve al acceso de origen. Tabulador permanece dentro del modal,
   incluyendo la transición entre la página y el documento incrustado.

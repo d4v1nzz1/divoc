@@ -14,6 +14,7 @@ const http = require('node:http');
     const relative = new URL(request.url, 'http://localhost').pathname.replace(/^\//, '');
     const file = relative && fs.existsSync(path.join(dist, relative)) ? relative : 'index.html';
     response.setHeader('Content-Type', file.endsWith('.js') ? 'application/javascript' : file.endsWith('.css') ? 'text/css' : file.endsWith('.svg') ? 'image/svg+xml' : 'text/html');
+    response.setHeader('X-Frame-Options', 'DENY');
     fs.createReadStream(path.join(dist, file)).pipe(response);
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));

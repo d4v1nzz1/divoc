@@ -10,6 +10,7 @@ export default function LearningCenter({ onClose }: { onClose: () => void }) {
   const [manual, setManual] = useState<LearningManual | null>(null)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [attempt, setAttempt] = useState(0)
+  const [documentHtml, setDocumentHtml] = useState<string | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const backRef = useRef<HTMLButtonElement>(null)
   const downloadRef = useRef<HTMLAnchorElement>(null)
@@ -24,7 +25,30 @@ export default function LearningCenter({ onClose }: { onClose: () => void }) {
     return () => { cleanupFrame.current?.(); cleanupFrame.current = null }
   }, [manual, attempt])
 
+  useEffect(() => {
+    if (!manual) return
+    const controller = new AbortController()
+    setDocumentHtml(null)
+    const timeout = window.setTimeout(() => {
+      controller.abort()
+      setStatus('error')
+    }, 30_000)
+    // Production denies framing served pages. Fetch the reviewed static asset
+    // into an isolated document without weakening those server protections.
+    void fetch(manual.href, { signal: controller.signal }).then(async response => {
+      if (!response.ok || !response.headers.get('content-type')?.includes('text/html')) {
+        throw new Error('Manual unavailable')
+      }
+      const html = await response.text()
+      if (!controller.signal.aborted) setDocumentHtml(html)
+    }).catch(() => {
+      if (!controller.signal.aborted) setStatus('error')
+    }).finally(() => window.clearTimeout(timeout))
+    return () => { controller.abort(); window.clearTimeout(timeout) }
+  }, [manual, attempt])
+
   function openManual(item: LearningManual) {
+    setDocumentHtml(null)
     setStatus('loading')
     setManual(item)
   }
@@ -86,19 +110,19 @@ export default function LearningCenter({ onClose }: { onClose: () => void }) {
           {status === 'error' ? (
             <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-slate-700">
               <p>No pudimos abrir el manual. Puedes intentar de nuevo o usar el enlace para abrirlo en otra pestaña.</p>
-              <button type="button" onClick={() => { setStatus('loading'); setAttempt(value => value + 1) }} className="mt-3 rounded-lg bg-divoc-navy px-4 py-2 font-semibold text-white">Intentar de nuevo</button>
+              <button type="button" onClick={() => { setDocumentHtml(null); setStatus('loading'); setAttempt(value => value + 1) }} className="mt-3 rounded-lg bg-divoc-navy px-4 py-2 font-semibold text-white">Intentar de nuevo</button>
             </div>
-          ) : (
+          ) : documentHtml !== null ? (
             <iframe
               key={`${manual.id}-${attempt}`}
               title={`Manual: ${manual.title}`}
-              src={manual.href}
+              srcDoc={documentHtml}
               tabIndex={0}
               onLoad={event => onFrameLoad(event.currentTarget)}
               onError={() => setStatus('error')}
               className="h-[57vh] w-full rounded-xl border border-slate-200 bg-slate-50 sm:h-[63vh]"
             />
-          )}
+          ) : null}
         </div>
       ) : (
         <div className="space-y-5">
