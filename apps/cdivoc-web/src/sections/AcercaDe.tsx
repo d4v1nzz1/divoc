@@ -27,7 +27,7 @@ export default function AcercaDe() {
             <p className="mt-5 max-w-xl text-base leading-relaxed text-content-secondary-on-tint">
               {t('Somos una empresa de Ciudad Juárez dedicada al transporte ejecutivo. Coordinamos sus traslados con atención bilingüe, profesional y cercana.')}
             </p>
-            <a href="#reservar" className="mt-6 inline-flex min-h-12 items-center gap-6 rounded-cdivoc-btn bg-divoc-navy px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-divoc-navy-2">
+            <a href="#reservar" className="divoc-button-primary mt-6">
               {t('Solicitar servicio')}<ArrowUpRight aria-hidden="true" className="h-4 w-4" />
             </a>
           </div>
