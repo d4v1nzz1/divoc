@@ -1,0 +1,38 @@
+[
+  {
+    "sample": "ingresos",
+    "pages": 3,
+    "pageBounds": true,
+    "completeText": true
+  },
+  {
+    "sample": "financiero",
+    "pages": 1,
+    "pageBounds": true,
+    "completeText": true
+  },
+  {
+    "sample": "ancho",
+    "pages": 5,
+    "pageBounds": true,
+    "completeText": true
+  },
+  {
+    "sample": "largo",
+    "pages": 8,
+    "pageBounds": true,
+    "completeText": true
+  },
+  {
+    "sample": "vacio",
+    "pages": 1,
+    "pageBounds": true,
+    "completeText": true
+  },
+  {
+    "sample": "multipagina",
+    "pages": 9,
+    "pageBounds": true,
+    "completeText": true
+  }
+]

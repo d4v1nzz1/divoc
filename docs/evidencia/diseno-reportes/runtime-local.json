@@ -1,0 +1,248 @@
+{
+  "template": "2026.10.1",
+  "cases": [
+    {
+      "report": "trips",
+      "format": "pdf",
+      "status": 200,
+      "bytes": 6932
+    },
+    {
+      "report": "trips",
+      "format": "xlsx",
+      "status": 200,
+      "bytes": 36201
+    },
+    {
+      "report": "revenue",
+      "format": "pdf",
+      "status": 200,
+      "bytes": 7013
+    },
+    {
+      "report": "revenue",
+      "format": "xlsx",
+      "status": 200,
+      "bytes": 36262
+    },
+    {
+      "report": "operational_notes",
+      "format": "pdf",
+      "status": 200,
+      "bytes": 6878
+    },
+    {
+      "report": "operational_notes",
+      "format": "xlsx",
+      "status": 200,
+      "bytes": 33785
+    },
+    {
+      "report": "drivers",
+      "format": "pdf",
+      "status": 200,
+      "bytes": 33836
+    },
+    {
+      "report": "drivers",
+      "format": "xlsx",
+      "status": 200,
+      "bytes": 35575
+    },
+    {
+      "report": "passengers",
+      "format": "pdf",
+      "status": 200,
+      "bytes": 19512
+    },
+    {
+      "report": "passengers",
+      "format": "xlsx",
+      "status": 200,
+      "bytes": 34648
+    },
+    {
+      "report": "clients",
+      "format": "pdf",
+      "status": 200,
+      "bytes": 87702
+    },
+    {
+      "report": "clients",
+      "format": "xlsx",
+      "status": 200,
+      "bytes": 38807
+    },
+    {
+      "report": "client_statements",
+      "format": "pdf",
+      "status": 200,
+      "bytes": 6909
+    },
+    {
+      "report": "client_statements",
+      "format": "xlsx",
+      "status": 200,
+      "bytes": 33843
+    },
+    {
+      "report": "vehicles",
+      "format": "pdf",
+      "status": 200,
+      "bytes": 61113
+    },
+    {
+      "report": "vehicles",
+      "format": "xlsx",
+      "status": 200,
+      "bytes": 37517
+    },
+    {
+      "report": "vehicle_profitability",
+      "format": "pdf",
+      "status": 200,
+      "bytes": 32956
+    },
+    {
+      "report": "vehicle_profitability",
+      "format": "xlsx",
+      "status": 200,
+      "bytes": 34952
+    },
+    {
+      "report": "fuel",
+      "format": "pdf",
+      "status": 200,
+      "bytes": 6930
+    },
+    {
+      "report": "fuel",
+      "format": "xlsx",
+      "status": 200,
+      "bytes": 36176
+    },
+    {
+      "report": "vehicle_expenses",
+      "format": "pdf",
+      "status": 200,
+      "bytes": 6878
+    },
+    {
+      "report": "vehicle_expenses",
+      "format": "xlsx",
+      "status": 200,
+      "bytes": 33790
+    },
+    {
+      "report": "patrimonial",
+      "format": "pdf",
+      "status": 200,
+      "bytes": 6874
+    },
+    {
+      "report": "patrimonial",
+      "format": "xlsx",
+      "status": 200,
+      "bytes": 33785
+    },
+    {
+      "report": "invoices",
+      "format": "pdf",
+      "status": 200,
+      "bytes": 6881
+    },
+    {
+      "report": "invoices",
+      "format": "xlsx",
+      "status": 200,
+      "bytes": 33795
+    },
+    {
+      "report": "payments",
+      "format": "pdf",
+      "status": 200,
+      "bytes": 6861
+    },
+    {
+      "report": "payments",
+      "format": "xlsx",
+      "status": 200,
+      "bytes": 33765
+    },
+    {
+      "report": "accounting_entries",
+      "format": "pdf",
+      "status": 200,
+      "bytes": 6908
+    },
+    {
+      "report": "accounting_entries",
+      "format": "xlsx",
+      "status": 200,
+      "bytes": 33823
+    },
+    {
+      "report": "income_statement",
+      "format": "pdf",
+      "status": 200,
+      "bytes": 13135
+    },
+    {
+      "report": "income_statement",
+      "format": "xlsx",
+      "status": 200,
+      "bytes": 34053
+    },
+    {
+      "report": "balance_sheet",
+      "format": "pdf",
+      "status": 200,
+      "bytes": 13724
+    },
+    {
+      "report": "balance_sheet",
+      "format": "xlsx",
+      "status": 200,
+      "bytes": 34505
+    },
+    {
+      "report": "cash_flow",
+      "format": "pdf",
+      "status": 200,
+      "bytes": 13392
+    },
+    {
+      "report": "cash_flow",
+      "format": "xlsx",
+      "status": 200,
+      "bytes": 34199
+    },
+    {
+      "report": "rate_catalog",
+      "format": "pdf",
+      "status": 200,
+      "bytes": 402302
+    },
+    {
+      "report": "rate_catalog",
+      "format": "xlsx",
+      "status": 200,
+      "bytes": 46486
+    },
+    {
+      "report": "audit_logs",
+      "format": "pdf",
+      "status": 200,
+      "bytes": 6867
+    },
+    {
+      "report": "audit_logs",
+      "format": "xlsx",
+      "status": 200,
+      "bytes": 33774
+    }
+  ],
+  "syntheticShapes": 6,
+  "businessWrites": 0,
+  "normalExportAuditEvents": 40
+}

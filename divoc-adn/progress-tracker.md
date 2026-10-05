@@ -1,3 +1,10 @@
+## 2026-10-05 — Diseño documental de reportes implementado
+
+- Generador PDF/Excel de los 20 reportes del catálogo y bitácoras adaptado a la identidad documental existente: logotipo oficial, paleta, encabezados, filtros, resúmenes, tablas y pies.
+- PDF conserva todas las columnas y textos largos mediante continuaciones. Excel conserva tipos, valores, filtros y panel congelado con portada por hoja.
+- 32 pruebas aprobadas y seis muestras sintéticas revisadas con PyMuPDF; archivos abiertos y exportados en Microsoft Excel. Sin cambios a consultas, cálculos ni permisos.
+- Publicación directa en Hetzner autorizada; validación de despliegue en docs/DISENO_DOCUMENTAL_REPORTES.md. Manual Administración y permisos pendiente.
+
 ## 2026-10-05 — Manuales 4, 5 y 6 publicados en Hetzner
 
 - OPS `112f845`, tag release-20261005-manuals-456. Siete guías en el Centro de Aprendizaje; nuevas guías de especiales/correcciones, flotilla/patrimonio y clientes/pasajeros/autoservicio.
