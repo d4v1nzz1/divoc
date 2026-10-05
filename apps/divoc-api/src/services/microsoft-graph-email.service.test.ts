@@ -120,8 +120,8 @@ describe('Microsoft Graph reservation email', () => {
 
     expect(ops.subject).toBe('Nueva solicitud por revisar · SOL-20260823-0001')
     expect(ops.html).toContain('Folio de solicitud')
-    expect(passenger.subject).toBe('Votre demande est en cours d’examen · SOL-20260823-0001')
-    expect(passenger.html).toContain('Ce message ne constitue pas encore une confirmation')
+    expect(passenger.subject).toBe('Demande reçue · SOL-20260823-0001')
+    expect(passenger.html).toContain('Ce message ne confirme pas le trajet')
     expect(passenger.html).toContain('AA&lt;script&gt;')
     expect(passenger.html).toContain('ACME &amp; Co')
   })
@@ -133,8 +133,26 @@ describe('Microsoft Graph reservation email', () => {
       'America/Ciudad_Juarez',
     )
 
-    expect(rendered.subject).toBe('Tu solicitud está siendo revisada · SOL-20260823-0001')
-    expect(rendered.html).toContain('todavía no constituye una confirmación de reservación')
+    expect(rendered.subject).toBe('Solicitud recibida · SOL-20260823-0001')
+    expect(rendered.html).toContain('no confirma el servicio ni genera un cobro')
+  })
+
+  it('includes both legs and escapes instructions in passenger and operations emails', () => {
+    const segments = [
+      { pickup: 'Hotel A', dropoff: 'Airport B', scheduledAt: '2027-01-15T17:00:00.000Z', passengers: 2, luggage: 3, notes: null },
+      { pickup: 'Airport B', dropoff: 'Hotel C', scheduledAt: '2027-01-17T19:00:00.000Z', passengers: 2, luggage: 3, notes: '<script>private</script>' },
+    ]
+    for (const purpose of ['ops_notification', 'passenger_acknowledgement'] as const) {
+      for (const locale of ['es-MX', 'en-US', 'fr-FR', 'de-DE', 'zh-TW', 'zh-CN'] as const) {
+        const rendered = renderReservationRequestEmail(purpose, { ...requestSnapshot, locale, segments }, 'America/Ciudad_Juarez')
+        expect(rendered.html).toContain('Hotel A')
+        expect(rendered.html).toContain('Hotel C')
+        expect(rendered.html).toContain('Airport B')
+        expect(rendered.html).toContain('Ciudad Juárez')
+        expect(rendered.html).toContain('&lt;script&gt;private&lt;/script&gt;')
+        expect(rendered.html).not.toContain('<script>')
+      }
+    }
   })
 
   it('renders an auditable rejection notice with the required reason', () => {
@@ -193,7 +211,7 @@ describe('Microsoft Graph reservation email', () => {
       }
       saveToSentItems: boolean
     }
-    expect(body.message.subject).toBe('Tu solicitud está siendo revisada · SOL-20260823-0001')
+    expect(body.message.subject).toBe('Solicitud recibida · SOL-20260823-0001')
     expect(body.message.toRecipients[0]?.emailAddress.address).toBe('ana@example.com')
     expect(body.message.replyTo[0]?.emailAddress.address).toBe('reservaciones@cdivoc.com')
     expect(body.saveToSentItems).toBe(true)

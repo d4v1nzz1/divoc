@@ -10,6 +10,9 @@ export const publicFleetVehicleSchema = z.object({
   year: z.number().int(),
   color: z.string().nullable(),
   capacity: z.number().int().positive(),
+  publicName: z.string().nullable().optional(),
+  publicSize: z.enum(['compact', 'full_size']).nullable().optional(),
+  luggageCapacity: z.number().int().min(0).max(50).nullable().optional(),
   photoUrl: z.string().nullable(),
 })
 export const publicFleetResponseSchema = z.object({ vehicles: z.array(publicFleetVehicleSchema) })

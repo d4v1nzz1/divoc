@@ -757,6 +757,9 @@ model Vehicle {
   year              Int
   color             String?
   capacity          Int
+  publicName        String?             @map("public_name") @db.VarChar(100)
+  publicSize        String?             @map("public_size") @db.VarChar(20)
+  luggageCapacity   Int?                @map("luggage_capacity")
   vin               String?             @unique
   insurance         Json?
   oilType           String?             @map("oil_type")

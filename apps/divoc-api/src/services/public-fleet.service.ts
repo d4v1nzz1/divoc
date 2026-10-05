@@ -24,6 +24,7 @@ export async function listPublicFleet(): Promise<PublicFleetVehicle[]> {
     select: {
       id: true, vehicleType: true, brand: true, model: true,
       year: true, color: true, capacity: true,
+      publicName: true, publicSize: true, luggageCapacity: true,
       photos: { select: { id: true }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }], take: 1 },
     },
     orderBy: [{ brand: 'asc' }, { model: 'asc' }, { year: 'desc' }, { id: 'asc' }],
@@ -34,6 +35,9 @@ export async function listPublicFleet(): Promise<PublicFleetVehicle[]> {
     return [{
       id: vehicle.id, category, brand: vehicle.brand, model: vehicle.model,
       year: vehicle.year, color: vehicle.color, capacity: vehicle.capacity,
+      publicName: vehicle.publicName ?? null,
+      publicSize: vehicle.publicSize === 'compact' || vehicle.publicSize === 'full_size' ? vehicle.publicSize : null,
+      luggageCapacity: vehicle.luggageCapacity ?? null,
       photoUrl: vehicle.photos[0]
         ? '/api/public/fleet/' + vehicle.id + '/photo?v=' + vehicle.photos[0].id
         : null,

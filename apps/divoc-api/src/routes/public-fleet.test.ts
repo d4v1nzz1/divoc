@@ -35,6 +35,7 @@ describe('public fleet', () => {
     expect(response.json()).toEqual({ vehicles: [{
       id, category: 'suv', brand: 'Chevrolet', model: 'Suburban Shark',
       year: 2023, color: 'Gris', capacity: 6,
+      publicName: null, publicSize: null, luggageCapacity: null,
       photoUrl: '/api/public/fleet/' + id + '/photo?v=cover',
     }] })
     const query = vi.mocked(prisma.vehicle.findMany).mock.calls[0]?.[0]
@@ -54,6 +55,13 @@ describe('public fleet', () => {
     const response = await app.inject('/api/public/fleet')
     expect(response.json().vehicles).toHaveLength(1)
     expect(response.json().vehicles[0].photoUrl).toBeNull()
+  })
+
+  it('returns verified display fields including zero luggage without exposing private notes', async () => {
+    vi.mocked(prisma.vehicle.findMany).mockResolvedValue([{ ...vehicle, publicName: 'Chevrolet Suburban', publicSize: 'full_size', luggageCapacity: 0 }] as never)
+    const response = await app.inject('/api/public/fleet')
+    expect(response.json().vehicles[0]).toMatchObject({ publicName: 'Chevrolet Suburban', publicSize: 'full_size', luggageCapacity: 0 })
+    expect(response.body).not.toContain('PRIVATE')
   })
 
   it('classifies known passenger models before the free-text type', () => {

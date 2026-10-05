@@ -687,6 +687,7 @@ export async function createReservationRequest(
         notes: request.notes,
         locale: request.locale,
         segmentCount: segments.length,
+        segments: segments.map(segment => ({ pickup: segment.pickup, dropoff: segment.dropoff, scheduledAt: segment.scheduledAt, passengers: segment.passengers, luggage: segment.luggage, notes: segment.notes ?? null })),
         receivedAt: request.receivedAt.toISOString(),
       } satisfies Prisma.InputJsonObject
 

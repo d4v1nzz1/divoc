@@ -175,6 +175,7 @@ export function renderReservationEmail(snapshot: ReservationEmailSnapshot, timeZ
 }
 
 export const reservationRequestEmailSnapshotSchema = z.object({
+  segments: z.array(z.object({ pickup: z.string(), dropoff: z.string(), scheduledAt: z.string().datetime(), passengers: z.number().int().positive(), luggage: z.number().int().nonnegative(), notes: z.string().nullable().optional() })).min(1).max(20).optional(),
   folio: z.string().min(1),
   passengerName: z.string().min(1),
   passengerPhone: z.string().min(1),
@@ -202,38 +203,38 @@ const REQUEST_EMAIL_COPY: Record<ReservationRequestEmailSnapshot['locale'], {
   labels: string[]
 }> = {
   'es-MX': {
-    subject: 'Tu solicitud está siendo revisada', heading: 'Tu solicitud está siendo revisada', greeting: 'Hola',
-    body: 'DIVOC está revisando tu solicitud. Este mensaje todavía no constituye una confirmación de reservación. Nuestro equipo se comunicará contigo en breve para confirmar disponibilidad y los detalles del servicio.',
+    subject: 'Solicitud recibida', heading: 'Solicitud recibida', greeting: 'Hola',
+    body: 'DIVOC recibió su solicitud. Este mensaje no confirma el servicio ni genera un cobro. Nuestro equipo le contactará por teléfono o correo con disponibilidad, cotización y los detalles para confirmar.',
     notProvided: 'No proporcionado',
     labels: ['Folio de solicitud', 'Pasajero', 'Teléfono', 'Correo', 'Origen', 'Destino', 'Fecha y hora', 'Pasajeros', 'Equipaje', 'Vuelo', 'Empresa', 'Notas'],
   },
   'en-US': {
-    subject: 'Your request is being reviewed', heading: 'Your request is being reviewed', greeting: 'Hello',
-    body: 'DIVOC is reviewing your request. This message is not a reservation confirmation. Our team will contact you shortly to confirm availability and service details.',
+    subject: 'Request received', heading: 'Request received', greeting: 'Hello',
+    body: 'DIVOC received your request. This message does not confirm a service or incur a charge. Our team will contact you by phone or email with availability, a quote and confirmation details.',
     notProvided: 'Not provided',
     labels: ['Request folio', 'Passenger', 'Phone', 'Email', 'Pickup', 'Destination', 'Date and time', 'Passengers', 'Luggage', 'Flight', 'Company', 'Notes'],
   },
   'fr-FR': {
-    subject: 'Votre demande est en cours d’examen', heading: 'Votre demande est en cours d’examen', greeting: 'Bonjour',
-    body: "DIVOC examine votre demande. Ce message ne constitue pas encore une confirmation de réservation. Notre équipe vous contactera prochainement pour confirmer la disponibilité et les détails du service.",
+    subject: 'Demande reçue', heading: 'Demande reçue', greeting: 'Bonjour',
+    body: "DIVOC a reçu votre demande. Ce message ne confirme pas le trajet et n’entraîne aucun débit. Notre équipe vous contactera par téléphone ou e-mail avec les disponibilités, un devis et les détails de confirmation.",
     notProvided: 'Non renseigné',
     labels: ['Numéro de demande', 'Passager', 'Téléphone', 'E-mail', 'Départ', 'Destination', 'Date et heure', 'Passagers', 'Bagages', 'Vol', 'Entreprise', 'Notes'],
   },
   'de-DE': {
-    subject: 'Ihre Anfrage wird geprüft', heading: 'Ihre Anfrage wird geprüft', greeting: 'Hallo',
-    body: 'DIVOC prüft Ihre Anfrage. Diese Nachricht ist noch keine Reservierungsbestätigung. Unser Team wird Sie in Kürze kontaktieren, um Verfügbarkeit und Servicedetails zu bestätigen.',
+    subject: 'Anfrage eingegangen', heading: 'Anfrage eingegangen', greeting: 'Hallo',
+    body: 'DIVOC hat Ihre Anfrage erhalten. Diese Nachricht bestätigt keine Fahrt und löst keine Zahlung aus. Unser Team meldet sich telefonisch oder per E-Mail mit Verfügbarkeit, Angebot und Bestätigungsdetails.',
     notProvided: 'Nicht angegeben',
     labels: ['Anfragenummer', 'Fahrgast', 'Telefon', 'E-Mail', 'Abholung', 'Ziel', 'Datum und Uhrzeit', 'Fahrgäste', 'Gepäck', 'Flug', 'Unternehmen', 'Notizen'],
   },
   'zh-TW': {
-    subject: '您的預約申請正在審核中', heading: '您的預約申請正在審核中', greeting: '您好',
-    body: 'DIVOC 正在審核您的申請。此郵件尚不代表預約已確認。我們的團隊將盡快與您聯絡，以確認可用性及服務詳情。',
+    subject: '已收到申請', heading: '已收到申請', greeting: '您好',
+    body: 'DIVOC 已收到您的申請。此郵件不代表服務已確認，也不會產生扣款。我們將透過電話或電子郵件告知供應情況、報價及確認詳情。',
     notProvided: '未提供',
     labels: ['申請編號', '乘客', '電話', '電子郵件', '上車地點', '目的地', '日期與時間', '乘客人數', '行李', '航班', '公司', '備註'],
   },
   'zh-CN': {
-    subject: '您的预约申请正在审核中', heading: '您的预约申请正在审核中', greeting: '您好',
-    body: 'DIVOC 正在审核您的申请。此邮件尚不代表预约已确认。我们的团队将尽快与您联系，以确认可用性及服务详情。',
+    subject: '已收到申请', heading: '已收到申请', greeting: '您好',
+    body: 'DIVOC 已收到您的申请。此邮件不代表服务已确认，也不会产生扣款。我们将通过电话或电子邮件告知供应情况、报价及确认详情。',
     notProvided: '未提供',
     labels: ['申请编号', '乘客', '电话', '电子邮件', '上车地点', '目的地', '日期与时间', '乘客人数', '行李', '航班', '公司', '备注'],
   },
@@ -250,13 +251,14 @@ function requestDetailsTable(
     timeStyle: 'short',
   }).format(new Date(snapshot.scheduledAt))
   const copy = REQUEST_EMAIL_COPY[locale]
+  const first = snapshot.segments?.[0]
   const values = [
     snapshot.folio,
     snapshot.passengerName,
     snapshot.passengerPhone,
     snapshot.passengerEmail,
-    snapshot.pickup,
-    snapshot.dropoff,
+    first?.pickup ?? snapshot.pickup,
+    first?.dropoff ?? snapshot.dropoff,
     scheduled,
     String(snapshot.passengers),
     String(snapshot.luggage),
@@ -264,10 +266,19 @@ function requestDetailsTable(
     snapshot.company ?? copy.notProvided,
     snapshot.notes ?? copy.notProvided,
   ]
-  return copy.labels.map((label, index) => (
+  const rows = copy.labels.map((label, index) => (
     `<tr><th style="padding:8px;text-align:left;vertical-align:top">${escapeHtml(label)}</th>`
     + `<td style="padding:8px">${escapeHtml(values[index]!)}</td></tr>`
   )).join('')
+  const legLabel = { 'es-MX': 'Tramo', 'en-US': 'Leg', 'fr-FR': 'Trajet', 'de-DE': 'Etappe', 'zh-TW': '行程', 'zh-CN': '行程' }[locale]
+  const legs = (snapshot.segments ?? []).map((segment, index) => {
+    const time = new Intl.DateTimeFormat(locale, { timeZone, dateStyle: 'full', timeStyle: 'short' }).format(new Date(segment.scheduledAt))
+    return '<tr><th style="padding:8px;text-align:left;vertical-align:top">' + legLabel + ' ' + (index + 1) + '</th><td style="padding:8px">'
+      + escapeHtml(segment.pickup) + ' → ' + escapeHtml(segment.dropoff) + '<br>' + escapeHtml(time) + ' · Ciudad Juárez<br>'
+      + escapeHtml(copy.labels[7]!) + ': ' + segment.passengers + ' · ' + escapeHtml(copy.labels[8]!) + ': ' + segment.luggage
+      + (segment.notes ? '<br>' + escapeHtml(segment.notes) : '') + '</td></tr>'
+  }).join('')
+  return rows + legs
 }
 
 export function renderReservationRequestEmail(

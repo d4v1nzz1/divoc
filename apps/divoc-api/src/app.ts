@@ -20,6 +20,7 @@ import { reservationRoutes } from './routes/reservations'
 import { historicalServiceRoutes } from './routes/historical-services'
 import { vehicleRoutes } from './routes/vehicles'
 import { publicFleetRoutes } from './routes/public-fleet'
+import { publicAnalyticsRoutes } from './routes/public-analytics'
 import { driverRoutes } from './routes/drivers'
 import { clientRoutes } from './routes/clients'
 import { dashboardRoutes } from './routes/dashboard'
@@ -179,6 +180,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(quoteTermsRoutes)
   await app.register(vehicleRoutes)
   await app.register(publicFleetRoutes)
+  await app.register(publicAnalyticsRoutes)
   await app.register(driverRoutes)
   await app.register(clientRoutes)
   await app.register(dashboardRoutes)

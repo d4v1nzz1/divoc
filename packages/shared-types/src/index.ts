@@ -1845,6 +1845,9 @@ export const vehicleInsuranceSchema = z.object({
 export type VehicleInsurance = z.infer<typeof vehicleInsuranceSchema>
 
 export const createVehicleSchema = z.object({
+  publicName: z.string().trim().min(1).max(100).nullable().optional(),
+  publicSize: z.enum(['compact', 'full_size']).nullable().optional(),
+  luggageCapacity: z.number().int().min(0).max(50).nullable().optional(),
   plate: z.string().min(5).max(20),
   econNumber: z.string().min(1).max(50).optional(),
   ownerName: z.string().min(1).max(200).optional(),
@@ -2845,3 +2848,8 @@ export interface QuotationDetail extends QuotationSummary {
 export * from './service-invoice'
 export * from './service-credit-date'
 export * from './service-credit-terms'
+
+export const publicAnalyticsSchema = z.object({
+  event: z.enum(['contact_phone', 'contact_email', 'request_start', 'request_success']),
+  locale: z.enum(RESERVATION_REQUEST_LOCALES),
+}).strict()
