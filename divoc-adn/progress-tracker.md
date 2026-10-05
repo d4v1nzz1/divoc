@@ -1,4 +1,17 @@
 
+## 2026-10-04 — B4.2.c propuesta desde cotización aceptada en localhost
+
+- Rama `feat/accepted-allocation-preview-20261004`, base `e1cc92c`; API/shared `a398310`. Vista previa incluye propuesta completa de lo cotizado o motivo de indisponibilidad; misma transacción y versión existentes. No registra reparto ni cambia bloques/mandato de cierre.
+- Adaptador coteja documento v1 y cálculo ordinario v2, aceptación/moneda, identidad, totales/IVA y todas las líneas por secuencia, folio, importe, categoría y fecha. No usa valores actuales para reconstruir la cotización ni elimina líneas archivadas del reparto.
+- Alcance inicial: MXN con espera cotizada cero. Documentos actuales no conservan importe fiable de espera positiva por tramo: se informa la limitación. No interpreta destinos ni condiciones en texto libre. Propuesta general requiere revisión antes de cualquier aplicación.
+- Realizado muestra propuesta de consulta y desglose expandible por tramo, sin sustituir cargos nuevos ni saldo. Identifica cierres existentes, corte y tramos inactivos; no acredita reparto previo. Sin botones de guardar ni ampliación de permisos.
+- 93 pruebas únicas aprobadas: 51 unitarias/API (9 adaptador, 12 núcleo con 240 combinaciones, 11 cotización, 12 diagnóstico, 7 permisos), 22 PostgreSQL (7 publicación/aceptación y 15 cierres) y 20 OPS. Adaptador y 7 DB repetidos tras reforzar cotejo de IVA; pasaron. Dos bases propias con 90 migraciones cada una, retiradas.
+- Fixture inicial intentó cambiar horario de un tramo completado y el guard de operación lo rechazó. Se corrigió para probar cambios de cliente/espera permitidos y archivo; propuesta original permanece igual y cierre global bloqueado sin crear servicios ni cambiar snapshot. Corrida final aprobada.
+- 78 recorridos de navegador sobre imagen final, tres roles y 1440/390 px; propuesta disponible/no disponible y regresión guiada. Sin errores JS ni desbordamiento. Tipos globales/API final y Docker API development/OPS aprobados. Lint sin scripts.
+- La primera automatización se detuvo al finalizar páginas; el cierre normal de Chrome también agotó el tiempo en el siguiente intento. El verificador ahora usa un proceso propio por rol/resolución, cierre de páginas acotado y terminación de ese proceso con Playwright. La corrida final completa aprobó; no se modificó la aplicación para resolverlo.
+- Localhost conserva datos/usuarios: 30 cuentas consultadas, cobertura {"available": 0, "unavailable": 9, "unquoted": 21}. Estado mostrado en navegador real: unavailable; cero escrituras. Las propuestas disponibles se comprobaron con publicación/aceptación reales en DB aislada y navegador sintético, no se sembraron cuentas locales.
+- Evidencia: docs/ACCEPTED_ALLOCATION_PREVIEW.md y reporte raíz docs/IMPLEMENTACION_PROPUESTA_COTIZADA_B4.md. B4.2.c parcial por espera positiva/destinos/condiciones/variaciones reales. Siguiente: congelar evidencia por tramo al publicar nuevas cotizaciones, con compatibilidad sin inventar datos históricos; luego revisión persistida, consumo atómico y habilitación B4.2.d/e. G01/G02 confirmadas; D06 remanentes y D03/D14/D15 contables pendientes.
+
 ## 2026-10-04 — B4.2 matriz de centavos y núcleo ordinario implementados
 
 - Rama `feat/ordinary-quote-allocation-20261004`, base `6890a61`. Nuevo módulo puro ordinary-quote-allocation.v1 en shared-types; no cambia la cotización v2 ni se conecta todavía a rutas/cierres. G01/G02 siguen confirmadas.

@@ -3,14 +3,22 @@ const { fixture } = require('./verify-account-overview.cjs');
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
 const origin = 'https://guided-close.example.test', root = path.resolve(__dirname, '..'), out = path.join(root, '.logs/guided-close-browser');
 const id = '11111111-1111-4111-8111-111111111111', next = '31111111-1111-4111-8111-111111111111', later = '41111111-1111-4111-8111-111111111111';
+async function bounded(operation, label) {
+  let timer;
+  try { return await Promise.race([operation, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`${label} exceeded 30 seconds`)), 30000); })]); }
+  finally { clearTimeout(timer); }
+}
 (async () => {
-  fs.mkdirSync(out, { recursive: true }); const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  fs.mkdirSync(out, { recursive: true }); let server;
   const report = { runs: [], errors: [] };
   try {
-    for (const width of [1440, 390]) for (const role of ['admin', 'ops', 'coordinador']) for (const scenario of ['partial', 'early', 'direct', 'lost', 'conflict', 'refresh-failure', 'blocked', 'legacy-global', 'invalid-global', 'missing-breakdown', 'unquoted']) {
-      const page = await browser.newPage({ viewport: { width, height: 1050 } }); page.setDefaultTimeout(15000);
+    for (const width of [1440, 390]) for (const role of ['admin', 'ops', 'coordinador']) {
+      server = await chromium.launchServer({ channel: 'chrome', headless: true });
+      const browser = await chromium.connect(server.wsEndpoint());
+      for (const scenario of ['partial', 'early', 'direct', 'lost', 'conflict', 'refresh-failure', 'blocked', 'legacy-global', 'invalid-global', 'missing-breakdown', 'allocation', 'allocation-unavailable', 'unquoted']) {
+      const page = await bounded(browser.newPage({ viewport: { width, height: 1050 } }), 'Open scenario page'); page.setDefaultTimeout(15000);
       const commands = []; let closed = false, receipts = 0, failedRefresh = false, version = 'a'.repeat(64);
-      const globalBlocked = ['blocked', 'legacy-global', 'invalid-global'].includes(scenario);
+      const globalBlocked = ['blocked', 'legacy-global', 'invalid-global', 'allocation', 'allocation-unavailable'].includes(scenario);
       function data(input = { mode: 'partial' }) {
         const d = fixture('credit'), first = d.invoice.rows[0]; first.total = '580.00'; first.selected = true;
         const row = { ...first, id: next, folio: 'RSV-NEW', sequence: 2, closed, total: '1160.00', selected: true };
@@ -26,6 +34,16 @@ const id = '11111111-1111-4111-8111-111111111111', next = '31111111-1111-4111-81
         if (scenario === 'legacy-global') d.invoice.quotedGlobalConcepts = { status: 'unavailable', items: [{ code: 'discount', amount: '50.00' }] };
         if (scenario === 'invalid-global') d.invoice.quotedGlobalConcepts = { status: 'invalid', items: [{ code: 'tolls', amount: null }] };
         if (scenario === 'missing-breakdown') d.invoice.quotedGlobalConcepts = { status: 'unavailable', items: [] };
+        if (scenario.startsWith('allocation')) {
+          d.invoice.quotedGlobalConcepts.items = [{ code: 'tolls', amount: '300.00' }, { code: 'discount', amount: '363.00' }];
+          d.invoice.quote.total = '3789.72';
+          d.invoice.quoteAllocation = scenario === 'allocation-unavailable'
+            ? { status: 'unavailable', reason: 'La cotización incluye espera, pero no conserva su importe por tramo para este reparto.' }
+            : { status: 'available', plan: { calculationVersion: 'ordinary-quote-allocation.v1', quoteCalculationVersion: 'ordinary-quote.v2', quoteId: d.invoice.quote.id, currency: 'MXN', total: '3789.72', rows: [
+              { id: first.id, sequence: 1, tariff: '1000.00', waiting: '0.00', extras: { tolls: '100.00', floorFee: '0.00', pets: '0.00', additionalPurchases: '0.00' }, service: '110.00', night: '0.00', preDiscountSubtotal: '1210.00', discount: '121.00', taxBase: '1089.00', vat: '174.24', total: '1263.24' },
+              { id: next, sequence: 2, tariff: '2000.00', waiting: '0.00', extras: { tolls: '200.00', floorFee: '0.00', pets: '0.00', additionalPurchases: '0.00' }, service: '220.00', night: '0.00', preDiscountSubtotal: '2420.00', discount: '242.00', taxBase: '2178.00', vat: '348.48', total: '2526.48' },
+            ] } };
+        }
         d.invoice.directPaymentTotal = scenario === 'direct' && !closed ? '1160.00' : '0.00';
         d.invoice.totals = { ...d.invoice.totals, newCharges: closed ? '0.00' : '1160.00', selected: '1740.00', closed: closed ? '1740.00' : '580.00', outstanding: '580.00' };
         d.account.itinerary.segments = [d.account.itinerary.segments[0], { ...d.account.itinerary.segments[0], id: next, sequence: 2, folio: 'RSV-NEW', isClosed: closed }, { ...d.account.itinerary.segments[0], id: later, sequence: 3, status: 'confirmed', isClosed: false }];
@@ -76,6 +94,23 @@ const id = '11111111-1111-4111-8111-111111111111', next = '31111111-1111-4111-81
           if (['legacy-global', 'missing-breakdown'].includes(scenario)) assert.match(await globals.innerText(), /no conserva un desglose completo/);
           if (role === 'admin' && scenario === 'blocked') await page.screenshot({ path: path.join(out, 'globals-' + width + '.png'), fullPage: true });
         } else assert.equal(await globals.count(), 0);
+        if (scenario.startsWith('allocation')) {
+          const proposal = panel.getByRole('region', { name: 'Propuesta de reparto cotizado', exact: true });
+          await proposal.waitFor();
+          if (scenario === 'allocation') {
+            await proposal.getByText('Ver reparto por tramo', { exact: true }).click();
+            assert.match(await proposal.innerText(), /3,789\.72/);
+            assert.match(await proposal.innerText(), /1,263\.24/);
+            assert.match(await proposal.innerText(), /2,526\.48/);
+            assert.match(await proposal.innerText(), /no acredita aplicación/);
+            assert.match(await proposal.innerText(), /sólo referencia cotizada/);
+            assert.equal(await proposal.getByRole('button').count(), 0);
+            if (role === 'admin') { await proposal.scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out, 'allocation-' + width + '.png'), fullPage: true }); }
+          } else {
+            assert.match(await proposal.innerText(), /no conserva su importe por tramo/);
+            assert.equal(await proposal.getByText('Ver reparto por tramo', { exact: true }).count(), 0);
+          }
+        }
         if (globalBlocked) { assert.equal(await proceed.isDisabled(), true); assert.equal(commands.length, 0); }
         else {
           if (scenario === 'early') { await panel.getByLabel('Acción de cierre').selectOption('early'); await panel.getByText('Se cancelará', { exact: true }).waitFor(); }
@@ -115,8 +150,12 @@ const id = '11111111-1111-4111-8111-111111111111', next = '31111111-1111-4111-81
       }
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       for (const card of await panel.getByRole('list', { name: 'Pasos del cierre' }).getByRole('listitem').all()) assert.equal(await card.evaluate(el => el.scrollWidth > el.clientWidth), false);
-      report.runs.push({ width, role, scenario, commands: commands.length, logicalClosures: receipts }); console.log('PASS', width, role, scenario); await page.close();
+      await bounded(page.close(), 'Close scenario page');
+      report.runs.push({ width, role, scenario, commands: commands.length, logicalClosures: receipts }); console.log('PASS', width, role, scenario);
+      }
+      // Terminate only the browser process owned by this group; Chrome's graceful exit can stall on Windows.
+      await bounded(server.kill(), 'Stop role browser'); server = undefined;
     }
     assert.deepEqual(report.errors, []); fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(report, null, 2));
-  } finally { await browser.close(); }
+  } finally { if (server) await bounded(server.kill(), 'Final browser cleanup'); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

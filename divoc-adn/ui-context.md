@@ -344,3 +344,13 @@ por revisar; missing breakdowns direct review to the accepted document. Existing
 closes do not prove allocation. Remove the misleading direction to distribute
 via individual fare adjustments. Allocation is not yet available; no new action
 or permission is implied. Three existing close roles retain their access.
+
+## 2026-10-04 — Read-only allocation proposal from accepted quote
+
+Realizado shows Propuesta sobre la cotización aceptada and a collapsible per-line
+breakdown. Identify full quoted scope and separate it from current charges/debt.
+Label current-cut, closed, future and inactive lines without implying prior
+allocation or collection. General-extra proposals require review of explicit
+destinations, conditions and later changes before application. Unavailable data
+shows the server reason; no invented zero matrix. No save-allocation action or
+new permissions; ADMIN/OPS/Coordinación retain existing preview access.

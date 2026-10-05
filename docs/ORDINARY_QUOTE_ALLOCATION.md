@@ -96,3 +96,8 @@ reintentos idempotentes y conservar cierres históricos sin inferir su reparto.
 Una función de selección de filas no reemplaza esas garantías transaccionales.
 Continúan B4.2.d–f y validación integral. No hay migración, despliegue ni cambios
 de localhost en esta unidad. G01/G02 siguen confirmadas; no se vuelven a consultar.
+
+Actualización posterior: el adaptador de consulta ya consume documentos aceptados
+compatibles sin espera cotizada positiva y expone la propuesta en Realizado.
+Ver ACCEPTED_ALLOCATION_PREVIEW.md. Faltan cobertura/evidencia restante y guardado;
+no se habilita el consumo del reparto por existir esta consulta.

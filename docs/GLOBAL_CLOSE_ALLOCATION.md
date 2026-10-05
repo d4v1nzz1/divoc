@@ -1,7 +1,7 @@
 # B4.2 — Inventario y diseño del reparto de conceptos globales
 
 Fecha: 2026-10-04. Base examinada: `dce1a71`. Rama: `docs/global-close-allocation-20261004`.
-Estado actual: inventario/diagnóstico y matriz de referencia terminados; G01/G02 confirmadas; núcleo ordinario puro implementado. Adaptador, persistencia e interfaz de reparto pendientes. Este documento no habilita cierres ni aprueba una política fiscal.
+Estado actual: inventario/diagnóstico y matriz de referencia terminados; G01/G02 confirmadas; núcleo ordinario puro implementado. Adaptador de consulta y propuesta visibles para ordinario compatible sin espera cotizada; cobertura restante, persistencia e interfaz de guardado pendientes. Este documento no habilita cierres ni aprueba una política fiscal.
 
 ## Resultado del inventario
 
@@ -66,7 +66,7 @@ Los importes cotizados se muestran como referencia y no como otra deuda. El cale
 |---|---|---|---|
 | B4.2.a — Inventario | Orígenes, brechas y ejemplos reproducibles | Caracterización contra funciones actuales | Terminada en esta unidad |
 | B4.2.b — Contrato | Resolver G01/G02; fijar matriz y regla residual; revisión visible del diagnóstico | Ejemplos íntegro/parcial/anticipado con importes por concepto/tramo | Definida y probada para ordinario v2 sin cambios; G01/G02 confirmadas y diagnóstico entregado |
-| B4.2.c — Cálculo | Proyección versionada común para preview y cierre | Sumas exactas; cero/negativo inválido; descuento máximo; orden estable; subtotal/servicio/horario/IVA; variaciones reales explicadas | Parcial: núcleo puro probado; adaptador y variaciones reales pendientes |
+| B4.2.c — Cálculo | Proyección versionada común para preview y cierre | Sumas exactas; cero/negativo inválido; descuento máximo; orden estable; subtotal/servicio/horario/IVA; variaciones reales explicadas | Parcial: núcleo y consulta desde cotización aceptada probados; espera positiva/evidencia y variaciones reales pendientes |
 | B4.2.d — Guardado | Migración aditiva y consumo atómico del reparto | Dos cortes, cierre individual competidor, replay, conflicto, rollback, históricos intactos | Pendiente |
 | B4.2.e — Interfaz | Revisar asignación y efectos en B4.1 | ADMIN/OPS/Coordinación sin ampliar permisos; móvil/escritorio; fallos de respuesta y lectura | Pendiente |
 | B4.2.f — Conciliación | Cuenta, notas, facturas, anticipos y CxC consumen el mismo cierre | No duplicidad; anticipo cotizado intacto; cancelados sin traslado automático; evidencia integral | Pendiente |
@@ -99,3 +99,10 @@ matriz de centavos; G01/G02 fueron confirmadas posteriormente según el contrato
 extras/servicio; usa mayor fracción sólo para importes por tramo nuevos de
 horario/descuento/IVA. No reescribe cotizaciones. Siguiente: adaptador de snapshot
 aceptado y consulta de propuesta, antes de habilitar revisión/guardado.
+
+## Avance — Consulta desde documento aceptado
+
+[Implementación y límites](ACCEPTED_ALLOCATION_PREVIEW.md): propuesta completa compatible o motivo de
+indisponibilidad, con cotejo de documento/líneas/importes y desglose visible.
+93 pruebas y 78 recorridos aprobados. Cotización ordinaria v2 MXN sin espera
+cotizada positiva; no se infiere evidencia por tramo ni se habilita guardado.

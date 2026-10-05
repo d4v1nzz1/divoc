@@ -17,11 +17,38 @@ function QuotedGlobals({ invoice }: { invoice: ServiceInvoiceView }) {
     {!!diagnostic.items.length && <>
       <p>Importes de referencia incluidos en la cotización; no son cargos nuevos de este corte.</p>
       <dl className="space-y-2">{diagnostic.items.map(item => <div key={item.code} className="flex flex-wrap justify-between gap-x-4 gap-y-1 rounded-lg bg-slate-50 p-3"><dt>{globalLabels[item.code]}</dt><dd className="font-semibold tabular-nums">{item.amount === null ? 'Importe por revisar' : `${item.code === 'discount' ? '−' : ''}${fmt.currencyDecimal(item.amount)} ${invoice.quote!.currency}`}</dd></div>)}</dl>
-      <p className="text-slate-600">Su distribución por tramo aún no está disponible en este cierre.</p>
+      <p className="text-slate-600">El guardado de su distribución por tramo aún no está disponible en este cierre.</p>
     </>}
     {diagnostic.status === 'unavailable' && <p className="text-slate-600">Esta cotización no conserva un desglose completo de conceptos globales. Consulte el documento aceptado para revisar lo acordado.</p>}
     {diagnostic.status === 'invalid' && <p className="text-amber-800">Hay importes ausentes, inválidos o que no coinciden en la cotización. Revise el documento aceptado antes de registrar nuevos cierres.</p>}
     {!!diagnostic.items.length && invoice.rows.some(row => row.closed) && <p className="text-slate-600">Esta consulta no acredita qué conceptos se aplicaron en cierres anteriores.</p>}
+  </section>
+}
+
+function QuoteAllocation({ invoice }: { invoice: ServiceInvoiceView }) {
+  const proposal = invoice.quoteAllocation
+  if (!invoice.quote || !proposal) return null
+  return <section aria-label="Propuesta de reparto cotizado" className="min-w-0 space-y-3 rounded-xl border border-slate-200 p-4 text-sm">
+    <h3 className="font-semibold">Propuesta sobre la cotización aceptada</h3>
+    {proposal.status === 'unavailable' ? <p className="text-slate-600">{proposal.reason}</p> : <>
+      <p>Referencia de lo cotizado para todos sus tramos. No confirma importes a cobrar ni crea cargos.</p>
+      <p>Distribución propuesta para extras generales. Un destino acordado o descuento condicionado requiere revisión antes de aplicar. Los cambios de alcance, horario o espera se revisan por separado.</p>
+      <p className="font-semibold">Total cotizado distribuido: {fmt.currencyDecimal(proposal.plan.total)} {proposal.plan.currency}</p>
+      <details><summary className="cursor-pointer font-semibold">Ver reparto por tramo</summary>
+        <div className="mt-3 grid gap-3 md:grid-cols-2">{proposal.plan.rows.map(row => {
+          const current = invoice.rows.find(item => item.id === row.id)
+          const context = !current ? 'Sin tramo activo en esta vista' : current.closed ? 'Cierre ya registrado; no acredita aplicación del reparto' : current.cancel ? 'Por cancelar; conserva su referencia cotizada' : invoice.closeIds.includes(row.id) ? 'En este corte; sólo referencia cotizada' : 'Fuera de este corte'
+          return <article key={row.id} className="min-w-0 space-y-2 rounded-lg bg-slate-50 p-3">
+            <p className="font-semibold">Tramo cotizado {row.sequence}</p><p className="text-slate-500">{context}</p>
+            <dl className="space-y-1">{([
+              ['Tarifa', row.tariff], ['Espera cotizada', row.waiting], ...Object.entries(row.extras).map(([code, amount]) => [globalLabels[code as keyof typeof globalLabels], amount]),
+              ['Servicio', row.service], ['Recargo horario', row.night], ['Descuento', row.discount], ['Base después del descuento', row.taxBase], ['IVA', row.vat], ['Total cotizado del tramo', row.total],
+            ]).map(([label, amount]) => <div key={label} className="flex flex-wrap justify-between gap-x-3 gap-y-1"><dt>{label}</dt><dd className="font-medium tabular-nums">{label === 'Descuento' ? '−' : ''}{fmt.currencyDecimal(amount!)} {proposal.plan.currency}</dd></div>)}</dl>
+          </article>
+        })}</div>
+      </details>
+      <p className="text-slate-600">Propuesta de consulta; todavía no permite guardar el reparto.</p>
+    </>}
   </section>
 }
 
@@ -115,6 +142,7 @@ export function ServiceInvoiceModal({ itinerary, onClose, onChanged, documents, 
           {invoice.quote && invoice.totals.newCharges == null && <p role="alert">Actualice la cuenta para consultar el importe de nuevos cierres.</p>}
           {step === 1 && <section aria-label="Lo realizado" className="space-y-4">
             <QuotedGlobals invoice={invoice} />
+            <QuoteAllocation invoice={invoice} />
             {invoice.quote && <fieldset disabled={busy} className="flex flex-wrap gap-4 rounded-xl bg-slate-50 p-4">
               <label className="text-sm">Acción<select aria-label="Acción de cierre" value={mode} onChange={e => changeInput(() => setMode(e.target.value as typeof mode))} className="mt-1 block max-w-full rounded-lg border p-2"><option value="partial">Cerrar tramos realizados</option><option value="early">Terminar servicio anticipadamente</option></select></label>
               <label className="text-sm">Corte hasta<select aria-label="Corte hasta" value={throughReservationId ?? ''} onChange={e => changeInput(() => setThrough(e.target.value || undefined))} className="mt-1 block rounded-lg border p-2">{!throughReservationId && <option value="">Sin tramos finalizados</option>}{itinerary.segments.filter(row => row.status === 'completed').map(row => <option key={row.id} value={row.id}>Tramo {row.sequence} · {row.folio}</option>)}</select></label>

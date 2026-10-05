@@ -74,3 +74,8 @@ reparto en localhost ni modifica documentos/cierres históricos.
 Las decisiones D06 sobre remanentes y D03/D14/D15 con contabilidad permanecen
 pendientes. Esta aprobación no amplía permisos ni define el tratamiento fiscal
 de propinas, reconocimiento de comisiones u otras políticas ajenas a G01/G02.
+
+Actualización posterior: el adaptador de consulta ya consume documentos aceptados
+compatibles sin espera cotizada positiva y expone la propuesta en Realizado.
+Ver ACCEPTED_ALLOCATION_PREVIEW.md. Faltan cobertura/evidencia restante y guardado;
+no se habilita el consumo del reparto por existir esta consulta.
