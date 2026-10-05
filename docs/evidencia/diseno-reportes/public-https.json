@@ -1,0 +1,18 @@
+{
+  "cases": [
+    {
+      "format": "pdf",
+      "status": 200,
+      "bytes": 6932,
+      "download": true
+    },
+    {
+      "format": "xlsx",
+      "status": 200,
+      "bytes": 36199,
+      "download": true
+    }
+  ],
+  "normalExportAuditEvents": 2,
+  "businessWrites": 0
+}

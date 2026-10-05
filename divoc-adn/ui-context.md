@@ -368,3 +368,6 @@ Centro de Aprendizaje: siete manuales publicados en Hetzner y localhost, OPS 112
 
 
 Reportes PDF/Excel: plantilla documental 2026.10.1, logotipo oficial y paleta de cotizaciones/notas. Tablas completas y paginación de columnas/textos, Excel con encabezados en fila 6 y filtros. Alcance y evidencia en docs/DISENO_DOCUMENTAL_REPORTES.md.
+
+
+Diseño documental de reportes publicado en Hetzner y localhost, API a616408. Veinte reportes PDF/Excel y bitácoras con identidad DIVOC y contenido completo. Ver docs/DISENO_DOCUMENTAL_REPORTES.md.

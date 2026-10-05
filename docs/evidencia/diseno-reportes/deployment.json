@@ -1,0 +1,13 @@
+{
+  "release": "a616408559e2c2d066062e6108467442d88a84f7",
+  "activatedAt": "2026-10-05T17:50:38Z",
+  "apiImage": "sha256:62f7ca3171f7f3567dc051db917fa2f88ace4f5bf3ecbe7d389be01af00ab081",
+  "backup": "/home/divoc/report-design-preactivation-20261005T175024Z.sql.gz",
+  "backupSha256": "22ff54c72f862b5def3adb9898181a1e59f5c3fd1b94f399969117b4050b7498",
+  "unchangedContainers": 8,
+  "healthyPortals": 5,
+  "catalogReports": 20,
+  "runtimeDownloads": 40,
+  "publicHttpsDownloads": 2,
+  "migrationsRun": false
+}

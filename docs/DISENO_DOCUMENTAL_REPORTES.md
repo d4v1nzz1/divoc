@@ -34,4 +34,8 @@ Reproducción: `scripts/verify-report-documents.ts`, `scripts/inspect-report-doc
 
 ## Estado
 
-Implementado y revisado localmente. Despliegue directo en Hetzner autorizado; pendiente de registrar la comprobación productiva. El manual Administración y permisos permanece pendiente.
+Publicado en Hetzner: release `a616408559e2c2d066062e6108467442d88a84f7`, tag `release-20261005-report-design`. Localhost:5198 actualizado. API de producción compilada y activada con respaldo y reversión preparados. Los 20 reportes en PDF/Excel aprobaron 40 descargas dentro del contenedor; dos descargas adicionales por HTTPS público comprobaron archivos y cabecera de descarga. Estas verificaciones generaron 42 eventos normales de auditoría de exportación y ningún registro de negocio. Cinco portales HTTP 200, API/base saludables y ocho contenedores ajenos a la API conservaron imagen y hora de inicio. No se ejecutaron migraciones.
+
+Respaldo identificado en `/home/divoc/report-design-backup.sha256`. Reversión de API con `/home/divoc/report-design-rollback.yml`, imagen `divoc-rollback/divoc-api:pre-report-design-20261005`, usando `up -d --no-build --no-deps divoc-api`. Evidencia en `docs/evidencia/diseno-reportes/`. Checkout aislado: `C:/Users/dangu/AppData/Local/Temp/divoc-account-overview-20261003`, rama `feat/report-document-design-20261005`.
+
+El manual Administración y permisos permanece pendiente; esta entrega completa su trabajo previo de diseño de reportes.

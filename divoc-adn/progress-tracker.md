@@ -1,3 +1,11 @@
+## 2026-10-05 — Diseño documental de reportes publicado en Hetzner
+
+- API `a616408`: identidad documental DIVOC en los 20 reportes PDF/Excel y bitácoras. Consultas, cálculos, agrupaciones y permisos conservados.
+- Logotipo oficial, paleta documental, filtros, resumen, tablas y paginación. PDF conserva columnas posteriores a la novena y textos extensos; Excel conserva valores/tipos, filtros y paneles.
+- 32 pruebas, build de producción, seis muestras revisadas con PyMuPDF y tres libros abiertos/exportados con Excel. 40 descargas por API local y 42 de producción (40 internas y dos por HTTPS); eventos de auditoría normales, sin movimientos de negocio.
+- Localhost actualizado. Sólo API recreada; ocho contenedores restantes intactos y cinco portales HTTP 200. Respaldo, evidencia y reversión en docs/DISENO_DOCUMENTAL_REPORTES.md. Sin migraciones.
+- Siguiente trabajo pendiente: manual Administración y permisos.
+
 ## 2026-10-05 — Diseño documental de reportes implementado
 
 - Generador PDF/Excel de los 20 reportes del catálogo y bitácoras adaptado a la identidad documental existente: logotipo oficial, paleta, encabezados, filtros, resúmenes, tablas y pies.
