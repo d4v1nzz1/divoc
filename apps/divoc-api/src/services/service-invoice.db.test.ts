@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { prisma } from '@divoc/db'
+import { prisma, type Prisma } from '@divoc/db'
 import { createReservationsBulk, getReservation } from './reservations.service'
 import { previewServiceInvoice, closeServiceInvoice } from './service-invoice.service'
 import { getItinerary } from './itineraries.service'
@@ -12,7 +12,7 @@ import { createInvoice, recordInvoicePayment } from './invoices.service'
 import type { PaymentType, ServiceInvoicePreviewInput } from '@divoc/shared-types'
 
 const database = process.env.RUN_DB_INTEGRATION === '1' ? describe : describe.skip
-async function fixture(paymentType: PaymentType = 'cxc', discounted = false) {
+async function fixture(paymentType: PaymentType = 'cxc', discounted = false, acceptedSnapshot?: Prisma.InputJsonValue) {
   const marker = 'invoice-' + randomUUID()
   const user = await prisma.user.create({ data: { name: marker, email: marker + '@example.test', role: 'ops', passwordHash: 'unusable' } })
   const rates = await prisma.rateGroup.create({ data: { name: marker, rates: { create: { vehicleClass: 'sedan', serviceType: 'waiting_hour', amount: 25 } } } })
@@ -42,7 +42,7 @@ async function fixture(paymentType: PaymentType = 'cxc', discounted = false) {
   }
   const quote = await prisma.serviceQuote.create({ data: {
     itineraryId, clientId: customer.id, folio: marker, version: 1, status: 'accepted', budgetTotal: 696,
-    snapshot: discounted ? { totals: { financialBreakdown: { discount: { amount: '50.00' } } } } : {},
+    snapshot: acceptedSnapshot ?? (discounted ? { totals: { financialBreakdown: { discount: { amount: '50.00' } } } } : {}),
     schemaVersion: 1, templateVersion: 'test', validUntil: new Date('2030-02-01'),
     acceptedAt: new Date(), publishedById: user.id,
     lines: { create: rows.map((row, i) => ({
@@ -307,8 +307,27 @@ database('INVOICE against isolated PostgreSQL', () => {
   }, 30000)
   it('requires explicit allocation of global quote discounts instead of silently billing the undiscounted amount', async () => {
     const f = await fixture('cxc', true)
-    expect((await previewServiceInvoice(f.itineraryId, f.input)).blocks.join(' ')).toContain('descuentos globales')
+    const preview = await previewServiceInvoice(f.itineraryId, f.input)
+    expect(preview.quotedGlobalConcepts).toEqual({ status: 'readable', items: [{ code: 'discount', amount: '50.00' }] })
+    expect(preview.blocks.join(' ')).toContain('descuentos globales')
+    expect(preview.blocks.join(' ')).not.toContain('cierres individuales')
     await expect(closeServiceInvoice(f.itineraryId, await command(f), f.user.id, null)).rejects.toThrow('descuentos globales')
     expect(await prisma.service.count({ where: { reservation: { itineraryId: f.itineraryId } } })).toBe(0)
+  }, 30000)
+  it('keeps diagnostics read-only and blocks legacy or unreadable globals before any closure', async () => {
+    for (const snapshot of [
+      { totals: { discount: '30.00' } },
+      { totals: { financialBreakdown: { tolls: 'unreadable' } } },
+    ]) {
+      const f = await fixture('cxc', false, snapshot)
+      const preview = await previewServiceInvoice(f.itineraryId, f.input)
+      expect(preview.quotedGlobalConcepts?.items).toHaveLength(1)
+      expect(preview.blocks.length).toBeGreaterThan(0)
+      await expect(closeServiceInvoice(f.itineraryId, await command(f), f.user.id, null)).rejects.toMatchObject({ statusCode: 422 })
+      expect(await prisma.service.count({ where: { reservation: { itineraryId: f.itineraryId } } })).toBe(0)
+      expect(await prisma.reservation.count({ where: { itineraryId: f.itineraryId, status: 'cancelled' } })).toBe(0)
+      expect(await prisma.payment.count({ where: { service: { reservation: { itineraryId: f.itineraryId } } } })).toBe(0)
+      expect((await prisma.serviceQuote.findUniqueOrThrow({ where: { id: f.quote.id } })).snapshot).toEqual(snapshot)
+    }
   }, 30000)
 })

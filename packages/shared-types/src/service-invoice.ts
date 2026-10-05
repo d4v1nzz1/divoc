@@ -14,10 +14,20 @@ export const closeServiceInvoiceSchema = serviceInvoicePreviewSchema.extend({
 export type ServiceInvoicePreviewInput = z.infer<typeof serviceInvoicePreviewSchema>
 export type CloseServiceInvoiceInput = z.infer<typeof closeServiceInvoiceSchema>
 
+/** Reference amounts from the accepted quote, never additional debt or an allocation. */
+export interface QuotedGlobalConcepts {
+  status: 'readable' | 'unavailable' | 'invalid'
+  items: Array<{
+    code: 'tolls' | 'floorFee' | 'pets' | 'additionalPurchases' | 'discount'
+    amount: string | null
+  }>
+}
+
 export interface ServiceInvoiceView {
   itineraryId: string
   folio: string
   quote: { id: string; folio: string; total: string; currency: string } | null
+  quotedGlobalConcepts?: QuotedGlobalConcepts | null
   version: string
   throughReservationId: string | null
   terminatedEarly: boolean

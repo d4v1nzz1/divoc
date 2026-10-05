@@ -393,3 +393,15 @@ service-invoice and service-invoice-card query prefixes after financial updates
 so related accounts sharing a document refresh their authoritative balances.
 Never apply optimistic monetary changes. On post-save refresh failure, preserve
 the successful-write notice and suppress stale account data until refreshed.
+
+## 2026-10-04 — Quoted global concept diagnostic B4.2
+
+ServiceInvoiceView adds optional quotedGlobalConcepts from the accepted quote
+snapshot. Read frozen amounts per concept; never recalculate discount percentages
+or infer historical allocation from fare adjustments. Include explicit legacy
+totals.discount; conflicting/malformed amounts are invalid, not zero. Positive
+or invalid globals block new closes in the existing transaction. An absent
+breakdown alone preserves prior eligibility and is disclosed as unavailable.
+The projection participates in the preview version. No allocation persistence,
+new ledger, migration, monetary formula or fiscal policy change. See
+docs/QUOTED_GLOBAL_DIAGNOSTIC.md; G01/G02 remain pending.
