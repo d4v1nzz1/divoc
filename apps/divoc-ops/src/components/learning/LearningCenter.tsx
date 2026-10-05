@@ -40,7 +40,8 @@ export default function LearningCenter({ onClose }: { onClose: () => void }) {
         throw new Error('Manual unavailable')
       }
       const html = await response.text()
-      if (!controller.signal.aborted) setDocumentHtml(html)
+      // Fragment links must stay in srcDoc instead of resolving against OPS.
+      if (!controller.signal.aborted) setDocumentHtml(html.replace(/<head>/i, '<head><base href="about:srcdoc">'))
     }).catch(() => {
       if (!controller.signal.aborted) setStatus('error')
     }).finally(() => window.clearTimeout(timeout))
