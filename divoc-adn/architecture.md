@@ -1,3 +1,5 @@
+Public web 2026-10-05: Vehicle agrega publicName/publicSize/luggageCapacity nullable con migracion aditiva y sin backfill. Public fleet comparte esa fuente con OPS. Regreso usa segments existente y un solo SOL; snapshot de correo agrega segments opcional compatible con anteriores. POST /api/public/analytics valida exclusivamente event/locale y registra eventos sin datos personales en logs de aplicacion. Ver docs/RELEASE_20261005_PUBLIC_WEB.md.
+
 # Architecture Context · DIVOC
 
 Centro de Aprendizaje (OPS): catálogo tipado local y HTML autónomos/versionados en public/manuales, servidos como recursos estáticos sin datos privados. HTML obtenido por fetch y montado en iframe srcDoc separa estilos y conserva X-Frame-Options DENY del servidor; integración de teclado respeta el diálogo nativo de imágenes. Sólo documentos revisados del repositorio, sin cargas ni URLs externas. Sin endpoints o migraciones.

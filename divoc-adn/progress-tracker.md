@@ -1,3 +1,7 @@
+## 2026-10-05 - Landing: requerimientos implementados, preparacion de release
+
+Autorizada implementacion y publicacion en Hetzner por Daniel. Datos de equipaje, documentos y politicas se completaran despues por instruccion expresa. Se implementaron contenido, regreso, FAQ, idiomas, metadatos de flotilla editables y analitica sin datos personales. Pruebas locales y pendientes en docs/RELEASE_20261005_PUBLIC_WEB.md. Todavia no desplegado.
+
 ## 2026-10-05 — Manuales 7 y 8 preparados con acceso exclusivo ADMIN
 
 - Administración, talento y permisos; Reportes y control administrativo: quince pasos y once capturas ficticias sobre interfaces/documentos reales. Fuentes Markdown y HTML autónomos.

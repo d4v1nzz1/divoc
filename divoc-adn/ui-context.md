@@ -1,3 +1,5 @@
+Public web 2026-10-05: portada/servicios/proceso/experiencia/flotilla/empresa/FAQ/solicitud/contacto; CTA Solicitar servicio y Enviar solicitud. Regreso opcional, resumen y recibo, seis idiomas. Datos comerciales pendientes se consultan, sin placeholders publicados. Edicion de presentacion publica desde Flotilla OPS. Documentos siguen por solicitud de correo hasta recibir versiones aprobadas. Ver docs/RELEASE_20261005_PUBLIC_WEB.md.
+
 # UI Context · DIVOC
 
 Manuales 7 y 8: Administración/talento/permisos y Reportes/control administrativo aparecen sólo para ADMIN. Nueve tarjetas ADMIN; siete OPS/Coordinación. Los nuevos HTML se solicitan a la API privada con autorización y sus enlaces de apertura/descarga son temporales. Fuentes y controles: docs/MANUALES_ADMIN_78.md.
