@@ -1,7 +1,7 @@
 # B4.2 — Inventario y diseño del reparto de conceptos globales
 
 Fecha: 2026-10-04. Base examinada: `dce1a71`. Rama: `docs/global-close-allocation-20261004`.
-Estado actual: inventario y diagnóstico terminados; G01/G02 confirmadas por Daniel; matriz técnica, motor, persistencia e interfaz de reparto pendientes. Este documento no habilita cierres ni aprueba una política fiscal.
+Estado actual: inventario/diagnóstico y matriz de referencia terminados; G01/G02 confirmadas; núcleo ordinario puro implementado. Adaptador, persistencia e interfaz de reparto pendientes. Este documento no habilita cierres ni aprueba una política fiscal.
 
 ## Resultado del inventario
 
@@ -65,8 +65,8 @@ Los importes cotizados se muestran como referencia y no como otra deuda. El cale
 | Unidad | Entregable | Verificación necesaria | Estado |
 |---|---|---|---|
 | B4.2.a — Inventario | Orígenes, brechas y ejemplos reproducibles | Caracterización contra funciones actuales | Terminada en esta unidad |
-| B4.2.b — Contrato | Resolver G01/G02; fijar matriz y regla residual; revisión visible del diagnóstico | Ejemplos íntegro/parcial/anticipado con importes por concepto/tramo | Política comercial confirmada y diagnóstico entregado; matriz técnica pendiente |
-| B4.2.c — Cálculo | Proyección versionada común para preview y cierre | Sumas exactas; cero/negativo inválido; descuento máximo; orden estable; subtotal/servicio/horario/IVA; variaciones reales explicadas | Pendiente |
+| B4.2.b — Contrato | Resolver G01/G02; fijar matriz y regla residual; revisión visible del diagnóstico | Ejemplos íntegro/parcial/anticipado con importes por concepto/tramo | Definida y probada para ordinario v2 sin cambios; G01/G02 confirmadas y diagnóstico entregado |
+| B4.2.c — Cálculo | Proyección versionada común para preview y cierre | Sumas exactas; cero/negativo inválido; descuento máximo; orden estable; subtotal/servicio/horario/IVA; variaciones reales explicadas | Parcial: núcleo puro probado; adaptador y variaciones reales pendientes |
 | B4.2.d — Guardado | Migración aditiva y consumo atómico del reparto | Dos cortes, cierre individual competidor, replay, conflicto, rollback, históricos intactos | Pendiente |
 | B4.2.e — Interfaz | Revisar asignación y efectos en B4.1 | ADMIN/OPS/Coordinación sin ampliar permisos; móvil/escritorio; fallos de respuesta y lectura | Pendiente |
 | B4.2.f — Conciliación | Cuenta, notas, facturas, anticipos y CxC consumen el mismo cierre | No duplicidad; anticipo cotizado intacto; cancelados sin traslado automático; evidencia integral | Pendiente |
@@ -91,3 +91,11 @@ y elimina la guía de repartir mediante ajustes individuales. No implementa repa
 Ver documento técnico `docs/QUOTED_GLOBAL_DIAGNOSTIC.md` y reporte raíz
 `docs/IMPLEMENTACION_DIAGNOSTICO_GLOBALES_B4.md`. B4.2.b permanece parcial por
 matriz de centavos; G01/G02 fueron confirmadas posteriormente según el contrato enlazado. Las fases de cálculo/guardado/reparto siguen pendientes.
+
+## Avance — Matriz y núcleo ordinario
+
+[Algoritmo, casos y límites](ORDINARY_QUOTE_ALLOCATION.md). Reparto versionado puro implementado,
+27 pruebas aprobadas con 240 combinaciones internas. Conserva residuos v2 en
+extras/servicio; usa mayor fracción sólo para importes por tramo nuevos de
+horario/descuento/IVA. No reescribe cotizaciones. Siguiente: adaptador de snapshot
+aceptado y consulta de propuesta, antes de habilitar revisión/guardado.

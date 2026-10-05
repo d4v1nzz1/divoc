@@ -1,4 +1,14 @@
 
+## 2026-10-04 — B4.2 matriz de centavos y núcleo ordinario implementados
+
+- Rama `feat/ordinary-quote-allocation-20261004`, base `6890a61`. Nuevo módulo puro ordinary-quote-allocation.v1 en shared-types; no cambia la cotización v2 ni se conecta todavía a rutas/cierres. G01/G02 siguen confirmadas.
+- Matriz de extras conserva simultáneamente conceptos y objetivos agregados por tramo v2; servicio conserva su residuo previo. Horario/descuento/IVA usan mayor fracción con empate por secuencia aceptada. Descuento absoluto, sin bases negativas; cortes seleccionan importes existentes sin redistribuir.
+- Destinos expresos de conceptos completos se respetan cuando las bases aceptadas concilian; un cambio de base nocturna exige revisar el acuerdo. Cotizaciones incompletas/incompatibles, identidad duplicada, precisión inválida y cortes ajenos se rechazan. El futuro adaptador debe validar fuente aceptada, evidencia y todas sus líneas; el núcleo no acredita operación, aceptación en DB ni consumo.
+- 27 pruebas aprobadas: 12 nuevas y 15 regresiones de cotización/caracterización. Una de las nuevas explora 240 combinaciones deterministas (1–8 tramos, espera, cuatro extras, horario, servicio/IVA y descuento). Conservación de filas/columnas, totales por concepto, bases no negativas, orden de entrada y partición en cortes comprobados.
+- Typecheck global secuencial y build de shared-types aprobados. Lint ejecutado sin scripts disponibles. Sin nuevas pruebas DB/navegador ni reconstrucción de imágenes: no hay ruta, migración ni interfaz nueva; localhost conserva el diagnóstico anterior. No se crearon movimientos de negocio.
+- Evidencia técnica: docs/ORDINARY_QUOTE_ALLOCATION.md; reporte raíz docs/IMPLEMENTACION_MATRIZ_CENTAVOS_B4.md. B4.2.b matriz de referencia definida/probada para ordinario v2 sin cambios; B4.2.c parcial, núcleo disponible. Falta adaptador de snapshots aceptados y proyección de consulta, diferencias reales posteriores y revisión por operador.
+- Siguiente B4.2.c: conectar la propuesta en lectura desde evidencia aceptada completa, con restricciones explícitas de compatibilidad. Mantener bloqueado el guardado de globales hasta B4.2.d/e: revisión persistida, consumo transaccional, competencia con cierres individuales y reintentos. Modalidades restantes, revisión independiente y aceptación integral pendientes; D06 remanentes y D03/D14/D15 conservan su estado.
+
 ## 2026-10-04 — G01/G02 confirmadas expresamente
 
 - Evidencia: Daniel respondió «Confirmo ambas reglas.» a la propuesta comercial de extras/descuento y controles asociados. G01/G02 dejan de ser preguntas abiertas; no volver a pedir la misma confirmación.

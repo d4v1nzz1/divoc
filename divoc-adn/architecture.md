@@ -406,3 +406,18 @@ The projection participates in the preview version. No allocation persistence,
 new ledger, migration, monetary formula or fiscal policy change. See
 docs/QUOTED_GLOBAL_DIAGNOSTIC.md. Daniel subsequently confirmed G01/G02 on
 2026-10-04; their allocation engine and persistence remain unimplemented.
+
+## 2026-10-04 — Ordinary quote allocation kernel B4.2
+
+shared-types exports a pure ordinary-quote-allocation.v1 proposal for unchanged
+ordinary-quote.v2 MXN pricing. Integer cents, full accepted identity/sequence,
+frozen discount amount and reconciliation of all monetary totals are required.
+General-extra matrix preserves concept and legacy aggregate column totals;
+service keeps the v2 residual. New night/discount/VAT line shares use largest
+fractional remainders with accepted-sequence ties. Cuts select, never reallocate.
+Explicit whole-concept destinations that change accepted night base are rejected.
+The kernel does not attest source acceptance, operational eligibility or prior
+consumption. It is not yet wired to routes, persistence or close commands. Those
+must validate authoritative snapshots, immutable review, reason/evidence and
+atomic once-only consumption. No historical backfill or fiscal policy change.
+See docs/ORDINARY_QUOTE_ALLOCATION.md. G01/G02 remain confirmed.

@@ -66,8 +66,8 @@ unidad técnica.
 ## Estado y siguiente unidad
 
 Política comercial de B4.2.b confirmada. Diagnóstico de consulta ya implementado.
-Falta cerrar la matriz técnica de conceptos/residuos compatible con las versiones
-aceptadas y comprobarla antes de B4.2.c. Después siguen persistencia atómica,
+La matriz técnica y el primer núcleo ya están implementados y probados para
+ordinario v2 sin cambios; falta el adaptador de documentos aceptados en B4.2.c. Después siguen persistencia atómica,
 interfaz de revisión y conciliación integral. La confirmación no habilita el
 reparto en localhost ni modifica documentos/cierres históricos.
 
