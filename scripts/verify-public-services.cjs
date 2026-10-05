@@ -137,4 +137,3 @@ async function openPage(browser, locale, width) {
     console.log('PASS: 36 layouts, four service selections in six languages, desktop/mobile request, retry, notes limit, vehicle preference and receipt.');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
-

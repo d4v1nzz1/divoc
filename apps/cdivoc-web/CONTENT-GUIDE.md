@@ -1,6 +1,6 @@
-## Actualizaci?n del 5 de octubre de 2026
+## Actualización del 5 de octubre de 2026
 
-Daniel autoriz? publicar los ajustes en Hetzner y completar despu?s los datos comerciales y documentos que a?n no tiene. El estado y los pendientes vigentes est?n en `docs/RELEASE_20261005_PUBLIC_WEB.md`. Las referencias siguientes al trabajo local describen la preparaci?n del 25 de septiembre.
+Daniel autorizó publicar los ajustes en Hetzner y completar después los datos comerciales y documentos que aún no tiene. El estado y los pendientes vigentes están en `docs/RELEASE_20261005_PUBLIC_WEB.md`. Las referencias siguientes al trabajo local describen la preparación del 25 de septiembre.
 
 # Contenido público: empresa, fotografías y testimonios
 

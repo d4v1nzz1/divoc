@@ -25,7 +25,7 @@ for(const width of [390,1440]){
  await page.getByRole('button',{name:'Nueva unidad',exact:true}).click();
  const dialog=page.getByRole('dialog');
  for(const [label,value] of [['Placa *','TEST123'],['Marca *','Chevrolet'],['Modelo *','Suburban'],['Año *','2026'],['Nombre público (marca y modelo)','Chevrolet Suburban'],['Maletas de cabina (máximo 55 × 40 × 25 cm)','0']])await dialog.getByLabel(label,{exact:true}).fill(value);
- await dialog.getByLabel('Tamaño de SUV',{exact:true}).selectOption('full_size');
+ await dialog.getByRole('combobox',{name:/Tamaño de SUV/}).selectOption('full_size');
  assert.equal(await dialog.evaluate(el=>el.scrollWidth>el.clientWidth),false);
  await dialog.screenshot({path:path.join(out,`fleet-editor-${width}.png`)});
  await dialog.getByRole('button',{name:'Crear unidad',exact:true}).click();
