@@ -1,5 +1,13 @@
 # Centro de Aprendizaje
 
+## Ampliación publicada — 5 de octubre de 2026
+
+El catálogo dispone de cuatro manuales: Flujo del dinero, Operación diaria y
+despacho, Solicitudes/cotizaciones/reservaciones y Trabajo del conductor.
+Los tres nuevos están publicados en Hetzner y localhost, con capturas y HTML
+autónomos descargables. Release 48ffcfa; [evidencia y mantenimiento](MANUALES_OPERATIVOS.md).
+
+
 Acceso en el menú lateral de OPS, encima del usuario. Abre una biblioteca en un
 modal sin cambiar la ruta ni desmontar la pantalla de trabajo. Disponible para
 los usuarios que ya pueden entrar a OPS; no concede permisos operativos nuevos.

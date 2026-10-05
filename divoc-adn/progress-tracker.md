@@ -1,3 +1,11 @@
+## 2026-10-05 — Tres manuales operativos publicados en Hetzner
+
+- Autorización directa de Daniel; OPS 48ffcfa, tag release-20261005-operational-manuals. Centro de Aprendizaje reúne dinero, operación/despacho, comercial/reservaciones y conductor.
+- Nuevas guías: 22 pasos, 17 capturas originales y 19 apariciones, ejemplos y listas de comprobación. HTML autónomos, impresión/PDF, ampliación y consulta sin red; fuentes Markdown conservadas.
+- Build/tipos, 20 pruebas OPS, 12 recorridos locales y seis reales en producción aprobados. Descargas cotejadas por SHA-256. Cero errores JS o escrituras de negocio en la comprobación final.
+- Sólo OPS recreado; ocho contenedores restantes intactos, cinco portales 200, API saludable. Localhost conserva datos. Respaldo y reversión documentados en docs/MANUALES_OPERATIVOS.md.
+- El plan financiero y las políticas contables pendientes conservan su estado; los manuales no sustituyen la aceptación de operadores.
+
 ## 2026-10-05 — Tres manuales operativos preparados para publicar
 
 - Daniel autorizó los manuales de Operación diaria y despacho; Solicitudes, cotizaciones y reservaciones; Trabajo del conductor, con despliegue directo a Hetzner.

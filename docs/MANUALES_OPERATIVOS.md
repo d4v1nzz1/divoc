@@ -64,3 +64,29 @@ error/reintento y los tres roles de OPS. Evidencia final en
 
 Al publicar cambios de contenido futuros, usar una edición y archivo nuevos y
 actualizar el catálogo. Conservar los límites reales de cada función.
+
+## Publicación y comprobación final
+
+Release `48ffcfab80f47e4632255add93342b3606ca9912`, tag
+`release-20261005-operational-manuals`, publicada en Hetzner el 5 de octubre de
+2026. Localhost:5198 actualizado conservando su base de datos. Rama de trabajo:
+`feat/operations-manuals-20261005` en el checkout aislado
+`C:/Users/dangu/AppData/Local/Temp/divoc-account-overview-20261003`.
+
+Build de producción con TypeScript aprobado; 20 pruebas OPS existentes y 12
+recorridos locales aprobados: seis de los nuevos manuales y seis de regresión
+del Centro por rol/resolución. Se ajustó el verificador de regreso al buscador
+para esperar el frame de restauración de foco existente; no cambió el lector.
+La verificación real de Hetzner aprobó las tres guías a 1440/390 px: lectura,
+imágenes, índice, Escape de zoom y descarga idéntica por SHA-256. Cero errores
+JavaScript y cero escrituras de negocio durante la comprobación final.
+
+Cinco portales HTTP 200, health API correcto y HTML publicados verificados por
+hash desde el servidor. Sólo OPS recreado; API, DB y los otros seis contenedores
+conservaron imagen y hora de inicio. No se ejecutaron migraciones.
+
+Respaldo verificado antes de activar, identificado en
+`/home/divoc/operational-manuals-backup.sha256`. Imagen OPS anterior conservada
+como `divoc-rollback/divoc-ops:pre-operational-manuals-20261005`.
+Reversión con `/home/divoc/operational-manuals-rollback.yml` superpuesto al compose
+productivo y `up -d --no-build --no-deps divoc-ops`; no requiere revertir API/DB.
