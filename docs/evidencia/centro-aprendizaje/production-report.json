@@ -1,0 +1,24 @@
+{
+  "cases": [
+    {
+      "width": 1440,
+      "reader": true,
+      "images": 15,
+      "downloadHash": true,
+      "nestedEscape": true,
+      "focus": true,
+      "routePreserved": true
+    },
+    {
+      "width": 390,
+      "reader": true,
+      "images": 15,
+      "downloadHash": true,
+      "nestedEscape": true,
+      "focus": true,
+      "routePreserved": true
+    }
+  ],
+  "errors": [],
+  "writes": []
+}

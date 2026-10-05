@@ -1,3 +1,10 @@
+## 2026-10-05 — Centro de Aprendizaje publicado y verificado
+
+- OPS ad0cebf, tag release-20261005-learning-center-final. Biblioteca modal en el menú lateral, búsqueda, manual ilustrado del Flujo del dinero, lectura, descarga HTML y apertura independiente. Preparada para más manuales.
+- Lector compatible con X-Frame-Options DENY; índice interno, zoom/Escape, foco y reintento verificados. Tipos/build, 20 pruebas OPS, seis recorridos por rol/resolución y dos recorridos reales productivos aprobados; cero errores JS o escrituras de negocio en la corrida final.
+- Sólo OPS recreado; ocho contenedores restantes intactos, cinco portales 200. Localhost actualizado con datos preservados. Sin migraciones ni cambios de reglas financieras. Plan completo y aceptación operativa siguen pendientes.
+- Evidencia, reversión y ocho manuales recomendados: docs/CENTRO_DE_APRENDIZAJE.md; docs/evidencia/centro-aprendizaje/.
+
 ## 2026-10-05 — Centro de Aprendizaje implementado
 
 - Acceso lateral OPS, biblioteca con búsqueda por tema y lector del manual ilustrado de Flujo del dinero. Apertura independiente, descarga HTML, imágenes ampliables, regreso y teclado entre modal/documento.

@@ -70,3 +70,31 @@ coordinación y ejecución. Esta lista propone documentos; aún no están redact
   original, Escape anidado, foco, regreso, ruta preservada y reintento ante archivo
   ausente. Sin errores JavaScript, desbordamiento ni escrituras de negocio.
 - Evidencia: `docs/evidencia/centro-aprendizaje/`.
+
+## Publicación verificada en Hetzner
+
+Versión final `ad0cebf568daf61bb279d679e2e83ce50e5912e2`, tag
+`release-20261005-learning-center-final`, publicada el 5 de octubre de 2026.
+Disponible en https://ops.cdivoc.com e integrada también en localhost:5198.
+
+La primera revisión productiva detectó que `X-Frame-Options: DENY` impedía
+incrustar la URL del HTML. La versión final usa `fetch` + `srcDoc` y una base
+`about:srcdoc` para conservar la navegación interna del índice. La protección
+del servidor sigue activa. Se repitieron los seis recorridos con esa cabecera,
+incluyendo el índice; dos recorridos reales de producción a 1440/390 px
+verificaron lectura, imágenes, índice, descarga, Escape y retorno de foco.
+Cero errores JavaScript y cero escrituras de negocio en la verificación final.
+
+Sólo se recreó OPS. API, base de datos y los otros seis contenedores conservaron
+imagen y hora de inicio. Cinco portales respondieron HTTP 200 y health de API
+aprobó. Sin migraciones ni cambios de reglas financieras. El plan financiero
+y su aceptación con operadores conservan los pendientes ya documentados.
+
+HTML productivo SHA-256:
+`b3dad3aa85f549632d61f48b0caf1b29460da5b158786a63e9b8103932a229c4`.
+Git normaliza los saltos de línea del original; contenido e imágenes conservados.
+Respaldo previo: `/home/divoc/learning-center-preactivation-20261005T160514Z.sql.gz`,
+SHA-256 `3b3437939350cf024ff8d7ffb825bbbffe0ca104f4c2cec53352a0705d0024f6`.
+Rollback de OPS a la imagen anterior al Centro mediante
+`/home/divoc/learning-center-rollback.yml`, superpuesta al compose productivo,
+con `up -d --no-build --no-deps divoc-ops`. No requiere revertir API o DB.
