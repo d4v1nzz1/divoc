@@ -58,6 +58,7 @@ RUN pnpm install --frozen-lockfile --prod
 
 # Copy compiled output and Prisma schema
 COPY --from=builder /app/apps/divoc-api/dist ./apps/divoc-api/dist
+COPY --from=builder /app/apps/divoc-api/private ./apps/divoc-api/private
 COPY --from=builder /app/packages/db/prisma ./packages/db/prisma
 COPY --from=builder /app/packages/db/dist ./packages/db/dist
 COPY --from=builder /app/packages/shared-types/dist ./packages/shared-types/dist

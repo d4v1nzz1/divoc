@@ -48,6 +48,7 @@ import { backupRoutes } from './routes/backups'
 import { notificationRoutes } from './routes/notifications'
 import { routeMonitoringRoutes } from './routes/route-monitoring'
 import { internalUserRoutes } from './routes/internal-users'
+import { learningRoutes } from './routes/learning'
 import { reservationRequestRoutes } from './routes/reservation-requests'
 import { quoteTermsRoutes } from './routes/quote-terms'
 import { isStatusError } from './lib/errors'
@@ -206,6 +207,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(notificationRoutes)
   await app.register(routeMonitoringRoutes)
   await app.register(internalUserRoutes)
+  await app.register(learningRoutes)
 
   return app
 }
