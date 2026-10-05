@@ -1,0 +1,89 @@
+{
+  "captures": [
+    {
+      "name": "especial-consolidar",
+      "route": "/reservaciones/consolidaciones",
+      "synthetic": true
+    },
+    {
+      "name": "especial-reparto",
+      "route": "/reservaciones/consolidaciones",
+      "synthetic": true
+    },
+    {
+      "name": "especial-regularizar",
+      "route": "/reservaciones/00000000-0000-4000-8000-000000000001/regularizar",
+      "synthetic": true
+    },
+    {
+      "name": "especial-revision",
+      "route": "/reservaciones/00000000-0000-4000-8000-000000000001/regularizar",
+      "synthetic": true
+    },
+    {
+      "name": "especial-extemporaneo",
+      "route": "/reservaciones/extemporaneo",
+      "synthetic": true
+    },
+    {
+      "name": "flotilla-panel",
+      "route": "/flotilla",
+      "synthetic": true
+    },
+    {
+      "name": "flotilla-unidad",
+      "route": "/flotilla",
+      "synthetic": true
+    },
+    {
+      "name": "flotilla-intervencion",
+      "route": "/divoc-patrimonial",
+      "synthetic": true
+    },
+    {
+      "name": "flotilla-gasto",
+      "route": "/divoc-patrimonial",
+      "synthetic": true
+    },
+    {
+      "name": "flotilla-combustible",
+      "route": "/flotilla/00000000-0000-4000-8000-000000000012/rendimiento",
+      "synthetic": true
+    },
+    {
+      "name": "clientes-expediente",
+      "route": "/clientes",
+      "synthetic": true
+    },
+    {
+      "name": "clientes-cobranza",
+      "route": "/clientes",
+      "synthetic": true
+    },
+    {
+      "name": "clientes-pasajero",
+      "route": "/pasajeros",
+      "synthetic": true
+    },
+    {
+      "name": "clientes-solicitar",
+      "route": "/solicitar",
+      "synthetic": true
+    },
+    {
+      "name": "clientes-cuenta",
+      "route": "/cuenta",
+      "synthetic": true
+    },
+    {
+      "name": "clientes-seguimiento",
+      "route": "/viaje/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "synthetic": true
+    }
+  ],
+  "errors": [],
+  "interceptedCommands": [
+    "/api/consolidations/preview",
+    "/api/reservations/00000000-0000-4000-8000-000000000001/regularization/preview"
+  ]
+}

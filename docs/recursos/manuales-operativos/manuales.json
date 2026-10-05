@@ -123,5 +123,115 @@
         "sha256": "6f1f15ac30f1fe930f9ad9028ffe92796d65037f6e08397530bfa2608a3441ee"
       }
     ]
+  },
+  {
+    "slug": "servicios-especiales-y-correcciones-operativas",
+    "title": "Manual de Usuario - Servicios especiales y correcciones operativas · DIVOC",
+    "chapters": 7,
+    "screenshots": 5,
+    "bytes": 653855,
+    "sha256": "56d06c74ffc3aa650da2f0cadfa6480cb454774cb9b70f4e5a0c1e625a123a26",
+    "figures": [
+      {
+        "source": "recursos/manuales-456/especial-consolidar.png",
+        "alt": "Consolidación de ejemplo: dos reservaciones, cuatro pasajeros y total autorizado",
+        "sha256": "7ee5a647eb041fe6a2c3627a82036815f47f873fada4d7095ddf4dddd7e0e9fa"
+      },
+      {
+        "source": "recursos/manuales-456/especial-reparto.png",
+        "alt": "Reparto validado: 25% y 75% con suma exacta del total autorizado",
+        "sha256": "b1ef897a80d8288793a26e99ddbc8c26b9c9c894d3b9b90ad0b7fc2c2534a065"
+      },
+      {
+        "source": "recursos/manuales-456/especial-regularizar.png",
+        "alt": "Regularización: datos reales de ejecución y motivo sobre el folio existente",
+        "sha256": "6e08cb830316cbddd68374d04ccb91d127f9d3fdd817421f962e3e7196ebebef"
+      },
+      {
+        "source": "recursos/manuales-456/especial-revision.png",
+        "alt": "Revisión de regularización: comparar el total y el saldo antes de confirmar",
+        "sha256": "0ecf2d53792bf747f378ca3d6d52632d854b23e91e1bbfbb8ed5f5e4bbe28a43"
+      },
+      {
+        "source": "recursos/manuales-456/especial-extemporaneo.png",
+        "alt": "Servicio extemporáneo: alta histórica para un viaje que nunca tuvo folio",
+        "sha256": "59145c1fdf3d4d191b25473407cea1292d10352012200b81149ac149a5143bd6"
+      }
+    ]
+  },
+  {
+    "slug": "flotilla-y-patrimonio",
+    "title": "Manual de Usuario - Flotilla y patrimonio · DIVOC",
+    "chapters": 7,
+    "screenshots": 5,
+    "bytes": 448211,
+    "sha256": "82bdad82747fb7370ba123d880bc37dcb71b5c0fe4eb0cdf257f2b64ec03fd14",
+    "figures": [
+      {
+        "source": "recursos/manuales-456/flotilla-panel.png",
+        "alt": "Flotilla: unidad de ejemplo, disponibilidad y pendientes de cumplimiento",
+        "sha256": "77135f0223f6a74106e1ff5cb662630e2fb6b7f85223455c1efc25e647c6179c"
+      },
+      {
+        "source": "recursos/manuales-456/flotilla-unidad.png",
+        "alt": "Expediente de unidad: campos para registrar identidad y condiciones del vehículo",
+        "sha256": "2ca30f6653648a1288ff6cd756dde50936f1fe154f1bdf86b6bcc7bac82ed284"
+      },
+      {
+        "source": "recursos/manuales-456/flotilla-intervencion.png",
+        "alt": "Intervención patrimonial: disponibilidad, fechas y costo estimado",
+        "sha256": "e12e4de4270289369969d000f03780657e8ce67db447c227c2f50bb31c83f613"
+      },
+      {
+        "source": "recursos/manuales-456/flotilla-gasto.png",
+        "alt": "Gasto de ejemplo: $100 de estacionamiento asociado a una unidad",
+        "sha256": "6c9260a0ac4949dc059ccd5c6075fde48cc2ae5faec49835210c3759929eb91a"
+      },
+      {
+        "source": "recursos/manuales-456/flotilla-combustible.png",
+        "alt": "Carga de ejemplo: $1,000, 40 litros y recorrido de 400 kilómetros",
+        "sha256": "d821fddf95b84e5205dcd1e8dea9a197df9e3ec0fb99f118ce68114f2fe4a55f"
+      }
+    ]
+  },
+  {
+    "slug": "clientes-pasajeros-y-autoservicio",
+    "title": "Manual de Usuario - Clientes, pasajeros y autoservicio · DIVOC",
+    "chapters": 8,
+    "screenshots": 6,
+    "bytes": 957265,
+    "sha256": "88daa03a60427f05f81d91e57d371b4e4d6fba6e1e7d28a61bcebe45a1ca8ab8",
+    "figures": [
+      {
+        "source": "recursos/manuales-456/clientes-expediente.png",
+        "alt": "Expediente interno: datos comerciales y condiciones del cliente de ejemplo",
+        "sha256": "664aefa2b36fad1c84d22db89f404d790309d9a2268a629e990482946a7b3449"
+      },
+      {
+        "source": "recursos/manuales-456/clientes-cobranza.png",
+        "alt": "Datos de cobranza: contacto y requisitos para tramitar los documentos",
+        "sha256": "a35894eb4ed42a0e9a58b0258350703c0a8207c7d9f4427b1847ba7885bdc525"
+      },
+      {
+        "source": "recursos/manuales-456/clientes-pasajero.png",
+        "alt": "Ficha de pasajero: directorio reutilizable para los servicios",
+        "sha256": "1f95d0d885057ae310011e11bed55d1a7d10df41e6db8a239752d36294ad6eba"
+      },
+      {
+        "source": "recursos/manuales-456/clientes-solicitar.png",
+        "alt": "Portal de clientes: inicio de una solicitud para Ana Ejemplo",
+        "sha256": "cd024e8227e30be605e11fca5d5b243a87e447bfba9a96aa62bda5fade0a08a1"
+      },
+      {
+        "source": "recursos/manuales-456/clientes-cuenta.png",
+        "alt": "Estado de cuenta del portal: ejemplo sin documentos ni saldos pendientes",
+        "sha256": "5944efaaa4614540a93ed791279df6fd948e5964a410545c90285f09f4b67942"
+      },
+      {
+        "source": "recursos/manuales-456/clientes-seguimiento.png",
+        "alt": "Vista del pasajero: viaje de ejemplo con mapa y ubicación no disponibles",
+        "sha256": "35db665a1b5a90630de88d411fc9805529e3545269fc7a0d0a0078bb056cfc77"
+      }
+    ]
   }
 ]

@@ -17,6 +17,9 @@ MANUALS = [
     ('Operacion diaria y despacho', 'operacion-diaria-y-despacho', 'Operación diaria y despacho', 'https://ops.cdivoc.com/centro-control'),
     ('Solicitudes cotizaciones y reservaciones', 'solicitudes-cotizaciones-y-reservaciones', 'Solicitudes, cotizaciones y reservaciones', 'https://ops.cdivoc.com/solicitudes'),
     ('Trabajo del conductor', 'trabajo-del-conductor', 'Trabajo del conductor', 'https://conductores.cdivoc.com/'),
+    ('Servicios especiales y correcciones operativas', 'servicios-especiales-y-correcciones-operativas', 'Servicios especiales y correcciones operativas', 'https://ops.cdivoc.com/reservaciones'),
+    ('Flotilla y patrimonio', 'flotilla-y-patrimonio', 'Flotilla y patrimonio', 'https://ops.cdivoc.com/flotilla'),
+    ('Clientes pasajeros y autoservicio', 'clientes-pasajeros-y-autoservicio', 'Clientes, pasajeros y autoservicio', 'https://ops.cdivoc.com/clientes'),
 ]
 
 def inline(value):

@@ -1,6 +1,10 @@
 # Centro de Aprendizaje
 
-## Ampliación publicada — 5 de octubre de 2026
+## Ampliación actual — manuales 4, 5 y 6
+
+El catálogo incorpora Servicios especiales y correcciones operativas, Flotilla y patrimonio, y Clientes, pasajeros y autoservicio. Siete guías con el manual financiero y las seis operativas. [Contenido, pruebas y estado de publicación](MANUALES_456.md).
+
+## Ampliación anterior — manuales 1 a 3
 
 El catálogo dispone de cuatro manuales: Flujo del dinero, Operación diaria y
 despacho, Solicitudes/cotizaciones/reservaciones y Trabajo del conductor.
@@ -68,8 +72,7 @@ Cada guía debe incluir: a quién va dirigida, requisitos, pasos con capturas,
 un ejemplo completo, resultado esperado, errores frecuentes y lista de cierre.
 Las primeras tres cubren la mayor parte del recorrido cotidiano entre venta,
 coordinación y ejecución y ya cuentan con manuales ilustrados en HTML y fuentes
-Markdown. Se incorporan al catálogo junto con Flujo del dinero. Los manuales de
-prioridad 4 a 8 siguen propuestos; no se presentan como disponibles.
+Markdown. Se incorporan al catálogo junto con Flujo del dinero. Las prioridades 4, 5 y 6 también cuentan con guías ilustradas incorporadas al catálogo. Las prioridades 7 y 8 siguen propuestas.
 
 ## Validación
 

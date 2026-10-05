@@ -39,11 +39,11 @@ const output = path.join(root, '.logs/operational-manuals-browser');
       await page.goto(base + '/invoice');
       await page.getByRole('button', { name: 'Centro de Aprendizaje', exact: true }).click();
       const modal = page.getByRole('dialog', { name: 'Centro de Aprendizaje', exact: true });
-      assert.equal(await modal.locator('article').count(), 4);
+      assert.equal(await modal.locator('article').count(), manuals.length + 1);
       await page.screenshot({ path: path.join(output, `biblioteca-${width}.png`) });
       for (const [i, manual] of manuals.entries()) {
         const name = manual.title.replace('Manual de Usuario - ', '').replace(' · DIVOC', '');
-        await modal.getByRole('searchbox').fill(['DESPACHO', 'TARIFARIO', 'WAITING TIME'][i]);
+        await modal.getByRole('searchbox').fill(name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase());
         assert.equal(await modal.locator('article').count(), 1);
         await modal.getByRole('button', { name: 'Leer manual: ' + name, exact: true }).click();
         const frame = page.frameLocator('iframe');

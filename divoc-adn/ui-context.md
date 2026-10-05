@@ -359,3 +359,6 @@ new permissions; ADMIN/OPS/Coordinación retain existing preview access.
 
 
 Centro de Aprendizaje amplía el catálogo a cuatro manuales: dinero, operación/despacho, comercial/reservaciones y conductor. Búsqueda por tema y descarga HTML autónoma existentes. Sin cambios al lector ni permisos. Ver docs/MANUALES_OPERATIVOS.md.
+
+
+Centro de Aprendizaje: se agregan manuales 4–6, para un catálogo de siete. Guías de especiales/correcciones, flotilla/patrimonio y clientes/pasajeros/autoservicio. Ver docs/MANUALES_456.md para estado de publicación y evidencia.

@@ -1,3 +1,10 @@
+## 2026-10-05 — Manuales 4, 5 y 6 preparados para publicar
+
+- Servicios especiales y correcciones operativas; Flotilla y patrimonio; Clientes, pasajeros y autoservicio. 22 pasos y 16 capturas de interfaces reales con datos ficticios.
+- Catálogo ampliado a siete manuales, fuentes Markdown y HTML autónomos. Búsqueda, ampliación, descarga e impresión reutilizan el Centro de Aprendizaje existente.
+- 20 pruebas OPS aprobadas; publicación directa en Hetzner autorizada por Daniel. Validación final y evidencia se registran en docs/MANUALES_456.md.
+- Continúan pendientes las prioridades 7 y 8 y las decisiones financieras/contables previamente documentadas.
+
 ## 2026-10-05 — Tres manuales operativos publicados en Hetzner
 
 - Autorización directa de Daniel; OPS 48ffcfa, tag release-20261005-operational-manuals. Centro de Aprendizaje reúne dinero, operación/despacho, comercial/reservaciones y conductor.
