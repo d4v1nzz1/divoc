@@ -1,3 +1,4 @@
+import { documentMetadataSelect } from './invoice-documents.service'
 import { prisma, Prisma } from '@divoc/db'
 import type {
   CreateCostCenterPayload,
@@ -585,6 +586,8 @@ export async function getMyStatement(userId: string) {
       select: {
         id: true,
         purpose: true,
+        documentType: true,
+        currency: true,
         folio: true,
         amount: true,
         amountPaid: true,
@@ -614,7 +617,7 @@ export async function getMyStatement(userId: string) {
         ],
       },
       select: {
-        id: true, folio: true, total: true, issuedAt: true, invoiceId: true,
+        id: true, folio: true, currency: true, total: true, issuedAt: true, invoiceId: true,
         itinerary: { select: { folio: true } },
         passengerCharges: { select: { total: true, activeInvoiceId: true } },
       },
@@ -627,6 +630,7 @@ export async function getMyStatement(userId: string) {
         folio: true,
         percentage: true,
         requiredAmount: true,
+        currency: true,
         dueAt: true,
         fiscalTreatment: true,
         status: true,
@@ -637,7 +641,7 @@ export async function getMyStatement(userId: string) {
           orderBy: { receivedAt: 'desc' },
         },
         fiscalDocuments: {
-          where: { purpose: { in: ['advance', 'payment_receipt'] } },
+          where: { purpose: { in: ['advance', 'payment_receipt'] }, status: { in: ['emitted', 'paid', 'overdue'] } },
           select: { id: true, purpose: true, folio: true, uuid: true, pdfUrl: true, xmlUrl: true },
           orderBy: { issuedAt: 'desc' },
         },
@@ -655,22 +659,23 @@ export async function getMyStatement(userId: string) {
       : note.total,
   })).filter(note => Math.abs(Number(note.total)) >= 0.005)
 
-  const accountInvoices = invoices.filter(invoice => invoice.purpose === 'standard' || invoice.purpose === 'final')
-  const totalInvoiced = accountInvoices.reduce((s, i) => s + Number(i.amount), 0)
-  const totalPaid = accountInvoices.reduce((s, i) => s + Number(i.amountPaid), 0)
-  const balance = totalInvoiced - totalPaid
-
-  const overdueInvoices = accountInvoices.filter(
-    i => i.status === 'overdue' || (i.status === 'emitted' && i.dueAt != null && new Date(i.dueAt) < now),
-  )
-  const overdueBalance = overdueInvoices.reduce(
-    (s, i) => s + (Number(i.amount) - Number(i.amountPaid)),
-    0,
-  )
+  const currencies = [...new Set(['MXN', ...invoices.map(i => i.currency ?? 'MXN'), ...pendingNotes.map(n => n.currency ?? 'MXN'), ...paymentRequests.map(r => r.currency ?? 'MXN')])]
+  const byCurrency = currencies.map(currency => {
+    const accountInvoices = invoices.filter(i => (i.currency ?? 'MXN') === currency && ['standard', 'final'].includes(i.purpose))
+    const round = (amount: number) => Math.round(amount * 100) / 100
+    const totalInvoiced = round(accountInvoices.reduce((sum, i) => sum + Number(i.amount), 0))
+    const totalPaid = round(accountInvoices.reduce((sum, i) => sum + Number(i.amountPaid), 0))
+    const overdueBalance = round(accountInvoices.filter(i => i.documentType !== 'credit_note' && (i.status === 'overdue' || (i.status === 'emitted' && i.dueAt != null && new Date(i.dueAt) < now))).reduce((sum, i) => sum + Math.max(0, Number(i.amount) - Number(i.amountPaid)), 0))
+    return { currency, totalInvoiced, totalPaid, balance: round(totalInvoiced - totalPaid), overdueBalance,
+      unbilledNotesTotal: round(pendingNotes.filter(n => (n.currency ?? 'MXN') === currency).reduce((sum, n) => sum + Number(n.total), 0)),
+    }
+  })
+  // Legacy consumers display MXN; never silently combine currencies.
+  const primary = byCurrency.find(row => row.currency === 'MXN')!
 
   const invoicesWithAging = invoices.map(i => ({
     ...i,
-    daysOverdue: i.status !== 'paid' && i.dueAt != null
+    daysOverdue: i.documentType !== 'credit_note' && ['standard', 'final'].includes(i.purpose) && i.status !== 'paid' && i.dueAt != null
       ? Math.max(0, Math.floor((now.getTime() - new Date(i.dueAt).getTime()) / 86_400_000))
       : 0,
   }))
@@ -678,12 +683,9 @@ export async function getMyStatement(userId: string) {
   return {
     client,
     summary: {
-      totalInvoiced,
-      totalPaid,
-      balance,
-      overdueBalance,
+      ...primary,
+      byCurrency,
       reservationCount,
-      unbilledNotesTotal: pendingNotes.reduce((sum, note) => sum + Number(note.total), 0),
     },
     invoices: invoicesWithAging,
     unbilledNotes: pendingNotes,
@@ -722,6 +724,7 @@ export async function getMyInvoice(userId: string, invoiceId: string) {
       status: true,
       pdfUrl: true,
       xmlUrl: true,
+      documents: { select: documentMetadataSelect },
       notes: true,
       recipientName: true,
       subjectPassengerName: true,
@@ -776,7 +779,7 @@ export async function getMyInvoice(userId: string, invoiceId: string) {
         orderBy: { receivedAt: 'desc' },
       },
       paymentApplications: {
-        where: { payment: { kind: 'advance' } },
+        where: { payment: { kind: { in: ['advance', 'historical'] } } },
         select: {
           id: true,
           amount: true,
@@ -790,7 +793,8 @@ export async function getMyInvoice(userId: string, invoiceId: string) {
   if (!invoice) return null
 
   const now = new Date()
-  const daysOverdue = invoice.status !== 'paid' && invoice.dueAt != null
+  const collectible = invoice.documentType !== 'credit_note' && !['advance', 'payment_receipt'].includes(invoice.purpose)
+  const daysOverdue = collectible && invoice.status !== 'paid' && invoice.dueAt != null
     ? Math.max(0, Math.floor((now.getTime() - invoice.dueAt.getTime()) / 86_400_000))
     : 0
 
@@ -798,7 +802,7 @@ export async function getMyInvoice(userId: string, invoiceId: string) {
     ...invoice,
     balance: invoice.amount.minus(invoice.amountPaid),
     daysOverdue,
-    isOverdue: invoice.status === 'overdue' || (invoice.status === 'emitted' && invoice.dueAt != null && invoice.dueAt < now),
+    isOverdue: collectible && (invoice.status === 'overdue' || (invoice.status === 'emitted' && invoice.dueAt != null && invoice.dueAt < now)),
   }
 }
 

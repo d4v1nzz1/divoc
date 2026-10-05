@@ -21,6 +21,7 @@ export interface ReservationSummary {
 }
 
 export interface Invoice {
+  currency: string
   id: string
   documentType?: 'invoice' | 'credit_note'
   purpose: 'standard' | 'advance' | 'final' | 'payment_receipt'
@@ -35,6 +36,7 @@ export interface Invoice {
 }
 
 export interface InvoiceDetail extends Invoice {
+  documents: Array<{ kind: 'pdf' | 'xml'; filename: string; size: number }>
   uuid: string | null
   currency: string
   xmlUrl: string | null
@@ -95,6 +97,7 @@ export interface InvoiceDetail extends Invoice {
 }
 
 export interface ClientPaymentRequest {
+  currency: string
   id: string
   folio: string
   percentage: number
@@ -110,6 +113,7 @@ export interface ClientPaymentRequest {
 }
 
 export interface StatementSummary {
+  byCurrency?: Array<{ currency: string; totalInvoiced: number; totalPaid: number; balance: number; overdueBalance: number; unbilledNotesTotal: number }>
   totalInvoiced: number
   totalPaid: number
   balance: number
@@ -119,6 +123,7 @@ export interface StatementSummary {
 }
 
 export interface UnbilledNote {
+  currency: string
   id: string
   folio: string
   total: string

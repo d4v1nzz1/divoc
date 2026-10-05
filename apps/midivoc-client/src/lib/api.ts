@@ -214,6 +214,9 @@ export const api = {
     }>('/client/me/statement')
   },
 
+  async downloadInvoiceDocument(id: string, kind: 'pdf' | 'xml', filename: string) {
+    return download(`/client/me/invoices/${id}/documents/${kind}`, filename)
+  },
   async getMyInvoice(id: string) {
     return request<{ invoice: import('../types').InvoiceDetail }>(`/client/me/invoices/${id}`)
   },

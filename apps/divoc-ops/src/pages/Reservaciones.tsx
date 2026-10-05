@@ -1,3 +1,4 @@
+import InvoiceDocuments from '@/components/invoices/InvoiceDocuments'
 import PassengerBillingPanel, { BillingStateBadge } from '@/components/reservations/PassengerBillingPanel'
 import { serviceCreditDate } from '@divoc/shared-types'
 import ServiceSchedulePanel from '@/components/reservations/ServiceSchedulePanel'
@@ -1343,8 +1344,6 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
   const [overrideReason, setOverrideReason] = useState('')
   const [fiscalUuid, setFiscalUuid] = useState('')
   const [fiscalFolio, setFiscalFolio] = useState('')
-  const [fiscalPdfUrl, setFiscalPdfUrl] = useState('')
-  const [fiscalXmlUrl, setFiscalXmlUrl] = useState('')
   const [events, setEvents] = useState<ReservationEvent[]>([])
   const [correctionReason, setCorrectionReason] = useState('')
   const [assignWarnings, setAssignWarnings] = useState<string[]>([])
@@ -1559,14 +1558,10 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
         folio: fiscalFolio.trim() || undefined,
         uuid: fiscalUuid.trim(),
         issuedAt: new Date().toISOString(),
-        pdfUrl: fiscalPdfUrl.trim() || undefined,
-        xmlUrl: fiscalXmlUrl.trim() || undefined,
       })
       setPaymentRequest(result.paymentRequest)
       setFiscalUuid('')
       setFiscalFolio('')
-      setFiscalPdfUrl('')
-      setFiscalXmlUrl('')
       onUpdated()
     } catch (requestError) {
       setError((requestError as Error).message)
@@ -1883,6 +1878,7 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
                     {paymentRequest.fiscalTreatment === 'tax_advance' ? 'CFDI de anticipo externo' : 'Complemento de pago externo'}
                   </p>
                   <p className="mt-1 text-[11px] text-content-secondary">DIVOC registra la referencia; la emisión ocurre en Advans/PAC.</p>
+                  {user && ['admin', 'ops'].includes(user.role) && paymentRequest.fiscalDocuments.map(document => <InvoiceDocuments key={document.id} id={document.id} />)}
                   {paymentRequest.fiscalDocuments.length > 0 && (
                     <div className="mt-2 space-y-1 text-xs text-content-secondary">
                       {paymentRequest.fiscalDocuments.map(document => (
@@ -1893,11 +1889,8 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
                   <div className="mt-3 grid gap-2 sm:grid-cols-2">
                     <input value={fiscalFolio} onChange={event => setFiscalFolio(event.target.value)} placeholder="Folio fiscal (opcional)"
                       className="rounded-lg border border-slate-200 px-3 py-2 text-sm" />
+                    <p className="text-xs text-slate-500">Registre el CFDI y adjunte sus archivos abajo.</p>
                     <input value={fiscalUuid} onChange={event => setFiscalUuid(event.target.value)} placeholder="UUID CFDI *"
-                      className="rounded-lg border border-slate-200 px-3 py-2 text-sm" />
-                    <input value={fiscalPdfUrl} onChange={event => setFiscalPdfUrl(event.target.value)} placeholder="URL PDF (opcional)"
-                      className="rounded-lg border border-slate-200 px-3 py-2 text-sm" />
-                    <input value={fiscalXmlUrl} onChange={event => setFiscalXmlUrl(event.target.value)} placeholder="URL XML (opcional)"
                       className="rounded-lg border border-slate-200 px-3 py-2 text-sm" />
                   </div>
                   <button type="button" onClick={() => void registerAdvanceFiscalDocument()} disabled={busy || !fiscalUuid.trim()}

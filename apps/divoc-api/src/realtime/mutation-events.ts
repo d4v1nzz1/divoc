@@ -153,6 +153,13 @@ async function addScopedAudiences(
       })
       if (reservation?.clientId) audience.clientIds = [...(audience.clientIds ?? []), reservation.clientId]
       if (reservation) audience.reservationIds = [reservation.id]
+    } else if (url.includes('/invoices/')) {
+      const invoice = await prisma.invoice.findUnique({ where: { id: entityId }, select: { clientId: true } })
+      if (invoice?.clientId) audience.clientIds = [...(audience.clientIds ?? []), invoice.clientId]
+    } else if (url.includes('/payment-requests/')) {
+      const paymentRequest = await prisma.paymentRequest.findUnique({ where: { id: entityId }, select: { clientId: true, reservationId: true } })
+      if (paymentRequest?.clientId) audience.clientIds = [...(audience.clientIds ?? []), paymentRequest.clientId]
+      if (paymentRequest?.reservationId) audience.reservationIds = [paymentRequest.reservationId]
     } else {
       const payment = await prisma.payment.findUnique({
         where: { id: entityId },

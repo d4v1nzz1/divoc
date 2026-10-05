@@ -66,6 +66,23 @@ import {
 } from './client-portal.service'
 
 describe('client-portal.service', () => {
+  it('separates currencies, credits and supplemental CFDIs without duplicating debt', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ clientId: 'client-1', email: 'client@example.test' } as never)
+    vi.mocked(prisma.client.findUnique).mockResolvedValue({ id: 'client-1' } as never)
+    const common = { amountPaid: 0, issuedAt: new Date(), dueAt: new Date('2020-01-01'), status: 'emitted', currency: 'MXN', documentType: 'invoice', purpose: 'standard' }
+    vi.mocked(prisma.invoice.findMany).mockResolvedValue([
+      { ...common, id: 'mxn', amount: 1000, amountPaid: 400 },
+      { ...common, id: 'usd', currency: 'USD', amount: 100, amountPaid: 25 },
+      { ...common, id: 'credit', documentType: 'credit_note', amount: -100 },
+      { ...common, id: 'advance', purpose: 'advance', amount: 400 },
+      { ...common, id: 'receipt', purpose: 'payment_receipt', amount: 400 },
+    ] as never)
+    vi.mocked(prisma.reservation.count).mockResolvedValue(0)
+    const result = await getMyStatement('user-1')
+    expect(result?.summary).toMatchObject({ totalInvoiced: 900, totalPaid: 400, balance: 500, overdueBalance: 600 })
+    expect(result?.summary.byCurrency).toContainEqual(expect.objectContaining({ currency: 'USD', totalInvoiced: 100, totalPaid: 25, balance: 75 }))
+    expect(result?.invoices.filter(i => ['credit', 'advance', 'receipt'].includes(i.id)).map(i => i.daysOverdue)).toEqual([0, 0, 0])
+  })
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(prisma.tariffRate.findUnique).mockReset()

@@ -1,12 +1,18 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { FastifyRequest } from 'fastify'
-vi.mock('@divoc/db', () => ({ prisma: { user: { findUnique: vi.fn() }, reservation: { findMany: vi.fn() } } }))
+vi.mock('@divoc/db', () => ({ prisma: { user: { findUnique: vi.fn() }, reservation: { findMany: vi.fn() }, invoice: { findUnique: vi.fn() }, paymentRequest: { findUnique: vi.fn() } } }))
 vi.mock('./publisher', () => ({ publishRealtimeChange: vi.fn() }))
 import { prisma } from '@divoc/db'
 import { publishRealtimeChange } from './publisher'
 import { describeMutationRoute, shouldPublishMutationRoute, publishSuccessfulMutation } from './mutation-events'
 
 describe('realtime mutation route coverage', () => {
+  it.each(['/api/invoices/:id/payments', '/api/payment-requests/:id/payments', '/api/payment-requests/:id/fiscal-documents'])('notifies the owning client for %s', async url => {
+    vi.mocked(prisma.invoice.findUnique).mockResolvedValue({ clientId: 'client-1' } as never)
+    vi.mocked(prisma.paymentRequest.findUnique).mockResolvedValue({ clientId: 'client-1', reservationId: 'reservation-1' } as never)
+    await publishSuccessfulMutation({ method: 'POST', routeOptions: { url }, params: { id: 'document-1' }, body: {}, user: { sub: 'admin-1', role: 'admin' } } as unknown as FastifyRequest)
+    expect(publishRealtimeChange).toHaveBeenLastCalledWith(expect.objectContaining({ audience: expect.objectContaining({ clientIds: ['client-1'] }) }))
+  })
   it('refreshes the linked driver and their passengers without publishing account fields or photo bytes', async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ driverId: 'driver-1' } as never)
     vi.mocked(prisma.reservation.findMany).mockResolvedValue([{ id: 'trip-1' }] as never)

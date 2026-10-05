@@ -1,3 +1,4 @@
+import InvoiceDocuments from '@/components/invoices/InvoiceDocuments'
 import { ForaneoPricingDetails } from '@divoc/ui'
 import { businessDateKey, businessDayRange, commonCollectionDate, type InvoiceFollowUp, type InvoiceFollowUpSummary } from '@divoc/shared-types'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -79,7 +80,7 @@ export function NewInvoiceModal({
   clientsLoading: boolean
   clientsError: string
   onClose: () => void
-  onCreated: () => void
+  onCreated: (id: string) => void
 }) {
   const [clientId, setClientId] = useState(accountScope?.clientId ?? '')
   const [services, setServices] = useState<InvoiceServiceLine[]>([])
@@ -106,8 +107,6 @@ export function NewInvoiceModal({
   const selectionKey = [...selected].sort().join(',')
   useEffect(() => { setDueAt(suggestedDueAt); setDueDateReason('') }, [selectionKey, suggestedDueAt])
   const needsDueReason = !suggestedDueAt || dueAt !== suggestedDueAt
-  const [pdfUrl, setPdfUrl] = useState('')
-  const [xmlUrl, setXmlUrl] = useState('')
   const [notes, setNotes] = useState('')
   const [recipientType, setRecipientType] = useState<'client' | 'passenger'>('client')
   const [responsibleType, setResponsibleType] = useState<'client' | 'passenger'>('client')
@@ -220,7 +219,7 @@ export function NewInvoiceModal({
     }
     setBusy(true); setError('')
     try {
-      await api.invoices.create({
+      const result = await api.invoices.create({
         billingScope,
         clientId: clientId || undefined,
         allocationIds: selectedAllocations.map(row => row.id),
@@ -245,11 +244,9 @@ export function NewInvoiceModal({
             : businessDayRange(dueAt).to.toISOString()
           : undefined,
         dueDateReason: documentType === 'invoice' && needsDueReason ? dueDateReason.trim() : undefined,
-        pdfUrl: pdfUrl.trim() || undefined,
-        xmlUrl: xmlUrl.trim() || undefined,
         notes: notes.trim() || undefined,
       })
-      onCreated(); onClose()
+      onClose(); onCreated(result.invoice.id)
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -420,6 +417,7 @@ export function NewInvoiceModal({
           </div>
         )}
 
+        <p className="text-sm text-slate-600">Al guardar se abrirá el detalle para adjuntar el PDF y XML (hasta 5 MB por archivo). Los documentos emitidos estarán disponibles para el cliente.</p>
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label className={label} htmlFor="invoice-folio">Folio (opcional)</label>
@@ -448,14 +446,7 @@ export function NewInvoiceModal({
               <p className="mt-1">Esta fecha queda documentada; conserva los vencimientos originales de los tramos.</p>
             </div>}
           </div>}
-          <div>
-            <label className={label} htmlFor="invoice-pdf-url">URL del PDF (opcional)</label>
-            <input id="invoice-pdf-url" className={input} value={pdfUrl} onChange={e => setPdfUrl(e.target.value)} placeholder="https://…" />
-          </div>
-          <div>
-            <label className={label} htmlFor="invoice-xml-url">URL del XML (opcional)</label>
-            <input id="invoice-xml-url" className={input} value={xmlUrl} onChange={e => setXmlUrl(e.target.value)} placeholder="https://…" />
-          </div>
+
           <div className="col-span-2">
             <label className={label} htmlFor="invoice-notes">Notas</label>
             <textarea id="invoice-notes" rows={2} className={`${input} resize-none`} value={notes} onChange={e => setNotes(e.target.value)} />
@@ -502,8 +493,6 @@ export function InvoiceModal({ id, onClose, onUpdated, embedded = false, onBusyC
   const [paymentIdempotencyKey, setPaymentIdempotencyKey] = useState(() => crypto.randomUUID())
   const [fiscalFolio, setFiscalFolio] = useState('')
   const [fiscalUuid, setFiscalUuid] = useState('')
-  const [fiscalPdfUrl, setFiscalPdfUrl] = useState('')
-  const [fiscalXmlUrl, setFiscalXmlUrl] = useState('')
 
   const load = useCallback(() => {
     setLoading(true)
@@ -513,8 +502,6 @@ export function InvoiceModal({ id, onClose, onUpdated, embedded = false, onBusyC
       setPaymentAmount((Number(r.invoice.amount) - Number(r.invoice.amountPaid)).toFixed(2))
       setFiscalFolio(r.invoice.folio ?? '')
       setFiscalUuid(r.invoice.uuid ?? '')
-      setFiscalPdfUrl(r.invoice.pdfUrl ?? '')
-      setFiscalXmlUrl(r.invoice.xmlUrl ?? '')
       setLoading(false)
     }).catch(e => { setInvoice(null); setError(e.message); setLoading(false) })
   }, [id])
@@ -594,8 +581,6 @@ export function InvoiceModal({ id, onClose, onUpdated, embedded = false, onBusyC
           : Number(invoice?.amountPaid ?? 0) >= Number(invoice?.amount ?? 0) ? 'paid' : 'emitted',
         folio: fiscalFolio.trim() || null,
         uuid: fiscalUuid.trim(),
-        pdfUrl: fiscalPdfUrl.trim() || null,
-        xmlUrl: fiscalXmlUrl.trim() || null,
       })
       load(); onUpdated()
     } catch (e) {
@@ -678,6 +663,8 @@ export function InvoiceModal({ id, onClose, onUpdated, embedded = false, onBusyC
         {invoice.uuid && <span className="font-mono text-xs text-content-secondary">UUID: {invoice.uuid}</span>}
       </div>
 
+      <InvoiceDocuments id={id} readOnly={invoice.status === 'cancelled'} />
+
       {invoice.status === 'draft' && (
         <div className="mb-6 rounded-xl border border-blue-200 bg-blue-50/50 p-4">
           <p className="text-sm font-semibold text-blue-900">Completar registro fiscal</p>
@@ -685,8 +672,6 @@ export function InvoiceModal({ id, onClose, onUpdated, embedded = false, onBusyC
           <div className="mt-3 grid gap-3 md:grid-cols-2">
             <div><label className={label} htmlFor="draft-folio">Folio fiscal</label><input id="draft-folio" className={input} value={fiscalFolio} onChange={event => setFiscalFolio(event.target.value)} /></div>
             <div><label className={label} htmlFor="draft-uuid">UUID CFDI *</label><input id="draft-uuid" className={input} value={fiscalUuid} onChange={event => setFiscalUuid(event.target.value)} /></div>
-            <div><label className={label} htmlFor="draft-pdf">URL del PDF</label><input id="draft-pdf" className={input} value={fiscalPdfUrl} onChange={event => setFiscalPdfUrl(event.target.value)} /></div>
-            <div><label className={label} htmlFor="draft-xml">URL del XML</label><input id="draft-xml" className={input} value={fiscalXmlUrl} onChange={event => setFiscalXmlUrl(event.target.value)} /></div>
           </div>
           <div className="mt-3 flex justify-end">
             <button onClick={emitDraft} disabled={busy || !fiscalUuid.trim()} className="rounded-lg bg-blue-700 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">
@@ -1069,7 +1054,7 @@ export default function Facturacion() {
         <InvoiceModal key={selectedId} id={selectedId} onClose={() => setSelectedId(null)} onUpdated={load} />
       )}
       {showNew && (
-        <NewInvoiceModal clients={clients} clientsLoading={clientsLoading} clientsError={clientsError} onClose={() => setShowNew(false)} onCreated={load} />
+        <NewInvoiceModal clients={clients} clientsLoading={clientsLoading} clientsError={clientsError} onClose={() => setShowNew(false)} onCreated={id => { load(); setSelectedId(id) }} />
       )}
     </>
   )

@@ -57,9 +57,10 @@ export default function Dashboard() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-divoc-navy">Bienvenido, {user?.name?.split(' ')[0]}</h1>
-        <p className="text-gray-500 text-sm mt-1">Resumen de su cuenta corporativa</p>
+        <p className="text-gray-500 text-sm mt-1">Resumen de su cuenta corporativa · MXN</p>
       </div>
 
+      {summary?.byCurrency?.filter(row => row.currency !== 'MXN').map(row => <Link key={row.currency} to="/cuenta" className="block rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm">Saldo {row.currency}: {new Intl.NumberFormat('es-MX', { style: 'currency', currency: row.currency }).format(row.balance)} · Ver estado de cuenta</Link>)}
       {loading ? (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4" aria-live="polite" aria-busy="true">
           {[1,2,3].map(i => <div key={i} className="h-28 rounded-2xl bg-gray-100 animate-pulse" />)}

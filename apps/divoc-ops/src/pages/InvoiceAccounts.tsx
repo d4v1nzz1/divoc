@@ -142,7 +142,7 @@ function Account({ id, initialSection, busy, setBusy, onBack, onChanged, backLab
         {editor === 'new' && <NewInvoiceModal embedded onBusyChange={setBusy} clients={customer.data ? [customer.data.client] : customers.data?.data ?? []}
           clientsLoading={account.itinerary.customer.clientId ? customer.isPending : customers.isPending} clientsError={(customer.error ?? customers.error)?.message ?? ''}
           accountScope={{ itineraryId: id, clientId: account.itinerary.customer.clientId, reservationIds: account.itinerary.segments.map(s => s.id), noteIds: account.itinerary.notes.map(n => n.id) }}
-          onClose={() => setEditor('')} onCreated={() => { void refresh().catch(e => setError((e as Error).message)) }} />}
+          onClose={() => setEditor('')} onCreated={invoiceId => { setEditor(invoiceId); void refresh().catch(e => setError((e as Error).message)) }} />}
         {editor && editor !== 'new' && <InvoiceModal key={`${editor}-${invoiceIntent ?? 'detail'}`} embedded id={editor} initialAction={invoiceIntent} accountFolio={account.itinerary.folio} onBusyChange={setBusy} onClose={() => setEditor('')} onUpdated={invoiceUpdated} />}
       </div>}
       {tab === 'history' && <div className="space-y-3"><p className="text-sm text-slate-500">Eventos de los tramos. Los documentos y movimientos de pago conservan su detalle en sus respectivas pestañas.</p>

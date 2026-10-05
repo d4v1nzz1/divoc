@@ -1,3 +1,4 @@
+import { invoiceDocumentRoutes } from './invoice-documents'
 import type { FastifyInstance } from 'fastify'
 import {
   createInvoiceSchema,
@@ -19,6 +20,7 @@ import { listInvoiceableAllocations, listSegmentBillingAvailability } from '../s
 const opsAdmin = requireRole('admin', 'ops')
 
 export async function invoiceRoutes(app: FastifyInstance): Promise<void> {
+  await app.register(invoiceDocumentRoutes)
   app.post('/api/invoices/:id/payment-reconciliation/preview', { preHandler: opsAdmin }, async (request, reply) => {
     const parsed = previewInvoiceReconciliationSchema.safeParse(request.body)
     if (!parsed.success) return reply.status(400).send({ error: 'Revise los recibos y sus destinos.', details: parsed.error.flatten() })

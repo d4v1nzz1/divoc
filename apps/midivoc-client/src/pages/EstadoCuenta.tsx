@@ -6,8 +6,8 @@ import { formatBusinessDate, PAYMENT_METHOD_LABELS } from '@divoc/shared-types'
 import { useRealtimeRefresh } from '@divoc/realtime-client'
 import { useClientConnectionState } from '@/contexts/RealtimeContext'
 
-function mxn(v: number) {
-  return new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(v)
+function money(v: number, currency = 'MXN') {
+  return new Intl.NumberFormat('es-MX', { style: 'currency', currency }).format(v)
 }
 
 const PAYMENT_LABELS = PAYMENT_METHOD_LABELS as Record<string, string>
@@ -30,14 +30,18 @@ function civilDate(value: string) {
 }
 
 function InvoiceDetailModal({ id, onClose }: { id: string; onClose: () => void }) {
+  const connectionState = useClientConnectionState()
   const [invoice, setInvoice] = useState<InvoiceDetail | null>(null)
   const [error, setError] = useState('')
+  const mxn = (value: number) => money(value, invoice?.currency ?? 'MXN')
 
-  useEffect(() => {
+  const loadInvoice = useCallback(() => {
     api.getMyInvoice(id)
       .then(result => setInvoice(result.invoice))
       .catch(e => setError((e as Error).message))
   }, [id])
+  useEffect(loadInvoice, [loadInvoice])
+  useRealtimeRefresh(['invoices', 'payments'], loadInvoice, { connectionState })
 
   useEffect(() => {
     const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
@@ -83,14 +87,15 @@ function InvoiceDetailModal({ id, onClose }: { id: string; onClose: () => void }
 
             <div className="flex flex-wrap items-center gap-3 rounded-xl bg-gray-50 px-4 py-3 text-sm">
               <span className={`rounded-lg px-2.5 py-1 text-xs font-medium ${invoice.status === 'paid' ? 'bg-green-100 text-green-700' : invoice.isOverdue ? 'bg-red-100 text-red-600' : 'bg-amber-100 text-amber-700'}`}>
-                {invoice.status === 'paid' ? 'Pagada' : invoice.isOverdue ? `Vencida · ${invoice.daysOverdue} días` : 'Por pagar'}
+                {invoice.documentType === 'credit_note' ? 'Nota de crédito' : ['advance', 'payment_receipt'].includes(invoice.purpose) ? 'Documento fiscal' : invoice.status === 'paid' ? 'Pagada' : invoice.isOverdue ? `Vencida · ${invoice.daysOverdue} días` : 'Por pagar'}
               </span>
               {invoice.uuid && <span className="font-mono text-xs text-gray-500">UUID: {invoice.uuid}</span>}
               <span className="text-xs text-content-secondary">{invoice.currency}</span>
               <span className="text-xs font-medium text-amber-700">{PURPOSE_LABELS[invoice.purpose]}</span>
-              <div className="ml-auto flex gap-3">
-                {invoice.pdfUrl && <a href={invoice.pdfUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-divoc-navy underline underline-offset-2 hover:text-divoc-navy-2">PDF <ExternalLink className="h-3 w-3" /></a>}
-                {invoice.xmlUrl && <a href={invoice.xmlUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-divoc-navy underline underline-offset-2 hover:text-divoc-navy-2">XML <ExternalLink className="h-3 w-3" /></a>}
+              <div className="ml-auto flex flex-wrap gap-3">
+                {invoice.documents?.map(document => <button key={document.kind} type="button" className="min-h-11 text-xs font-semibold text-divoc-navy underline" onClick={() => { setError(''); void api.downloadInvoiceDocument(id, document.kind, document.filename).catch(e => setError((e as Error).message)) }}>Descargar {document.kind.toUpperCase()}</button>)}
+                {invoice.pdfUrl && !invoice.documents?.some(d => d.kind === 'pdf') && <a href={invoice.pdfUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-divoc-navy underline underline-offset-2 hover:text-divoc-navy-2">PDF <ExternalLink className="h-3 w-3" /></a>}
+                {invoice.xmlUrl && !invoice.documents?.some(d => d.kind === 'xml') && <a href={invoice.xmlUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-divoc-navy underline underline-offset-2 hover:text-divoc-navy-2">XML <ExternalLink className="h-3 w-3" /></a>}
               </div>
             </div>
 
@@ -115,7 +120,7 @@ function InvoiceDetailModal({ id, onClose }: { id: string; onClose: () => void }
                 <div className="divide-y divide-gray-50">
                   {invoice.paymentApplications.map(application => (
                     <div key={application.id} className="flex justify-between gap-3 py-2 text-sm">
-                      <div><p>Anticipo aplicado · {date(application.payment.receivedAt)} · {PAYMENT_LABELS[application.payment.method] ?? application.payment.method}</p><p className="font-mono text-xs text-content-secondary">{application.payment.paymentRequest?.folio}</p></div>
+                      <div><p>Abono aplicado · {date(application.payment.receivedAt)} · {PAYMENT_LABELS[application.payment.method] ?? application.payment.method}</p><p className="font-mono text-xs text-content-secondary">{application.payment.paymentRequest?.folio}</p></div>
                       <strong>{mxn(Number(application.amount))}</strong>
                     </div>
                   ))}
@@ -138,6 +143,8 @@ function InvoiceDetailModal({ id, onClose }: { id: string; onClose: () => void }
 }
 
 export default function EstadoCuenta() {
+  const [currency, setCurrency] = useState('MXN')
+  const mxn = (value: number) => money(value, currency)
   const connectionState = useClientConnectionState()
   const [data, setData] = useState<{ client: ClientProfile; summary: StatementSummary; invoices: Invoice[]; unbilledNotes: UnbilledNote[]; paymentRequests: ClientPaymentRequest[] } | null>(null)
   const [loading, setLoading] = useState(true)
@@ -169,23 +176,29 @@ export default function EstadoCuenta() {
   )
   if (!data) return <p className="text-gray-500">No se encontró información de cuenta.</p>
 
-  const { summary, invoices, unbilledNotes, paymentRequests } = data
+  const summary = data.summary.byCurrency?.find(row => row.currency === currency) ?? data.summary
+  const invoices = data.invoices.filter(row => (row.currency ?? 'MXN') === currency)
+  const unbilledNotes = data.unbilledNotes.filter(row => (row.currency ?? 'MXN') === currency)
+  const paymentRequests = data.paymentRequests.filter(row => (row.currency ?? 'MXN') === currency)
 
   return (
     <div className="space-y-6">
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-divoc-navy">Estado de cuenta</h1>
-          <p className="text-gray-500 text-sm mt-1">Resumen de facturación y pagos</p>
+          <p className="text-gray-500 text-sm mt-1">Facturas, anticipos y pagos confirmados por DIVOC</p>
         </div>
         <button type="button" onClick={load} className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-600 hover:border-divoc-gold"><RefreshCw className="h-3.5 w-3.5" /> Actualizar</button>
       </div>
 
+      <label className="flex items-center gap-3 text-sm font-medium text-divoc-navy">Moneda
+        <select aria-label="Moneda del estado de cuenta" value={currency} onChange={event => setCurrency(event.target.value)} className="rounded-lg border border-gray-200 px-3 py-2">{(data.summary.byCurrency ?? [{ currency: 'MXN' }]).map(row => <option key={row.currency}>{row.currency}</option>)}</select>
+      </label>
       {/* KPI cards */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
         {[
           { label: 'Facturado', value: mxn(summary.totalInvoiced), color: 'text-gray-900' },
-          { label: 'Pagado', value: mxn(summary.totalPaid), color: 'text-green-600' },
+          { label: 'Aplicado a facturas', value: mxn(summary.totalPaid), color: 'text-green-600' },
           { label: 'Saldo', value: mxn(summary.balance), color: summary.balance > 0 ? 'text-amber-600' : 'text-green-600' },
           { label: 'Vencido', value: mxn(summary.overdueBalance), color: summary.overdueBalance > 0 ? 'text-red-600' : 'text-green-600' },
           { label: 'Por facturar', value: mxn(summary.unbilledNotesTotal), color: 'text-divoc-electric' },
@@ -200,7 +213,7 @@ export default function EstadoCuenta() {
       <div className="overflow-hidden rounded-2xl border border-amber-100 bg-white shadow-sm">
         <div className="border-b border-amber-50 px-5 py-4">
           <h2 className="text-sm font-semibold text-divoc-navy">Pagos anticipados</h2>
-          <p className="mt-1 text-xs text-content-secondary">Solicitudes comerciales y pagos recibidos; no sustituyen al CFDI.</p>
+          <p className="mt-1 text-xs text-content-secondary">El anticipo recibido se descuenta al aplicarlo a la factura final. Adjuntar un CFDI no registra un pago.</p>
         </div>
         {paymentRequests.length === 0 ? (
           <p className="py-8 text-center text-sm text-content-secondary">No hay solicitudes de anticipo activas.</p>
@@ -211,6 +224,7 @@ export default function EstadoCuenta() {
                 <div>
                   <p className="font-mono text-xs text-amber-800">{request.folio}</p>
                   <p className="font-medium text-divoc-navy">{request.reservation.folio} · {request.reservation.passengerName}</p>
+                  <div className="flex flex-wrap gap-3">{request.fiscalDocuments.map(document => <button key={document.id} className="min-h-11 text-xs font-semibold underline" onClick={() => setSelectedId(document.id)}>{PURPOSE_LABELS[document.purpose]} · {document.folio ?? 'Ver documento'}</button>)}</div>
                   <p className="text-xs text-content-secondary">{request.percentage}% · vence {civilDate(request.dueAt)}</p>
                 </div>
                 <div><p className="text-[11px] text-content-secondary">Requerido</p><p className="font-semibold">{mxn(Number(request.requiredAmount))}</p></div>
@@ -297,7 +311,7 @@ export default function EstadoCuenta() {
                           ${inv.status === 'paid' ? 'text-green-700 bg-green-50'
                           : inv.status === 'overdue' || isOverdue ? 'text-red-700 bg-red-50'
                           : 'text-amber-700 bg-amber-50'}`}>
-                          {inv.status === 'paid' ? 'Pagado' : isOverdue ? 'Vencido' : 'Por pagar'}
+                          {inv.documentType === 'credit_note' ? 'Nota de crédito' : ['advance', 'payment_receipt'].includes(inv.purpose) ? 'Documento fiscal' : inv.status === 'paid' ? 'Pagado' : isOverdue ? 'Vencido' : 'Por pagar'}
                         </span>
                       </td>
                       <td className="px-5 py-3.5">

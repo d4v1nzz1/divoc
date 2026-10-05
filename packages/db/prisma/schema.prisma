@@ -2094,7 +2094,22 @@ model TipSettlement {
 // INVOICES (facturas — referenciadas, no emitidas por el sistema)
 // ============================================================
 
+model InvoiceDocument {
+  id        String   @id @default(uuid()) @db.Uuid
+  invoiceId String   @map("invoice_id") @db.Uuid
+  invoice   Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  kind      String   @db.VarChar(3)
+  filename  String   @db.VarChar(180)
+  data      Bytes
+  size      Int
+  sha256    String   @db.VarChar(64)
+  updatedAt DateTime @updatedAt @map("updated_at")
+  @@unique([invoiceId, kind])
+  @@map("invoice_documents")
+}
+
 model Invoice {
+  documents InvoiceDocument[]
   id    String  @id @default(uuid()) @db.Uuid
   folio String? @unique
   uuid  String? @unique

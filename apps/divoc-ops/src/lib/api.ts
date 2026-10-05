@@ -744,6 +744,9 @@ export const api = {
   },
 
   invoices: {
+    documents: (id: string) => req<{ documents: Array<{ kind: 'pdf' | 'xml'; filename: string; size: number }> }>(`/invoices/${id}/documents`),
+    uploadDocument: (id: string, kind: 'pdf' | 'xml', filename: string, base64: string) => req(`/invoices/${id}/documents/${kind}`, { method: 'PUT', body: JSON.stringify({ filename, base64 }) }),
+    downloadDocument: (id: string, kind: 'pdf' | 'xml') => downloadFile(`/invoices/${id}/documents/${kind}`, `factura.${kind}`),
     previewReconciliation: (id: string, data: import('@divoc/shared-types').PreviewInvoiceReconciliation) =>
       req<import('@divoc/shared-types').InvoiceReconciliationPreview>(`/invoices/${id}/payment-reconciliation/preview`, { method: 'POST', body: JSON.stringify(data) }),
     confirmReconciliation: (id: string, data: import('@divoc/shared-types').ConfirmInvoiceReconciliation) =>
