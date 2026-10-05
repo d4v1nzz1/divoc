@@ -1,7 +1,7 @@
 # B4.2 — Inventario y diseño del reparto de conceptos globales
 
 Fecha: 2026-10-04. Base examinada: `dce1a71`. Rama: `docs/global-close-allocation-20261004`.
-Estado: inventario y caracterización terminados; política comercial consultada; motor, persistencia e interfaz de reparto pendientes. Este documento no habilita cierres ni aprueba una política fiscal.
+Estado actual: inventario y diagnóstico terminados; G01/G02 confirmadas por Daniel; matriz técnica, motor, persistencia e interfaz de reparto pendientes. Este documento no habilita cierres ni aprueba una política fiscal.
 
 ## Resultado del inventario
 
@@ -16,11 +16,11 @@ Estado: inventario y caracterización terminados; política comercial consultada
 
 La indicación actual del bloqueo propone distribuir globales mediante cierres individuales. El inventario demuestra que ese recorrido no ofrece representación suficiente del descuento ordinario: no debe recomendarse como solución general. Corregir esa indicación al entregar el diagnóstico visible, sin afirmar que ya existe un editor de reparto.
 
-## Decisiones comerciales consultadas
+## Decisiones comerciales confirmadas
 
-Las confirmaciones anteriores de D09 (abonos por saldo) y D13 (orden del recargo) no aprueban este reparto. Las dos preguntas se enviaron a Daniel durante esta unidad; siguen pendientes de respuesta.
+Daniel confirmó G01/G02 expresamente: «Confirmo ambas reglas.» (2026-10-04). Es una aprobación propia de este reparto, distinta de D09/D13. Rigen las dos propuestas de la tabla, con los controles y ejemplos del [contrato confirmado](CONFIRMED_GLOBAL_ALLOCATION_RULES.md); las alternativas consultadas no fueron elegidas.
 
-| Decisión | Propuesta para revisar | Alternativa consultada |
+| Decisión | Regla confirmada | Alternativa no elegida |
 |---|---|---|
 | G01 — Extras aceptados | Respetar destino expreso si existe evidencia. Para lo no asignado, proponer proporción por tarifa base de todos los tramos de la cotización aceptada, mostrando reparto antes de guardar. No trasladar automáticamente la parte cancelada a lo realizado. | Asignación manual obligatoria por concepto. |
 | G02 — Descuento aceptado | Conservar el importe absoluto aceptado, incluso si nació como porcentaje; proponer reparto por subtotal cotizado antes del descuento. Extras posteriores aparte. Si depende de completar el servicio, revisar el acuerdo al terminar anticipadamente. | Revisar cada descuento manualmente antes del cierre. |
@@ -65,7 +65,7 @@ Los importes cotizados se muestran como referencia y no como otra deuda. El cale
 | Unidad | Entregable | Verificación necesaria | Estado |
 |---|---|---|---|
 | B4.2.a — Inventario | Orígenes, brechas y ejemplos reproducibles | Caracterización contra funciones actuales | Terminada en esta unidad |
-| B4.2.b — Contrato | Resolver G01/G02; fijar matriz y regla residual; revisión visible del diagnóstico | Ejemplos íntegro/parcial/anticipado con importes por concepto/tramo | Propuesta preparada; decisiones pendientes |
+| B4.2.b — Contrato | Resolver G01/G02; fijar matriz y regla residual; revisión visible del diagnóstico | Ejemplos íntegro/parcial/anticipado con importes por concepto/tramo | Política comercial confirmada y diagnóstico entregado; matriz técnica pendiente |
 | B4.2.c — Cálculo | Proyección versionada común para preview y cierre | Sumas exactas; cero/negativo inválido; descuento máximo; orden estable; subtotal/servicio/horario/IVA; variaciones reales explicadas | Pendiente |
 | B4.2.d — Guardado | Migración aditiva y consumo atómico del reparto | Dos cortes, cierre individual competidor, replay, conflicto, rollback, históricos intactos | Pendiente |
 | B4.2.e — Interfaz | Revisar asignación y efectos en B4.1 | ADMIN/OPS/Coordinación sin ampliar permisos; móvil/escritorio; fallos de respuesta y lectura | Pendiente |
@@ -90,4 +90,4 @@ y elimina la guía de repartir mediante ajustes individuales. No implementa repa
 69 pruebas y 66 recorridos aprobados; tipos, Docker y localhost verificados.
 Ver documento técnico `docs/QUOTED_GLOBAL_DIAGNOSTIC.md` y reporte raíz
 `docs/IMPLEMENTACION_DIAGNOSTICO_GLOBALES_B4.md`. B4.2.b permanece parcial por
-G01/G02 y matriz de centavos; las fases de cálculo/guardado/reparto siguen pendientes.
+matriz de centavos; G01/G02 fueron confirmadas posteriormente según el contrato enlazado. Las fases de cálculo/guardado/reparto siguen pendientes.

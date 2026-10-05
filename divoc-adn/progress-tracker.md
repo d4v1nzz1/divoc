@@ -1,4 +1,13 @@
 
+## 2026-10-04 — G01/G02 confirmadas expresamente
+
+- Evidencia: Daniel respondió «Confirmo ambas reglas.» a la propuesta comercial de extras/descuento y controles asociados. G01/G02 dejan de ser preguntas abiertas; no volver a pedir la misma confirmación.
+- G01: destino expreso cuando exista evidencia; extras generales proporcionales a tarifa base de todos los tramos aceptados, con revisión antes de guardar. G02: importe absoluto del descuento aceptado, proporcional al subtotal cotizado antes de descuento/IVA, incluyendo servicio/horario; extras posteriores sin descuento automático.
+- Cortes parciales sólo consumen su asignación. Cancelaciones no trasladan extras/descuento a realizados; cargos incurridos o descuentos condicionados requieren revisar el acuerdo particular. Cambios con motivo, totales conservados y centavos estables entre cortes.
+- Contrato y ejemplo en docs/CONFIRMED_GLOBAL_ALLOCATION_RULES.md (worktree) y docs/REGLAS_REPARTO_GLOBALES_B4.md (raíz). Dos tramos: 1,263.24 y 2,526.48; total 3,789.72; extras 300 y descuento 363 conservados. Aritmética verificada con Decimal; no prueba un motor implementado.
+- Unidad documental: plan, B1, diseño, arquitectura y estado sincronizados. Sin cambios de runtime, base, migraciones o localhost; no se repitieron pruebas de aplicación. Continúa el diagnóstico entregado, sin reparto habilitado.
+- Siguiente: completar matriz técnica/residuos y sus escenarios de B4.2.b para pasar al calculador versionado B4.2.c. Es trabajo técnico autorizado, no otra aprobación de G01/G02. D06 remanentes y D03/D14/D15 mantienen sus pendientes; histórico de sesiones anterior conserva el estado que tenía al entregarse.
+
 ## 2026-10-04 — B4.2 diagnóstico de globales disponible en localhost
 
 - Rama `feat/quoted-global-diagnostic-20261004`, base `0e1e894`; API/shared `f844e50`. Cierre muestra casetas, piso, mascotas, compras y descuento desde cotización aceptada, separados por concepto y con moneda. Importes de referencia; no agrega deuda ni propone un reparto.

@@ -33,7 +33,9 @@ The prior instruction to distribute via individual closes was removed: ordinary
 fare adjustments cannot faithfully represent discounts after service/night.
 The UI says allocation is not yet available here and points to the accepted
 document when its amounts need review. It offers no allocation button or invented
-workaround. G01/G02 and accounting policies remain unresolved.
+workaround. G01/G02 were unresolved at delivery and subsequently confirmed by
+Daniel on 2026-10-04; see CONFIRMED_GLOBAL_ALLOCATION_RULES.md. Allocation remains
+unimplemented and accounting policies remain unresolved.
 
 No mutation endpoint, schema migration, new payment, fiscal classification or
 historical backfill is introduced. The diagnostic participates in the existing

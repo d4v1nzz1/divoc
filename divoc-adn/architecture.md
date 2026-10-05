@@ -404,4 +404,5 @@ or invalid globals block new closes in the existing transaction. An absent
 breakdown alone preserves prior eligibility and is disclosed as unavailable.
 The projection participates in the preview version. No allocation persistence,
 new ledger, migration, monetary formula or fiscal policy change. See
-docs/QUOTED_GLOBAL_DIAGNOSTIC.md; G01/G02 remain pending.
+docs/QUOTED_GLOBAL_DIAGNOSTIC.md. Daniel subsequently confirmed G01/G02 on
+2026-10-04; their allocation engine and persistence remain unimplemented.
