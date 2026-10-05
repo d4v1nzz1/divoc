@@ -1,3 +1,10 @@
+## 2026-10-05 — Manuales 7 y 8 preparados con acceso exclusivo ADMIN
+
+- Administración, talento y permisos; Reportes y control administrativo: quince pasos y once capturas ficticias sobre interfaces/documentos reales. Fuentes Markdown y HTML autónomos.
+- Biblioteca: nueve guías ADMIN y siete para OPS/Coordinación. HTML nuevos alojados en API privada, autorización con rol vigente y descarga autenticada; no se publican como assets de OPS.
+- Nueve pruebas de autorización API y veinte pruebas OPS aprobadas. Compilación y recorridos finales en curso; despliegue directo autorizado. Evidencia en docs/MANUALES_ADMIN_78.md.
+- Continúan los pendientes contables y de aceptación del plan financiero documentados previamente.
+
 ## 2026-10-05 — Diseño documental de reportes publicado en Hetzner
 
 - API `a616408`: identidad documental DIVOC en los 20 reportes PDF/Excel y bitácoras. Consultas, cálculos, agrupaciones y permisos conservados.

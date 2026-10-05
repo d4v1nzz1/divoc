@@ -8,11 +8,36 @@ export interface LearningManual {
   documentTitle: string
   edition: string
   contents: string
+  adminOnly?: boolean
 }
 
 // Only publish reviewed manuals. Documents are trusted, self-contained HTML
 // assets: never point this catalogue to user uploads or third-party pages.
 export const LEARNING_MANUALS: readonly LearningManual[] = [
+  {
+    id: 'administracion-talento-y-permisos',
+    title: 'Administración, talento y permisos',
+    description: 'Crea cuentas, asigna roles, vincula expedientes de conductores y gestiona cambios de acceso con trazabilidad.',
+    category: 'Exclusivo ADMIN · Personal y accesos',
+    keywords: ['administración', 'talento', 'permisos', 'roles', 'cuentas', 'contraseña', 'bajas', 'auditoría'],
+    href: '/api/learning/manuals/administracion-talento-y-permisos.v1.html',
+    documentTitle: 'Manual de Usuario - Administración, talento y permisos · DIVOC',
+    edition: 'Octubre de 2026',
+    contents: '7 pasos · 5 capturas · Lista de verificación',
+    adminOnly: true,
+  },
+  {
+    id: 'reportes-y-control-administrativo',
+    title: 'Reportes y control administrativo',
+    description: 'Define períodos, consulta indicadores, descarga PDF y Excel y revisa movimientos, estados gerenciales y comisiones al cobrar.',
+    category: 'Exclusivo ADMIN · Control administrativo',
+    keywords: ['reportes', 'exportaciones', 'PDF', 'Excel', 'contabilidad', 'comisiones', 'balance', 'flujo de efectivo'],
+    href: '/api/learning/manuals/reportes-y-control-administrativo.v1.html',
+    documentTitle: 'Manual de Usuario - Reportes y control administrativo · DIVOC',
+    edition: 'Octubre de 2026',
+    contents: '8 pasos · 6 capturas · Lista de verificación',
+    adminOnly: true,
+  },
   {
     id: 'flujo-del-dinero',
     title: 'Flujo del dinero',

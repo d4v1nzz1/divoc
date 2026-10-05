@@ -21,6 +21,12 @@ MANUALS = [
     ('Flotilla y patrimonio', 'flotilla-y-patrimonio', 'Flotilla y patrimonio', 'https://ops.cdivoc.com/flotilla'),
     ('Clientes pasajeros y autoservicio', 'clientes-pasajeros-y-autoservicio', 'Clientes, pasajeros y autoservicio', 'https://ops.cdivoc.com/clientes'),
 ]
+ADMIN_MANUALS = [
+    ('Administracion talento y permisos', 'administracion-talento-y-permisos', 'Administración, talento y permisos', 'https://ops.cdivoc.com/'),
+    ('Reportes y control administrativo', 'reportes-y-control-administrativo', 'Reportes y control administrativo', 'https://ops.cdivoc.com/reportes'),
+]
+PRIVATE = ROOT / 'apps/divoc-api/private/manuals'
+PRIVATE.mkdir(parents=True, exist_ok=True)
 
 def inline(value):
     value = html.escape(' '.join(value.split()))
@@ -52,7 +58,7 @@ def blocks(text, figures):
     return '\n'.join(rendered)
 
 manifest = []
-for filename, slug, name, app in MANUALS:
+for filename, slug, name, app in MANUALS + ADMIN_MANUALS:
     source = DOCS / f'Manual de Usuario - {filename}.md'
     text = source.read_text(encoding='utf-8')
     intro, *parts = re.split(r'(?m)^## ', text)
@@ -70,10 +76,13 @@ for filename, slug, name, app in MANUALS:
 <header class="hero" id="inicio"><p class="eyebrow">DIVOC · Centro de Aprendizaje</p><h1>Manual de Usuario<br>{html.escape(name)}</h1><p class="lead">Pasos concretos, capturas de la interfaz y un caso práctico para completar tu trabajo con claridad.</p><div class="hero-meta"><span>{len(parts)} pasos</span><span>{len(figures)} capturas ampliables</span><span>Edición · 5 oct 2026</span></div><div class="tools"><button type="button" id="print">Imprimir / Guardar como PDF</button><a class="secondary" href="{app}" target="_blank" rel="noopener noreferrer">Abrir DIVOC ↗</a></div></header>
 <div class="layout"><aside class="sidebar"><details open><summary>Índice del manual</summary><nav aria-label="Capítulos">{''.join(links)}</nav></details><p class="tip">Puedes leer este archivo sin conexión. Las capturas son ejemplos; no realizan acciones en DIVOC.</p></aside><main id="contenido"><section class="intro"><h2>Antes de comenzar</h2>{blocks(intro, [])}</section>{''.join(sections)}</main></div>
 <footer class="footer"><strong>DIVOC · {html.escape(name)}</strong><br>Capturas reales con datos ficticios de capacitación. Las acciones de ejemplo se aislaron de la API; no se crearon viajes, cotizaciones, cobros o asignaciones reales para esta guía.</footer>{dialog}<script>{script}</script></body></html>'''
-    public = PUBLIC / f'{slug}.v1.html'
+    admin_only = any(slug == item[1] for item in ADMIN_MANUALS)
+    public = (PRIVATE if admin_only else PUBLIC) / f'{slug}.v1.html'
     public.write_text(document, encoding='utf-8', newline='\n')
     (DOCS / f'Manual de Usuario - {filename}.html').write_text(document, encoding='utf-8', newline='\n')
     manifest.append({'slug': slug, 'title': title, 'chapters': len(parts), 'screenshots': len(figures), 'bytes': public.stat().st_size, 'sha256': hashlib.sha256(public.read_bytes()).hexdigest(), 'figures': figures})
 destination = DOCS / 'recursos/manuales-operativos/manuales.json'
-destination.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding='utf-8')
+destination.write_text(json.dumps(manifest[:len(MANUALS)], ensure_ascii=False, indent=2), encoding='utf-8')
+destination = DOCS / 'recursos/manuales-admin/manuales.json'
+destination.write_text(json.dumps(manifest[len(MANUALS):], ensure_ascii=False, indent=2), encoding='utf-8')
 print(json.dumps([{key: item[key] for key in ('slug', 'chapters', 'screenshots', 'bytes')} for item in manifest], ensure_ascii=True))

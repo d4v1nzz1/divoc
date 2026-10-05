@@ -1,0 +1,77 @@
+[
+  {
+    "slug": "administracion-talento-y-permisos",
+    "title": "Manual de Usuario - Administración, talento y permisos · DIVOC",
+    "chapters": 7,
+    "screenshots": 5,
+    "bytes": 488516,
+    "sha256": "2f8c397ef0c7c262389f8142bd9329ea42766c71c73f28e725dae3cc1f1cfa8e",
+    "figures": [
+      {
+        "source": "recursos/manuales-admin/admin-talento.png",
+        "alt": "Talento: cuentas, roles y conductor con expediente pendiente",
+        "sha256": "1defab16f94f9d45f48ddf24b4a4c97d66a8f12d8920e18841c0a1d4905023c0"
+      },
+      {
+        "source": "recursos/manuales-admin/admin-cuenta.png",
+        "alt": "Alta de Laura Ejemplo con rol Coordinador, lista para revisión",
+        "sha256": "08e062b061485a8a2cb839ab9dadfebc861e0cf0a99a123fec189163e13a4a7d"
+      },
+      {
+        "source": "recursos/manuales-admin/admin-editar.png",
+        "alt": "Edición de Ana: cambio de rol y control de acceso activo",
+        "sha256": "4833bfb336521a961d06973b1b8ad0f6937af7401caeed56df120824a0f8d0c6"
+      },
+      {
+        "source": "recursos/manuales-admin/admin-conductor.png",
+        "alt": "Carlos Ejemplo: selección de su expediente y licencia",
+        "sha256": "812f5b7fdbff02cb62d1c77dc03680c5c7fc2ff6a1ac14e618e968448349c4e0"
+      },
+      {
+        "source": "recursos/manuales-admin/admin-auditoria.png",
+        "alt": "Detalle de un cambio de rol ficticio en Auditoría",
+        "sha256": "d30d08615765f428f9e07def81e323932defe3e2f7961cf20e1baf891398b26a"
+      }
+    ]
+  },
+  {
+    "slug": "reportes-y-control-administrativo",
+    "title": "Manual de Usuario - Reportes y control administrativo · DIVOC",
+    "chapters": 8,
+    "screenshots": 6,
+    "bytes": 719147,
+    "sha256": "164e0e6e6cdf1b3edbdbfa7e9fa6782942d3d321e090356c645796d1ee06b766",
+    "figures": [
+      {
+        "source": "recursos/manuales-admin/reportes-catalogo.png",
+        "alt": "Centro integral: catálogo de reportes y descargas PDF y Excel",
+        "sha256": "a7876ef04585cc4f1e1ae3bf2eb292206e607ef95b2572ad0650b5d396c4731d"
+      },
+      {
+        "source": "recursos/manuales-admin/reportes-periodo.png",
+        "alt": "Consulta de viajes: período elegido y dos servicios ficticios",
+        "sha256": "4d61643e6c43b490354e544ae99b3b1ad00cfdcd95551c1a8f7a2894896aa00d"
+      },
+      {
+        "source": "recursos/manuales-admin/reportes-documento.png",
+        "alt": "Ejemplo del reporte de ingresos con diseño documental DIVOC",
+        "sha256": "7e64982dcf6260d65ebe15cd72d1772c1ccac3dea6830f711014a54913234491"
+      },
+      {
+        "source": "recursos/manuales-admin/reportes-movimiento.png",
+        "alt": "Movimiento general de ejemplo: papelería por $200, aún sin guardar",
+        "sha256": "6278a0eee539d829ad08eb84c15c5afd41cb5ee2acb674e7e2f29eb87c79cc40"
+      },
+      {
+        "source": "recursos/manuales-admin/reportes-flujo.png",
+        "alt": "Flujo gerencial ficticio: $2,320 de entradas, $500 de salidas y $1,820 netos",
+        "sha256": "9ac68650b6ba42c1dd800a9683fb29487c16b4d7f147f80eb053bffa955224a5"
+      },
+      {
+        "source": "recursos/manuales-admin/reportes-comisiones.png",
+        "alt": "Comisiones: cobro parcial con $150 reconocidos y otro servicio por definir",
+        "sha256": "c809d813a4c62746fda429afb2c5cfd3fef51aae8779c91b2c6105d1def3e3dd"
+      }
+    ]
+  }
+]

@@ -1,5 +1,7 @@
 # UI Context · DIVOC
 
+Manuales 7 y 8: Administración/talento/permisos y Reportes/control administrativo aparecen sólo para ADMIN. Nueve tarjetas ADMIN; siete OPS/Coordinación. Los nuevos HTML se solicitan a la API privada con autorización y sus enlaces de apertura/descarga son temporales. Fuentes y controles: docs/MANUALES_ADMIN_78.md.
+
 Centro de Aprendizaje: acceso fijo encima del usuario del menú lateral. Biblioteca buscable y lector modal de HTML ilustrado, descarga, nueva pestaña y regreso sin cambiar la pantalla de trabajo. Catálogo sólo con manuales disponibles. Carga diferida, fallo/reintento, Escape de captura independiente y retorno de foco al acceso. Ver docs/CENTRO_DE_APRENDIZAJE.md.
 
 Cierre guiado B4.1: realizado → importes → efectos/confirmación; revisión fija, cargos nuevos y acumulado separados, cobro directo explícito. Respuesta incierta conserva el comando exacto en memoria para reintentar y bloquea navegación; conflicto vuelve al primer paso. Guardado y fallo de actualización se distinguen con aviso del padre Cuenta. Históricos sin cotización conservan desglose de consulta. Reglas de globales/propinas sin ampliar.

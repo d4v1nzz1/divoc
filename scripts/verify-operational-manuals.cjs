@@ -64,6 +64,7 @@ const output = path.join(root, '.logs/operational-manuals-browser');
         assert.equal(await modal.isVisible(), true);
         await frame.locator('body').evaluate(() => { window.print = () => { window.manualPrintRequested = true; }; });
         await frame.locator('#print').click();
+        await page.waitForFunction(() => document.querySelector('iframe')?.contentWindow?.manualPrintRequested === true);
         assert.equal(await frame.locator('body').evaluate(() => window.manualPrintRequested), true);
         const pending = page.waitForEvent('download');
         await modal.getByRole('link', { name: 'Descargar HTML', exact: true }).click();

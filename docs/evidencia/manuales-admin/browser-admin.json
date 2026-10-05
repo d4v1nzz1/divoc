@@ -1,0 +1,106 @@
+{
+  "cases": [
+    {
+      "role": "admin",
+      "width": 1440,
+      "manual": "administracion-talento-y-permisos",
+      "reader": true,
+      "images": 5,
+      "hash": true,
+      "offline": true,
+      "openTab": true,
+      "zoom": true,
+      "print": true,
+      "urlRevoked": true
+    },
+    {
+      "role": "admin",
+      "width": 1440,
+      "manual": "reportes-y-control-administrativo",
+      "reader": true,
+      "images": 6,
+      "hash": true,
+      "offline": true,
+      "openTab": true,
+      "zoom": true,
+      "print": true,
+      "urlRevoked": true
+    },
+    {
+      "role": "admin",
+      "width": 1440,
+      "catalog": 9,
+      "hiddenForNonAdmin": false,
+      "deniedRetry": true,
+      "roleReload": true
+    },
+    {
+      "role": "ops",
+      "width": 1440,
+      "catalog": 7,
+      "hiddenForNonAdmin": true,
+      "deniedRetry": false,
+      "roleReload": false
+    },
+    {
+      "role": "coordinador",
+      "width": 1440,
+      "catalog": 7,
+      "hiddenForNonAdmin": true,
+      "deniedRetry": false,
+      "roleReload": false
+    },
+    {
+      "role": "admin",
+      "width": 390,
+      "manual": "administracion-talento-y-permisos",
+      "reader": true,
+      "images": 5,
+      "hash": true,
+      "offline": true,
+      "openTab": true,
+      "zoom": true,
+      "print": true,
+      "urlRevoked": true
+    },
+    {
+      "role": "admin",
+      "width": 390,
+      "manual": "reportes-y-control-administrativo",
+      "reader": true,
+      "images": 6,
+      "hash": true,
+      "offline": true,
+      "openTab": true,
+      "zoom": true,
+      "print": true,
+      "urlRevoked": true
+    },
+    {
+      "role": "admin",
+      "width": 390,
+      "catalog": 9,
+      "hiddenForNonAdmin": false,
+      "deniedRetry": true,
+      "roleReload": true
+    },
+    {
+      "role": "ops",
+      "width": 390,
+      "catalog": 7,
+      "hiddenForNonAdmin": true,
+      "deniedRetry": false,
+      "roleReload": false
+    },
+    {
+      "role": "coordinador",
+      "width": 390,
+      "catalog": 7,
+      "hiddenForNonAdmin": true,
+      "deniedRetry": false,
+      "roleReload": false
+    }
+  ],
+  "errors": [],
+  "writes": []
+}

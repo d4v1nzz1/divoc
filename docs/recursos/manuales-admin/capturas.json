@@ -1,0 +1,61 @@
+{
+  "captures": [
+    {
+      "name": "admin-talento",
+      "route": "/reportes",
+      "synthetic": true
+    },
+    {
+      "name": "admin-cuenta",
+      "route": "/reportes",
+      "synthetic": true
+    },
+    {
+      "name": "admin-editar",
+      "route": "/reportes",
+      "synthetic": true
+    },
+    {
+      "name": "admin-conductor",
+      "route": "/reportes",
+      "synthetic": true
+    },
+    {
+      "name": "admin-auditoria",
+      "route": "/auditoria",
+      "synthetic": true
+    },
+    {
+      "name": "reportes-catalogo",
+      "route": "/reportes",
+      "synthetic": true
+    },
+    {
+      "name": "reportes-periodo",
+      "route": "/reportes",
+      "synthetic": true
+    },
+    {
+      "name": "reportes-movimiento",
+      "route": "/contabilidad",
+      "synthetic": true
+    },
+    {
+      "name": "reportes-flujo",
+      "route": "/contabilidad",
+      "synthetic": true
+    },
+    {
+      "name": "reportes-comisiones",
+      "route": "/reportes/comisiones",
+      "synthetic": true
+    },
+    {
+      "name": "reportes-documento",
+      "source": "docs/evidencia/diseno-reportes/ingresos-preview.png",
+      "synthetic": true
+    }
+  ],
+  "errors": [],
+  "interceptedCommands": []
+}
