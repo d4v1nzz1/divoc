@@ -78,7 +78,13 @@ database('ordinary quote pricing against isolated PostgreSQL', () => {
     const id = rows[0]!.itinerary.id
     await updateItineraryQuotePricing(id, { servicePercent: 10, vatPercent: 16, tolls: 0, floorFee: 0, pets: 0, additionalPurchases: 0 }, f.user.id, null)
     expect((await getItinerary(id)).quotePricing).toMatchObject({ waitingTime: '200.00', serviceAmount: '120.00', invoiceTotal: '1531.20' })
-    expect((await publishServiceQuote(id, f.user.id, null)).budgetTotal).toBe('1531.20')
+    const quote = await publishServiceQuote(id, f.user.id, null)
+    expect(quote.budgetTotal).toBe('1531.20')
+    const stored = await prisma.serviceQuote.findUniqueOrThrow({ where: { id: quote.id } })
+    expect(stored.snapshot).toMatchObject({ lines: [{ quotedWaiting: { version: 'registered-waiting.v1', amount: '200.00' } }] })
+    await accept(f, quote)
+    expect((await previewServiceInvoice(id, { mode: 'partial', tipPercent: 0 })).quoteAllocation)
+      .toMatchObject({ status: 'available', plan: { total: '1531.20', rows: [{ waiting: '200.00' }] } })
   })
   it('preserves global discount before VAT and the existing close distribution block', async () => {
     const f = await fixture('cxc', true)

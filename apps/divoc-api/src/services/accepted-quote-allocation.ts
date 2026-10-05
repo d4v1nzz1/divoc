@@ -18,6 +18,7 @@ const documentSchema = z.object({
     sequence: z.number().int().positive(), reservationFolio: z.string().min(1),
     scheduledAt: z.string().datetime({ offset: true }), category: z.string().nullable(),
     quantity: z.literal('1'), unitPrice: money, amount: money,
+    quotedWaiting: z.object({ version: z.literal('registered-waiting.v1'), amount: money.nullable() }).optional(),
   })).min(1),
   totals: z.object({ total: money, subtotal: money, discount: money, financialBreakdown: pricingSchema,
     taxes: z.array(z.object({ label: z.literal('IVA'), rate: z.string().regex(/^\d+(\.\d{1,2})?%$/), amount: money })).length(1),
@@ -53,9 +54,10 @@ export function previewAcceptedQuoteAllocation(source: AcceptedAllocationSource)
     || source.lines.some(row => !row.reservationId)) {
     return unavailable('Falta identificar todos los tramos de la cotización aceptada.')
   }
-  // Nonnegative global waiting of zero proves each quoted line has zero waiting cost.
-  // Positive global waiting has no reliable per-line cost snapshot in current v1 documents.
-  if (cents(pricing.waitingTime) !== 0n) {
+  // Legacy zero waiting is provable; positive waiting requires complete frozen evidence.
+  const hasWaitingEvidence = doc.lines.some(row => row.quotedWaiting !== undefined)
+  if ((hasWaitingEvidence && doc.lines.some(row => row.quotedWaiting?.amount == null))
+    || (!hasWaitingEvidence && cents(pricing.waitingTime) !== 0n)) {
     return unavailable('La cotización incluye espera, pero no conserva su importe por tramo para este reparto.')
   }
   const segments = []
@@ -67,7 +69,7 @@ export function previewAcceptedQuoteAllocation(source: AcceptedAllocationSource)
       return unavailable('Las líneas guardadas no coinciden con el documento aceptado; revise la cotización.')
     }
     segments.push({ id: line.reservationId!, sequence: line.sequence, amount: frozen.amount,
-      category: frozen.category, scheduledAt: frozen.scheduledAt, waitingAmount: '0.00' })
+      category: frozen.category, scheduledAt: frozen.scheduledAt, waitingAmount: frozen.quotedWaiting?.amount ?? '0.00' })
   }
   try {
     return { status: 'available', plan: allocateOrdinaryQuote({ quoteId: source.id, currency: source.currency, pricing, segments }) }

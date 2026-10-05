@@ -35,6 +35,7 @@ export interface QuoteDocumentLineV1 {
   unitPrice: string
   amount: string
   waitingHours?: string
+  quotedWaiting?: { version: 'registered-waiting.v1'; amount: string | null }
   pricingSnapshot?: Record<string, unknown> | null
 }
 

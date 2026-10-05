@@ -416,6 +416,26 @@
 
 # Progress Tracker · DIVOC
 
+## 2026-10-04 — Money flow release preparation and operator manual
+
+- Daniel requested completion, direct Hetzner deployment and an operator manual,
+  within the remaining usage. Deployment is authorized; pending accounting policy
+  and operator acceptance are not inferred from that authorization.
+- Branch feat/money-flow-release-20261004, base 97dc030. Production confirmed at
+  6176baf575c37e839be98900dc89e26efbb4ee08 with 88 migrations; two additive migrations
+  accumulated in the release. Root checkout remains untouched for application code.
+- New documents freeze registered waiting by line; the allocation preview supports
+  positive waiting with complete, reconciled evidence. Historical gaps remain explicit.
+- 1,057 API unit/regression tests and 7 real quotation DB tests passed; 184 DB-gated
+  tests skipped in the unit run are not counted as passing. Global types and 20 OPS
+  tests passed. Lint has no package scripts. Broader database release tests in progress.
+- Manual: docs/Manual de Usuario - Flujo del dinero.md. Covers quotation, advance,
+  execution, close, notes, invoices, payments, reconciliation, CxC, costs and incidents.
+  Distinguishes available actions from pending allocation/refund/tip functionality.
+- No claim of full plan completion. G01/G02 confirmed; accounting decisions,
+  prepaid remainder maturity, allocation persistence/deviations, further receipt and
+  correction flows, and operator validation remain pending. Release evidence follows.
+
 ## 2026-10-03 — INVOICE account overview, local implementation
 
 - New initial Resumen tab reuses the existing preview contract and navigates to

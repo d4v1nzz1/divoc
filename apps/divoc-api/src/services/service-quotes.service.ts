@@ -373,6 +373,7 @@ async function buildDraft(itineraryId: string, db: QuoteDraftDb = prisma) {
     termsTemplate,
     baseTariffTotal,
     quotePricing,
+    registeredWaitingTime,
     budgetTotal,
     lines,
   }
@@ -582,6 +583,11 @@ function buildDocumentSnapshot(
       unitPrice: line.budgetAmount.toFixed(2),
       amount: line.budgetAmount.toFixed(2),
       waitingHours: line.waitingHours?.toFixed(2) ?? '0.00',
+      quotedWaiting: {
+        version: 'registered-waiting.v1',
+        amount: draft.registeredWaitingTime.segments.find(row => row.reservationId === line.reservationId)?.amount
+          ?? (draft.registeredWaitingTime.segments.some(row => row.reservationId === line.reservationId) ? null : '0.00'),
+      },
       pricingSnapshot: line.pricingSnapshot as Record<string, unknown> | null,
     })),
     totals: {

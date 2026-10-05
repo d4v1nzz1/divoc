@@ -94,11 +94,11 @@ su calculador actual. Las cortesías conservan la base cero del flujo existente.
 El porcentaje de propina se aplica donde el contrato lo permite; no modifica
 cierres previos. Una tarifa de espera ausente bloquea el cierre.
 
-Los extras y descuentos globales de una cotización requieren distribución en
-los cierres individuales existentes, desde Cierre y documentos. INVOICE bloquea
-el cierre automático de esos importes pendientes para no ignorar descuentos ni
-atribuir extras a tramos no realizados. Luego permite la terminación usando los
-cierres guardados. Los servicios consolidados conservan su flujo de consolidación.
+Los extras y descuentos globales muestran su diagnóstico y, cuando hay evidencia
+suficiente, una propuesta de reparto por tramo. Su guardado sigue pendiente:
+no debe sustituirse con ajustes individuales que alteren servicio, horario o
+descuento. INVOICE conserva el bloqueo para esos importes. Los servicios
+consolidados conservan su flujo de consolidación.
 
 CxC no registra pagos al cerrar. El cobro directo exige confirmar expresamente
 la recepción del importe y usa la forma de pago mostrada. Todo al Final admite

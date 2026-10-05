@@ -1,5 +1,16 @@
 # Architecture Context · DIVOC
 
+## 2026-10-04 — Frozen quoted waiting evidence
+
+New quote documents include optional line.quotedWaiting with version
+registered-waiting.v1 and amount from registered close evidence. A line without
+a financial close contributes zero to the current quote calculation; a closed
+line without reliable evidence keeps null. The accepted allocation reader requires
+complete valid evidence if any line provides it, and the existing kernel reconciles
+its sum with quoted waiting. Legacy zero-wait documents retain compatibility;
+positive waiting without evidence remains unavailable. No historic backfill,
+current-rate lookup, schema migration or allocation-write capability is added.
+
 Cierre guiado B4.1: preview añade totals.newCharges calculado con Decimal sobre nuevos cierres, separado del acumulado selected. Misma transacción, fórmulas, hash de versión y comando existentes; campo aditivo opcional para consumidores previos. Sin migración. Ver docs/GUIDED_SERVICE_CLOSE.md.
 
 Accesos B3.4: GET /invoice-accounts/:id/access devuelve sólo accountId o null y reutiliza invoiceAccountEligibility, con los mismos roles de Cuenta. La UI usa el ID de itinerario; no calcula admisión a partir de la última cotización ni confunde IDs de tramos/versiones. Sin migración ni comandos nuevos. Ver docs/ACCOUNT_SOURCE_ACCESS.md.

@@ -37,6 +37,26 @@ describe('accepted quote allocation snapshot adapter', () => {
   it('does not infer positive waiting by dividing hours or looking up live rates', () => {
     expect(preview(fixture('200.00').source)).toMatchObject({ status: 'unavailable', reason: expect.stringContaining('espera') })
   })
+  it('uses complete frozen waiting evidence and reconciles it with the quoted total', () => {
+    const { source, snapshot } = fixture('200.00')
+    const lines = snapshot.lines.map((row, i) => ({ ...row, quotedWaiting: { version: 'registered-waiting.v1', amount: i === 0 ? '200.00' : '0.00' } }))
+    source.snapshot = { ...snapshot, lines }
+    const result = preview(source)
+    expect(result.status).toBe('available')
+    if (result.status !== 'available') throw new Error(result.reason)
+    expect(result.plan.rows.map(row => row.waiting)).toEqual(['200.00', '0.00'])
+    expect(result.plan.total).toBe(snapshot.totals.total)
+    lines[0]!.quotedWaiting.amount = '199.99'
+    expect(preview(source).status).toBe('unavailable')
+  })
+  it('rejects missing, unknown or null waiting evidence even if the quoted aggregate is zero', () => {
+    for (const quotedWaiting of [undefined, { version: 'future', amount: '0.00' }, { version: 'registered-waiting.v1', amount: null }]) {
+      const { source, snapshot } = fixture()
+      source.snapshot = { ...snapshot, lines: snapshot.lines.map((row, i) => ({ ...row,
+        quotedWaiting: i === 0 ? { version: 'registered-waiting.v1', amount: '0.00' } : quotedWaiting })) }
+      expect(preview(source).status).toBe('unavailable')
+    }
+  })
   it('rejects mismatched document identity, totals and monetary breakdown', () => {
     for (const change of ['identity', 'total', 'discount', 'breakdown', 'taxes'] as const) {
       const { source, snapshot } = fixture()
