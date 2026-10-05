@@ -1,4 +1,14 @@
 
+## 2026-10-04 — B4.2 diagnóstico de globales disponible en localhost
+
+- Rama `feat/quoted-global-diagnostic-20261004`, base `0e1e894`; API/shared `f844e50`. Cierre muestra casetas, piso, mascotas, compras y descuento desde cotización aceptada, separados por concepto y con moneda. Importes de referencia; no agrega deuda ni propone un reparto.
+- Lector distingue desglose ausente e importes ilegibles/contradictorios; conserva el importe aceptado del descuento sin recalcular porcentaje. Detecta también descuento explícito legado en totals.discount. Nuevos cierres con globales positivos o inválidos se bloquean; ausencia de desglose sola mantiene elegibilidad previa, sin certificar importes históricos.
+- Sustituida la indicación de distribuir mediante ajustes de cierres individuales. El diagnóstico no acredita qué globales se aplicaron en cierres anteriores ni ofrece un editor de reparto inexistente. Sin migraciones, cambio de fórmula/permisos, backfill ni nueva política fiscal.
+- 69 pruebas aprobadas: 12 lector, 15 caracterización/cotización, 7 API, 15 PostgreSQL y 20 OPS. Base aislada con 90 migraciones. Se corrigió un fixture que intentaba cambiar un documento aceptado inmutable; cada caso ahora nace con su snapshot. Corrida final aprobada, snapshots y registros intactos tras intentos bloqueados.
+- 66 recorridos de navegador, tres roles y 1440/390 px: globales, descuento legado, importe inválido, desglose ausente y regresiones B4.1. Sin errores JS ni desbordamiento horizontal. Typecheck global y API final; Docker API development/OPS aprobados. Lint ejecutado sin scripts disponibles.
+- Localhost actualizado conservando datos/usuarios: 30 cuentas consultadas, diagnóstico visible: True, conceptos en la cuenta seleccionada: False. Cero escrituras de negocio. Cobertura local por estado: {"readable": 0, "unavailable": 9, "invalid": 0, "withConcepts": 0}. Evidencia raíz `docs/evidencia/diagnostico-globales`; documento técnico `docs/QUOTED_GLOBAL_DIAGNOSTIC.md`.
+- B4.2.b parcial: diagnóstico entregado, contrato comercial/matriz todavía pendientes. G01/G02 siguen sin respuesta; no asumirlas por D09 ni por continuar el plan. D06 remanentes y D03/D14/D15 contables permanecen pendientes. Siguiente: resolver contrato del reparto y luego motor/persistencia/interfaz revisable. Aceptación operativa, revisión independiente y producción pendientes.
+
 ## 2026-10-04 — B4.2 inventario y caracterización de globales
 
 - Rama `docs/global-close-allocation-20261004`, base `dce1a71`. Inventario terminado de cotización, preview, cierre y persistencia. Contrato y fases preparados; reparto sin implementar ni habilitar.

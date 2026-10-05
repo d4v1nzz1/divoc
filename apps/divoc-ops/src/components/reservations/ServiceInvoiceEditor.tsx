@@ -7,6 +7,23 @@ import FinancialPanel from '@/components/ui/FinancialPanel'
 const button = 'rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-divoc-navy disabled:opacity-40'
 const primary = 'rounded-lg bg-divoc-navy px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-40'
 const status: Record<string, string> = { completed: 'Completado', cancelled: 'Cancelado', no_show: 'No show', merged: 'Fusionado', pending: 'Pendiente', confirmed: 'Confirmado', assigned: 'Asignado', in_progress: 'En curso' }
+const globalLabels = { tolls: 'Casetas', floorFee: 'Derecho de piso', pets: 'Mascotas', additionalPurchases: 'Compras adicionales', discount: 'Descuento acordado' }
+
+function QuotedGlobals({ invoice }: { invoice: ServiceInvoiceView }) {
+  const diagnostic = invoice.quotedGlobalConcepts
+  if (!invoice.quote || !diagnostic || (diagnostic.status === 'readable' && !diagnostic.items.length)) return null
+  return <section aria-label="Conceptos globales cotizados" className="min-w-0 space-y-3 rounded-xl border border-slate-200 p-4 text-sm">
+    <div className="break-words"><h3 className="font-semibold">Extras y descuento de la cotización</h3><p className="text-slate-500">Cotización aceptada {invoice.quote.folio} · {invoice.quote.currency}</p></div>
+    {!!diagnostic.items.length && <>
+      <p>Importes de referencia incluidos en la cotización; no son cargos nuevos de este corte.</p>
+      <dl className="space-y-2">{diagnostic.items.map(item => <div key={item.code} className="flex flex-wrap justify-between gap-x-4 gap-y-1 rounded-lg bg-slate-50 p-3"><dt>{globalLabels[item.code]}</dt><dd className="font-semibold tabular-nums">{item.amount === null ? 'Importe por revisar' : `${item.code === 'discount' ? '−' : ''}${fmt.currencyDecimal(item.amount)} ${invoice.quote!.currency}`}</dd></div>)}</dl>
+      <p className="text-slate-600">Su distribución por tramo aún no está disponible en este cierre.</p>
+    </>}
+    {diagnostic.status === 'unavailable' && <p className="text-slate-600">Esta cotización no conserva un desglose completo de conceptos globales. Consulte el documento aceptado para revisar lo acordado.</p>}
+    {diagnostic.status === 'invalid' && <p className="text-amber-800">Hay importes ausentes, inválidos o que no coinciden en la cotización. Revise el documento aceptado antes de registrar nuevos cierres.</p>}
+    {!!diagnostic.items.length && invoice.rows.some(row => row.closed) && <p className="text-slate-600">Esta consulta no acredita qué conceptos se aplicaron en cierres anteriores.</p>}
+  </section>
+}
 
 export function ServiceInvoiceModal({ itinerary, onClose, onChanged, documents, onGoToBilling, externalBusy, embedded = false, onBusyChange }: {
   itinerary: ItineraryView; onClose: () => void; onChanged: () => Promise<void>; documents?: ReactNode; onGoToBilling?: () => void; externalBusy: boolean; embedded?: boolean; onBusyChange?: (busy: boolean) => void
@@ -97,6 +114,7 @@ export function ServiceInvoiceModal({ itinerary, onClose, onChanged, documents, 
           {!!invoice.blocks.length && invoice.quote && <div role="alert" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900"><p className="font-semibold">Antes de continuar</p><ul className="mt-2 list-disc pl-5">{invoice.blocks.map(block => <li key={block}>{block}</li>)}</ul></div>}
           {invoice.quote && invoice.totals.newCharges == null && <p role="alert">Actualice la cuenta para consultar el importe de nuevos cierres.</p>}
           {step === 1 && <section aria-label="Lo realizado" className="space-y-4">
+            <QuotedGlobals invoice={invoice} />
             {invoice.quote && <fieldset disabled={busy} className="flex flex-wrap gap-4 rounded-xl bg-slate-50 p-4">
               <label className="text-sm">Acción<select aria-label="Acción de cierre" value={mode} onChange={e => changeInput(() => setMode(e.target.value as typeof mode))} className="mt-1 block max-w-full rounded-lg border p-2"><option value="partial">Cerrar tramos realizados</option><option value="early">Terminar servicio anticipadamente</option></select></label>
               <label className="text-sm">Corte hasta<select aria-label="Corte hasta" value={throughReservationId ?? ''} onChange={e => changeInput(() => setThrough(e.target.value || undefined))} className="mt-1 block rounded-lg border p-2">{!throughReservationId && <option value="">Sin tramos finalizados</option>}{itinerary.segments.filter(row => row.status === 'completed').map(row => <option key={row.id} value={row.id}>Tramo {row.sequence} · {row.folio}</option>)}</select></label>

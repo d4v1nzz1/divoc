@@ -80,3 +80,14 @@ Casos de aceptación por ejecutar además de los cuatro caracterizados: concepto
 - Se añadieron pruebas y documentación; no se modificaron calculadores, contratos API, schema, interfaz ni imágenes de ejecución.
 - El cierre guiado B4.1 permanece en localhost. No se habilitó reparto ni se corrigió aún el mensaje del bloqueo; es parte del próximo cambio de interfaz.
 - B4.2 sigue en curso. Esta evidencia no equivale a aceptación operativa, validación fiscal ni despliegue productivo.
+
+## Actualización posterior — Diagnóstico visible de globales
+
+El diagnóstico ya está implementado y probado localmente en la rama
+`feat/quoted-global-diagnostic-20261004`, base `0e1e894`; API/shared `f844e50`.
+Muestra conceptos aceptados y datos no verificables, reconoce descuento legado
+y elimina la guía de repartir mediante ajustes individuales. No implementa reparto.
+69 pruebas y 66 recorridos aprobados; tipos, Docker y localhost verificados.
+Ver documento técnico `docs/QUOTED_GLOBAL_DIAGNOSTIC.md` y reporte raíz
+`docs/IMPLEMENTACION_DIAGNOSTICO_GLOBALES_B4.md`. B4.2.b permanece parcial por
+G01/G02 y matriz de centavos; las fases de cálculo/guardado/reparto siguen pendientes.

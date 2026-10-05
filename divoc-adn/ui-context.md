@@ -334,3 +334,13 @@ section and identify the origin account and whole-document scope. Validate the
 latest detail before opening the requested ordinary command. Allow exact pending
 payment verification on already-paid documents. Detail loading failures suppress
 stale content and offer retry. ADMIN/OPS only; coordinator access is unchanged.
+
+## 2026-10-04 — Accepted global concepts in guided close B4.2
+
+Realizado shows accepted quote folio/currency and each positive global extra or
+discount as read-only reference. Discount has a deduction sign, with no combined
+extra/discount total and no addition to debt. Unreadable amounts display Importe
+por revisar; missing breakdowns direct review to the accepted document. Existing
+closes do not prove allocation. Remove the misleading direction to distribute
+via individual fare adjustments. Allocation is not yet available; no new action
+or permission is implied. Three existing close roles retain their access.
