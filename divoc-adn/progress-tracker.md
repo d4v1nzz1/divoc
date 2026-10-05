@@ -1,4 +1,27 @@
 
+## 2026-10-04 — Release del flujo del dinero activada en Hetzner
+
+- Autorización directa de Daniel. API/OPS ff837ec, tag release-20261004-money-flow,
+  activos desde 2026-10-05 04:38:08 UTC (4 de octubre local), base 6176baf.
+- 1,057 API + 137 DB + 20 OPS aprobadas, tipos globales y builds production;
+  162 casos de navegador y dos recorridos reales productivos. Lint sin scripts.
+- Espera registrada por línea congelada en nuevos documentos; propuesta admite
+  espera positiva con evidencia íntegra. Históricos sin datos siguen explícitos.
+- Dos migraciones aditivas ensayadas sobre respaldo restaurado: 88 → 90;
+  conteos y totales financieros invariantes. Respaldo fresco antes de activar.
+- Roles 200/403/401 verificados; diez cuentas en lectura. Cinco portales 200,
+  API/DB saludables, cero reinicios/errores API en revisión; siete contenedores
+  ajenos intactos. Reversión de UI conserva API compatible con nuevos abonos.
+- Manual creado: docs/Manual de Usuario - Flujo del dinero.md. Release y riesgos:
+  docs/RELEASE_20261004_FLUJO_DINERO.md. Evidencia en docs/evidencia/flujo-dinero/.
+- El plan NO está al 100%: reparto global aún sin guardado/consumo/variaciones,
+  recepción independiente y correcciones adicionales pendientes; reglas de
+  propinas/comisiones, remanentes y validación con operadores sin cerrar.
+  Consultas a Daniel pendientes; no se inventan aprobaciones por silencio.
+- Siguiente implementación: revisión persistida del reparto global, destinos
+  documentados y consumo transaccional, con variaciones explícitas. Despliegue
+  no equivale a finalizar esas fases ni a aceptación contable u operativa.
+
 ## 2026-10-04 — B4.2.c propuesta desde cotización aceptada en localhost
 
 - Rama `feat/accepted-allocation-preview-20261004`, base `e1cc92c`; API/shared `a398310`. Vista previa incluye propuesta completa de lo cotizado o motivo de indisponibilidad; misma transacción y versión existentes. No registra reparto ni cambia bloques/mandato de cierre.
