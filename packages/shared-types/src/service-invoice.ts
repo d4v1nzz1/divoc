@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { OrdinaryQuoteAllocation } from './ordinary-quote-allocation'
 
 export const serviceInvoicePreviewSchema = z.object({
   mode: z.enum(['partial', 'early']).default('partial'),
@@ -14,6 +15,10 @@ export const closeServiceInvoiceSchema = serviceInvoicePreviewSchema.extend({
 export type ServiceInvoicePreviewInput = z.infer<typeof serviceInvoicePreviewSchema>
 export type CloseServiceInvoiceInput = z.infer<typeof closeServiceInvoiceSchema>
 
+export type AcceptedQuoteAllocationPreview =
+  | { status: 'available'; plan: OrdinaryQuoteAllocation }
+  | { status: 'unavailable'; reason: string }
+
 /** Reference amounts from the accepted quote, never additional debt or an allocation. */
 export interface QuotedGlobalConcepts {
   status: 'readable' | 'unavailable' | 'invalid'
@@ -28,6 +33,7 @@ export interface ServiceInvoiceView {
   folio: string
   quote: { id: string; folio: string; total: string; currency: string } | null
   quotedGlobalConcepts?: QuotedGlobalConcepts | null
+  quoteAllocation?: AcceptedQuoteAllocationPreview | null
   version: string
   throughReservationId: string | null
   terminatedEarly: boolean

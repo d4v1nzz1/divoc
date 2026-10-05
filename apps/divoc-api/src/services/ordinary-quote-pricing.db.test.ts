@@ -49,6 +49,8 @@ database('ordinary quote pricing against isolated PostgreSQL', () => {
     expect(after.snapshot).toEqual(before.snapshot)
     expect(after.publishedPdfSha256).toBe(before.publishedPdfSha256)
     expect((await getQuotation(f.saved.id)).pricing.invoiceTotal).toBe('1467.40')
+    const preview = await previewServiceInvoice(f.saved.id, { mode: 'partial', tipPercent: 0 })
+    expect(preview.quoteAllocation).toMatchObject({ status: 'available', plan: { quoteId: quote.id, total: '1467.40' } })
   })
   it('agrees with the ordinary preview and committed financial close without extras or tips', async () => {
     const f = await fixture('cxc')
@@ -86,6 +88,19 @@ database('ordinary quote pricing against isolated PostgreSQL', () => {
     await prisma.reservation.update({ where: { id: row.id }, data: { status: 'completed', operationalStatus: 'completed' } })
     const preview = await previewServiceInvoice(f.saved.id, { mode: 'partial', throughReservationId: row.id, tipPercent: 0 })
     expect(JSON.stringify(preview)).toContain('extras o descuentos globales')
+    expect(preview.quoteAllocation).toMatchObject({ status: 'available', plan: { total: '1320.66', rows: [{ discount: '126.50' }] } })
+    const frozen = await prisma.serviceQuote.findUniqueOrThrow({ where: { id: quote.id } })
+    // Later live changes must not rewrite the quoted proposal or enable its close.
+    await prisma.client.update({ where: { id: f.client.id }, data: { contractType: 'without_service', vatRate: 'reduced_8' } })
+    await prisma.reservationEvent.create({ data: { reservationId: row.id, type: 'waiting_time_registered', source: 'system' } })
+    const changed = await previewServiceInvoice(f.saved.id, { mode: 'partial', throughReservationId: row.id, tipPercent: 0 })
+    expect(changed.quoteAllocation).toEqual(preview.quoteAllocation)
+    await expect(closeServiceInvoice(f.saved.id, { mode: 'partial', throughReservationId: row.id, tipPercent: 0,
+      expectedVersion: changed.version, requestId: randomUUID(), reason: 'No aplicar propuesta de consulta', confirmDirectPayment: false }, f.user.id, null)).rejects.toMatchObject({ statusCode: 422 })
+    expect(await prisma.service.count({ where: { reservation: { itineraryId: f.saved.id } } })).toBe(0)
+    expect((await prisma.serviceQuote.findUniqueOrThrow({ where: { id: quote.id } })).snapshot).toEqual(frozen.snapshot)
+    await prisma.reservation.update({ where: { id: row.id }, data: { archivedAt: new Date() } })
+    expect((await previewServiceInvoice(f.saved.id, { mode: 'partial', tipPercent: 0 })).quoteAllocation).toEqual(preview.quoteAllocation)
   })
   it('keeps an unversioned nighttime quote and its PDF unchanged when reading and accepting', async () => {
     const f = await fixture()

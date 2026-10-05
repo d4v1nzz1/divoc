@@ -421,3 +421,16 @@ consumption. It is not yet wired to routes, persistence or close commands. Those
 must validate authoritative snapshots, immutable review, reason/evidence and
 atomic once-only consumption. No historical backfill or fiscal policy change.
 See docs/ORDINARY_QUOTE_ALLOCATION.md. G01/G02 remain confirmed.
+
+## 2026-10-04 — Accepted allocation proposal in service preview
+
+ServiceInvoiceView adds optional quoteAllocation within the existing preview
+transaction/version: full immutable-quote reference or unavailable with reason.
+Match accepted identity, complete quote/document lines and financial totals/IVA;
+never source tariff, waiting or schedule from current reservations/client settings.
+Only ordinary v2 MXN with zero quoted waiting is currently supported: v1 documents
+do not reliably snapshot positive waiting cost per line. Archived quote lines stay
+in the denominator; missing bindings or mismatches prevent a proposal.
+This read does not certify eligibility, express destinations, conditions or prior
+consumption. No changes to global close blocks, mutation commands or persistence.
+See docs/ACCEPTED_ALLOCATION_PREVIEW.md. G01/G02 remain confirmed.

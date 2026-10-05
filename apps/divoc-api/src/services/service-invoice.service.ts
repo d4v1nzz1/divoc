@@ -10,6 +10,7 @@ import { createFinancialCloseRecords, getFinancialCloseSnapshot } from './financ
 import { calculateServiceFinancials, resolveTipSelection } from './financial-calculation'
 import { calculateForaneoFinancials } from './foraneo-pricing.service'
 import { readQuotedGlobalConcepts } from './quoted-global-concepts'
+import { previewAcceptedQuoteAllocation } from './accepted-quote-allocation'
 import { createReservationEvent } from './reservation-events.service'
 import { emitDashboardUpdate, emitToOps, emitToDriver, emitToPassenger } from '../realtime/socket'
 
@@ -171,6 +172,7 @@ async function buildInvoice(db: Prisma.TransactionClient, itineraryId: string, i
     itineraryId, folio: itinerary.folio,
     quote: quote ? { id: quote.id, folio: quote.folio, total: quote.budgetTotal.toFixed(2), currency: quote.currency } : null,
     quotedGlobalConcepts,
+    quoteAllocation: quote ? previewAcceptedQuoteAllocation(quote) : null,
     version: '', throughReservationId: through?.id ?? null, terminatedEarly: segments.some(row => row.events.length > 0),
     blocks, closeIds: pending.map(row => row.id), cancelIds: cancel.map(row => row.id),
     directPaymentTotal: rowSum(rows.filter(row => pending.some(item => item.id === row.id && item.paymentType === 'direct')), 'total'),
