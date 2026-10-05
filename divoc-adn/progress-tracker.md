@@ -1,3 +1,11 @@
+## 2026-10-05 — Manuales 4, 5 y 6 publicados en Hetzner
+
+- OPS `112f845`, tag release-20261005-manuals-456. Siete guías en el Centro de Aprendizaje; nuevas guías de especiales/correcciones, flotilla/patrimonio y clientes/pasajeros/autoservicio.
+- 22 pasos y 16 capturas ficticias sobre interfaces reales; fuentes Markdown y HTML autónomos. Búsqueda, índice, ampliación, impresión y descarga sin conexión.
+- Build y 20 pruebas OPS aprobados. 18 recorridos locales y doce de producción aprobados, descargas verificadas por SHA-256. Cero errores JS y escrituras de negocio en las comprobaciones finales.
+- Sólo OPS recreado; ocho contenedores restantes intactos. Cinco portales HTTP 200 y API saludable. Localhost:5198 actualizado. Respaldo, evidencia y reversión en docs/MANUALES_456.md.
+- Prioridades 7 y 8 pendientes. Se conserva el estado de las políticas contables y aceptación del plan financiero.
+
 ## 2026-10-05 — Manuales 4, 5 y 6 preparados para publicar
 
 - Servicios especiales y correcciones operativas; Flotilla y patrimonio; Clientes, pasajeros y autoservicio. 22 pasos y 16 capturas de interfaces reales con datos ficticios.

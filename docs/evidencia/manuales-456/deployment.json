@@ -1,0 +1,14 @@
+{
+  "release": "112f845b11705ea86cdca338e80309828d75bdde",
+  "tag": "release-20261005-manuals-456",
+  "activatedAt": "2026-10-05T17:19:03Z",
+  "opsImage": "sha256:335c57bd5ab49fc8ab583c1baabb1a24082eb793f8e4ae6c8a8603696039c476",
+  "backup": "/home/divoc/manuals-456-preactivation-20261005T171858Z.sql.gz",
+  "backupSha256": "2e185ea64a4e42cae96e2857b18fd41ce0901c968b2445131df87570a19f7b3a",
+  "unaffectedContainers": 8,
+  "publicPortalsHttp200": 5,
+  "apiHealth": "ok",
+  "databaseHealth": "ok",
+  "operationalManualsHashVerified": 6,
+  "migrationsRun": false
+}

@@ -1,0 +1,102 @@
+{
+  "cases": [
+    {
+      "width": 1440,
+      "manual": "operacion-diaria-y-despacho",
+      "images": 5,
+      "index": true,
+      "nestedEscape": true,
+      "downloadHash": true
+    },
+    {
+      "width": 1440,
+      "manual": "solicitudes-cotizaciones-y-reservaciones",
+      "images": 7,
+      "index": true,
+      "nestedEscape": true,
+      "downloadHash": true
+    },
+    {
+      "width": 1440,
+      "manual": "trabajo-del-conductor",
+      "images": 7,
+      "index": true,
+      "nestedEscape": true,
+      "downloadHash": true
+    },
+    {
+      "width": 1440,
+      "manual": "servicios-especiales-y-correcciones-operativas",
+      "images": 5,
+      "index": true,
+      "nestedEscape": true,
+      "downloadHash": true
+    },
+    {
+      "width": 1440,
+      "manual": "flotilla-y-patrimonio",
+      "images": 5,
+      "index": true,
+      "nestedEscape": true,
+      "downloadHash": true
+    },
+    {
+      "width": 1440,
+      "manual": "clientes-pasajeros-y-autoservicio",
+      "images": 6,
+      "index": true,
+      "nestedEscape": true,
+      "downloadHash": true
+    },
+    {
+      "width": 390,
+      "manual": "operacion-diaria-y-despacho",
+      "images": 5,
+      "index": true,
+      "nestedEscape": true,
+      "downloadHash": true
+    },
+    {
+      "width": 390,
+      "manual": "solicitudes-cotizaciones-y-reservaciones",
+      "images": 7,
+      "index": true,
+      "nestedEscape": true,
+      "downloadHash": true
+    },
+    {
+      "width": 390,
+      "manual": "trabajo-del-conductor",
+      "images": 7,
+      "index": true,
+      "nestedEscape": true,
+      "downloadHash": true
+    },
+    {
+      "width": 390,
+      "manual": "servicios-especiales-y-correcciones-operativas",
+      "images": 5,
+      "index": true,
+      "nestedEscape": true,
+      "downloadHash": true
+    },
+    {
+      "width": 390,
+      "manual": "flotilla-y-patrimonio",
+      "images": 5,
+      "index": true,
+      "nestedEscape": true,
+      "downloadHash": true
+    },
+    {
+      "width": 390,
+      "manual": "clientes-pasajeros-y-autoservicio",
+      "images": 6,
+      "index": true,
+      "nestedEscape": true,
+      "downloadHash": true
+    }
+  ],
+  "errors": [],
+  "writes": []
+}

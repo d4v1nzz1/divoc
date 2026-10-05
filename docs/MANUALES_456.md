@@ -29,3 +29,15 @@ Generar: `python scripts/build-operational-manuals.py`. Comprobar: `scripts/veri
 ## Estado de entrega
 
 Contenido y capturas preparados. Compilación de producción con TypeScript y 20 pruebas OPS aprobadas. Doce recorridos de manuales a 1440/390 px y seis de regresión del Centro con roles ADMIN, OPS y Coordinación aprobados; cero errores JavaScript y cero escrituras de negocio. Imágenes, índice, ampliación, impresión, descargas por SHA-256 y HTML sin conexión verificados. Localhost:5198 actualizado. Evidencia en `docs/evidencia/manuales-456/`. La comprobación productiva se registra al completar la activación.
+
+## Publicación comprobada en Hetzner
+
+Release `112f845b11705ea86cdca338e80309828d75bdde`, tag `release-20261005-manuals-456`, publicada el 5 de octubre de 2026. Los HTML de las seis guías operativas responden HTTP 200 y coinciden por SHA-256 con el manifiesto. La revisión con sesión de lectura en producción aprobó doce recorridos a 1440/390 px: lector, imágenes, índice, ampliación, Escape y descargas. Cero errores JavaScript y cero escrituras de negocio.
+
+La regresión local del manual financiero aprobó otros seis recorridos por rol y resolución, incluyendo foco, descarga y recuperación de errores. Localhost:5198 conserva su base de datos y sirve la misma actualización. Los manuales 7 y 8 siguen pendientes; las decisiones financieras y contables conservan su estado.
+
+Se recreó únicamente OPS. Los otros ocho contenedores conservaron imagen y hora de inicio. Cinco portales respondieron HTTP 200 y API saludable. Sin migraciones.
+
+Respaldo previo verificado: `/home/divoc/manuals-456-backup.sha256`. Imagen anterior preservada como `divoc-rollback/divoc-ops:pre-manuals-456-20261005`. Reversión: superponer `/home/divoc/manuals-456-rollback.yml` al compose productivo y ejecutar `up -d --no-build --no-deps divoc-ops`. No requiere revertir API o base de datos.
+
+Evidencia local y productiva en `docs/evidencia/manuales-456/`. Checkout aislado: `C:/Users/dangu/AppData/Local/Temp/divoc-account-overview-20261003`, rama `feat/manuals-special-fleet-clients-20261005`.

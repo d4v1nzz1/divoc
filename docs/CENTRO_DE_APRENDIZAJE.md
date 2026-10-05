@@ -1,8 +1,8 @@
 # Centro de Aprendizaje
 
-## Ampliación actual — manuales 4, 5 y 6
+## Ampliación publicada — manuales 4, 5 y 6
 
-El catálogo incorpora Servicios especiales y correcciones operativas, Flotilla y patrimonio, y Clientes, pasajeros y autoservicio. Siete guías con el manual financiero y las seis operativas. [Contenido, pruebas y estado de publicación](MANUALES_456.md).
+El catálogo incorpora Servicios especiales y correcciones operativas, Flotilla y patrimonio, y Clientes, pasajeros y autoservicio. Siete guías publicadas en Hetzner y localhost: manual financiero y seis operativas. Release `112f845`. [Contenido, pruebas y estado de publicación](MANUALES_456.md).
 
 ## Ampliación anterior — manuales 1 a 3
 

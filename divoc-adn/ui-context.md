@@ -362,3 +362,6 @@ Centro de Aprendizaje amplía el catálogo a cuatro manuales: dinero, operación
 
 
 Centro de Aprendizaje: se agregan manuales 4–6, para un catálogo de siete. Guías de especiales/correcciones, flotilla/patrimonio y clientes/pasajeros/autoservicio. Ver docs/MANUALES_456.md para estado de publicación y evidencia.
+
+
+Centro de Aprendizaje: siete manuales publicados en Hetzner y localhost, OPS 112f845. Manuales 4–6 disponibles con 16 capturas, fuentes Markdown y HTML autónomos. Validación y evidencia en docs/MANUALES_456.md.
