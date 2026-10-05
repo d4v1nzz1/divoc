@@ -131,6 +131,9 @@ const SENTRI_OPTIONS: Array<{ value: VehicleSentriStatus; label: string }> = [
 ]
 
 type FormData = {
+  publicName: string
+  publicSize: string
+  luggageCapacity: string
   plate: string
   econNumber: string
   ownerName: string
@@ -158,6 +161,7 @@ type FormData = {
 }
 
 const emptyForm: FormData = {
+  publicName: '', publicSize: '', luggageCapacity: '',
   plate: '',
   econNumber: '',
   ownerName: '',
@@ -195,6 +199,9 @@ function VehicleModal({
 }) {
   const isEdit = !!vehicle
   const [form, setForm] = useState<FormData>(vehicle ? {
+    publicName: vehicle.publicName ?? '',
+    publicSize: vehicle.publicSize ?? '',
+    luggageCapacity: vehicle.luggageCapacity == null ? '' : String(vehicle.luggageCapacity),
     plate: vehicle.plate,
     econNumber: vehicle.econNumber ?? '',
     ownerName: vehicle.ownerName ?? '',
@@ -258,6 +265,9 @@ function VehicleModal({
       year: parseInt(form.year),
       color: form.color.trim() || undefined,
       capacity: parseInt(form.capacity),
+      publicName: form.publicName.trim() || null,
+      publicSize: form.publicSize || null,
+      luggageCapacity: form.luggageCapacity === '' ? null : Number(form.luggageCapacity),
       vin: form.vin.trim() || undefined,
       insurance: mxPolicy || usPolicy ? { mx: mxPolicy, us: usPolicy } : undefined,
       oilType: form.oilType.trim() || undefined,
@@ -325,6 +335,21 @@ function VehicleModal({
         </Field>
         <Field label="Capacidad *" className={label}>
           <input type="number" min="1" max="50" className={input} value={form.capacity} onChange={e => set('capacity', e.target.value)} />
+        </Field>
+        <div className="md:col-span-3 border-t border-line pt-4">
+          <h3 className="text-sm font-semibold text-divoc-ink">Presentación en cdivoc.com</h3>
+          <p className="mt-1 text-xs text-slate-500">Capture sólo datos verificados. El equipaje corresponde a maletas de cabina con la capacidad de pasajeros indicada; si depende de otra configuración, déjelo por confirmar. No incluya información de clientes.</p>
+        </div>
+        <Field label="Nombre público (marca y modelo)" className={label}>
+          <input maxLength={100} className={input} value={form.publicName} onChange={e => set('publicName', e.target.value)} placeholder="Chevrolet Suburban" />
+        </Field>
+        <Field label="Tamaño de SUV" className={label}>
+          <select className={input} value={form.publicSize} onChange={e => set('publicSize', e.target.value)}>
+            <option value="">Por confirmar / no aplica</option><option value="compact">SUV compacta</option><option value="full_size">SUV de tamaño completo</option>
+          </select>
+        </Field>
+        <Field label="Maletas de cabina (máximo 55 × 40 × 25 cm)" className={label}>
+          <input type="number" min="0" max="50" step="1" className={input} value={form.luggageCapacity} onChange={e => set('luggageCapacity', e.target.value)} placeholder="Por confirmar" />
         </Field>
         <Field label="Tipo de aceite" className={label}>
           <input className={input} value={form.oilType} onChange={e => set('oilType', e.target.value)} placeholder="Sintetico 5W30" />

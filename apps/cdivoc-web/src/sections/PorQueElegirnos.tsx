@@ -3,14 +3,13 @@ import { CalendarCheck2, Route } from 'lucide-react'
 import { useI18n } from '@/i18n'
 
 const BEFORE = [
-  { Icon: CalendarCheck2, title: 'Su agenda marca el ritmo', body: 'Coordinamos horarios, vuelos y puntos de encuentro.' },
-  { Icon: Route, title: 'Siempre sabe qué sigue', body: 'Información clara antes de salir y durante el servicio.' },
+  { Icon: CalendarCheck2, title: 'Datos y punto de encuentro', body: 'Revisamos su ruta, horario y punto de recogida al confirmar el servicio.' },
+  { Icon: Route, title: 'Detalles para su viaje', body: 'Comparta vuelo, equipaje y necesidades especiales para coordinar su traslado.' },
 ]
 
 const DURING = [
-  { title: 'Puede soltar el pendiente', body: 'Su traslado ya está coordinado.' },
-  { title: 'Lo reciben como espera', body: 'Atención profesional, bilingüe y discreta.' },
-  { title: 'Juárez y El Paso, conectados', body: 'Traslados fronterizos coordinados con su agenda.' },
+  { title: 'Atención al pasajero', body: 'Atención profesional, bilingüe y discreta.' },
+  { title: 'Contacto con coordinación', body: 'Consulte con nuestro equipo los ajustes o necesidades de su itinerario.' },
 ]
 
 export default function PorQueElegirnos() {
@@ -58,9 +57,9 @@ export default function PorQueElegirnos() {
           </article>
 
           <article className="divoc-experience__step divoc-experience__during isolate overflow-hidden rounded-[28px] bg-divoc-sand">
-            <img src="/experience/passenger.png" alt="" width={1536} height={1024} loading="lazy" decoding="async" className="absolute inset-0 -z-20 h-full w-full object-cover object-[65%_center]" />
-            <div aria-hidden="true" className="divoc-experience__photo-shade absolute inset-0 -z-10" />
-            <div className="divoc-experience__during-copy relative p-7 2xl:p-9">
+            <img src="/experience/businesswoman-tablet-4127527.jpg" alt="" width={1600} height={1067} loading="lazy" decoding="async" className="absolute -z-20 object-cover" />
+            <div aria-hidden="true" className="divoc-experience__photo-shade absolute -z-10" />
+            <div className="divoc-experience__during-copy relative">
               <h3 className="text-xs font-medium uppercase tracking-[0.18em] text-content-accent">{t('Durante el trayecto')}</h3>
               <ul className="mt-8 divide-y divide-content-accent/20">
                 {DURING.map(({ title, body }) => (
@@ -76,11 +75,10 @@ export default function PorQueElegirnos() {
           <article className="divoc-experience__step relative overflow-hidden rounded-[28px] bg-divoc-navy p-7 text-white 2xl:p-9">
             <h3 className="text-xs font-medium uppercase tracking-[0.18em] text-white/85">{t('Después')}</h3>
             <p className="mt-9 max-w-[400px] text-[clamp(2rem,2.3vw,2.75rem)] font-medium leading-[1.12] tracking-[-0.035em]">
-              {t('La próxima vez,')}<br />
-              {t('piense en')}{' '}<span className="text-divoc-gold">DIVOC.</span>
+              {t('Seguimiento de su servicio')}
             </p>
             <p className="relative z-10 mt-6 max-w-[330px] pb-16 text-base leading-relaxed text-white/75">
-              {t('Para su siguiente vuelo, reunión o cruce: cuente con el equipo que ya conoce.')}
+              {t('Conserve su folio para consultar comprobantes, facturación o compartir comentarios con nuestro equipo.')}
             </p>
             <img src="/divoc-icon.svg" alt="" aria-hidden="true" width={80} height={80} loading="lazy" className="pointer-events-none absolute bottom-6 right-7 h-20 w-20 brightness-0 invert opacity-[0.15]" />
           </article>

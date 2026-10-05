@@ -321,6 +321,9 @@ export interface ReservationEvent {
 // Vehicles
 
 export interface VehicleSummary {
+  publicName?: string | null
+  publicSize?: 'compact' | 'full_size' | null
+  luggageCapacity?: number | null
   id: string
   plate: string
   econNumber: string | null

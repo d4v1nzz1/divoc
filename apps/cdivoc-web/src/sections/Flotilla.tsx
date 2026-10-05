@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUpRight, ChevronLeft, ChevronRight, Loader2 } from 'luc
 import { publicFleetResponseSchema, type PublicFleetCategory, type PublicFleetVehicle } from '@divoc/shared-types'
 import { useI18n } from '@/i18n'
 import '@/fleet.css'
+import { vehiclePublicName, vehiclePreference, translateColor } from '@/lib/fleet'
 
 const CATEGORIES: { id: PublicFleetCategory; label: string }[] = [
   { id: 'sedan', label: 'Sedanes' }, { id: 'suv', label: 'SUV' }, { id: 'van', label: 'Vans' },
@@ -21,7 +22,7 @@ function VehicleImage({ vehicle }: { vehicle: PublicFleetVehicle }) {
     <figure className="divoc-fleet__vehicle">
       <img
         src={illustrative ? '/fleet/' + vehicle.category + '.png' : vehicle.photoUrl!}
-        alt={illustrative ? t('Imagen ilustrativa de la categoría') : vehicle.brand + ' ' + vehicle.model}
+        alt={illustrative ? t('Imagen ilustrativa de la categoría') : vehiclePublicName(vehicle)}
         width={1536} height={1024} decoding="async"
         onError={illustrative ? undefined : () => setFailed(true)}
         className={illustrative ? 'divoc-fleet__image' : 'divoc-fleet__image divoc-fleet__image--photo'}
@@ -31,7 +32,7 @@ function VehicleImage({ vehicle }: { vehicle: PublicFleetVehicle }) {
   )
 }
 
-export default function Flotilla({ onRequest }: { onRequest: (vehicle: string) => void }) {
+export default function Flotilla({ onRequest, disabled = false }: { onRequest: (vehicle: string) => void; disabled?: boolean }) {
   const { t } = useI18n()
   const id = useId()
   const [vehicles, setVehicles] = useState<PublicFleetVehicle[]>([])
@@ -133,23 +134,25 @@ export default function Flotilla({ onRequest }: { onRequest: (vehicle: string) =
             <>
               <div className="divoc-fleet__details" aria-live="polite" aria-atomic="true">
                 <p className="mb-4 text-xs font-medium uppercase tracking-[0.18em] text-white/90">
-                  {t(copy.tier)}<span className="mx-3">·</span>
+                  {t(vehicle.category === 'suv' && vehicle.publicSize === 'compact' ? 'SUV compacta' : vehicle.category === 'suv' && vehicle.publicSize === 'full_size' ? 'SUV de tamaño completo' : copy.tier)}<span className="mx-3">·</span>
                   {String(index + 1).padStart(2, '0')} / {String(filtered.length).padStart(2, '0')}
                 </p>
-                <h3 className="text-[clamp(1.75rem,2.5vw,2.75rem)] font-medium leading-[1.1] tracking-[-0.025em]">{vehicle.brand} {vehicle.model}</h3>
-                <p className="mt-2 text-xl text-white/85">{vehicle.year}{vehicle.color ? ' · ' + vehicle.color : ''}</p>
+                <h3 className="text-[clamp(1.75rem,2.5vw,2.75rem)] font-medium leading-[1.1] tracking-[-0.025em]">{vehiclePublicName(vehicle)}</h3>
+                <p className="mt-2 text-sm text-white/75">{vehicle.year}{vehicle.color ? ' · ' + translateColor(vehicle.color, t) : ''}</p>
                 <p className="mt-4 max-w-[360px] text-base leading-relaxed text-white/90">{t(copy.intro)}</p>
                 <dl className="my-7 grid max-w-[430px] grid-cols-3 divide-x divide-white/40">
                   <div className="pr-3"><dd className="text-2xl leading-none">1–{vehicle.capacity}</dd><dt className="mt-2 text-[10px] uppercase tracking-wider">{t('pasajeros')}</dt></div>
-                  <div className="px-4"><dt className="sr-only">{t('Equipaje')}</dt><dd className="text-xs uppercase leading-relaxed tracking-wider">{t(copy.luggage)}</dd></div>
+                  <div className="px-4"><dt className="sr-only">{t('Equipaje')}</dt><dd className="text-xs uppercase leading-relaxed tracking-wider">{vehicle.luggageCapacity == null ? t('Equipaje por confirmar') : t('{count} maletas de cabina', { count: vehicle.luggageCapacity })}</dd></div>
                   <div className="pl-4"><dt className="sr-only">{t('Experiencia')}</dt><dd className="text-xs uppercase leading-relaxed tracking-wider">{t(copy.comfort)}</dd></div>
                 </dl>
+                <p className="mb-4 text-xs leading-relaxed text-white/80">{t(vehicle.luggageCapacity == null ? 'Indique cantidad y tamaño de equipaje para confirmar la unidad adecuada.' : 'Maletas de hasta 55 × 40 × 25 cm, con los pasajeros indicados. Consulte por equipaje mayor.')}</p>
                 <p className="mb-2 text-xs font-medium uppercase tracking-[0.14em] text-divoc-gold">{t('Por qué es para usted')}</p>
                 <p className="max-w-[410px] text-sm leading-relaxed text-white/90">{t(copy.reason)}</p>
-                <a href="#reservar" onClick={() => onRequest(vehicle.brand + ' ' + vehicle.model + ' · ' + vehicle.year + (vehicle.color ? ' · ' + vehicle.color : ''))}
-                  className="mt-6 inline-flex min-h-12 items-center justify-center gap-7 rounded-cdivoc-btn bg-divoc-gold px-7 py-3 text-sm font-semibold text-divoc-navy hover:bg-divoc-gold-2 focus-visible:outline-white">
-                  {t('Consultar disponibilidad')}<ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                <a href="#reservar" aria-disabled={disabled} onClick={event => { if (disabled) { event.preventDefault(); return }; onRequest(vehiclePreference(vehicle)) }}
+                  className="divoc-button-primary mt-6 focus-visible:outline-white">
+                  {t('Solicitar servicio')}<ArrowUpRight className="h-4 w-4" aria-hidden="true" />
                 </a>
+                <p className="mt-3 text-xs leading-relaxed text-white/80">{t('Unidad de preferencia, sujeta a disponibilidad y confirmación de DIVOC.')}</p>
               </div>
               <VehicleImage key={vehicle.id + vehicle.photoUrl} vehicle={vehicle} />
               <div className="divoc-fleet__navigation">
@@ -158,7 +161,7 @@ export default function Flotilla({ onRequest }: { onRequest: (vehicle: string) =
                     <button type="button" key={item.id} ref={item.id === vehicle.id ? selectedButton : undefined}
                       aria-pressed={item.id === vehicle.id} onClick={() => setSelectedId(item.id)}
                       className={`shrink-0 border-t-2 px-5 py-3 text-xs focus-visible:outline-divoc-gold focus-visible:outline-offset-[-3px] ${item.id === vehicle.id ? 'border-divoc-gold text-white' : 'border-white/25 text-white/70 hover:text-white'}`}>
-                      {item.brand} {item.model}<span className="mt-1 block text-[10px] text-white/60">{item.year}{item.color ? ' · ' + item.color : ''}</span>
+                      {vehiclePublicName(item)}<span className="mt-1 block text-xs text-white/75">{item.year}{item.color ? ' · ' + translateColor(item.color, t) : ''}</span>
                     </button>
                   ))}
                 </div>
@@ -173,7 +176,7 @@ export default function Flotilla({ onRequest }: { onRequest: (vehicle: string) =
               {state === 'loading' ? <><Loader2 className="h-7 w-7 animate-spin motion-reduce:animate-none" aria-hidden="true" /><p>{t('Cargando flotilla…')}</p></>
                 : <><p>{t(state === 'error' ? 'No pudimos cargar las unidades.' : 'Consulte las opciones de esta categoría con nuestro equipo.')}</p>
                   {state === 'error' && <button className="underline underline-offset-4" onClick={() => setAttempt(value => value + 1)}>{t('Volver a intentar')}</button>}
-                  <a className="rounded-cdivoc-btn bg-divoc-gold px-6 py-3 font-semibold text-divoc-navy" href="#reservar">{t('Consultar disponibilidad')}</a></>}
+                  <a className="rounded-cdivoc-btn bg-divoc-gold px-6 py-3 font-semibold text-divoc-navy" href="#reservar">{t('Solicitar servicio')}</a></>}
             </div>
           )}
         </div>
@@ -181,7 +184,7 @@ export default function Flotilla({ onRequest }: { onRequest: (vehicle: string) =
         <div aria-hidden="true" className="divoc-fleet__edge divoc-fleet__edge--gold" />
       </div>
       <a href="#reservar" className="relative z-10 mx-auto -mt-1 flex w-fit flex-col items-center gap-2 px-6 pb-6 pt-3 text-[10px] uppercase tracking-[0.15em] text-content-secondary-on-tint">
-        {t('Continuar')}<ArrowDown aria-hidden="true" className="h-5 w-5 text-divoc-navy" />
+        {t('Solicitar servicio')}<ArrowDown aria-hidden="true" className="h-5 w-5 text-divoc-navy" />
       </a>
     </section>
   )
