@@ -1,3 +1,5 @@
+import LearningCenter from '@/components/learning/LearningCenter'
+import ManualPage from '@/components/learning/ManualPage'
 import Cotizaciones from '@/pages/Cotizaciones'
 import InvoiceAccounts from '@/pages/InvoiceAccounts'
 import RegularizarServicio from '@/pages/RegularizarServicio'
@@ -54,6 +56,8 @@ function AppRoutes() {
         }
       >
         <Route path="/" element={<Dashboard />} />
+        <Route path="/centro-de-aprendizaje" element={<LearningCenter />} />
+        <Route path="/centro-de-aprendizaje/:slug" element={<ManualPage />} />
         <Route path="/centro-control" element={<CentroControl />} />
         <Route path="/cotizaciones" element={<Cotizaciones />} />
         <Route path="/reservaciones" element={<Reservaciones />} />

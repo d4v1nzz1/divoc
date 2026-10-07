@@ -47,7 +47,7 @@ const NAV = [
   { to: '/auditoria',     label: 'Auditoría',      icon: ShieldCheck, adminOnly: true },
 ]
 
-export default function Sidebar({ onOpenLearningCenter }: { onOpenLearningCenter: () => void }) {
+export default function Sidebar() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
   const [collapsed, setCollapsed] = useState<boolean>(loadCollapsed)
@@ -177,17 +177,15 @@ export default function Sidebar({ onOpenLearningCenter }: { onOpenLearningCenter
       </nav>
 
       <div className="shrink-0 px-2 py-2">
-        <button
-          type="button"
-          onClick={onOpenLearningCenter}
+        <NavLink
+          to="/centro-de-aprendizaje"
           aria-label="Centro de Aprendizaje"
-          aria-haspopup="dialog"
           title="Centro de Aprendizaje"
-          className={`flex w-full items-center gap-2 rounded-lg bg-slate-50 px-3 py-3 text-sm font-semibold text-divoc-navy hover:bg-slate-100 ${collapsed ? 'justify-center' : 'text-left'}`}
+          className={({ isActive }) => `flex w-full items-center gap-2 rounded-lg border-l-2 px-3 py-3 text-sm font-bold text-divoc-navy hover:bg-slate-100 ${isActive ? 'border-divoc-gold bg-slate-100' : 'border-transparent bg-slate-50'} ${collapsed ? 'justify-center' : 'text-left'}`}
         >
           <BookOpen aria-hidden="true" className="h-4 w-4 shrink-0" />
           {!collapsed && <span>Centro de Aprendizaje</span>}
-        </button>
+        </NavLink>
       </div>
 
       {/* User */}

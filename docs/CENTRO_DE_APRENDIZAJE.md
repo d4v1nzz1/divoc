@@ -1,5 +1,25 @@
 # Centro de Aprendizaje
 
+## Implementaci?n vigente: p?ginas dedicadas (7 de octubre de 2026)
+
+- Biblioteca en `/centro-de-aprendizaje`; lector en `/centro-de-aprendizaje/:slug`.
+- Nueve manuales para ADMIN y siete para OPS/coordinaci?n. Los dos privados conservan el endpoint protegido por JWT/rol y sin cach? compartida.
+- B?squeda por palabras sin acentos y filtro de categor?a en par?metros de URL. El regreso y el historial conservan filtros y posici?n del cat?logo durante la sesi?n de navegaci?n.
+- Cuadr?cula de tres, dos o una columna seg?n el espacio disponible. Men? lateral activo, breadcrumbs e ?ndice plegable en m?vil.
+- El lector reutiliza los HTML revisados de `manuals.ts` en Shadow DOM: estilos aislados, un solo desplazamiento principal, sin iframe ni modal. Se retiran scripts, atributos de eventos y di?logos del documento; la navegaci?n y ampliaci?n en l?nea se gestionan desde React.
+- Los enlaces a cap?tulos pertenecen a la p?gina dedicada. Descargar HTML conserva el documento aut?nomo original y sus recursos embebidos; imprimir/PDF utiliza el lector sin la interfaz de OPS.
+- El tema `src/components/learning/manual-divoc.css` es compartido por el lector y el generador de manuales. La paleta del lector procede de `packages/ui-tokens`. El infogr?fico de solicitudes mantiene su contenido y posici?n.
+- Los enlaces HTML publicados anteriormente siguen vigentes. Un slug inexistente o restringido muestra un estado de no disponibilidad; un fallo de carga permite reintentar.
+
+Validaci?n: `pnpm --filter @divoc/ops build`, `pnpm --filter @divoc/api test src/routes/learning.test.ts` y `node scripts/verify-learning-pages.cjs`. El verificador usa API ficticia, no crea registros y permite `LEARNING_BASE` para revisar la compilaci?n local o producci?n. Los permisos reales del endpoint se prueban en los nueve casos de la API.
+
+Para agregar un manual, mantener el cat?logo existente y sus archivos revisados; nunca apuntarlo a archivos de usuarios o sitios externos. Los manuales privados deben permanecer fuera de directorios p?blicos y registrarse en la lista permitida de la API. Actualizar `manualCategory` si se incorpora una categor?a nueva.
+
+## Historial de implementaciones anteriores
+
+Las notas siguientes documentan entregas previas; el flujo de modales fue sustituido por las p?ginas dedicadas descritas arriba.
+
+
 ## Ampliación publicada — manuales 4, 5 y 6
 
 El catálogo incorpora Servicios especiales y correcciones operativas, Flotilla y patrimonio, y Clientes, pasajeros y autoservicio. Siete guías publicadas en Hetzner y localhost: manual financiero y seis operativas. Release `112f845`. [Contenido, pruebas y estado de publicación](MANUALES_456.md).

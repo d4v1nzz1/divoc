@@ -81,7 +81,7 @@ for filename, slug, name, app in MANUALS + ADMIN_MANUALS:
             tokens = (ROOT / 'packages/ui-tokens/src' / source_file).read_text(encoding='utf-8')
             values = re.search(r'export const ' + group + r' = \{(.*?)\} as const', tokens, re.S).group(1)
             token_css.extend(f'--{group}-{key}:{value};' for key, value in re.findall(r"(\w+):\s*'(#[0-9a-fA-F]+)'", values))
-        manual_style = ':root{' + ''.join(token_css) + '}\n' + (DOCS / 'recursos/manuales-operativos/manual-divoc.css').read_text(encoding='utf-8')
+        manual_style = ':root{' + ''.join(token_css) + '}\n' + (ROOT / 'apps/divoc-ops/src/components/learning/manual-divoc.css').read_text(encoding='utf-8')
         infographic = (DOCS / 'recursos/manuales-operativos/flujo-reservaciones.html').read_text(encoding='utf-8')
         infographic_style = (DOCS / 'recursos/manuales-operativos/flujo-reservaciones.css').read_text(encoding='utf-8')
         links.insert(0, '<a href="#mapa-del-proceso"><span>↳</span>Mapa del proceso · roles y controles</a>')
