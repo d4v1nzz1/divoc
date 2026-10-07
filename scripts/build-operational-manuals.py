@@ -73,7 +73,8 @@ for filename, slug, name, app in MANUALS + ADMIN_MANUALS:
     infographic = ''
     infographic_style = ''
     manual_style = style
-    if slug in ('solicitudes-cotizaciones-y-reservaciones', 'operacion-diaria-y-despacho'):
+    visual_flows = {'solicitudes-cotizaciones-y-reservaciones': 'flujo-reservaciones', 'operacion-diaria-y-despacho': 'flujo-operacion', 'trabajo-del-conductor': 'flujo-conductor'}
+    if slug in visual_flows:
         # Embed current OPS tokens so downloads stay portable and palette
         # changes retain the same source of truth as the application.
         token_css = []
@@ -82,11 +83,11 @@ for filename, slug, name, app in MANUALS + ADMIN_MANUALS:
             values = re.search(r'export const ' + group + r' = \{(.*?)\} as const', tokens, re.S).group(1)
             token_css.extend(f'--{group}-{key}:{value};' for key, value in re.findall(r"(\w+):\s*'(#[0-9a-fA-F]+)'", values))
         manual_style = ':root{' + ''.join(token_css) + '}\n' + (ROOT / 'apps/divoc-ops/src/components/learning/manual-divoc.css').read_text(encoding='utf-8')
-        infographic_file = 'flujo-operacion.html' if slug == 'operacion-diaria-y-despacho' else 'flujo-reservaciones.html'
+        infographic_file = visual_flows[slug] + '.html'
         infographic = (DOCS / 'recursos/manuales-operativos' / infographic_file).read_text(encoding='utf-8')
         infographic_style = (DOCS / 'recursos/manuales-operativos/flujo-reservaciones.css').read_text(encoding='utf-8')
-        if slug == 'operacion-diaria-y-despacho':
-            infographic_style += (DOCS / 'recursos/manuales-operativos/flujo-operacion.css').read_text(encoding='utf-8')
+        if slug != 'solicitudes-cotizaciones-y-reservaciones':
+            infographic_style += (DOCS / 'recursos/manuales-operativos' / (visual_flows[slug] + '.css')).read_text(encoding='utf-8')
         links.insert(0, '<a href="#mapa-del-proceso"><span>↳</span>Mapa del proceso · roles y controles</a>')
     title = f'Manual de Usuario - {name} · DIVOC'
     document = f'''<!doctype html><html lang="es-MX"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Guía práctica ilustrada de DIVOC: {html.escape(name)}."><title>{html.escape(title)}</title><style>{manual_style}

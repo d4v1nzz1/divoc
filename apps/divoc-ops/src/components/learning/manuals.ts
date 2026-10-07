@@ -80,7 +80,7 @@ export const LEARNING_MANUALS: readonly LearningManual[] = [
     href: '/manuales/trabajo-del-conductor.v1.html',
     documentTitle: 'Manual de Usuario - Trabajo del conductor · DIVOC',
     edition: 'Octubre de 2026',
-    contents: '8 pasos · 7 capturas · Lista de verificación',
+    contents: 'Guía visual por roles · 8 pasos · 7 capturas · Lista de verificación',
   },
   {
     id: 'servicios-especiales-y-correcciones-operativas',

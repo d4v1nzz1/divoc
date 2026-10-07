@@ -95,7 +95,22 @@ const home = '/centro-de-aprendizaje', slug = 'solicitudes-cotizaciones-y-reserv
    if (role === 'ops') await page.screenshot({ path: path.join(output, `dispatch-reader-${width}.png`) });
    await page.locator('.ops-journey a[href="#paso-7"]').click();
    assert.equal(await page.locator('#paso-7').evaluate(el => location.hash === '#paso-7' && el.getBoundingClientRect().top < 220), true);
+   await page.goto(`${base}${home}/trabajo-del-conductor`);
+   await page.locator('.driver-journey').waitFor();
+   assert.equal(await page.locator('.driver-journey .journey-card').count(), 8);
+   assert.equal(await page.locator('.driver-phone').count(), 8);
+   assert.equal(await page.locator('.zoom img').count(), 7);
+   assert.equal(await page.locator('.driver-journey h2').innerText(), 'Tu agenda. Tu ruta. Tu registro.');
+   assert(!/[?]|Isaac|Rocha|Mariana/.test(await page.locator('.driver-journey').innerText()));
+   assert.equal(await page.locator('.driver-journey').evaluate(el => el.previousElementSibling.className === 'intro' && el.nextElementSibling.id === 'paso-1'), true);
+   assert.equal(await page.locator('#ops-content').evaluate(el => el.scrollWidth > el.clientWidth), false);
+   await page.locator('.driver-journey a[href="#paso-6"]').click();
+   assert.equal(await page.locator('#paso-6').evaluate(el => location.hash === '#paso-6' && el.getBoundingClientRect().top < 220), true);
    if (role === 'admin' && width === 1440) {
+    await page.locator('[data-testid="manual-document"]').evaluate(async el => { await Promise.all([...el.shadowRoot.querySelectorAll('img')].map(async img => { img.loading = 'eager'; await img.decode(); })); });
+    await page.pdf({path:path.join(output, 'driver.pdf'), preferCSSPageSize:true, printBackground:true});
+    await page.goto(`${base}${home}/operacion-diaria-y-despacho`);
+    await page.locator('.ops-journey').waitFor();
     await page.locator('[data-testid="manual-document"]').evaluate(async el => { await Promise.all([...el.shadowRoot.querySelectorAll('img')].map(async img => { img.loading = 'eager'; await img.decode(); })); });
     await page.pdf({path:path.join(output, 'dispatch.pdf'), preferCSSPageSize:true, printBackground:true});
    }
@@ -137,6 +152,14 @@ const home = '/centro-de-aprendizaje', slug = 'solicitudes-cotizaciones-y-reserv
    await standalone.locator('.ops-journey').screenshot({ path: path.join(output, `dispatch-${width}.png`) });
   }
   await standalone.close();
+  const driver = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  await driver.goto(`${base}/manuales/trabajo-del-conductor.v1.html`);
+  for (const width of [1440, 390]) {
+   await driver.setViewportSize({ width, height: 1000 });
+   assert.equal(await driver.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+   await driver.locator('.driver-journey').screenshot({ path: path.join(output, `driver-${width}.png`) });
+  }
+  await driver.close();
   fs.writeFileSync(path.join(output, 'verification.json'), JSON.stringify(results, null, 2));
   console.log(JSON.stringify(results));
  } finally { await browser.close(); }
