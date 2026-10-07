@@ -119,7 +119,9 @@ Disponible para ADMIN/OPS según sus permisos.
 2. Selecciona los cargos que cubrirá el documento y verifica el receptor.
 3. Usa **Registrar factura / CFDI**. Revisa tipo, finalidad, moneda e importes.
 4. Si aún no se ha emitido externamente, conserva el estado de borrador.
-5. Cuando exista el CFDI, registra sus datos y evidencia mediante el editor.
+5. Cuando exista el CFDI, registra sus datos. Guarda y abre el detalle para
+   adjuntar PDF y XML; verifica los archivos y su disponibilidad para el cliente
+   cuando el documento esté emitido.
 6. Verifica qué cargos quedaron cubiertos y cuáles siguen sin factura.
 
 DIVOC registra y vincula el documento; este flujo no timbra un CFDI nuevo por sí

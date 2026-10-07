@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / 'docs'
 PUBLIC = ROOT / 'apps/divoc-ops/public/manuales'
 reference = (PUBLIC / 'flujo-del-dinero.v1.html').read_text(encoding='utf-8')
-style = re.search(r'<style>(.*?)</style>', reference, re.S).group(1)
+style = (DOCS / 'recursos/manuales-operativos/manual-legacy.css').read_text(encoding='utf-8')
 script = re.search(r'<script>(.*?)</script>', reference, re.S).group(1)
 dialog = reference[reference.index('<dialog '):reference.index('<script>')]
 MANUALS = [

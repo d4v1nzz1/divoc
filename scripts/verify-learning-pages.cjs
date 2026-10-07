@@ -105,7 +105,21 @@ const home = '/centro-de-aprendizaje', slug = 'solicitudes-cotizaciones-y-reserv
    assert.equal(await page.locator('#ops-content').evaluate(el => el.scrollWidth > el.clientWidth), false);
    await page.locator('.driver-journey a[href="#paso-6"]').click();
    assert.equal(await page.locator('#paso-6').evaluate(el => location.hash === '#paso-6' && el.getBoundingClientRect().top < 220), true);
+   await page.goto(`${base}${home}/flujo-del-dinero`);
+   await page.locator('.money-journey').waitFor();
+   assert.equal(await page.locator('.money-journey .journey-card').count(), 6);
+   assert.equal(await page.locator('.money-journey .journey-mini').count(), 6);
+   assert.equal(await page.locator('.zoom img').count(), 15);
+   assert.equal(await page.locator('.money-journey h2').innerText(), 'Del acuerdo al dinero identificado');
+   assert(!/[?]|Jonathan|Saucedo/.test(await page.locator('.money-journey').innerText()));
+   assert.equal(await page.locator('.money-journey').evaluate(el => el.previousElementSibling.className === 'intro' && el.nextElementSibling.id === 'paso-1'), true);
+   assert.equal(await page.locator('[download],#print').count(), 0);
+   assert.equal(await page.locator('#ops-content').evaluate(el => el.scrollWidth > el.clientWidth), false);
+   await page.locator('.money-journey a[href="#comprobacion"]').click();
+   assert.equal(await page.locator('#comprobacion').evaluate(el => location.hash === '#comprobacion' && el.getBoundingClientRect().top >= 0 && el.getBoundingClientRect().top < innerHeight), true);
    if (role === 'admin' && width === 1440) {
+    await page.goto(`${base}${home}/trabajo-del-conductor`);
+    await page.locator('.driver-journey').waitFor();
     await page.locator('[data-testid="manual-document"]').evaluate(async el => { await Promise.all([...el.shadowRoot.querySelectorAll('img')].map(async img => { img.loading = 'eager'; await img.decode(); })); });
     await page.pdf({path:path.join(output, 'driver.pdf'), preferCSSPageSize:true, printBackground:true});
     await page.goto(`${base}${home}/operacion-diaria-y-despacho`);
@@ -159,6 +173,14 @@ const home = '/centro-de-aprendizaje', slug = 'solicitudes-cotizaciones-y-reserv
    await driver.locator('.driver-journey').screenshot({ path: path.join(output, `driver-${width}.png`) });
   }
   await driver.close();
+  const money = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  await money.goto(`${base}/manuales/flujo-del-dinero.v1.html`);
+  for (const width of [1440, 390]) {
+   await money.setViewportSize({ width, height: 1000 });
+   assert.equal(await money.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+   await money.locator('.money-journey').screenshot({ path: path.join(output, `money-${width}.png`) });
+  }
+  await money.close();
   fs.writeFileSync(path.join(output, 'verification.json'), JSON.stringify(results, null, 2));
   console.log(JSON.stringify(results));
  } finally { await browser.close(); }

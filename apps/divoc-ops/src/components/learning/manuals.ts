@@ -47,7 +47,7 @@ export const LEARNING_MANUALS: readonly LearningManual[] = [
     href: '/manuales/flujo-del-dinero.v1.html',
     documentTitle: 'Manual de Usuario - Flujo del dinero · DIVOC',
     edition: 'Octubre de 2026',
-    contents: '12 flujos · 15 capturas · Lista de verificación',
+    contents: 'Guía visual por roles · 12 flujos · 15 capturas · Lista de verificación',
   },
   {
     id: 'operacion-diaria-y-despacho',
