@@ -82,6 +82,23 @@ const home = '/centro-de-aprendizaje', slug = 'solicitudes-cotizaciones-y-reserv
    await page.goto(`${base}${home}/administracion-talento-y-permisos`);
    if (role === 'admin') await page.locator('.chapter').first().waitFor();
    else { await page.getByRole('heading', { name: 'Manual no disponible' }).waitFor(); assert.equal(privateRequests.length, 0); }
+   await page.goto(`${base}${home}/operacion-diaria-y-despacho`);
+   await page.locator('.ops-journey').waitFor();
+   assert.equal(await page.locator('.ops-journey .journey-card').count(), 7);
+   assert.equal(await page.locator('.ops-journey .journey-mini').count(), 7);
+   assert.equal(await page.locator('.ops-journey h2').innerText(), 'Del plan a la ejecución');
+   assert(!(await page.locator('.ops-journey').innerText()).includes('?'));
+   assert.equal(await page.locator('.zoom img').count(), 5);
+   assert.equal(await page.locator('.ops-journey').evaluate(el => el.previousElementSibling.className === 'intro' && el.nextElementSibling.id === 'paso-1'), true);
+   assert(!/Isaac|Rocha|Mariana/.test(await page.locator('.ops-journey').innerText()));
+   assert.equal(await page.locator('#ops-content').evaluate(el => el.scrollWidth > el.clientWidth), false);
+   if (role === 'ops') await page.screenshot({ path: path.join(output, `dispatch-reader-${width}.png`) });
+   await page.locator('.ops-journey a[href="#paso-7"]').click();
+   assert.equal(await page.locator('#paso-7').evaluate(el => location.hash === '#paso-7' && el.getBoundingClientRect().top < 220), true);
+   if (role === 'admin' && width === 1440) {
+    await page.locator('[data-testid="manual-document"]').evaluate(async el => { await Promise.all([...el.shadowRoot.querySelectorAll('img')].map(async img => { img.loading = 'eager'; await img.decode(); })); });
+    await page.pdf({path:path.join(output, 'dispatch.pdf'), preferCSSPageSize:true, printBackground:true});
+   }
    if (role === 'admin' && width === 1440) {
     await page.goto(base + home);
     const links = await page.locator('.learning-card a').evaluateAll(items => items.map(a => a.href));
@@ -112,6 +129,14 @@ const home = '/centro-de-aprendizaje', slug = 'solicitudes-cotizaciones-y-reserv
    results.push({ role, width, passed: true });
    await page.close();
   }
+  const standalone = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  await standalone.goto(`${base}/manuales/operacion-diaria-y-despacho.v1.html`);
+  for (const width of [1440, 390]) {
+   await standalone.setViewportSize({ width, height: 1000 });
+   assert.equal(await standalone.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+   await standalone.locator('.ops-journey').screenshot({ path: path.join(output, `dispatch-${width}.png`) });
+  }
+  await standalone.close();
   fs.writeFileSync(path.join(output, 'verification.json'), JSON.stringify(results, null, 2));
   console.log(JSON.stringify(results));
  } finally { await browser.close(); }

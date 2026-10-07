@@ -58,7 +58,7 @@ export const LEARNING_MANUALS: readonly LearningManual[] = [
     href: '/manuales/operacion-diaria-y-despacho.v1.html',
     documentTitle: 'Manual de Usuario - Operación diaria y despacho · DIVOC',
     edition: 'Octubre de 2026',
-    contents: '7 pasos · 5 capturas · Lista de verificación',
+    contents: 'Guía visual por roles · 7 pasos · 5 capturas · Lista de verificación',
   },
   {
     id: 'solicitudes-cotizaciones-y-reservaciones',
