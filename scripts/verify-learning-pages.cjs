@@ -68,10 +68,9 @@ const home = '/centro-de-aprendizaje', slug = 'solicitudes-cotizaciones-y-reserv
    assert.equal(await page.locator('.zoom').first().getAttribute('aria-pressed'), 'true');
    assert.equal(await page.locator('dialog').count(), 0);
    await page.locator('.zoom').first().click();
-   const download = page.waitForEvent('download');
-   await page.getByRole('link', { name: 'Descargar HTML', exact: true }).click();
-   const artifact = await download;
-   assert.equal(artifact.suggestedFilename(), `${slug}.html`);
+   assert.equal(await page.getByRole('link', { name: 'Descargar HTML', exact: true }).count(), 0);
+   assert.equal(await page.getByRole('button', { name: /Imprimir/ }).count(), 0);
+   assert.equal(await page.locator('[download],#print').count(), 0);
    await page.getByRole('link', { name: 'Volver a los manuales' }).click();
    assert.equal(page.url(), catalogueUrl);
    assert.equal(await page.getByLabel('Buscar un manual o tema').inputValue(), 'cotizacion');
@@ -117,7 +116,7 @@ const home = '/centro-de-aprendizaje', slug = 'solicitudes-cotizaciones-y-reserv
    if (role === 'admin' && width === 1440) {
     await page.goto(base + home);
     const links = await page.locator('.learning-card a').evaluateAll(items => items.map(a => a.href));
-    for (const url of links) { await page.goto(url); await page.locator('.chapter').first().waitFor(); assert.equal(await page.locator('iframe,dialog').count(), 0); }
+    for (const url of links) { await page.goto(url); await page.locator('.chapter').first().waitFor(); assert.equal(await page.locator('iframe,dialog,[download],#print').count(), 0); assert.equal(await page.getByRole('button', {name:/Imprimir/}).count(), 0); }
     await page.goto(base + home);
     await page.locator('.learning-card a').last().scrollIntoViewIfNeeded();
     const rememberedScroll = await page.locator('#ops-content').evaluate(el => el.scrollTop);

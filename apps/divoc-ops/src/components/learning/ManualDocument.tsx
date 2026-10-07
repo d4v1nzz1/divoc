@@ -30,7 +30,7 @@ export default function ManualDocument({ html }: { html: string }) {
     const root = node.shadowRoot || node.attachShadow({ mode: 'open' })
     const parsed = new DOMParser().parseFromString(html, 'text/html')
     const originalStyles = [...parsed.querySelectorAll('style')].map(style => style.textContent).join('\n')
-    parsed.querySelectorAll('script,style,dialog,iframe,object,embed,base').forEach(el => el.remove())
+    parsed.querySelectorAll('script,style,dialog,iframe,object,embed,base,.hero .tools').forEach(el => el.remove())
     parsed.querySelectorAll('*').forEach(el => [...el.attributes].forEach(attr => {
       if (/^on/i.test(attr.name) || /^(javascript|vbscript):/i.test(attr.value.trim())) el.removeAttribute(attr.name)
     }))
