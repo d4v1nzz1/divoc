@@ -5,6 +5,7 @@ import hashlib
 import html
 import json
 import re
+import struct
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / 'docs'
@@ -69,13 +70,26 @@ for filename, slug, name, app in MANUALS + ADMIN_MANUALS:
         heading = re.sub(r'^\d+\.\s*', '', heading)
         links.append(f'<a href="#paso-{number}"><span>{number:02}</span>{html.escape(heading)}</a>')
         sections.append(f'<section id="paso-{number}" class="chapter"><header class="chapter-heading"><span class="chapter-no">{number:02}</span><h2>{html.escape(heading)}</h2></header><div class="instructions">{blocks(body, figures)}</div><a class="back" href="#inicio">Volver al inicio ↑</a></section>')
+    infographic = ''
+    infographic_style = ''
+    if slug == 'solicitudes-cotizaciones-y-reservaciones':
+        infographic = (DOCS / 'recursos/manuales-operativos/flujo-reservaciones.html').read_text(encoding='utf-8')
+        infographic_style = (DOCS / 'recursos/manuales-operativos/flujo-reservaciones.css').read_text(encoding='utf-8')
+        links.insert(0, '<a href="#mapa-del-proceso"><span>↳</span>Mapa del proceso · roles y controles</a>')
     title = f'Manual de Usuario - {name} · DIVOC'
     document = f'''<!doctype html><html lang="es-MX"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Guía práctica ilustrada de DIVOC: {html.escape(name)}."><title>{html.escape(title)}</title><style>{style}
 .zoom img{{max-height:760px;object-fit:contain}}.dialog-image{{width:auto;max-width:100%;margin:auto}}p,li,td{{overflow-wrap:anywhere}}@media print{{.zoom img{{max-height:155mm}}}}
-</style></head><body><a class="skip" href="#contenido">Ir al contenido</a>
+{infographic_style}</style></head><body><a class="skip" href="#contenido">Ir al contenido</a>
 <header class="hero" id="inicio"><p class="eyebrow">DIVOC · Centro de Aprendizaje</p><h1>Manual de Usuario<br>{html.escape(name)}</h1><p class="lead">Pasos concretos, capturas de la interfaz y un caso práctico para completar tu trabajo con claridad.</p><div class="hero-meta"><span>{len(parts)} pasos</span><span>{len(figures)} capturas ampliables</span><span>Edición · 5 oct 2026</span></div><div class="tools"><button type="button" id="print">Imprimir / Guardar como PDF</button><a class="secondary" href="{app}" target="_blank" rel="noopener noreferrer">Abrir DIVOC ↗</a></div></header>
-<div class="layout"><aside class="sidebar"><details open><summary>Índice del manual</summary><nav aria-label="Capítulos">{''.join(links)}</nav></details><p class="tip">Puedes leer este archivo sin conexión. Las capturas son ejemplos; no realizan acciones en DIVOC.</p></aside><main id="contenido"><section class="intro"><h2>Antes de comenzar</h2>{blocks(intro, [])}</section>{''.join(sections)}</main></div>
+<div class="layout"><aside class="sidebar"><details open><summary>Índice del manual</summary><nav aria-label="Capítulos">{''.join(links)}</nav></details><p class="tip">Puedes leer este archivo sin conexión. Las capturas son ejemplos; no realizan acciones en DIVOC.</p></aside><main id="contenido"><section class="intro"><h2>Antes de comenzar</h2>{blocks(intro, [])}</section>{infographic}{''.join(sections)}</main></div>
 <footer class="footer"><strong>DIVOC · {html.escape(name)}</strong><br>Capturas reales con datos ficticios de capacitación. Las acciones de ejemplo se aislaron de la API; no se crearon viajes, cotizaciones, cobros o asignaciones reales para esta guía.</footer>{dialog}<script>{script}</script></body></html>'''
+    if infographic:
+        # Reserve image space so links from the process map do not shift while
+        # the existing lazy-loaded screenshots decode below it.
+        def image_dimensions(match):
+            width, height = struct.unpack('>II', base64.b64decode(match.group(1))[16:24])
+            return f'<img width="{width}" height="{height}" src="data:image/png;base64,{match.group(1)}"'
+        document = re.sub(r'<img src="data:image/png;base64,([^"]+)"', image_dimensions, document)
     admin_only = any(slug == item[1] for item in ADMIN_MANUALS)
     public = (PRIVATE if admin_only else PUBLIC) / f'{slug}.v1.html'
     public.write_text(document, encoding='utf-8', newline='\n')

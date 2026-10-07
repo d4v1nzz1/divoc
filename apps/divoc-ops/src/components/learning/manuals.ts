@@ -69,7 +69,7 @@ export const LEARNING_MANUALS: readonly LearningManual[] = [
     href: '/manuales/solicitudes-cotizaciones-y-reservaciones.v1.html',
     documentTitle: 'Manual de Usuario - Solicitudes, cotizaciones y reservaciones · DIVOC',
     edition: 'Octubre de 2026',
-    contents: '7 pasos · 7 capturas · Lista de verificación',
+    contents: 'Guía visual por roles · 7 pasos · 7 capturas · Lista de verificación',
   },
   {
     id: 'trabajo-del-conductor',
