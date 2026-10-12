@@ -1,147 +1,289 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { ChevronRight, Clock, FileText, MapPin, RefreshCw, WifiOff } from 'lucide-react'
-import { api } from '@/lib/api'
-import type { ClientItinerarySummary, ClientServiceRequest } from '@/types'
-import { useRealtimeRefresh } from '@divoc/realtime-client'
-import { useClientConnectionState } from '@/contexts/RealtimeContext'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { ArrowRight, Search, CalendarDays } from 'lucide-react'
 import { formatBusinessDate } from '@divoc/shared-types'
-
-const mxn = (value: string | number) =>
-  new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(Number(value))
-
-const limit = 20
+import { useRealtimeRefresh } from '@divoc/realtime-client'
+import { api } from '@/lib/api'
+import { useClientConnectionState } from '@/contexts/RealtimeContext'
+import {
+  PageHeading,
+  RequestCard,
+  RouteInfo,
+  StatusBadge,
+  Failure,
+  Loading,
+  money,
+  isActive,
+} from '@/components/PortalUI'
+import type { ClientItinerarySummary, ClientServiceRequest } from '@/types'
 
 export default function MisServicios() {
   const connectionState = useClientConnectionState()
-  const [itineraries, setItineraries] = useState<ClientItinerarySummary[]>([])
+  const [params, setParams] = useSearchParams()
+  const view = ['active', 'history'].includes(params.get('view') ?? '')
+    ? params.get('view')!
+    : 'all'
+  const page = Math.max(1, Number(params.get('page')) || 1)
+  const search = params.get('search') ?? ''
+  const [input, setInput] = useState(search)
+  const [rows, setRows] = useState<ClientItinerarySummary[]>([])
   const [requests, setRequests] = useState<ClientServiceRequest[]>([])
   const [total, setTotal] = useState(0)
-  const [page, setPage] = useState(1)
-  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(true)
   const [failed, setFailed] = useState(false)
-
-  const load = useCallback(() => {
-    setLoading(true)
+  const generation = useRef(0)
+  useEffect(() => {
+    setInput(search)
+  }, [search])
+  const load = useCallback(async () => {
+    const current = ++generation.current
+    setBusy(true)
     setFailed(false)
-    Promise.all([api.getMyItineraries(page, limit), api.getMyServiceRequests()])
-      .then(([result, requestResult]) => { setItineraries(result.itineraries); setTotal(result.total); setRequests(requestResult.requests) })
-      .catch(() => { setItineraries([]); setRequests([]); setTotal(0); setFailed(true) })
-      .finally(() => setLoading(false))
-  }, [page])
-
-  useEffect(() => { load() }, [load])
-  useRealtimeRefresh(['itineraries', 'reservations', 'quotes', 'service-notes'], load, { connectionState })
-
-  const pages = Math.ceil(total / limit)
+    try {
+      const [services, pending] = await Promise.all([
+        api.getMyItineraries(page, 12, { search, view }),
+        api.getMyServiceRequests(),
+      ])
+      if (generation.current !== current) return
+      setRows(services.itineraries)
+      setTotal(services.total)
+      setRequests(pending.requests)
+    } catch {
+      if (generation.current === current) {
+        setRows([])
+        setRequests([])
+        setFailed(true)
+      }
+    } finally {
+      if (generation.current === current) setBusy(false)
+    }
+  }, [page, search, view])
+  useEffect(() => {
+    void load()
+    return () => {
+      generation.current++
+    }
+  }, [load])
+  useRealtimeRefresh(
+    ['itineraries', 'reservations', 'quotes', 'service-notes'],
+    load,
+    { connectionState },
+  )
+  function update(values: Record<string, string>) {
+    setParams({ view, search, ...values })
+  }
+  const pages = Math.ceil(total / 12)
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold text-divoc-navy">Mis servicios</h1>
-        <p className="mt-1 text-sm text-gray-500">Servicios completos, tramos y Notas emitidas</p>
-      </div>
-      {requests.length > 0 && (
-        <section className="overflow-hidden rounded-2xl border border-amber-200 bg-amber-50/40">
-          <div className="border-b border-amber-100 px-5 py-3">
-            <h2 className="text-sm font-semibold text-divoc-navy">Solicitudes en proceso</h2>
-            <p className="text-xs text-gray-500">Estos folios SOL aún no son viajes operativos.</p>
-          </div>
-          <div className="divide-y divide-amber-100">
-            {requests.map(request => {
-              const first = request.segments[0]
-              const last = request.segments.at(-1)
-              const status = {
-                received: 'Recibida', in_review: 'En revisión', in_design: 'En diseño',
-                quote_sent: 'Cotización disponible', quote_approved: 'Aprobación en proceso',
-              }[request.status]
-              return <div key={request.id} className="flex items-center justify-between gap-4 px-5 py-4">
-                <div className="min-w-0"><p className="font-mono text-sm font-semibold text-divoc-navy">{request.folio}</p><p className="mt-1 truncate text-xs text-gray-500">{first?.pickup ?? 'Origen pendiente'} → {last?.dropoff ?? 'Destino pendiente'} · {request.segments.length} tramo{request.segments.length === 1 ? '' : 's'}</p></div>
-                <span className="shrink-0 rounded-lg bg-white px-3 py-1 text-xs font-semibold text-amber-700">{status}</span>
-              </div>
-            })}
-          </div>
-        </section>
-      )}
-      <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
-        {loading ? (
-          <div className="space-y-3 p-5" aria-live="polite" aria-busy="true">{Array.from({ length: 5 }).map((_, i) => <div key={i} className="h-24 animate-pulse rounded-xl bg-gray-50" />)}</div>
-        ) : failed ? (
-          <div role="alert" className="px-5 py-16 text-center">
-            <WifiOff className="mx-auto mb-2 h-8 w-8 text-red-200" />
-            <p className="text-sm font-semibold text-divoc-navy">No se pudo cargar su historial de servicios</p>
-            <p className="mt-1 text-sm text-gray-600">Esto no significa que no tenga servicios registrados. Verifique su conexión e intente de nuevo.</p>
+    <div className="space-y-7">
+      <PageHeading
+        title="Mis servicios"
+        subtitle="Una vista completa de sus solicitudes, itinerarios y documentos."
+      />
+      <div className="portal-panel flex flex-wrap items-center justify-between gap-4 p-3">
+        <nav aria-label="Filtrar servicios" className="flex flex-wrap gap-1">
+          {[
+            { id: 'all', label: 'Todos' },
+            { id: 'active', label: 'Activos' },
+            { id: 'history', label: 'Historial' },
+          ].map((tab) => (
             <button
-              type="button"
-              onClick={load}
-              className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-divoc-navy px-4 py-2 text-sm font-medium text-white transition hover:bg-divoc-navy-2"
+              key={tab.id}
+              className="portal-tab"
+              aria-current={view === tab.id ? 'page' : undefined}
+              onClick={() => update({ view: tab.id, page: '1' })}
             >
-              <RefreshCw className="h-4 w-4" /> Reintentar
+              {tab.label}
             </button>
-          </div>
-        ) : itineraries.length === 0 ? (
-          <div className="px-5 py-16 text-center">
-            <p className="text-sm text-gray-500">Aún no hay servicios registrados.</p>
-            <Link to="/solicitar" className="mt-2 inline-block text-sm font-medium text-divoc-navy underline underline-offset-2">Solicitar un servicio →</Link>
-          </div>
-        ) : (
-          <div className="divide-y divide-gray-50">
-            {itineraries.map(itinerary => {
-              const first = itinerary.reservations[0]
-              const last = itinerary.reservations.at(-1)
-              const noteTotal = itinerary.notes.reduce((sum, note) => sum + Number(note.total), 0)
-              const financial = itinerary.notes.length > 0
-                ? { label: `${itinerary.notes.length} Nota${itinerary.notes.length === 1 ? '' : 's'} emitida${itinerary.notes.length === 1 ? '' : 's'}`, tone: 'green', caption: 'Total documentado', amount: noteTotal }
-                : itinerary.quote
-                  ? {
-                    label: itinerary.quote.status === 'accepted' ? 'Cotización aceptada' : `Cotización ${itinerary.quote.folio}`,
-                    tone: 'blue',
-                    caption: 'Presupuesto',
-                    amount: itinerary.quote.budgetTotal,
-                  }
-                  : { label: 'Cotización pendiente', tone: 'amber', caption: null, amount: null }
-              const toneClass = {
-                green: 'bg-green-50 text-green-700',
-                blue: 'bg-blue-50 text-divoc-electric',
-                amber: 'bg-amber-50 text-amber-700',
-              }[financial.tone]
-              return (
-                <Link key={itinerary.id} to={`/servicios/${itinerary.id}`} className="group flex items-start gap-4 px-5 py-4 transition hover:bg-gray-50">
-                  <div className="min-w-0 flex-1 space-y-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs text-content-secondary">{itinerary.folio}</span>
-                      <span className="rounded-lg bg-blue-50 px-2 py-0.5 text-xs font-medium text-divoc-electric">
-                        {itinerary.segmentCount} tramo{itinerary.segmentCount !== 1 ? 's' : ''}
-                      </span>
-                      <span className={`rounded-lg px-2 py-0.5 text-xs font-medium ${toneClass}`}>{financial.label}</span>
-                    </div>
-                    <p className="text-sm font-semibold text-gray-900">{first?.passengerName ?? 'Servicio corporativo'}</p>
-                    <div className="flex flex-wrap items-center gap-4 text-xs text-content-secondary">
-                      <span className="flex items-center gap-1"><Clock className="h-3 w-3" />{formatBusinessDate(itinerary.scheduledFrom)}</span>
-                      {first && last && <span className="flex min-w-0 items-center gap-1"><MapPin className="h-3 w-3" /><span className="truncate">{first.pickup} → {last.dropoff}</span></span>}
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    {financial.amount && (
-                      <span className="text-right text-sm font-semibold text-divoc-navy">
-                        <span className="block text-[11px] font-medium text-content-secondary">{financial.caption}</span>
-                        <span className="flex items-center gap-1"><FileText className="h-4 w-4" />{mxn(financial.amount)}</span>
-                      </span>
-                    )}
-                    <ChevronRight className="h-4 w-4 text-gray-300 transition group-hover:text-divoc-gold" />
-                  </div>
-                </Link>
-              )
-            })}
-          </div>
-        )}
-        {pages > 1 && (
-          <div className="flex items-center justify-between border-t border-gray-50 px-5 py-4">
-            <button type="button" disabled={page === 1} onClick={() => setPage(value => value - 1)} className="inline-flex min-h-11 items-center rounded-xl px-4 py-2 text-sm font-medium text-divoc-navy transition hover:bg-gray-50 disabled:text-gray-400 disabled:hover:bg-transparent">← Anterior</button>
-            <span className="text-xs text-gray-500">Página {page} de {pages}</span>
-            <button type="button" disabled={page === pages} onClick={() => setPage(value => value + 1)} className="inline-flex min-h-11 items-center rounded-xl px-4 py-2 text-sm font-medium text-divoc-navy transition hover:bg-gray-50 disabled:text-gray-400 disabled:hover:bg-transparent">Siguiente →</button>
-          </div>
-        )}
+          ))}
+        </nav>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault()
+            update({ search: input.trim(), page: '1' })
+          }}
+          className="flex w-full gap-2 sm:w-auto"
+        >
+          <label className="relative min-w-0 flex-1">
+            <span className="sr-only">Buscar por pasajero, ruta o folio</span>
+            <Search
+              size={16}
+              className="absolute left-3 top-3.5 text-content-secondary"
+            />
+            <input
+              maxLength={100}
+              value={input}
+              onChange={(event) => setInput(event.target.value)}
+              placeholder="Pasajero, ruta o folio"
+              className="min-h-11 w-full rounded-xl border border-line-control py-2 pl-9 pr-3 text-sm sm:w-64"
+            />
+          </label>
+          <button className="portal-secondary">Buscar</button>
+        </form>
       </div>
+      {busy ? (
+        <Loading />
+      ) : failed ? (
+        <Failure retry={load} title="No pudimos consultar sus servicios" />
+      ) : (
+        <>
+          {view === 'all' && !search && requests.length > 0 && (
+            <section className="space-y-3">
+              <div>
+                <p className="portal-eyebrow">EN PREPARACIÓN</p>
+                <h2 className="mt-2 text-lg font-semibold">
+                  Solicitudes en proceso
+                </h2>
+              </div>
+              {requests.map((request) => (
+                <RequestCard key={request.id} request={request} />
+              ))}
+            </section>
+          )}
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-semibold">
+              {view === 'active'
+                ? 'Servicios activos'
+                : view === 'history'
+                  ? 'Historial de servicios'
+                  : 'Sus itinerarios'}
+            </h2>
+            <p className="text-xs text-content-secondary">
+              {total} resultado{total === 1 ? '' : 's'}
+            </p>
+          </div>
+          {rows.length === 0 ? (
+            <div className="portal-panel p-8 text-center">
+              <CalendarDays
+                className="mx-auto mb-4 text-content-accent"
+                size={28}
+              />
+              <p className="font-semibold">
+                {search || view !== 'all'
+                  ? 'Sin resultados para esta consulta'
+                  : 'Sus próximos servicios estarán aquí'}
+              </p>
+              <p className="mt-2 text-sm text-content-secondary">
+                {search || view !== 'all'
+                  ? 'Pruebe otro filtro o busque por pasajero, ruta o folio.'
+                  : 'Solicite un traslado para comenzar.'}
+              </p>
+              {(search || view !== 'all') && (
+                <button
+                  className="portal-secondary mt-4"
+                  onClick={() => setParams({})}
+                >
+                  Ver todos
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="grid gap-4 lg:grid-cols-2">
+              {rows.map((service) => {
+                const first = service.reservations[0],
+                  last = service.reservations.at(-1)
+                const current =
+                  service.reservations.find(
+                    (segment) => segment.status === 'in_progress',
+                  ) ??
+                  service.reservations.find((segment) =>
+                    isActive(segment.status),
+                  )
+                const completed = service.reservations.filter(
+                  (segment) => segment.status === 'completed',
+                ).length
+                return (
+                  <Link
+                    key={service.id}
+                    to={`/servicios/${service.id}`}
+                    className="portal-panel flex flex-col p-6 transition hover:border-line-control hover:shadow-sm"
+                  >
+                    <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs text-content-secondary">
+                        {service.folio}
+                      </p>
+                      {current ? (
+                        <StatusBadge status={current.status} />
+                      ) : (
+                        <span className="text-xs font-medium text-content-secondary">
+                          {completed === service.segmentCount
+                            ? 'Completado'
+                            : 'Consultar historial'}
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="mb-2 text-lg font-semibold">
+                      {first?.passengerName ?? 'Servicio corporativo'}
+                    </h3>
+                    <p className="mb-5 text-xs text-content-secondary">
+                      {formatBusinessDate(service.scheduledFrom)} ·{' '}
+                      {service.segmentCount} tramo
+                      {service.segmentCount === 1 ? '' : 's'}
+                    </p>
+                    {first && last && (
+                      <RouteInfo pickup={first.pickup} dropoff={last.dropoff} />
+                    )}
+                    <div className="mt-auto pt-6">
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+                        <div className="text-xs text-content-secondary">
+                          {service.quote ? (
+                            <>
+                              <p>
+                                {service.quote.status === 'accepted'
+                                  ? 'Cotización aceptada'
+                                  : 'Cotización disponible'}
+                              </p>
+                              <p className="mt-1 font-semibold text-content">
+                                {money(
+                                  service.quote.budgetTotal,
+                                  service.quote.currency,
+                                )}
+                              </p>
+                            </>
+                          ) : (
+                            <p>
+                              {service.notes.length
+                                ? `${service.notes.length} documento(s) emitido(s)`
+                                : 'Consulte el detalle del servicio'}
+                            </p>
+                          )}
+                        </div>
+                        <span className="inline-flex items-center gap-2 text-sm font-medium">
+                          Ver servicio
+                          <ArrowRight size={16} />
+                        </span>
+                      </div>
+                    </div>
+                  </Link>
+                )
+              })}
+            </div>
+          )}
+          {pages > 1 && (
+            <nav
+              aria-label="Páginas de servicios"
+              className="flex items-center justify-between gap-3"
+            >
+              <button
+                className="portal-secondary"
+                disabled={page === 1}
+                onClick={() => update({ page: String(page - 1) })}
+              >
+                Anterior
+              </button>
+              <span className="text-xs text-content-secondary">
+                Página {page} de {pages}
+              </span>
+              <button
+                className="portal-secondary"
+                disabled={page >= pages}
+                onClick={() => update({ page: String(page + 1) })}
+              >
+                Siguiente
+              </button>
+            </nav>
+          )}
+        </>
+      )}
     </div>
   )
 }

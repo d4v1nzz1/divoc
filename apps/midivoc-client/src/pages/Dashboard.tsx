@@ -1,183 +1,334 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api } from '@/lib/api'
-import { useAuth } from '@/contexts/AuthContext'
-import { reservationStatusClass, reservationStatusLabel } from '@/lib/reservation-status'
-import type { StatementSummary, ReservationSummary } from '@/types'
-import { TrendingUp, Car, AlertTriangle, ChevronRight, Clock, RefreshCw, WifiOff } from 'lucide-react'
-import { useRealtimeRefresh } from '@divoc/realtime-client'
-import { useClientConnectionState } from '@/contexts/RealtimeContext'
+import {
+  ArrowRight,
+  CalendarDays,
+  Car,
+  FileText,
+  UserRound,
+} from 'lucide-react'
 import { formatBusinessDateTime } from '@divoc/shared-types'
-
-function fmt(date: string) {
-  return formatBusinessDateTime(date, 'es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true })
-}
-function mxn(v: number) {
-  return new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(v)
-}
+import { useRealtimeRefresh } from '@divoc/realtime-client'
+import { api } from '@/lib/api'
+import { useClientConnectionState } from '@/contexts/RealtimeContext'
+import {
+  PageHeading,
+  StatusBadge,
+  Failure,
+  Loading,
+  RequestCard,
+  money,
+} from '@/components/PortalUI'
+import type {
+  ReservationSummary,
+  ClientServiceRequest,
+  StatementSummary,
+} from '@/types'
 
 export default function Dashboard() {
   const connectionState = useClientConnectionState()
-  const { user } = useAuth()
+  const [trips, setTrips] = useState<ReservationSummary[]>([])
+  const [requests, setRequests] = useState<ClientServiceRequest[]>([])
   const [summary, setSummary] = useState<StatementSummary | null>(null)
-  const [upcoming, setUpcoming] = useState<ReservationSummary[]>([])
-  const [loading, setLoading] = useState(true)
-  const [summaryFailed, setSummaryFailed] = useState(false)
-  const [upcomingFailed, setUpcomingFailed] = useState(false)
-
-  const load = useCallback(() => {
-    setLoading(true)
-    setSummaryFailed(false)
-    setUpcomingFailed(false)
-
-    // Each request owns its own error branch: a failure in one must never be
-    // rendered as a valid zero in the other. Financial figures are only painted
-    // when the statement actually arrived (backlog UX-138).
-    const statement = api.getMyStatement()
-      .then(stmt => setSummary(stmt.summary))
-      .catch(() => { setSummary(null); setSummaryFailed(true) })
-
-    const reservations = api.getMyReservations(1, 5)
-      .then(result => setUpcoming(
-        result.reservations.filter(r =>
-          ['pending', 'confirmed', 'assigned', 'in_progress'].includes(r.status),
-        ),
-      ))
-      .catch(() => { setUpcoming([]); setUpcomingFailed(true) })
-
-    void Promise.all([statement, reservations]).finally(() => setLoading(false))
+  const [busy, setBusy] = useState(true)
+  const [failures, setFailures] = useState<string[]>([])
+  const generation = useRef(0)
+  const load = useCallback(async () => {
+    const current = ++generation.current
+    setBusy(true)
+    setFailures([])
+    const results = await Promise.allSettled([
+      api.getMyReservations(1, 50, true),
+      api.getMyServiceRequests(),
+      api.getMyStatement(),
+    ])
+    if (current !== generation.current) return
+    const [reservations, pending, statement] = results
+    setTrips(
+      reservations.status === 'fulfilled'
+        ? reservations.value.reservations
+        : [],
+    )
+    setRequests(pending.status === 'fulfilled' ? pending.value.requests : [])
+    setSummary(
+      statement.status === 'fulfilled' ? statement.value.summary : null,
+    )
+    setFailures(
+      results.flatMap((result, index) =>
+        result.status === 'rejected'
+          ? [['trips', 'requests', 'statement'][index]]
+          : [],
+      ),
+    )
+    setBusy(false)
   }, [])
-
-  useEffect(() => { load() }, [load])
-  useRealtimeRefresh(['reservations', 'itineraries', 'invoices', 'payments', 'dashboard'], load, { connectionState })
-
-  const overdue = summary?.overdueBalance ?? 0
-
+  useEffect(() => {
+    void load()
+    return () => {
+      generation.current++
+    }
+  }, [load])
+  useRealtimeRefresh(
+    [
+      'reservations',
+      'itineraries',
+      'quotes',
+      'invoices',
+      'payments',
+      'dashboard',
+    ],
+    load,
+    { connectionState },
+  )
+  const next = trips.find((trip) => trip.status === 'in_progress') ?? trips[0]
+  const attention = requests.filter(
+    (request) => request.status === 'quote_sent',
+  )
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-divoc-navy">Bienvenido, {user?.name?.split(' ')[0]}</h1>
-        <p className="text-gray-500 text-sm mt-1">Resumen de su cuenta corporativa · MXN</p>
-      </div>
-
-      {summary?.byCurrency?.filter(row => row.currency !== 'MXN').map(row => <Link key={row.currency} to="/cuenta" className="block rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm">Saldo {row.currency}: {new Intl.NumberFormat('es-MX', { style: 'currency', currency: row.currency }).format(row.balance)} · Ver estado de cuenta</Link>)}
-      {loading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4" aria-live="polite" aria-busy="true">
-          {[1,2,3].map(i => <div key={i} className="h-28 rounded-2xl bg-gray-100 animate-pulse" />)}
-        </div>
-      ) : summaryFailed || !summary ? (
-        <div role="alert" className="rounded-2xl border border-red-100 bg-white p-6 shadow-sm">
-          <div className="flex items-start gap-3">
-            <div className="w-9 h-9 rounded-xl bg-red-50 flex items-center justify-center shrink-0">
-              <WifiOff className="w-4 h-4 text-red-600" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-semibold text-divoc-navy">No se pudo cargar su saldo</p>
-              <p className="text-sm text-gray-600 mt-1">
-                No fue posible consultar su estado de cuenta, por lo que no mostramos cifras.
-                Los importes que aparecen en pantalla no reflejan su saldo real hasta que la consulta
-                se complete. Verifique su conexión e intente de nuevo.
-              </p>
-              <button
-                type="button"
-                onClick={load}
-                className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-divoc-navy px-4 py-2 text-sm font-medium text-white transition hover:bg-divoc-navy-2"
-              >
-                <RefreshCw className="w-4 h-4" /> Reintentar
-              </button>
-            </div>
-          </div>
-        </div>
+    <div className="space-y-8">
+      <PageHeading
+        title="Su agenda, en orden."
+        subtitle="Organice sus traslados, consulte cada servicio y tenga a la mano lo que sigue."
+      />
+      {busy ? (
+        <Loading />
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="bg-white rounded-2xl border border-gray-100 p-5 shadow-sm">
-            <div className="flex items-center gap-3 mb-3">
-              <div className="w-9 h-9 rounded-xl bg-blue-50 flex items-center justify-center">
-                <TrendingUp className="w-4 h-4 text-divoc-electric" />
-              </div>
-              <p className="text-sm text-gray-500">Saldo pendiente</p>
-            </div>
-            <p className="text-2xl font-bold text-divoc-navy">{mxn(summary.balance)}</p>
-            <p className="text-xs text-content-secondary mt-1">{mxn(summary.totalInvoiced)} facturado en total</p>
-          </div>
-
-          <div className={`rounded-2xl border p-5 shadow-sm ${overdue > 0 ? 'bg-red-50 border-red-100' : 'bg-white border-gray-100'}`}>
-            <div className="flex items-center gap-3 mb-3">
-              <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${overdue > 0 ? 'bg-red-100' : 'bg-green-50'}`}>
-                <AlertTriangle className={`w-4 h-4 ${overdue > 0 ? 'text-red-600' : 'text-green-600'}`} />
-              </div>
-              <p className="text-sm text-gray-500">Saldo vencido</p>
-            </div>
-            <p className={`text-2xl font-bold ${overdue > 0 ? 'text-red-600' : 'text-green-600'}`}>
-              {mxn(overdue)}
-            </p>
-            {/* The caption sits on `bg-red-50` when there is overdue balance, where
-                `content-secondary` measures 4.35:1 and misses AA; `content` is 16.32:1
-                there. On the white variant `content-secondary` is 4.76:1. */}
-            <p className={`text-xs mt-1 ${overdue > 0 ? 'text-content' : 'text-content-secondary'}`}>{overdue > 0 ? 'Requiere atención' : 'Sin vencimientos'}</p>
-          </div>
-
-          <div className="bg-white rounded-2xl border border-gray-100 p-5 shadow-sm">
-            <div className="flex items-center gap-3 mb-3">
-              <div className="w-9 h-9 rounded-xl bg-divoc-gold/10 flex items-center justify-center">
-                <Car className="w-4 h-4 text-divoc-gold" />
-              </div>
-              <p className="text-sm text-gray-500">Servicios completados</p>
-            </div>
-            <p className="text-2xl font-bold text-divoc-navy">{summary.reservationCount}</p>
-            <p className="text-xs text-content-secondary mt-1">En total con DIVOC</p>
-          </div>
-        </div>
-      )}
-
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-50">
-          <h2 className="font-semibold text-divoc-navy text-sm">Servicios activos</h2>
-          <Link to="/servicios" className="text-xs font-medium text-divoc-navy hover:underline flex items-center gap-1">
-            Ver todos <ChevronRight className="w-3 h-3" />
-          </Link>
-        </div>
-        {loading ? (
-          <div className="p-5 space-y-3" aria-live="polite" aria-busy="true">
-            {[1,2].map(i => <div key={i} className="h-14 rounded-xl bg-gray-50 animate-pulse" />)}
-          </div>
-        ) : upcomingFailed ? (
-          <div role="alert" className="px-5 py-10 text-center">
-            <WifiOff className="w-8 h-8 text-red-200 mx-auto mb-2" />
-            <p className="text-sm text-gray-600">No se pudieron cargar sus servicios activos.</p>
-            <button
-              type="button"
-              onClick={load}
-              className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl border border-gray-200 px-4 py-2 text-sm font-medium text-divoc-navy transition hover:bg-gray-50"
-            >
-              <RefreshCw className="w-3.5 h-3.5" /> Reintentar
-            </button>
-          </div>
-        ) : upcoming.length === 0 ? (
-          <div className="px-5 py-10 text-center">
-            <Car className="w-8 h-8 text-gray-200 mx-auto mb-2" />
-            <p className="text-sm text-gray-500">No hay servicios activos</p>
-            <Link to="/solicitar" className="text-xs font-medium text-divoc-navy hover:underline mt-1 inline-block">Solicitar un servicio →</Link>
-          </div>
-        ) : (
-          <div className="divide-y divide-gray-50">
-            {upcoming.map(r => (
-              <Link key={r.id} to={`/servicios/${r.itineraryId ?? r.id}`} className="flex items-center gap-4 px-5 py-4 hover:bg-gray-50 transition">
-                <div className="w-9 h-9 rounded-xl bg-gray-100 flex items-center justify-center shrink-0">
-                  <Clock className="w-4 h-4 text-gray-400" />
+        <>
+          <div className="grid gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+            {failures.includes('trips') ? (
+              <Failure
+                retry={load}
+                title="No pudimos consultar sus traslados"
+              />
+            ) : next ? (
+              <section className="overflow-hidden rounded-2xl bg-divoc-navy text-white">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/15 px-6 py-5">
+                  <p className="text-xs font-medium tracking-widest text-white">
+                    {next.status === 'in_progress'
+                      ? 'TRASLADO EN CURSO'
+                      : new Date(next.scheduledAt).getTime() < Date.now()
+                        ? 'TRASLADO EN SEGUIMIENTO'
+                        : 'PRÓXIMO TRASLADO'}
+                  </p>
+                  <StatusBadge status={next.status} />
                 </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-gray-900 truncate">{r.passengerName}</p>
-                  <p className="text-xs text-content-secondary truncate">{fmt(r.scheduledAt)} · {r.pickup}</p>
+                <div className="p-6 sm:p-8">
+                  <p className="text-sm text-white">
+                    {formatBusinessDateTime(next.scheduledAt)}
+                  </p>
+                  <h2 className="mt-3 text-2xl font-semibold tracking-tight">
+                    {next.passengerName}
+                  </h2>
+                  <div className="my-7 space-y-4">
+                    <div>
+                      <p className="text-xs text-white/80">ORIGEN</p>
+                      <p className="mt-1 text-base leading-relaxed">
+                        {next.pickup}
+                      </p>
+                    </div>
+                    <div className="h-5 border-l border-divoc-gold" />
+                    <div>
+                      <p className="text-xs text-white/80">DESTINO</p>
+                      <p className="mt-1 text-base leading-relaxed">
+                        {next.dropoff}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="mb-6 flex flex-wrap gap-4 border-t border-white/15 pt-5 text-sm">
+                    <span className="flex items-center gap-2">
+                      <UserRound size={16} className="text-divoc-gold" />
+                      {next.driver?.name ?? 'Conductor por asignar'}
+                    </span>
+                    <span className="flex items-center gap-2">
+                      <Car size={16} className="text-divoc-gold" />
+                      {next.vehicle
+                        ? `${next.vehicle.brand} ${next.vehicle.model}`
+                        : 'Unidad por asignar'}
+                    </span>
+                  </div>
+                  <Link
+                    to={`/servicios/${next.itineraryId ?? next.id}`}
+                    className="inline-flex min-h-11 items-center gap-3 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-divoc-navy"
+                  >
+                    Ver detalles
+                    <ArrowRight size={16} />
+                  </Link>
                 </div>
-                <span className={`text-xs font-medium px-2.5 py-1 rounded-lg shrink-0 ${reservationStatusClass(r.status)}`}>
-                  {reservationStatusLabel(r.status)}
-                </span>
+              </section>
+            ) : (
+              <section className="portal-panel flex flex-col justify-center p-8">
+                <CalendarDays className="mb-5 text-content-accent" size={28} />
+                <h2 className="text-2xl font-semibold">
+                  Su próxima experiencia comienza aquí.
+                </h2>
+                <p className="mt-3 text-sm leading-relaxed text-content-secondary">
+                  No hay traslados activos registrados. Envíe una solicitud y
+                  DIVOC preparará su servicio.
+                </p>
+                <Link
+                  to="/solicitar"
+                  className="portal-primary mt-6 self-start"
+                >
+                  Solicitar servicio
+                  <ArrowRight size={16} />
+                </Link>
+              </section>
+            )}
+            <section className="portal-panel p-6">
+              <p className="portal-eyebrow">SU CUENTA CORPORATIVA</p>
+              <h2 className="mt-3 text-xl font-semibold">Todo a la mano</h2>
+              <div className="mt-5 space-y-2">
+                {[
+                  {
+                    to: '/servicios',
+                    title: 'Mis servicios',
+                    text: 'Itinerarios y solicitudes',
+                    icon: CalendarDays,
+                  },
+                  {
+                    to: '/pasajeros',
+                    title: 'Pasajeros',
+                    text: 'Directorio y centros de costos',
+                    icon: UserRound,
+                  },
+                  {
+                    to: '/cuenta',
+                    title: 'Estado de cuenta',
+                    text: 'Importes y documentos',
+                    icon: FileText,
+                  },
+                ].map(({ to, title, text, icon: Icon }) => (
+                  <Link
+                    key={to}
+                    to={to}
+                    className="flex items-center gap-3 rounded-xl py-4 transition hover:bg-surface-raised"
+                  >
+                    <Icon className="shrink-0 text-content-accent" size={20} />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold">{title}</p>
+                      <p className="mt-1 text-xs text-content-secondary">
+                        {text}
+                      </p>
+                    </div>
+                    <ArrowRight size={16} />
+                  </Link>
+                ))}
+              </div>
+              <p className="mt-5 border-t border-line pt-5 text-xs leading-relaxed text-content-secondary">
+                Los horarios se muestran en la zona de Ciudad Juárez.
+              </p>
+            </section>
+          </div>
+          {failures.includes('requests') ? (
+            <Failure
+              retry={load}
+              title="No pudimos consultar sus solicitudes"
+            />
+          ) : (
+            attention.length > 0 && (
+              <section className="space-y-3">
+                <div>
+                  <p className="portal-eyebrow">SIGUIENTE PASO</p>
+                  <h2 className="mt-2 text-xl font-semibold">
+                    Requiere su atención
+                  </h2>
+                </div>
+                {attention.map((request) => (
+                  <RequestCard key={request.id} request={request} />
+                ))}
+              </section>
+            )
+          )}
+          <section className="portal-panel overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line p-5">
+              <h2 className="font-semibold">Servicios activos</h2>
+              <Link
+                to="/servicios?view=active"
+                className="inline-flex min-h-11 items-center gap-2 text-sm font-medium"
+              >
+                Ver todos
+                <ArrowRight size={15} />
               </Link>
-            ))}
-          </div>
-        )}
-      </div>
+            </div>
+            {failures.includes('trips') ? (
+              <div className="p-5">
+                <Failure retry={load} />
+              </div>
+            ) : trips.length === 0 ? (
+              <p className="p-6 text-sm text-content-secondary">
+                Sus servicios confirmados aparecerán aquí.
+              </p>
+            ) : (
+              <div className="divide-y divide-line">
+                {trips.slice(0, 5).map((trip) => (
+                  <Link
+                    key={trip.id}
+                    to={`/servicios/${trip.itineraryId ?? trip.id}`}
+                    className="flex flex-wrap items-center justify-between gap-3 px-5 py-5 transition hover:bg-surface-raised"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold">
+                        {trip.passengerName}
+                      </p>
+                      <p className="mt-1 text-xs text-content-secondary">
+                        {formatBusinessDateTime(trip.scheduledAt)}
+                      </p>
+                      <p className="mt-2 break-words text-sm">
+                        {trip.pickup} → {trip.dropoff}
+                      </p>
+                    </div>
+                    <StatusBadge status={trip.status} />
+                  </Link>
+                ))}
+              </div>
+            )}
+          </section>
+          {failures.includes('statement') ? (
+            <Failure
+              retry={load}
+              title="No pudimos consultar su estado de cuenta"
+            />
+          ) : (
+            summary && (
+              <section className="portal-panel p-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="portal-eyebrow">RESUMEN FINANCIERO</p>
+                    <h2 className="mt-2 text-lg font-semibold">
+                      Estado de cuenta
+                    </h2>
+                  </div>
+                  <Link className="portal-secondary" to="/cuenta">
+                    Consultar documentos
+                    <ArrowRight size={16} />
+                  </Link>
+                </div>
+                <div className="mt-6 grid gap-5 sm:grid-cols-2">
+                  {(summary.byCurrency?.length
+                    ? summary.byCurrency
+                    : [{ ...summary, currency: 'MXN' }]
+                  ).map((row) => (
+                    <div
+                      key={row.currency}
+                      className="border-t border-line pt-4"
+                    >
+                      <p className="text-xs text-content-secondary">
+                        Saldo pendiente · {row.currency}
+                      </p>
+                      <p className="mt-2 text-2xl font-semibold tabular-nums">
+                        {money(row.balance, row.currency)}
+                      </p>
+                      <p className="mt-2 text-xs text-content-secondary">
+                        Vencido: {money(row.overdueBalance, row.currency)}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )
+          )}
+        </>
+      )}
     </div>
   )
 }

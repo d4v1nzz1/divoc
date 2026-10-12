@@ -7,7 +7,7 @@ vi.mock('@divoc/db', () => ({
     invoice: { findMany: vi.fn(), findFirst: vi.fn() },
     paymentRequest: { findMany: vi.fn() },
     reservation: { findMany: vi.fn(), findFirst: vi.fn(), count: vi.fn() },
-    itinerary: { create: vi.fn(), findFirst: vi.fn() },
+    itinerary: { create: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), count: vi.fn() },
     serviceNote: { findMany: vi.fn(), count: vi.fn() },
     tariffRate: { findUnique: vi.fn() },
     passenger: { findUnique: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), count: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
@@ -60,6 +60,7 @@ import {
   getMyPassenger,
   getMyReservations,
   getMyItinerary,
+  getMyItineraries,
   getMyStatement,
   listMyPassengers,
   listMyCostCenters,
@@ -67,6 +68,29 @@ import {
 } from './client-portal.service'
 
 describe('client-portal.service', () => {
+  it('selects active segments before pagination and counts the same scoped set', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ clientId: 'client-1', email: 'client@example.test' } as never)
+    vi.mocked(prisma.reservation.findMany).mockResolvedValue([])
+    vi.mocked(prisma.reservation.count).mockResolvedValue(8)
+    expect(await getMyReservations('user-1', 1, 5, true)).toMatchObject({ total: 8 })
+    const query = vi.mocked(prisma.reservation.findMany).mock.calls.at(-1)![0]!
+    expect(query.where).toMatchObject({ requestDraft: false, operationOnly: false, archivedAt: null, status: { in: ['pending', 'confirmed', 'assigned', 'in_progress'] }, OR: [{ clientId: 'client-1' }, { passengerEmail: 'client@example.test', clientId: null }] })
+    expect(query).toMatchObject({ take: 5, orderBy: { scheduledAt: 'asc' } })
+    expect(prisma.reservation.count).toHaveBeenLastCalledWith({ where: query.where })
+  })
+
+  it.each(['active', 'history'] as const)('filters %s and search across all pages while scoping matched passengers', async view => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ clientId: 'client-1', email: 'client@example.test' } as never)
+    vi.mocked(prisma.$transaction).mockResolvedValue([[], 13] as never)
+    const result = await getMyItineraries('user-1', 2, 12, { view, search: 'Hotel' })
+    expect(result.total).toBe(13)
+    const query = vi.mocked(prisma.itinerary.findMany).mock.calls.at(-1)![0]!
+    expect(query).toMatchObject({ skip: 12, take: 12, where: { reservations: { some: { operationOnly: false, OR: [{ clientId: 'client-1' }, { passengerEmail: 'client@example.test', clientId: null }] } } } })
+    expect(prisma.itinerary.count).toHaveBeenLastCalledWith({ where: query.where })
+    const conditions = query.where!.AND as Array<Record<string, unknown>>
+    expect(conditions[0]).toHaveProperty(`reservations.${view === 'active' ? 'some' : 'none'}.requestDraft`, false)
+    expect(conditions[1]).toMatchObject({ OR: [expect.anything(), { reservations: { some: { AND: [{ operationOnly: false, OR: [{ clientId: 'client-1' }, { passengerEmail: 'client@example.test', clientId: null }] }, expect.anything()] } } }] })
+  })
   it('separates currencies, credits and supplemental CFDIs without duplicating debt', async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ clientId: 'client-1', email: 'client@example.test' } as never)
     vi.mocked(prisma.client.findUnique).mockResolvedValue({ id: 'client-1' } as never)

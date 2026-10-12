@@ -162,19 +162,19 @@ export const api = {
     return request<{ user: { id: string; name: string; email: string; role: string } }>('/auth/me')
   },
 
-  async getMyReservations(page = 1, limit = 20) {
+  async getMyReservations(page = 1, limit = 20, active = false) {
     return request<{ reservations: import('../types').ReservationSummary[]; total: number; page: number; limit: number }>(
-      `/client/me/reservations?page=${page}&limit=${limit}`,
+      `/client/me/reservations?page=${page}&limit=${limit}${active ? '&active=true' : ''}`,
     )
   },
 
-  async getMyItineraries(page = 1, limit = 20) {
+  async getMyItineraries(page = 1, limit = 20, filters: { search?: string; view?: string } = {}) {
     return request<{
       itineraries: import('../types').ClientItinerarySummary[]
       total: number
       page: number
       limit: number
-    }>(`/client/me/itineraries?page=${page}&limit=${limit}`)
+    }>(`/client/me/itineraries?${new URLSearchParams({ page: String(page), limit: String(limit), ...(filters.search ? { search: filters.search } : {}), ...(filters.view ? { view: filters.view } : {}) })}`)
   },
 
   async getMyServiceRequests() {

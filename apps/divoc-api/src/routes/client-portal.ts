@@ -91,11 +91,13 @@ const bookingBulkSchema = z.object({
 
 export async function clientPortalRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/client/me/itineraries', { preHandler: requireClient }, async (request, reply) => {
-    const { page = '1', limit = '20' } = request.query as Record<string, string>
+    const parsed = z.object({ page: z.coerce.number().int().min(1).default(1), limit: z.coerce.number().int().min(1).max(50).default(20), search: z.string().trim().max(100).optional(), view: z.enum(['all', 'active', 'history']).default('all') }).safeParse(request.query)
+    if (!parsed.success) return reply.status(400).send({ error: 'Filtros inválidos' })
     return reply.send(await svc.getMyItineraries(
       request.user.sub,
-      Math.max(1, Number(page)),
-      Math.min(50, Math.max(1, Number(limit))),
+      parsed.data.page,
+      parsed.data.limit,
+      { search: parsed.data.search, view: parsed.data.view },
     ))
   })
 
@@ -149,11 +151,12 @@ export async function clientPortalRoutes(app: FastifyInstance): Promise<void> {
     '/api/client/me/reservations',
     { preHandler: requireClient },
     async (request, reply) => {
-      const { page = '1', limit = '20' } = request.query as Record<string, string>
+      const { page = '1', limit = '20', active } = request.query as Record<string, string>
       const result = await svc.getMyReservations(
         request.user.sub,
         Math.max(1, Number(page)),
         Math.min(50, Math.max(1, Number(limit))),
+        active === 'true',
       )
       return reply.send(result)
     },

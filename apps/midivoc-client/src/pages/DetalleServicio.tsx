@@ -1,143 +1,486 @@
-import { useCallback, useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, MapPin } from 'lucide-react'
-import { ActionButton, PdfButton, ServiceFinancialBreakdown } from '@divoc/ui'
-import { api } from '@/lib/api'
-import { reservationStatusClass, reservationStatusLabel } from '@/lib/reservation-status'
-import type { ClientItineraryDetail } from '@/types'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
+import {
+  ArrowLeft,
+  Car,
+  Phone,
+  UserRound,
+  CheckCircle2,
+  FileText,
+} from 'lucide-react'
+import { PdfButton } from '@divoc/ui'
+import { formatBusinessDate, formatBusinessDateTime } from '@divoc/shared-types'
 import { useRealtimeRefresh } from '@divoc/realtime-client'
+import { api } from '@/lib/api'
 import { useClientConnectionState } from '@/contexts/RealtimeContext'
-import { formatBusinessDateTime } from '@divoc/shared-types'
-
-const mxn = (value: string | number) =>
-  new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(Number(value))
+import {
+  RouteInfo,
+  StatusBadge,
+  Failure,
+  Loading,
+  money,
+  isActive,
+} from '@/components/PortalUI'
+import type { ClientItineraryDetail } from '@/types'
 
 export default function DetalleServicio() {
-  const connectionState = useClientConnectionState()
   const { id } = useParams<{ id: string }>()
-  const navigate = useNavigate()
-  const [itinerary, setItinerary] = useState<ClientItineraryDetail | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  const [params, setParams] = useSearchParams()
+  const tab = ['team', 'documents'].includes(params.get('view') ?? '')
+    ? params.get('view')!
+    : 'itinerary'
+  const connectionState = useClientConnectionState()
+  const [service, setService] = useState<ClientItineraryDetail | null>(null)
+  const [busy, setBusy] = useState(true)
+  const [failed, setFailed] = useState(false)
   const [quoteBusy, setQuoteBusy] = useState(false)
-  const [quoteError, setQuoteError] = useState('')
-
-  const load = useCallback(() => {
+  const [reviewAcceptance, setReviewAcceptance] = useState(false)
+  const [actionError, setActionError] = useState('')
+  const generation = useRef(0)
+  const load = useCallback(async () => {
     if (!id) return
-    return api.getMyItinerary(id)
-      .then(result => setItinerary(result.itinerary))
-      .catch(e => setError((e as Error).message))
-      .finally(() => setLoading(false))
+    const current = ++generation.current
+    setBusy(true)
+    setFailed(false)
+    try {
+      const result = await api.getMyItinerary(id)
+      if (current === generation.current) setService(result.itinerary)
+    } catch {
+      if (current === generation.current) {
+        setService(null)
+        setFailed(true)
+      }
+    } finally {
+      if (current === generation.current) setBusy(false)
+    }
   }, [id])
-
-  useEffect(() => { void load() }, [load])
-  useRealtimeRefresh(['itineraries', 'reservations', 'quotes', 'service-notes'], load, { connectionState })
-
-  if (loading) return <div className="h-40 animate-pulse rounded-2xl bg-gray-100" />
-  if (!itinerary) return <p className="text-sm text-red-500">{error || 'Servicio no encontrado'}</p>
-
-  const quoteLineByFolio = new Map(itinerary.quote?.lines.map(line => [line.reservationFolio, line]))
-  const noteLinesByFolio = new Map<string, typeof itinerary.notes[number]['lines']>()
-  for (const note of itinerary.notes) {
-    for (const line of note.lines) {
-      const existing = noteLinesByFolio.get(line.reservationFolio) ?? []
-      existing.push(line)
-      noteLinesByFolio.set(line.reservationFolio, existing)
+  useEffect(() => {
+    setActionError('')
+    setReviewAcceptance(false)
+    void load()
+    return () => {
+      generation.current++
+    }
+  }, [load])
+  useRealtimeRefresh(
+    ['itineraries', 'reservations', 'quotes', 'service-notes'],
+    load,
+    { connectionState },
+  )
+  async function download(action: () => Promise<void>) {
+    setActionError('')
+    try {
+      await action()
+    } catch {
+      setActionError('No pudimos descargar el documento. Intente nuevamente.')
     }
   }
-
   async function acceptQuote() {
-    if (!itinerary?.quote || quoteBusy) return
+    if (!service?.quote || quoteBusy) return
+    const targetId = service.id
     setQuoteBusy(true)
-    setQuoteError('')
+    setActionError('')
     try {
-      const result = await api.acceptMyServiceQuote(itinerary.quote.id)
-      setItinerary(current => current ? { ...current, quote: result.quote } : current)
-    } catch (e) {
-      setQuoteError((e as Error).message)
+      const result = await api.acceptMyServiceQuote(service.quote.id)
+      setService((current) =>
+        current?.id === targetId ? { ...current, quote: result.quote } : current,
+      )
+      setReviewAcceptance(false)
+    } catch (error) {
+      setActionError(
+        error instanceof Error
+          ? error.message
+          : 'No fue posible aceptar la cotización.',
+      )
     } finally {
       setQuoteBusy(false)
     }
   }
-
+  if (busy) return <Loading />
+  if (failed || !service)
+    return (
+      <div className="space-y-5">
+        <Link className="portal-secondary" to="/servicios">
+          <ArrowLeft size={16} />
+          Mis servicios
+        </Link>
+        <Failure retry={load} title="No pudimos abrir este servicio" />
+      </div>
+    )
+  const active =
+    service.reservations.find((segment) => segment.status === 'in_progress') ??
+    service.reservations.find((segment) => isActive(segment.status))
+  const completed = service.reservations.filter(
+    (segment) => segment.status === 'completed',
+  ).length
+  const days = new Map<string, ClientItineraryDetail['reservations']>()
+  for (const segment of service.reservations) {
+    const day = formatBusinessDate(segment.scheduledAt)
+    days.set(day, [...(days.get(day) ?? []), segment])
+  }
+  const quote = service.quote
+  const canAccept =
+    quote &&
+    quote.status !== 'accepted' &&
+    quote.status !== 'cancelled' &&
+    new Date(quote.validUntil).getTime() > Date.now()
   return (
     <div className="space-y-6">
-      <button onClick={() => navigate('/servicios')} className="flex items-center gap-2 text-sm text-gray-500 hover:text-divoc-navy">
-        <ArrowLeft className="h-4 w-4" /> Mis servicios
-      </button>
-      <div>
-        <p className="font-mono text-xs text-content-secondary">{itinerary.folio}</p>
-        <h1 className="text-2xl font-bold text-divoc-navy">Detalle del servicio</h1>
-      </div>
-
-      <div className="space-y-3">
-        {itinerary.reservations.map(segment => {
-          const quoteLine = quoteLineByFolio.get(segment.folio)
-          const noteLines = noteLinesByFolio.get(segment.folio) ?? []
-          const documentedTotal = noteLines.reduce((sum, line) => sum + Number(line.total), 0)
-          const waitingTotal = noteLines.reduce((sum, line) => sum + Number(line.waitingCost ?? 0), 0)
-          return (
-            <div key={segment.id} className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <p className="font-mono text-xs text-content-secondary">Tramo {segment.itinerarySequence} · {segment.folio}</p>
-                  <p className="font-semibold text-divoc-navy">{segment.passengerName}</p>
-                </div>
-                <span className={`rounded-lg px-2.5 py-1 text-xs font-medium ${reservationStatusClass(segment.status)}`}>{reservationStatusLabel(segment.status)}</span>
-              </div>
-              <p className="mb-2 text-xs text-gray-500">{formatBusinessDateTime(segment.scheduledAt)}</p>
-              <p className="flex items-start gap-2 text-sm text-gray-600">
-                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-divoc-gold" />
-                {segment.pickup} → {segment.dropoff}
+      <Link
+        to="/servicios"
+        className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-content-secondary"
+      >
+        <ArrowLeft size={16} />
+        Mis servicios
+      </Link>
+      <header className="portal-panel overflow-hidden">
+        <div className="h-1 bg-divoc-gold" />
+        <div className="p-6 sm:p-8">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="portal-eyebrow">{service.folio}</p>
+            {active && <StatusBadge status={active.status} />}
+          </div>
+          <h1 className="mt-4 text-3xl font-semibold tracking-tight">
+            Detalle del servicio
+          </h1>
+          <p className="mt-3 text-sm text-content-secondary">
+            {formatBusinessDate(service.scheduledFrom)} ·{' '}
+            {service.reservations.length} tramos · {completed} completados
+          </p>
+          <div className="mt-6 flex flex-wrap gap-4 border-t border-line pt-5 text-sm">
+            <span>Pasajeros y traslados de su servicio</span>
+            <span className="text-content-secondary">
+              Horarios de Ciudad Juárez
+            </span>
+          </div>
+          {quote && quote.status !== 'accepted' && (
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line p-4">
+              <p className="text-sm">
+                {canAccept
+                  ? 'Su cotización está disponible para revisión.'
+                  : 'Consulte la vigencia y el estado de su cotización.'}
               </p>
-              {(segment.driver || segment.vehicle) && (
-                <p className="mt-3 text-xs text-content-secondary">
-                  {segment.driver?.name ?? 'Chofer pendiente'} · {segment.vehicle ? `${segment.vehicle.brand} ${segment.vehicle.model} · ${segment.vehicle.plate}` : 'Unidad pendiente'}
-                </p>
-              )}
-              {(quoteLine || noteLines.length > 0) && (
-                <div className="mt-4 grid gap-3 border-t border-gray-100 pt-3 text-sm sm:grid-cols-3">
-                  {quoteLine && <div><p className="text-xs text-content-secondary">Presupuesto</p><p className="font-semibold text-divoc-navy">{mxn(quoteLine.budgetAmount)}</p></div>}
-                  {waitingTotal > 0 && <div><p className="text-xs text-gray-500">Tiempo de espera</p><p className="font-semibold text-divoc-navy">{mxn(waitingTotal)}</p></div>}
-                  {noteLines.length > 0 && <div><p className="text-xs text-content-secondary">Total documentado</p><p className="font-bold text-divoc-navy">{mxn(documentedTotal)}</p></div>}
-                </div>
-              )}
+              <button
+                className="portal-secondary"
+                onClick={() => setParams({ view: 'documents' })}
+              >
+                Revisar cotización
+              </button>
             </div>
-          )
-        })}
-      </div>
-
-      <ServiceFinancialBreakdown
-        quote={itinerary.quote}
-        note={null}
-        quoteActions={itinerary.quote && (
-          <div className="flex flex-wrap gap-2">
-            <PdfButton variant="light" onClick={() => api.downloadMyServiceQuote(itinerary.quote!.id, itinerary.quote!.folio)}>
-              Descargar PDF
-            </PdfButton>
-            {itinerary.quote.status !== 'accepted' && (
-              <ActionButton onClick={acceptQuote} disabled={quoteBusy}>
-                {quoteBusy ? 'Aceptando...' : 'Aceptar'}
-              </ActionButton>
-            )}
-          </div>
-        )}
-      />
-      {itinerary.notes.length > 0 && (
-        <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-          <h2 className="font-semibold text-divoc-navy">Notas emitidas</h2>
-          <p className="mt-1 text-xs text-content-secondary">Cada Nota incluye únicamente los tramos y el pasajero documentados.</p>
-          <div className="mt-3 divide-y divide-gray-100">
-            {itinerary.notes.map(note => (
-              <div key={note.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
-                <div><p className="font-mono text-xs text-content-secondary">{note.folio}</p><p className="font-medium text-divoc-navy">{note.passengerName ?? note.subjectPassengerName ?? note.lines[0]?.passengerName ?? 'Pasajero'} · {mxn(note.total)}</p></div>
-                <PdfButton onClick={() => api.downloadMyServiceNote(note.id, note.folio)}>Descargar PDF</PdfButton>
+          )}
+        </div>
+      </header>
+      <nav
+        aria-label="Vistas del servicio"
+        className="flex flex-wrap gap-1 rounded-xl border border-line bg-white p-2"
+      >
+        {[
+          { id: 'itinerary', label: 'Itinerario' },
+          { id: 'team', label: 'Conductor y unidad' },
+          { id: 'documents', label: 'Importes y documentos' },
+        ].map((item) => (
+          <button
+            key={item.id}
+            className="portal-tab flex-1 sm:flex-none"
+            aria-current={tab === item.id ? 'page' : undefined}
+            onClick={() => setParams({ view: item.id })}
+          >
+            {item.label}
+          </button>
+        ))}
+      </nav>
+      {tab === 'itinerary' && (
+        <section aria-label="Itinerario" className="space-y-6">
+          {Array.from(days).map(([day, segments]) => (
+            <div key={day}>
+              <div className="mb-3 flex items-center gap-3">
+                <span className="h-1.5 w-1.5 rounded-full bg-divoc-gold" />
+                <h2 className="text-sm font-semibold">{day}</h2>
               </div>
-            ))}
-          </div>
+              <div className="space-y-3">
+                {segments.map((segment) => (
+                  <article
+                    key={segment.id}
+                    className="portal-panel grid gap-5 p-6 sm:grid-cols-[155px_minmax(0,1fr)]"
+                  >
+                    <div>
+                      <p className="portal-eyebrow">
+                        TRAMO {segment.itinerarySequence}
+                      </p>
+                      <p className="mt-3 text-2xl font-semibold tabular-nums">
+                        {formatBusinessDateTime(segment.scheduledAt, 'es-MX', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          hour12: true,
+                        })}
+                      </p>
+                      <p className="mt-2 break-all text-xs text-content-secondary">
+                        {segment.folio}
+                      </p>
+                      <div className="mt-4">
+                        <StatusBadge status={segment.status} />
+                      </div>
+                    </div>
+                    <div>
+                      <p className="mb-4 font-semibold">
+                        {segment.passengerName}
+                      </p>
+                      <RouteInfo
+                        pickup={segment.pickup}
+                        dropoff={segment.dropoff}
+                      />
+                      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+                        <p className="text-xs text-content-secondary">
+                          {segment.passengers} pasajero(s) · {segment.luggage}{' '}
+                          maleta(s)
+                        </p>
+                        <button
+                          className="inline-flex min-h-11 items-center gap-2 text-sm font-medium"
+                          onClick={() => setParams({ view: 'team' })}
+                        >
+                          <UserRound size={16} />
+                          Ver conductor y unidad
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </div>
+          ))}
         </section>
       )}
-      {quoteError && <p className="text-sm text-red-600">{quoteError}</p>}
+      {tab === 'team' && (
+        <section
+          aria-label="Conductor y unidad"
+          className="grid gap-4 lg:grid-cols-2"
+        >
+          {service.reservations.map((segment) => (
+            <article key={segment.id} className="portal-panel p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="portal-eyebrow">
+                  TRAMO {segment.itinerarySequence}
+                </p>
+                <StatusBadge status={segment.status} />
+              </div>
+              <p className="mt-3 text-xs text-content-secondary">
+                {formatBusinessDateTime(segment.scheduledAt)}
+              </p>
+              <h2 className="mt-2 font-semibold">{segment.passengerName}</h2>
+              <div className="mt-6 flex items-start gap-3">
+                <UserRound size={22} className="text-content-accent" />
+                <div>
+                  <p className="text-xs text-content-secondary">Conductor</p>
+                  <p className="mt-1 font-medium">
+                    {segment.driver?.name ?? 'Por asignar'}
+                  </p>
+                  {segment.driver?.phone && isActive(segment.status) && (
+                    <a
+                      className="mt-2 inline-flex min-h-11 items-center gap-2 text-sm font-medium underline underline-offset-4"
+                      href={`tel:${segment.driver.phone}`}
+                    >
+                      <Phone size={15} />
+                      {segment.driver.phone}
+                    </a>
+                  )}
+                </div>
+              </div>
+              <div className="mt-5 flex items-start gap-3 border-t border-line pt-5">
+                <Car size={22} className="text-content-accent" />
+                <div>
+                  <p className="text-xs text-content-secondary">Unidad</p>
+                  <p className="mt-1 font-medium">
+                    {segment.vehicle
+                      ? `${segment.vehicle.brand} ${segment.vehicle.model}`
+                      : 'Por asignar'}
+                  </p>
+                  {segment.vehicle && (
+                    <p className="mt-2 text-sm">
+                      Placas · {segment.vehicle.plate}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </article>
+          ))}
+        </section>
+      )}
+      {tab === 'documents' && (
+        <section aria-label="Importes y documentos" className="space-y-5">
+          {quote ? (
+            <>
+              <div className="portal-panel p-6">
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div>
+                    <p className="portal-eyebrow">COTIZACIÓN · {quote.folio}</p>
+                    <h2 className="mt-3 text-2xl font-semibold">
+                      {money(quote.budgetTotal, quote.currency)}
+                    </h2>
+                    <p className="mt-2 text-xs text-content-secondary">
+                      Vigencia: {formatBusinessDateTime(quote.validUntil)}
+                    </p>
+                  </div>
+                  <PdfButton
+                    onClick={() =>
+                      download(() =>
+                        api.downloadMyServiceQuote(quote.id, quote.folio),
+                      )
+                    }
+                  >
+                    Descargar cotización
+                  </PdfButton>
+                </div>
+                {quote.status === 'accepted' ? (
+                  <p className="mt-5 flex items-center gap-2 text-sm font-medium">
+                    <CheckCircle2 size={17} />
+                    Aceptada
+                    {quote.acceptedAt
+                      ? ` · ${formatBusinessDateTime(quote.acceptedAt)}`
+                      : ''}
+                  </p>
+                ) : (
+                  canAccept && (
+                    <div className="mt-5 border-t border-line pt-5">
+                      {reviewAcceptance ? (
+                        <div className="space-y-4">
+                          <p className="text-sm leading-relaxed">
+                            Al confirmar acepta la cotización {quote.folio} por{' '}
+                            {money(quote.budgetTotal, quote.currency)}. Revise
+                            el desglose y las condiciones del PDF antes de
+                            continuar.
+                          </p>
+                          <div className="flex flex-wrap gap-3">
+                            <button
+                              className="portal-primary"
+                              disabled={quoteBusy}
+                              onClick={acceptQuote}
+                            >
+                              {quoteBusy
+                                ? 'Confirmando…'
+                                : 'Confirmar aceptación'}
+                            </button>
+                            <button
+                              className="portal-secondary"
+                              disabled={quoteBusy}
+                              onClick={() => setReviewAcceptance(false)}
+                            >
+                              Volver a revisar
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          className="portal-primary"
+                          onClick={() => {
+                            setActionError('')
+                            setReviewAcceptance(true)
+                          }}
+                        >
+                          Aceptar cotización
+                        </button>
+                      )}
+                    </div>
+                  )
+                )}
+              </div>
+              <div className="portal-panel p-6">
+                <h2 className="text-lg font-semibold">
+                  Desglose de la cotización
+                </h2>
+                <p className="mt-2 text-sm text-content-secondary">
+                  Importes publicados por tramo en {quote.currency}.
+                </p>
+                <div className="mt-5 divide-y divide-line">
+                  {quote.lines.map((line) => (
+                    <div
+                      key={line.id}
+                      className="flex flex-wrap items-start justify-between gap-4 py-4"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs text-content-secondary">
+                          Tramo {line.sequence} · {line.reservationFolio}
+                        </p>
+                        <p className="mt-2 text-sm font-medium">
+                          {line.passengerName}
+                        </p>
+                        <p className="mt-1 break-words text-sm text-content-secondary">
+                          {line.pickup} → {line.dropoff}
+                        </p>
+                      </div>
+                      <p className="text-sm font-semibold tabular-nums">
+                        {money(line.budgetAmount, quote.currency)}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="portal-panel p-6">
+              <FileText className="mb-3 text-content-accent" size={24} />
+              <h2 className="font-semibold">Sin cotización vinculada</h2>
+              <p className="mt-2 text-sm text-content-secondary">
+                Los documentos emitidos del servicio se muestran a continuación
+                cuando están disponibles.
+              </p>
+            </div>
+          )}
+          <div className="portal-panel p-6">
+            <h2 className="text-lg font-semibold">Notas emitidas</h2>
+            <p className="mt-2 text-sm text-content-secondary">
+              Cada nota identifica los tramos y pasajeros documentados. Su
+              emisión no acredita el pago.
+            </p>
+            {service.notes.length === 0 ? (
+              <p className="mt-5 border-t border-line pt-5 text-sm text-content-secondary">
+                Aún no hay notas emitidas para este servicio.
+              </p>
+            ) : (
+              <div className="mt-5 divide-y divide-line">
+                {service.notes.map((note) => (
+                  <div
+                    key={note.id}
+                    className="flex flex-wrap items-center justify-between gap-3 py-4"
+                  >
+                    <div>
+                      <p className="text-xs text-content-secondary">
+                        {note.folio}
+                      </p>
+                      <p className="mt-1 text-sm font-medium">
+                        {note.passengerName ??
+                          note.subjectPassengerName ??
+                          note.lines[0]?.passengerName ??
+                          'Servicio'}{' '}
+                        · {money(note.total, note.currency)}
+                      </p>
+                    </div>
+                    <PdfButton
+                      onClick={() =>
+                        download(() =>
+                          api.downloadMyServiceNote(note.id, note.folio),
+                        )
+                      }
+                    >
+                      Descargar nota
+                    </PdfButton>
+                  </div>
+                ))}
+              </div>
+            )}
+            <Link to="/cuenta" className="portal-secondary mt-5">
+              Consultar estado de cuenta
+            </Link>
+          </div>
+          {actionError && (
+            <p
+              role="alert"
+              className="rounded-xl border border-red-200 bg-white p-4 text-sm text-red-700"
+            >
+              {actionError}
+            </p>
+          )}
+        </section>
+      )}
     </div>
   )
 }

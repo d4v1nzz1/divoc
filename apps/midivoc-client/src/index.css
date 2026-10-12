@@ -4,6 +4,41 @@
 
 @layer base {
   body {
-    @apply bg-gray-50 text-gray-900 font-sans antialiased;
+    @apply bg-surface-raised text-content font-sans antialiased;
+  }
+  :focus-visible {
+    outline: 2px solid var(--divoc-focus);
+    outline-offset: 4px;
+  }
+  ::selection {
+    @apply bg-divoc-navy text-white;
+  }
+}
+@layer components {
+  .portal-panel {
+    @apply rounded-2xl border border-line bg-white;
+  }
+  .portal-eyebrow {
+    @apply text-[11px] font-semibold tracking-widest text-content-secondary;
+  }
+  .portal-primary {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-divoc-navy px-5 py-3 text-sm font-semibold text-white transition hover:bg-divoc-navy-2 disabled:opacity-50;
+  }
+  .portal-secondary {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line-control bg-white px-4 py-2 text-sm font-medium text-divoc-navy transition hover:bg-surface-raised disabled:opacity-50;
+  }
+  .portal-tab {
+    @apply inline-flex min-h-11 items-center justify-center rounded-lg px-4 py-2 text-sm font-medium text-content-secondary transition hover:text-divoc-navy;
+  }
+  .portal-tab[aria-current='page'] {
+    @apply bg-divoc-navy text-white;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }

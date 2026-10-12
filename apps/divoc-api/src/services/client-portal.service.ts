@@ -218,16 +218,18 @@ export async function getMyReservations(
   userId: string,
   page = 1,
   limit = 20,
+  active = false,
 ) {
   const ctx = await getClientContext(userId)
   if (!ctx?.clientId) return { reservations: [], total: 0, page, limit }
 
   const skip = (page - 1) * limit
   // Include reservations linked to the client account OR made via public form with the same email
-  const where = {
+  const where: Prisma.ReservationWhereInput = {
     requestDraft: false,
     operationOnly: false,
     archivedAt: null,
+    ...(active ? { status: { in: ['pending', 'confirmed', 'assigned', 'in_progress'] } } : {}),
     OR: [
       { clientId: ctx.clientId },
       { passengerEmail: ctx.email, clientId: null },
@@ -238,7 +240,7 @@ export async function getMyReservations(
     prisma.reservation.findMany({
       where,
       select: RESERVATION_SELECT,
-      orderBy: { scheduledAt: 'desc' },
+      orderBy: { scheduledAt: active ? 'asc' : 'desc' },
       skip,
       take: limit,
     }),
@@ -277,11 +279,22 @@ function clientReservationWhere(clientId: string, email: string) {
   }
 }
 
-export async function getMyItineraries(userId: string, page = 1, limit = 20) {
+export async function getMyItineraries(userId: string, page = 1, limit = 20, filters: { search?: string; view?: 'all' | 'active' | 'history' } = {}) {
   const ctx = await getClientContext(userId)
   if (!ctx?.clientId) return { itineraries: [], total: 0, page, limit }
   const reservationWhere = clientReservationWhere(ctx.clientId, ctx.email)
-  const where = { reservations: { some: reservationWhere } }
+  const activeWhere = { ...reservationWhere, requestDraft: false, archivedAt: null, status: { in: ['pending', 'confirmed', 'assigned', 'in_progress'] } } satisfies Prisma.ReservationWhereInput
+  const where: Prisma.ItineraryWhereInput = {
+    reservations: { some: reservationWhere },
+    AND: [
+      ...(filters.view === 'active' ? [{ reservations: { some: activeWhere } }] : []),
+      ...(filters.view === 'history' ? [{ reservations: { none: activeWhere } }] : []),
+      ...(filters.search ? [{ OR: [
+        { folio: { contains: filters.search, mode: 'insensitive' as const } },
+        { reservations: { some: { AND: [reservationWhere, { OR: ['passengerName', 'pickup', 'dropoff', 'folio'].map(field => ({ [field]: { contains: filters.search, mode: 'insensitive' as const } })) }] } } },
+      ] }] : []),
+    ],
+  }
   const [rows, total] = await prisma.$transaction([
     prisma.itinerary.findMany({
       where,
