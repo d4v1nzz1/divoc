@@ -252,7 +252,7 @@ export interface ClientRepeatTemplate {
   segments: Array<{ id: string; pickup: string; dropoff: string; scheduledAt: string; passengerKeys: string[]; luggage: number; category: import('@divoc/shared-types').TripCategory | null; vehicleClass: import('@divoc/shared-types').RateVehicleClass | null; dispositionHours: number | null; waitingHours: number | null; originalPassengerCount: number }>
 }
 
-export interface ClientItineraryDetail extends ClientItinerarySummary {
+export interface ClientItineraryDetail extends Omit<ClientItinerarySummary, 'scheduledFrom' | 'scheduledTo' | 'segmentCount'> {
   sourceRequestId?: string | null
   reservations: {
     id: string

@@ -233,7 +233,9 @@ export default function DetalleServicio() {
             </Link>
           )}
           <p className="mt-3 text-sm text-content-secondary">
-            {formatBusinessDate(service.scheduledFrom)} ·{' '}
+            {service.reservations[0] && (
+              <>{formatBusinessDate(service.reservations[0].scheduledAt)} · </>
+            )}
             {service.reservations.length} tramos · {completed} completados
           </p>
           <div className="mt-6 flex flex-wrap gap-4 border-t border-line pt-5 text-sm">
