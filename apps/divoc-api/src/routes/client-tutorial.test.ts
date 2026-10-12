@@ -45,4 +45,17 @@ describe('client tutorial routes', () => {
       expect(mocks.update).toHaveBeenCalledTimes(1)
     } finally { await app.close() }
   })
+  it('parses the exact browser claim request with JSON content type and an empty object', async () => {
+    const app = await setup()
+    try {
+      const token = app.jwt.sign({ sub: 'client-one', role: 'client', email: 'client@example.test' })
+      const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' }
+      const emptyBody = await app.inject({ method: 'POST', url: '/api/client/me/tutorial/claim', headers })
+      expect(emptyBody.statusCode).toBe(400)
+      expect(mocks.claim).not.toHaveBeenCalled()
+      const validBody = await app.inject({ method: 'POST', url: '/api/client/me/tutorial/claim', headers, payload: '{}' })
+      expect(validBody.statusCode).toBe(200)
+      expect(mocks.claim).toHaveBeenCalledWith('client-one')
+    } finally { await app.close() }
+  })
 })

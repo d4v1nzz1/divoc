@@ -188,7 +188,7 @@ export const api = {
     return performRequest<{ progress: import('../types').ClientTutorialProgress }>('/client/me/tutorial')
   },
   async claimClientTutorial() {
-    return request<{ claimed: boolean; progress: import('../types').ClientTutorialProgress }>('/client/me/tutorial/claim', { method: 'POST' })
+    return request<{ claimed: boolean; progress: import('../types').ClientTutorialProgress }>('/client/me/tutorial/claim', { method: 'POST', body: JSON.stringify({}) })
   },
   async updateClientTutorial(data: { action: 'start' | 'resume' | 'advance' | 'complete' | 'skip'; step: number; revision: number }) {
     return request<{ progress: import('../types').ClientTutorialProgress }>('/client/me/tutorial', { method: 'PATCH', body: JSON.stringify(data) })
