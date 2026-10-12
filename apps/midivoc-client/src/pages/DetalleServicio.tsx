@@ -26,6 +26,16 @@ import type { ClientItineraryDetail } from '@/types'
 export default function DetalleServicio() {
   const { id } = useParams<{ id: string }>()
   const [params, setParams] = useSearchParams()
+  const selectedId = params.get('segment')
+  const fromHome = params.get('from') === 'home'
+  const selectedCard = useRef<HTMLElement | null>(null)
+  const lastFocused = useRef('')
+  function setView(view: string, segmentId?: string) {
+    const next = new URLSearchParams(params)
+    next.set('view', view)
+    if (segmentId) next.set('segment', segmentId)
+    setParams(next)
+  }
   const tab = ['team', 'documents'].includes(params.get('view') ?? '')
     ? params.get('view')!
     : 'itinerary'
@@ -72,6 +82,19 @@ export default function DetalleServicio() {
     load,
     { connectionState },
   )
+  useEffect(() => {
+    if (busy || !service || !selectedId) return
+    const key = `${service.id}:${selectedId}:${tab}`
+    if (lastFocused.current === key || !selectedCard.current) return
+    lastFocused.current = key
+    selectedCard.current.focus({ preventScroll: true })
+    selectedCard.current.scrollIntoView({
+      block: 'start',
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? 'auto'
+        : 'smooth',
+    })
+  }, [busy, service, selectedId, tab])
   async function download(action: () => Promise<void>) {
     setActionError('')
     try {
@@ -108,9 +131,13 @@ export default function DetalleServicio() {
   if (failed || !service)
     return (
       <div className="space-y-5">
-        <Link className="portal-secondary" to="/servicios">
+        <Link
+          className="portal-secondary"
+          to={fromHome ? '/' : '/servicios'}
+          aria-label={fromHome ? 'Volver a Inicio' : 'Mis servicios'}
+        >
           <ArrowLeft size={16} />
-          Mis servicios
+          {fromHome ? 'Inicio' : 'Mis servicios'}
         </Link>
         <Failure retry={load} title="No pudimos abrir este servicio" />
       </div>
@@ -118,6 +145,9 @@ export default function DetalleServicio() {
   const active =
     service.reservations.find((segment) => segment.status === 'in_progress') ??
     service.reservations.find((segment) => isActive(segment.status))
+  const selected = service.reservations.find(
+    (segment) => segment.id === selectedId,
+  )
   const completed = service.reservations.filter(
     (segment) => segment.status === 'completed',
   ).length
@@ -134,22 +164,60 @@ export default function DetalleServicio() {
   return (
     <div className="space-y-6">
       <Link
-        to="/servicios"
+        to={fromHome ? '/' : '/servicios'}
+        aria-label={fromHome ? 'Volver a Inicio' : 'Mis servicios'}
         className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-content-secondary"
       >
         <ArrowLeft size={16} />
-        Mis servicios
+        {fromHome ? 'Inicio' : 'Mis servicios'}
       </Link>
       <header className="portal-panel overflow-hidden">
         <div className="h-1 bg-divoc-gold" />
         <div className="p-6 sm:p-8">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="portal-eyebrow">{service.folio}</p>
-            {active && <StatusBadge status={active.status} />}
+            {(selected || active) && (
+              <StatusBadge status={(selected || active)!.status} />
+            )}
           </div>
           <h1 className="mt-4 text-3xl font-semibold tracking-tight">
             Detalle del servicio
           </h1>
+          {selected && (
+            <div className="mt-4 rounded-xl border border-line p-4">
+              <p className="portal-eyebrow">
+                TRASLADO SELECCIONADO · TRAMO {selected.itinerarySequence}
+              </p>
+              <p className="mt-2 font-semibold">{selected.passengerName}</p>
+              <p className="mt-2 text-sm text-content-secondary">
+                {formatBusinessDateTime(selected.scheduledAt)}
+              </p>
+              <p className="mt-2 break-words text-sm">
+                {selected.pickup} → {selected.dropoff}
+              </p>
+            </div>
+          )}
+          {selectedId && !selected && (
+            <div
+              role="alert"
+              className="mt-4 rounded-xl border border-line p-4"
+            >
+              <p className="text-sm">
+                El traslado seleccionado no está disponible en este servicio.
+                Actualice la información o consulte los otros tramos.
+              </p>
+              <button
+                className="portal-secondary mt-3"
+                onClick={() => {
+                  const next = new URLSearchParams(params)
+                  next.delete('segment')
+                  setParams(next)
+                }}
+              >
+                Consultar servicio completo
+              </button>
+            </div>
+          )}
           <Link
             to={`/solicitar?repeat=${service.id}`}
             className="portal-secondary mt-4"
@@ -183,7 +251,7 @@ export default function DetalleServicio() {
               </p>
               <button
                 className="portal-secondary"
-                onClick={() => setParams({ view: 'documents' })}
+                onClick={() => setView('documents')}
               >
                 Revisar cotización
               </button>
@@ -192,6 +260,7 @@ export default function DetalleServicio() {
         </div>
       </header>
       <nav
+        data-tour="service-views"
         aria-label="Vistas del servicio"
         className="flex flex-wrap gap-1 rounded-xl border border-line bg-white p-2"
       >
@@ -204,7 +273,7 @@ export default function DetalleServicio() {
             key={item.id}
             className="portal-tab flex-1 sm:flex-none"
             aria-current={tab === item.id ? 'page' : undefined}
-            onClick={() => setParams({ view: item.id })}
+            onClick={() => setView(item.id)}
           >
             {item.label}
           </button>
@@ -222,7 +291,15 @@ export default function DetalleServicio() {
                 {segments.map((segment) => (
                   <article
                     key={segment.id}
-                    className="portal-panel grid gap-5 p-6 sm:grid-cols-[155px_minmax(0,1fr)]"
+                    ref={(element) => {
+                      if (segment.id === selectedId)
+                        selectedCard.current = element
+                    }}
+                    tabIndex={segment.id === selectedId ? -1 : undefined}
+                    data-selected={
+                      segment.id === selectedId ? 'true' : undefined
+                    }
+                    className={`portal-panel scroll-mt-6 grid gap-5 p-6 sm:grid-cols-[155px_minmax(0,1fr)] ${segment.id === selectedId ? 'border-divoc-navy ring-1 ring-divoc-navy' : ''}`}
                   >
                     <div>
                       <p className="portal-eyebrow">
@@ -257,7 +334,7 @@ export default function DetalleServicio() {
                         </p>
                         <button
                           className="inline-flex min-h-11 items-center gap-2 text-sm font-medium"
-                          onClick={() => setParams({ view: 'team' })}
+                          onClick={() => setView('team', segment.id)}
                         >
                           <UserRound size={16} />
                           Ver conductor y unidad
@@ -277,7 +354,15 @@ export default function DetalleServicio() {
           className="grid gap-4 lg:grid-cols-2"
         >
           {service.reservations.map((segment) => (
-            <article key={segment.id} className="portal-panel p-6">
+            <article
+              key={segment.id}
+              ref={(element) => {
+                if (segment.id === selectedId) selectedCard.current = element
+              }}
+              tabIndex={segment.id === selectedId ? -1 : undefined}
+              data-selected={segment.id === selectedId ? 'true' : undefined}
+              className={`portal-panel scroll-mt-6 p-6 ${segment.id === selectedId ? 'border-divoc-navy ring-1 ring-divoc-navy' : ''}`}
+            >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="portal-eyebrow">
                   TRAMO {segment.itinerarySequence}

@@ -13,6 +13,7 @@ import MiEmpresa from '@/pages/MiEmpresa'
 import DetalleServicio from '@/pages/DetalleServicio'
 import AceptarCotizacion from '@/pages/AceptarCotizacion'
 import DetalleSolicitud from '@/pages/DetalleSolicitud'
+import { TutorialProvider } from '@/contexts/TutorialContext'
 
 export default function App() {
   return (
@@ -21,7 +22,7 @@ export default function App() {
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route path="/aceptar-cotizacion/:token" element={<AceptarCotizacion />} />
-          <Route element={<ProtectedRoute><ClientRealtimeProvider><AppShell /></ClientRealtimeProvider></ProtectedRoute>}>
+          <Route element={<ProtectedRoute><ClientRealtimeProvider><TutorialProvider><AppShell /></TutorialProvider></ClientRealtimeProvider></ProtectedRoute>}>
             <Route index element={<Dashboard />} />
             <Route path="servicios" element={<MisServicios />} />
             <Route path="servicios/:id" element={<DetalleServicio />} />

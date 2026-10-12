@@ -25,7 +25,7 @@ export function PageHeading({
   action?: boolean
 }) {
   return (
-    <header className="flex flex-wrap items-end justify-between gap-5">
+    <header data-tour="page-heading" className="flex flex-wrap items-end justify-between gap-5">
       <div>
         <p className="portal-eyebrow mb-2">DIVOC · Portal corporativo</p>
         <h1 className="text-3xl font-semibold tracking-tight text-divoc-navy sm:text-4xl">

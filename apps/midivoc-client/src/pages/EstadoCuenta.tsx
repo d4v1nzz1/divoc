@@ -185,7 +185,7 @@ export default function EstadoCuenta() {
     <div className="space-y-6">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-divoc-navy">Estado de cuenta</h1>
+          <h1 data-tour="account-heading" className="text-2xl font-bold text-divoc-navy">Estado de cuenta</h1>
           <p className="text-gray-500 text-sm mt-1">Facturas, anticipos y pagos confirmados por DIVOC</p>
         </div>
         <button type="button" onClick={load} className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-600 hover:border-divoc-gold"><RefreshCw className="h-3.5 w-3.5" /> Actualizar</button>

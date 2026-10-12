@@ -602,7 +602,7 @@ export default function SolicitarServicio() {
               action={false}
             />
           </div>
-          <div className="grid grid-cols-3 gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-1">
+          <div data-tour="request-steps" className="grid grid-cols-3 gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-1">
             <button
               type="button"
               onClick={() => setStep('passengers')}

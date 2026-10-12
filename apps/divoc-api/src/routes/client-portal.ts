@@ -11,6 +11,7 @@ import {
 } from '@divoc/shared-types'
 import { requireRole } from '../middleware/rbac'
 import * as svc from '../services/client-portal.service'
+import * as tutorial from '../services/client-tutorial.service'
 import { isStatusError } from '../lib/errors'
 import { buildServiceNote } from '../services/exports.service'
 import { renderServiceNotePdf } from '../services/service-note-document-renderer'
@@ -91,6 +92,14 @@ const bookingBulkSchema = z.object({
 })
 
 export async function clientPortalRoutes(app: FastifyInstance): Promise<void> {
+  app.get('/api/client/me/tutorial', { preHandler: requireClient }, async request => ({ progress: await tutorial.getClientTutorial(request.user.sub) }))
+  app.post('/api/client/me/tutorial/claim', { preHandler: requireClient }, async request => tutorial.claimClientTutorial(request.user.sub))
+  app.patch('/api/client/me/tutorial', { preHandler: requireClient }, async (request, reply) => {
+    const parsed = z.object({ action: z.enum(['start', 'resume', 'advance', 'complete', 'skip']), step: z.number().int().min(0).max(tutorial.CLIENT_TUTORIAL_LAST_STEP), revision: z.number().int().min(0) }).strict().safeParse(request.body)
+    if (!parsed.success) return reply.status(400).send({ error: 'Avance del tutorial inválido' })
+    try { return { progress: await tutorial.updateClientTutorial(request.user.sub, parsed.data) } }
+    catch (error) { if (isStatusError(error)) return reply.status(error.statusCode).send({ error: error.message }); throw error }
+  })
   app.get('/api/client/me/itineraries/:id/repeat-template', { preHandler: requireClient }, async (request, reply) => {
     const { id } = request.params as { id: string }
     const parsed = z.string().uuid().safeParse(id)

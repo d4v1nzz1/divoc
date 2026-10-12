@@ -10,6 +10,7 @@ import {
 import { formatBusinessDateTime } from '@divoc/shared-types'
 import { useRealtimeRefresh } from '@divoc/realtime-client'
 import { api } from '@/lib/api'
+import { serviceLink } from '@/lib/service-link'
 import { useClientConnectionState } from '@/contexts/RealtimeContext'
 import {
   PageHeading,
@@ -147,7 +148,8 @@ export default function Dashboard() {
                     </span>
                   </div>
                   <Link
-                    to={`/servicios/${next.itineraryId ?? next.id}`}
+                    to={serviceLink(next, true)}
+                    data-tour="home-details"
                     className="inline-flex min-h-11 items-center gap-3 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-divoc-navy"
                   >
                     Ver detalles
@@ -263,7 +265,7 @@ export default function Dashboard() {
                 {trips.slice(0, 5).map((trip) => (
                   <Link
                     key={trip.id}
-                    to={`/servicios/${trip.itineraryId ?? trip.id}`}
+                    to={serviceLink(trip, true)}
                     className="flex flex-wrap items-center justify-between gap-3 px-5 py-5 transition hover:bg-surface-raised"
                   >
                     <div className="min-w-0 flex-1">

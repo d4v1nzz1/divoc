@@ -5,6 +5,15 @@ export interface AuthUser {
   role: 'client'
 }
 
+export interface ClientTutorialProgress {
+  version: number
+  status: 'pending' | 'presented' | 'in_progress' | 'completed' | 'skipped'
+  step: number
+  revision: number
+  presentedAt: string | null
+  completedAt: string | null
+}
+
 export interface ReservationSummary {
   id: string
   itineraryId: string

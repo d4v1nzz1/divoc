@@ -79,7 +79,7 @@ export default function MisServicios() {
         title="Mis servicios"
         subtitle="Una vista completa de sus solicitudes, itinerarios y documentos."
       />
-      <div className="portal-panel flex flex-wrap items-center justify-between gap-4 p-3">
+      <div data-tour="service-search" className="portal-panel flex flex-wrap items-center justify-between gap-4 p-3">
         <nav aria-label="Filtrar servicios" className="flex flex-wrap gap-1">
           {[
             { id: 'all', label: 'Todos' },

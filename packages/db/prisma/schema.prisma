@@ -448,6 +448,7 @@ enum FuelLogStatus {
 // ============================================================
 
 model User {
+  clientTutorial            ClientTutorialProgress?
   id           String    @id @default(uuid()) @db.Uuid
   email        String    @unique
   passwordHash String    @map("password_hash")
@@ -502,6 +503,27 @@ model User {
   @@index([clientId])
   @@index([driverId])
   @@map("users")
+}
+
+enum ClientTutorialStatus {
+  presented
+  in_progress
+  completed
+  skipped
+}
+
+model ClientTutorialProgress {
+  userId String @id @map("user_id") @db.Uuid
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  version Int @default(1)
+  status ClientTutorialStatus @default(presented)
+  step Int @default(0)
+  revision Int @default(0)
+  presentedAt DateTime @default(now()) @map("presented_at")
+  completedAt DateTime? @map("completed_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("client_tutorial_progress")
 }
 
 model RefreshToken {

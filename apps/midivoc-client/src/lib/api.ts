@@ -184,6 +184,16 @@ export const api = {
     return request<{ requests: import('../types').ClientServiceRequest[] }>('/client/me/service-requests')
   },
 
+  async getClientTutorial() {
+    return performRequest<{ progress: import('../types').ClientTutorialProgress }>('/client/me/tutorial')
+  },
+  async claimClientTutorial() {
+    return request<{ claimed: boolean; progress: import('../types').ClientTutorialProgress }>('/client/me/tutorial/claim', { method: 'POST' })
+  },
+  async updateClientTutorial(data: { action: 'start' | 'resume' | 'advance' | 'complete' | 'skip'; step: number; revision: number }) {
+    return request<{ progress: import('../types').ClientTutorialProgress }>('/client/me/tutorial', { method: 'PATCH', body: JSON.stringify(data) })
+  },
+
   async getMyServiceRequest(id: string, bySubmission = false) {
     return request<{ request: import('../types').ClientServiceRequestDetail }>(`/client/me/service-requests/${bySubmission ? 'submissions/' : ''}${id}`)
   },
