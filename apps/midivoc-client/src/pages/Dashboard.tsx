@@ -162,7 +162,7 @@ export default function Dashboard() {
         ) : (
           <div className="divide-y divide-gray-50">
             {upcoming.map(r => (
-              <Link key={r.id} to={`/servicios/${r.id}`} className="flex items-center gap-4 px-5 py-4 hover:bg-gray-50 transition">
+              <Link key={r.id} to={`/servicios/${r.itineraryId ?? r.id}`} className="flex items-center gap-4 px-5 py-4 hover:bg-gray-50 transition">
                 <div className="w-9 h-9 rounded-xl bg-gray-100 flex items-center justify-center shrink-0">
                   <Clock className="w-4 h-4 text-gray-400" />
                 </div>

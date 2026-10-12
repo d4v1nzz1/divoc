@@ -193,6 +193,7 @@ export async function updateMyCostCenter(
 
 const RESERVATION_SELECT = {
   id: true,
+  itineraryId: true,
   folio: true,
   passengerName: true,
   passengerPhone: true,
@@ -365,7 +366,14 @@ export async function getMyItinerary(userId: string, itineraryId: string) {
   if (!ctx?.clientId) return null
   const reservationWhere = clientReservationWhere(ctx.clientId, ctx.email)
   const itinerary = await prisma.itinerary.findFirst({
-    where: { id: itineraryId, reservations: { some: reservationWhere } },
+    where: {
+      // Older dashboard links used the segment ID instead of the itinerary ID.
+      OR: [
+        { id: itineraryId },
+        { reservations: { some: { id: itineraryId, requestDraft: false, archivedAt: null, ...reservationWhere } } },
+      ],
+      reservations: { some: reservationWhere },
+    },
     select: {
       id: true,
       folio: true,

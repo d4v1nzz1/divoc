@@ -7,6 +7,7 @@ export interface AuthUser {
 
 export interface ReservationSummary {
   id: string
+  itineraryId: string
   folio: string
   passengerName: string
   pickup: string

@@ -7,7 +7,7 @@ vi.mock('@divoc/db', () => ({
     invoice: { findMany: vi.fn(), findFirst: vi.fn() },
     paymentRequest: { findMany: vi.fn() },
     reservation: { findMany: vi.fn(), findFirst: vi.fn(), count: vi.fn() },
-    itinerary: { create: vi.fn() },
+    itinerary: { create: vi.fn(), findFirst: vi.fn() },
     serviceNote: { findMany: vi.fn(), count: vi.fn() },
     tariffRate: { findUnique: vi.fn() },
     passenger: { findUnique: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), count: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
@@ -59,6 +59,7 @@ import {
   getMyInvoice,
   getMyPassenger,
   getMyReservations,
+  getMyItinerary,
   getMyStatement,
   listMyPassengers,
   listMyCostCenters,
@@ -88,6 +89,42 @@ describe('client-portal.service', () => {
     vi.mocked(prisma.tariffRate.findUnique).mockReset()
     vi.mocked(prisma.serviceNote.findMany).mockResolvedValue([] as never)
     vi.mocked(prisma.paymentRequest.findMany).mockResolvedValue([] as never)
+  })
+
+  it('includes the parent service ID in active reservation links', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ clientId: 'client-1', email: 'x@x.com' } as never)
+    vi.mocked(prisma.reservation.findMany).mockResolvedValue([{ id: 'segment-1', itineraryId: 'itinerary-1' }] as never)
+    vi.mocked(prisma.reservation.count).mockResolvedValue(1)
+    const result = await getMyReservations('user-1')
+    expect(result.reservations[0]).toMatchObject({ itineraryId: 'itinerary-1' })
+    expect(prisma.reservation.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      select: expect.objectContaining({ itineraryId: true }),
+    }))
+  })
+
+  it.each(['itinerary-1', 'segment-1'])('loads service details from current or legacy link %s with client scoping', async id => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ clientId: 'client-1', email: 'x@x.com' } as never)
+    vi.mocked(prisma.itinerary.findFirst).mockResolvedValue({
+      id: 'itinerary-1', folio: 'ITN-1', reservations: [{ id: 'segment-1', folio: 'RSV-1' }],
+      serviceQuotes: [], serviceNotes: [],
+    } as never)
+    expect(await getMyItinerary('user-1', id)).toMatchObject({
+      id: 'itinerary-1', reservations: [{ id: 'segment-1' }], notes: [], quote: null,
+    })
+    const scope = { operationOnly: false, OR: [{ clientId: 'client-1' }, { passengerEmail: 'x@x.com', clientId: null }] }
+    expect(prisma.itinerary.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: {
+        OR: [{ id }, { reservations: { some: { id, requestDraft: false, archivedAt: null, ...scope } } }],
+        reservations: { some: scope },
+      },
+      select: expect.objectContaining({ reservations: expect.objectContaining({ where: scope }) }),
+    }))
+  })
+
+  it('returns no service when the scoped lookup has no match', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ clientId: 'client-1', email: 'x@x.com' } as never)
+    vi.mocked(prisma.itinerary.findFirst).mockResolvedValue(null)
+    expect(await getMyItinerary('user-1', 'unavailable-segment')).toBeNull()
   })
 
   it('returns an empty page when the user has no linked client account', async () => {
