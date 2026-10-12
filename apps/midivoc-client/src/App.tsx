@@ -12,6 +12,7 @@ import Pasajeros from '@/pages/Pasajeros'
 import MiEmpresa from '@/pages/MiEmpresa'
 import DetalleServicio from '@/pages/DetalleServicio'
 import AceptarCotizacion from '@/pages/AceptarCotizacion'
+import DetalleSolicitud from '@/pages/DetalleSolicitud'
 
 export default function App() {
   return (
@@ -24,6 +25,7 @@ export default function App() {
             <Route index element={<Dashboard />} />
             <Route path="servicios" element={<MisServicios />} />
             <Route path="servicios/:id" element={<DetalleServicio />} />
+            <Route path="solicitudes/:id" element={<DetalleSolicitud />} />
             <Route path="cuenta" element={<EstadoCuenta />} />
             <Route path="solicitar" element={<SolicitarServicio />} />
             <Route path="pasajeros" element={<Pasajeros />} />

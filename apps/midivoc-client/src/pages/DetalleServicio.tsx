@@ -35,6 +35,7 @@ export default function DetalleServicio() {
   const [failed, setFailed] = useState(false)
   const [quoteBusy, setQuoteBusy] = useState(false)
   const [reviewAcceptance, setReviewAcceptance] = useState(false)
+  const [termsReviewed, setTermsReviewed] = useState(false)
   const [actionError, setActionError] = useState('')
   const generation = useRef(0)
   const load = useCallback(async () => {
@@ -62,6 +63,10 @@ export default function DetalleServicio() {
       generation.current++
     }
   }, [load])
+  useEffect(() => {
+    setTermsReviewed(false)
+    setReviewAcceptance(false)
+  }, [service?.quote?.id])
   useRealtimeRefresh(
     ['itineraries', 'reservations', 'quotes', 'service-notes'],
     load,
@@ -76,16 +81,19 @@ export default function DetalleServicio() {
     }
   }
   async function acceptQuote() {
-    if (!service?.quote || quoteBusy) return
+    if (!service?.quote || quoteBusy || !termsReviewed) return
     const targetId = service.id
     setQuoteBusy(true)
     setActionError('')
     try {
       const result = await api.acceptMyServiceQuote(service.quote.id)
       setService((current) =>
-        current?.id === targetId ? { ...current, quote: result.quote } : current,
+        current?.id === targetId
+          ? { ...current, quote: result.quote }
+          : current,
       )
       setReviewAcceptance(false)
+      await load()
     } catch (error) {
       setActionError(
         error instanceof Error
@@ -121,8 +129,7 @@ export default function DetalleServicio() {
   const quote = service.quote
   const canAccept =
     quote &&
-    quote.status !== 'accepted' &&
-    quote.status !== 'cancelled' &&
+    quote.status === 'published' &&
     new Date(quote.validUntil).getTime() > Date.now()
   return (
     <div className="space-y-6">
@@ -143,6 +150,20 @@ export default function DetalleServicio() {
           <h1 className="mt-4 text-3xl font-semibold tracking-tight">
             Detalle del servicio
           </h1>
+          <Link
+            to={`/solicitar?repeat=${service.id}`}
+            className="portal-secondary mt-4"
+          >
+            Repetir como nueva solicitud
+          </Link>
+          {service.sourceRequestId && (
+            <Link
+              to={`/solicitudes/${service.sourceRequestId}`}
+              className="portal-secondary mt-4 sm:ml-3"
+            >
+              Ver solicitud original
+            </Link>
+          )}
           <p className="mt-3 text-sm text-content-secondary">
             {formatBusinessDate(service.scheduledFrom)} ·{' '}
             {service.reservations.length} tramos · {completed} completados
@@ -309,6 +330,21 @@ export default function DetalleServicio() {
         <section aria-label="Importes y documentos" className="space-y-5">
           {quote ? (
             <>
+              <section className="portal-panel p-6">
+                <h2 className="text-lg font-semibold">Antes de aceptar</h2>
+                <p className="mt-3 text-sm leading-relaxed text-content-secondary">
+                  Revise las rutas, fechas, pasajeros e importes de cada tramo y
+                  las condiciones publicadas. Aceptar la cotización registra su
+                  aprobación; consulte después el estado de cada traslado para
+                  conocer su confirmación.
+                </p>
+                {quote.status === 'accepted' && (
+                  <p className="mt-4 text-sm font-medium">
+                    Su cotización ya fue aceptada. La preparación y confirmación
+                    de los traslados se consultan en Itinerario.
+                  </p>
+                )}
+              </section>
               <div className="portal-panel p-6">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div>
@@ -343,6 +379,18 @@ export default function DetalleServicio() {
                     <div className="mt-5 border-t border-line pt-5">
                       {reviewAcceptance ? (
                         <div className="space-y-4">
+                          <label className="flex items-start gap-3 text-sm leading-relaxed">
+                            <input
+                              type="checkbox"
+                              checked={termsReviewed}
+                              onChange={(event) =>
+                                setTermsReviewed(event.target.checked)
+                              }
+                              className="mt-1 h-5 w-5 shrink-0 accent-divoc-navy"
+                            />
+                            Revisé el itinerario, los importes y las condiciones
+                            de la cotización.
+                          </label>
                           <p className="text-sm leading-relaxed">
                             Al confirmar acepta la cotización {quote.folio} por{' '}
                             {money(quote.budgetTotal, quote.currency)}. Revise
@@ -352,7 +400,7 @@ export default function DetalleServicio() {
                           <div className="flex flex-wrap gap-3">
                             <button
                               className="portal-primary"
-                              disabled={quoteBusy}
+                              disabled={quoteBusy || !termsReviewed}
                               onClick={acceptQuote}
                             >
                               {quoteBusy
@@ -394,7 +442,7 @@ export default function DetalleServicio() {
                   {quote.lines.map((line) => (
                     <div
                       key={line.id}
-                      className="flex flex-wrap items-start justify-between gap-4 py-4"
+                      className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
                     >
                       <div className="min-w-0 flex-1">
                         <p className="text-xs text-content-secondary">
@@ -424,6 +472,57 @@ export default function DetalleServicio() {
                 cuando están disponibles.
               </p>
             </div>
+          )}
+          {quote && (
+            <section className="portal-panel p-6">
+              <h2 className="text-lg font-semibold">Condiciones publicadas</h2>
+              {quote.terms ? (
+                <div className="mt-5 space-y-5">
+                  {[
+                    {
+                      title: 'Condiciones de pago',
+                      value: quote.terms.paymentTerms,
+                    },
+                    {
+                      title: 'Incluye',
+                      value: quote.terms.inclusions.join('\n'),
+                    },
+                    {
+                      title: 'No incluye',
+                      value: quote.terms.exclusions.join('\n'),
+                    },
+                    {
+                      title: 'Cargos adicionales',
+                      value: quote.terms.additionalCharges,
+                    },
+                    {
+                      title: 'Cancelación',
+                      value: quote.terms.cancellationPolicy,
+                    },
+                  ].map(
+                    (item) =>
+                      item.value && (
+                        <div key={item.title}>
+                          <h3 className="text-sm font-semibold">
+                            {item.title}
+                          </h3>
+                          <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-content-secondary">
+                            {item.value}
+                          </p>
+                        </div>
+                      ),
+                  )}
+                  <p className="text-xs text-content-secondary">
+                    Consulte el PDF de la cotización para revisar el documento
+                    completo.
+                  </p>
+                </div>
+              ) : (
+                <p className="mt-3 text-sm text-content-secondary">
+                  Consulte las condiciones en el PDF de la cotización.
+                </p>
+              )}
+            </section>
           )}
           <div className="portal-panel p-6">
             <h2 className="text-lg font-semibold">Notas emitidas</h2>

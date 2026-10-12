@@ -56,6 +56,7 @@ vi.mock('./reservation-request-email-deliveries.service', () => ({
 }))
 
 import {
+  createClientPortalRequest,
   createReservationRequest,
   formatReservationRequestFolio,
   getReservationRequestForDesign,
@@ -86,7 +87,7 @@ describe('reservation requests service', () => {
       reservationRequest: { create: mocks.requestCreate },
       reservationRequestPassenger: { create: mocks.requestPassengerCreate },
       reservationRequestSegment: { create: mocks.requestSegmentCreate },
-      reservationRequestSegmentPassenger: { create: mocks.requestSegmentPassengerCreate },
+      reservationRequestSegmentPassenger: { create: mocks.requestSegmentPassengerCreate, createMany: mocks.requestSegmentPassengerCreate },
       folioSequence: { upsert: mocks.folioUpsert },
       reservationRequestEmailDelivery: { createMany: mocks.deliveriesCreateMany },
       notification: { create: mocks.notificationCreate },
@@ -113,6 +114,37 @@ describe('reservation requests service', () => {
   it('formats a monthly SOL folio using the Ciudad Juárez calendar month', () => {
     expect(formatReservationRequestFolio(7, new Date('2026-08-24T05:30:00.000Z')))
       .toBe('SOL-202608-000007')
+  })
+
+  const portalPayload = {
+    submissionId: '22222222-2222-4222-8222-222222222222', clientId: 'client-1', customerName: 'Cliente', customerEmail: 'cliente@example.test', customerPhone: '',
+    passengers: [{ key: 'p-1', name: 'Ana' }],
+    segments: [{ passengerKeys: ['p-1'], passengerName: 'Ana', pickup: 'Hotel', dropoff: 'Airport', scheduledAt: '2099-10-12T20:00:00Z', passengers: 1, luggage: 0, pricingStatus: 'requires_review' as const }],
+  }
+
+  it('reuses a client submission without creating a second request, audit or notification', async () => {
+    const first = await createClientPortalRequest(portalPayload, 'user-1', null)
+    mocks.requestFindUnique.mockResolvedValue({ ...first, clientId: portalPayload.clientId, origin: 'client_portal' })
+    const second = await createClientPortalRequest(portalPayload, 'user-1', null)
+    expect(second.id).toBe(first.id)
+    expect(mocks.requestCreate).toHaveBeenCalledTimes(1)
+    expect(mocks.notificationCreate).toHaveBeenCalledTimes(1)
+    expect(mocks.auditCreate).toHaveBeenCalledTimes(1)
+    expect(mocks.emitTargeted).toHaveBeenCalledTimes(1)
+    expect(mocks.requestCreate).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ submissionId: portalPayload.submissionId }) }))
+  })
+
+  it('recovers a concurrent unique submission conflict and does not send another notification', async () => {
+    mocks.requestFindUnique.mockResolvedValueOnce(null).mockResolvedValue({ id: 'existing', folio: 'SOL-1', status: 'received', receivedAt: new Date(), clientId: portalPayload.clientId, origin: 'client_portal' })
+    mocks.transaction.mockRejectedValueOnce({ code: 'P2002' })
+    expect(await createClientPortalRequest(portalPayload, 'user-1', null)).toMatchObject({ id: 'existing' })
+    expect(mocks.emitTargeted).not.toHaveBeenCalled()
+  })
+
+  it('rejects submission IDs owned by another client or channel before any write', async () => {
+    mocks.requestFindUnique.mockResolvedValue({ clientId: 'foreign', origin: 'client_portal' })
+    await expect(createClientPortalRequest(portalPayload, 'user-1', null)).rejects.toMatchObject({ statusCode: 409 })
+    expect(mocks.transaction).not.toHaveBeenCalled()
   })
 
   it('atomically creates one request, its targeted notification and two independent deliveries', async () => {

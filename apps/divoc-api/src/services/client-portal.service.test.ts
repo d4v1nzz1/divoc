@@ -7,6 +7,7 @@ vi.mock('@divoc/db', () => ({
     invoice: { findMany: vi.fn(), findFirst: vi.fn() },
     paymentRequest: { findMany: vi.fn() },
     reservation: { findMany: vi.fn(), findFirst: vi.fn(), count: vi.fn() },
+    reservationRequest: { findFirst: vi.fn() },
     itinerary: { create: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), count: vi.fn() },
     serviceNote: { findMany: vi.fn(), count: vi.fn() },
     tariffRate: { findUnique: vi.fn() },
@@ -61,6 +62,8 @@ import {
   getMyReservations,
   getMyItinerary,
   getMyItineraries,
+  getMyServiceRequest,
+  getMyRepeatTemplate,
   getMyStatement,
   listMyPassengers,
   listMyCostCenters,
@@ -68,6 +71,32 @@ import {
 } from './client-portal.service'
 
 describe('client-portal.service', () => {
+  it('keeps converted requests accessible by ID with account scoping and no internal fields', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ clientId: 'client-1', email: 'client@example.test' } as never)
+    vi.mocked(prisma.reservationRequest.findFirst).mockResolvedValue({ id: 'request-1', status: 'converted' } as never)
+    expect(await getMyServiceRequest('user-1', 'request-1')).toMatchObject({ status: 'converted' })
+    expect(prisma.reservationRequest.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'request-1', clientId: 'client-1', origin: 'client_portal' } }))
+    const query = vi.mocked(prisma.reservationRequest.findFirst).mock.calls.at(-1)![0]!
+    expect(query.select).not.toHaveProperty('notifications')
+    expect(query.select).not.toHaveProperty('auditTrail')
+    expect(query.select!.segments).not.toHaveProperty('select.internalNotes')
+    await getMyServiceRequest('user-1', 'submission-1', true)
+    expect(prisma.reservationRequest.findFirst).toHaveBeenLastCalledWith(expect.objectContaining({ where: { submissionId: 'submission-1', clientId: 'client-1', origin: 'client_portal' } }))
+  })
+
+  it('builds a repeat template only from visible operational segments without old prices, locations or assignments', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ clientId: 'client-1', email: 'client@example.test' } as never)
+    vi.mocked(prisma.reservation.findMany).mockResolvedValue([{ id: 'segment-1', pickup: 'Hotel', dropoff: 'Airport', scheduledAt: new Date(), passengers: 2, passengerName: 'Ana', luggage: 1, category: 'local', requestedVehicleClass: 'sedan', passengerAssignments: [{ itineraryPassenger: { id: 'person-1', name: 'Old name', passenger: { id: 'directory-1', name: 'Current name', clientId: 'client-1', active: true } } }, { itineraryPassenger: { id: 'person-2', name: 'Manual', passenger: { id: 'foreign-directory', name: 'Hidden', clientId: 'other-client', active: true } } }] }] as never)
+    const result = await getMyRepeatTemplate('user-1', 'service-1')
+    expect(result?.passengers).toEqual([{ key: 'person-1', name: 'Current name', passengerId: 'directory-1' }, { key: 'person-2', name: 'Manual' }])
+    expect(result?.segments[0]?.passengerKeys).toEqual(['person-1', 'person-2'])
+    expect(result?.segments[0]).not.toHaveProperty('driver')
+    expect(result?.segments[0]).not.toHaveProperty('budgetAmount')
+    expect(result?.segments[0]).not.toHaveProperty('pickupVerificationToken')
+    expect(prisma.reservation.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { itineraryId: 'service-1', requestDraft: false, operationOnly: false, archivedAt: null, OR: [{ clientId: 'client-1' }, { passengerEmail: 'client@example.test', clientId: null }] } }))
+    vi.mocked(prisma.reservation.findMany).mockResolvedValue([])
+    expect(await getMyRepeatTemplate('user-1', 'foreign-service')).toBeNull()
+  })
   it('selects active segments before pagination and counts the same scoped set', async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ clientId: 'client-1', email: 'client@example.test' } as never)
     vi.mocked(prisma.reservation.findMany).mockResolvedValue([])

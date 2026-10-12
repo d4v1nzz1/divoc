@@ -1,4 +1,7 @@
 const BASE = '/api'
+export class ApiError extends Error {
+  constructor(public status: number, message: string) { super(message) }
+}
 import { announceAuthTokenChanged, clearServerQueryCache, completeServerMutation, fetchServerQuery } from '@divoc/realtime-client'
 
 function getToken() { return localStorage.getItem('divoc_client_token') }
@@ -49,7 +52,7 @@ async function performRequest<T>(path: string, options: RequestInit = {}): Promi
     if (res.status === 429) {
       throw new Error('Demasiados intentos. Espere un minuto e intente de nuevo.')
     }
-    throw new Error(body.error ?? `HTTP ${res.status}`)
+    throw new ApiError(res.status, body.error ?? `HTTP ${res.status}`)
   }
   return res.json() as Promise<T>
 }
@@ -181,6 +184,14 @@ export const api = {
     return request<{ requests: import('../types').ClientServiceRequest[] }>('/client/me/service-requests')
   },
 
+  async getMyServiceRequest(id: string, bySubmission = false) {
+    return request<{ request: import('../types').ClientServiceRequestDetail }>(`/client/me/service-requests/${bySubmission ? 'submissions/' : ''}${id}`)
+  },
+
+  async getMyRepeatTemplate(id: string) {
+    return request<{ template: import('../types').ClientRepeatTemplate }>(`/client/me/itineraries/${id}/repeat-template`)
+  },
+
   async getMyItinerary(id: string) {
     return request<{ itinerary: import('../types').ClientItineraryDetail }>(`/client/me/itineraries/${id}`)
   },
@@ -247,6 +258,7 @@ export const api = {
   },
 
   async createServiceRequest(data: {
+    submissionId?: string
     passengers: {
       key: string
       passengerId?: string

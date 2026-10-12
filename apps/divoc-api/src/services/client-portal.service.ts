@@ -50,6 +50,7 @@ interface ClientItineraryReservationInput {
 }
 
 interface ClientItineraryBookingInput {
+  submissionId?: string
   passengers: ClientItineraryPassengerInput[]
   reservations: ClientItineraryReservationInput[]
 }
@@ -398,7 +399,7 @@ export async function getMyItinerary(userId: string, itineraryId: string) {
           id: true,
           folio: true,
           requestDraft: true,
-          sourceRequest: { select: { folio: true } },
+          sourceRequest: { select: { id: true, folio: true, clientId: true, origin: true } },
           itinerarySequence: true,
           passengerName: true,
           passengerPhone: true,
@@ -542,9 +543,11 @@ export async function getMyItinerary(userId: string, itineraryId: string) {
     },
   })
   if (!itinerary) return null
-  const quote = itinerary.serviceQuotes[0] ? serializeServiceQuote(itinerary.serviceQuotes[0]) : null
+  const published = itinerary.serviceQuotes[0]
+  const quote = published ? { ...serializeServiceQuote(published), terms: clientQuoteTerms(published.snapshot) } : null
   return {
     ...itinerary,
+    sourceRequestId: itinerary.reservations.find(row => row.sourceRequest?.clientId === ctx.clientId && row.sourceRequest.origin === 'client_portal')?.sourceRequest?.id ?? null,
     reservations: itinerary.reservations.map(reservation => ({
       ...reservation,
       folio: reservation.requestDraft && reservation.sourceRequest
@@ -945,6 +948,7 @@ export async function createMyItineraryBooking(
   }))
 
   return createClientPortalRequest({
+    submissionId: data.submissionId,
     clientId,
     customerName: user.name,
     customerEmail: user.email,
@@ -977,6 +981,59 @@ export async function createMyItineraryBooking(
       requestedVehicleClass: reservation.requestedVehicleClass,
     })),
   }, userId, ip)
+}
+
+function clientQuoteTerms(snapshot: unknown) {
+  const root = snapshot && typeof snapshot === 'object' ? snapshot as Record<string, unknown> : {}
+  const terms = root.terms && typeof root.terms === 'object' ? root.terms as Record<string, unknown> : {}
+  const text = (key: string) => typeof terms[key] === 'string' ? terms[key] as string : null
+  const list = (key: string) => Array.isArray(terms[key]) ? (terms[key] as unknown[]).filter((value): value is string => typeof value === 'string') : []
+  return { paymentTerms: text('paymentTerms'), inclusions: list('inclusions'), exclusions: list('exclusions'), additionalCharges: text('additionalCharges'), cancellationPolicy: text('cancellationPolicy') }
+}
+
+export async function getMyServiceRequest(userId: string, id: string, bySubmission = false) {
+  const ctx = await getClientContext(userId)
+  if (!ctx?.clientId) return null
+  return prisma.reservationRequest.findFirst({
+    where: { ...(bySubmission ? { submissionId: id } : { id }), clientId: ctx.clientId, origin: 'client_portal' },
+    select: {
+      id: true, folio: true, status: true, receivedAt: true, updatedAt: true, itineraryId: true,
+      rejectedAt: true, rejectionReason: true, cancelledAt: true, cancellationReason: true,
+      requestPassengers: { orderBy: { sequence: 'asc' }, select: { id: true, key: true, name: true } },
+      segments: { orderBy: { sequence: 'asc' }, select: {
+        id: true, sequence: true, pickup: true, dropoff: true, scheduledAt: true, passengers: true, luggage: true, notes: true,
+        assignments: { select: { requestPassengerId: true } },
+      } },
+      resultReservations: { where: { ...clientReservationWhere(ctx.clientId, ctx.email), requestDraft: false, archivedAt: null }, orderBy: { itinerarySequence: 'asc' }, select: { id: true, folio: true, status: true, confirmedAt: true } },
+    },
+  })
+}
+
+export async function getMyRepeatTemplate(userId: string, itineraryId: string) {
+  const ctx = await getClientContext(userId)
+  if (!ctx?.clientId) return null
+  const where = { itineraryId, ...clientReservationWhere(ctx.clientId, ctx.email), requestDraft: false, archivedAt: null }
+  const rows = await prisma.reservation.findMany({ where, orderBy: { itinerarySequence: 'asc' }, select: {
+    id: true, pickup: true, dropoff: true, scheduledAt: true, passengerName: true, passengers: true, luggage: true,
+    category: true, requestedVehicleClass: true, dispositionHours: true, waitingHours: true,
+    passengerAssignments: { select: { itineraryPassenger: { select: { id: true, name: true, passenger: { select: { id: true, name: true, clientId: true, active: true } } } } } },
+  } })
+  if (!rows.length) return null
+  const passengers = new Map<string, { key: string; name: string; passengerId?: string }>()
+  const segments = rows.map(row => {
+    const keys = row.passengerAssignments.map(({ itineraryPassenger: passenger }) => {
+      const directoryPassenger = passenger.passenger?.clientId === ctx.clientId && passenger.passenger.active ? passenger.passenger : null
+      passengers.set(passenger.id, { key: passenger.id, name: directoryPassenger?.name ?? passenger.name, ...(directoryPassenger ? { passengerId: directoryPassenger.id } : {}) })
+      return passenger.id
+    })
+    if (!keys.length) {
+      const key = `legacy-${row.id}`
+      passengers.set(key, { key, name: row.passengerName })
+      keys.push(key)
+    }
+    return { id: row.id, pickup: row.pickup, dropoff: row.dropoff, scheduledAt: row.scheduledAt, passengerKeys: keys, luggage: row.luggage, category: row.category, vehicleClass: row.requestedVehicleClass, dispositionHours: row.dispositionHours, waitingHours: row.waitingHours, originalPassengerCount: row.passengers }
+  })
+  return { sourceId: itineraryId, passengers: [...passengers.values()], segments }
 }
 
 export async function getMyServiceRequests(userId: string) {

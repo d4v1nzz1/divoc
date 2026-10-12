@@ -39,6 +39,7 @@ const bookingSchema = z.object({
 })
 
 const itineraryBookingSchema = z.object({
+  submissionId: z.string().uuid().optional(),
   passengers: z.array(z.object({
     key: z.string().min(1).max(100),
     passengerId: z.string().uuid().optional(),
@@ -90,6 +91,25 @@ const bookingBulkSchema = z.object({
 })
 
 export async function clientPortalRoutes(app: FastifyInstance): Promise<void> {
+  app.get('/api/client/me/itineraries/:id/repeat-template', { preHandler: requireClient }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const parsed = z.string().uuid().safeParse(id)
+    if (!parsed.success) return reply.status(400).send({ error: 'Identificador inválido' })
+    const template = await svc.getMyRepeatTemplate(request.user.sub, id)
+    return template ? reply.send({ template }) : reply.status(404).send({ error: 'Servicio no encontrado' })
+  })
+  app.get('/api/client/me/service-requests/submissions/:id', { preHandler: requireClient }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    if (!z.string().uuid().safeParse(id).success) return reply.status(400).send({ error: 'Identificador inválido' })
+    const item = await svc.getMyServiceRequest(request.user.sub, id, true)
+    return item ? reply.send({ request: item }) : reply.status(404).send({ error: 'Solicitud no encontrada' })
+  })
+  app.get('/api/client/me/service-requests/:id', { preHandler: requireClient }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    if (!z.string().uuid().safeParse(id).success) return reply.status(400).send({ error: 'Identificador inválido' })
+    const item = await svc.getMyServiceRequest(request.user.sub, id)
+    return item ? reply.send({ request: item }) : reply.status(404).send({ error: 'Solicitud no encontrada' })
+  })
   app.get('/api/client/me/itineraries', { preHandler: requireClient }, async (request, reply) => {
     const parsed = z.object({ page: z.coerce.number().int().min(1).default(1), limit: z.coerce.number().int().min(1).max(50).default(20), search: z.string().trim().max(100).optional(), view: z.enum(['all', 'active', 'history']).default('all') }).safeParse(request.query)
     if (!parsed.success) return reply.status(400).send({ error: 'Filtros inválidos' })

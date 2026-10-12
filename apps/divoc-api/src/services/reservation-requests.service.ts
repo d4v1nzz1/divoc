@@ -418,6 +418,7 @@ export async function allocateRequestFolio(tx: Prisma.TransactionClient, now: Da
 }
 
 export interface ClientPortalRequestInput {
+  submissionId?: string
   clientId: string
   customerName: string
   customerEmail: string
@@ -465,6 +466,17 @@ export async function createClientPortalRequest(
   if (data.segments.length === 0 || data.passengers.length === 0) {
     throw Object.assign(new Error('La solicitud requiere pasajeros y al menos un tramo'), { statusCode: 400 })
   }
+  const existingSubmission = async () => {
+    if (!data.submissionId) return null
+    const previous = await prisma.reservationRequest.findUnique({ where: { submissionId: data.submissionId }, select: { ...publicRequestSelect, clientId: true, origin: true } })
+    if (!previous) return null
+    if (previous.clientId !== data.clientId || previous.origin !== 'client_portal') {
+      throw Object.assign(new Error('Identificador de envío no disponible'), { statusCode: 409 })
+    }
+    return publicRequestResult(previous)
+  }
+  const previous = await existingSubmission()
+  if (previous) return previous
   const now = new Date()
   const result = await prisma.$transaction(async tx => {
     const folio = await allocateRequestFolio(tx, now)
@@ -473,7 +485,7 @@ export async function createClientPortalRequest(
     const request = await tx.reservationRequest.create({
       data: {
         folio,
-        submissionId: crypto.randomUUID(),
+        submissionId: data.submissionId ?? crypto.randomUUID(),
         status: 'received',
         origin: 'client_portal',
         clientId: data.clientId,
@@ -576,7 +588,14 @@ export async function createClientPortalRequest(
       },
     })
     return { request, notification }
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }).catch(async error => {
+    if (data.submissionId && error && typeof error === 'object' && 'code' in error && ['P2002', 'P2034'].includes(String(error.code))) {
+      const request = await existingSubmission()
+      if (request) return { request, notification: null }
+    }
+    throw error
+  })
+  if (!result.notification) return result.request
   emitToReservationsTeam(reservationsTeamEmail(), 'notification:created', result.notification)
   emitDashboardUpdate('reservation-request:created')
   return result.request

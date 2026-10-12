@@ -227,7 +227,24 @@ export interface ClientServiceRequest {
   segments: Array<{ id: string; sequence: number; pickup: string; dropoff: string; scheduledAt: string }>
 }
 
+export interface ClientServiceRequestDetail extends Omit<ClientServiceRequest, 'status' | 'segments'> {
+  status: ClientServiceRequest['status'] | 'converted' | 'rejected' | 'cancelled'
+  updatedAt: string
+  rejectionReason: string | null
+  cancellationReason: string | null
+  requestPassengers: Array<{ id: string; key: string; name: string }>
+  segments: Array<{ id: string; sequence: number; pickup: string; dropoff: string; scheduledAt: string; passengers: number; luggage: number; notes: string | null; assignments: Array<{ requestPassengerId: string }> }>
+  resultReservations: Array<{ id: string; folio: string; status: string; confirmedAt: string | null }>
+}
+
+export interface ClientRepeatTemplate {
+  sourceId: string
+  passengers: Array<{ key: string; name: string; passengerId?: string }>
+  segments: Array<{ id: string; pickup: string; dropoff: string; scheduledAt: string; passengerKeys: string[]; luggage: number; category: import('@divoc/shared-types').TripCategory | null; vehicleClass: import('@divoc/shared-types').RateVehicleClass | null; dispositionHours: number | null; waitingHours: number | null; originalPassengerCount: number }>
+}
+
 export interface ClientItineraryDetail extends ClientItinerarySummary {
+  sourceRequestId?: string | null
   reservations: {
     id: string
     folio: string
@@ -286,6 +303,7 @@ export interface ClientItineraryDetail extends ClientItinerarySummary {
       budgetAmount: string
     }[]
     deliveries: unknown[]
+    terms?: { paymentTerms: string | null; inclusions: string[]; exclusions: string[]; additionalCharges: string | null; cancellationPolicy: string | null }
   } | null
 }
 

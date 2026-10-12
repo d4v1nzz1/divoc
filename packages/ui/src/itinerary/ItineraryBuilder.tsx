@@ -19,6 +19,8 @@ export interface SegmentWithEstimate extends SegmentDraft {
 }
 
 interface ItineraryBuilderProps {
+  onDraftChange?: (segments: SegmentWithEstimate[]) => void
+  syncPassengers?: boolean
   onConfirm: (segments: SegmentWithEstimate[]) => void | Promise<void>
   onCancel: () => void
   tariff?: { rateGroupId: string | null; rates: TariffRateLike[] }
@@ -54,6 +56,8 @@ function money(n: number): string {
 }
 
 export default function ItineraryBuilder({
+  onDraftChange,
+  syncPassengers = false,
   onConfirm,
   onCancel,
   tariff,
@@ -135,6 +139,22 @@ export default function ItineraryBuilder({
   const selectedDay = b.selectedDay
   const selectedSegments = selectedDay ? (b.segmentsByDay[selectedDay] ?? []) : []
   const allSegments = useMemo(() => b.days.flatMap(d => b.segmentsByDay[d] ?? []), [b.days, b.segmentsByDay])
+  useEffect(() => {
+    if (!syncPassengers) return
+    const valid = new Set(passengers.map(passenger => passenger.key))
+    for (const segment of allSegments) {
+      const keys = segment.passengerKeys.filter(key => valid.has(key))
+      if (keys.length !== segment.passengerKeys.length) b.updateSegment(segment.date, segment.localId, { ...segment, passengerKeys: keys })
+    }
+  }, [syncPassengers, passengers, allSegments, b.updateSegment])
+  const emittedDraft = useRef('')
+  useEffect(() => {
+    if (!onDraftChange) return
+    const signature = JSON.stringify(allSegments)
+    if (signature === emittedDraft.current) return
+    emittedDraft.current = signature
+    onDraftChange(allSegments.map(segment => ({ ...segment, estimatedAmount: null })))
+  }, [allSegments, onDraftChange])
   const issues = useMemo(() => assistance
     ? diagnoseSegments(allSegments, passengers.map(passenger => passenger.key), tariff) : [],
   [assistance, allSegments, passengers, tariff])

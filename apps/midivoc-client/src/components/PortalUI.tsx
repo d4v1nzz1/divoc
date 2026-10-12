@@ -112,12 +112,15 @@ export function Loading() {
     </div>
   )
 }
-const requestLabels = {
+export const requestLabels = {
   received: 'Solicitud recibida',
   in_review: 'En revisión',
   in_design: 'Preparando cotización',
   quote_sent: 'Cotización disponible',
   quote_approved: 'Aprobación en proceso',
+  converted: 'Servicio creado',
+  rejected: 'Solicitud no aceptada',
+  cancelled: 'Solicitud cancelada',
 }
 export function RequestCard({ request }: { request: ClientServiceRequest }) {
   return (
@@ -137,6 +140,10 @@ export function RequestCard({ request }: { request: ClientServiceRequest }) {
         </span>
       </summary>
       <div className="space-y-4 border-t border-line p-5">
+        <Link to={`/solicitudes/${request.id}`} className="portal-secondary">
+          Ver seguimiento de solicitud
+          <ArrowUpRight size={16} />
+        </Link>
         <p className="text-sm text-content-secondary">
           DIVOC está preparando su servicio. La solicitud requiere validación
           antes de confirmar los traslados.
