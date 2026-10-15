@@ -117,7 +117,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
             <p className="text-sm font-semibold text-divoc-ink">{toast.title}</p>
             <p className="mt-1 text-xs text-slate-500">{toast.message}</p>
             {toast.type === 'public_reservation_request' && toast.reservationRequest && (
-              <p className="mt-1 text-[11px] text-content-secondary">
+              <p className="mt-1 text-ops-caption text-content-secondary">
                 {toast.reservationRequest.passengerPhone} · {formatBusinessDateTime(toast.reservationRequest.scheduledAt)}
               </p>
             )}

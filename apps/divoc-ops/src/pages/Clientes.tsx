@@ -544,7 +544,7 @@ function ClientModal({
                     <div key={item.label} className="bg-slate-50 rounded-xl p-4">
                       <div className="flex items-center gap-2 mb-2">
                         {/* Decorative: the icon restates the adjacent label, so no contrast minimum applies. */}
-                        <Icon className="w-4 h-4 text-slate-400" />
+                        <Icon className="w-4 h-4 text-slate-600" />
                         <p className="text-xs text-content-secondary font-medium">{item.label}</p>
                       </div>
                       <p className={`text-lg font-bold font-display ${item.color}`}>{item.value}</p>
@@ -833,7 +833,7 @@ function TariffCell({
             {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
           </button>
         </div>
-        {error && <p role="alert" className="max-w-28 text-right text-[10px] leading-tight text-red-600">{error}</p>}
+        {error && <p role="alert" className="max-w-28 text-right text-ops-caption leading-tight text-red-600">{error}</p>}
       </div>
     )
   }
@@ -946,7 +946,7 @@ function EditableNaTariffCell({
           {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
         </button>
       </div>
-      {error && <p role="alert" className="max-w-28 text-right text-[10px] leading-tight text-red-600">{error}</p>}
+      {error && <p role="alert" className="max-w-28 text-right text-ops-caption leading-tight text-red-600">{error}</p>}
     </div>
   )
 }
@@ -1205,7 +1205,7 @@ function TariffsAdministration({
           <div className="flex items-center gap-2">
             <h2 className="font-semibold text-divoc-ink">Tarifarios</h2>
             {groups && (
-              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-ops-caption font-semibold text-slate-600">
                 {groups.length} CORP
               </span>
             )}
@@ -1259,7 +1259,7 @@ function TariffsAdministration({
                     <p className="text-sm font-semibold text-divoc-ink">{group.name}</p>
                     {group.notes && <p className="mt-0.5 truncate text-xs text-content-secondary">{group.notes}</p>}
                   </div>
-                  <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">
+                  <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-ops-caption font-medium text-slate-600">
                     {group._count.clients} {group._count.clients === 1 ? 'cliente' : 'clientes'}
                   </span>
                 </button>
@@ -1350,13 +1350,13 @@ export default function Clientes() {
       <TopBar title="Clientes" subtitle="Cartera de clientes corporativos">
         <ExportButtons reportKey="clients" compact />
       </TopBar>
-      <div className="p-8">
+      <div className="p-4 sm:p-8">
         {user?.role === 'admin' && <CommercialAdministration />}
         <TariffsAdministration canEditTariffs={user?.role === 'admin'} connectionState={connectionState} />
         <div className="flex flex-wrap items-center gap-3 mb-6">
           <input type="search" placeholder="Buscar por nombre o RFC…"
             value={search} onChange={e => { setSearch(e.target.value); setPage(1) }}
-            className="px-4 py-2 rounded-xl border border-line-control bg-white text-sm text-divoc-ink placeholder-content-secondary focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 w-64" />
+            className="min-w-0 w-full max-w-full px-4 py-2 rounded-xl border border-line-control bg-white text-sm text-divoc-ink placeholder-content-secondary focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 sm:w-64" />
           <select value={active} onChange={e => { setActive(e.target.value as '' | 'true' | 'false'); setPage(1) }}
             className="px-4 py-2 rounded-xl border border-line-control bg-white text-sm text-divoc-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2">
             <option value="">Todos</option>

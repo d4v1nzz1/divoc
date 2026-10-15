@@ -34,7 +34,7 @@ export default function Login() {
       <div className="hidden lg:flex w-1/2 bg-divoc-navy flex-col justify-between p-12">
         <div>
           <img src="/divoc-wordmark.svg" alt="DIVOC" width={347} height={88} className="mb-3 h-auto w-44 brightness-0 invert" />
-          <p className="text-white/40 text-sm mt-1">Ecosistema Operativo</p>
+          <p className="text-white/80 text-sm mt-1">Ecosistema Operativo</p>
         </div>
         <div>
           <blockquote className="font-display text-2xl text-white/80 leading-relaxed">
@@ -42,15 +42,10 @@ export default function Login() {
           </blockquote>
           <p className="mt-4 text-divoc-gold text-sm">Comercializadora DIVOC, S.A. de C.V.</p>
         </div>
-        <p className="text-white/20 text-xs">© 2026 DIVOC · Todos los derechos reservados</p>
+        <p className="text-white/80 text-xs">© 2026 DIVOC · Todos los derechos reservados</p>
       </div>
 
-      {/*
-        Right panel sits on `divoc-sand`, where `content-secondary` renders 4.22:1 and misses AA
-        (the token is verified down to slate-50 / 4.55:1 only). slate-600 (`neutral.mutedStrong`)
-        is the next step of the same scale and gives 6.72:1 on sand.
-      */}
-      <div className="flex-1 flex items-center justify-center p-8 bg-divoc-sand">
+      <div className="ops-workspace flex-1 flex items-center justify-center p-6 sm:p-8">
         <div className="w-full max-w-md">
           <div className="lg:hidden mb-8">
             <img src="/divoc-wordmark.svg" alt="DIVOC" width={347} height={88} className="mb-3 h-auto w-40" />

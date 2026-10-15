@@ -95,7 +95,7 @@ export function NotificationCard({ notification }: { notification: OpsNotificati
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-sm font-semibold text-divoc-ink">{notification.title}</p>
-            <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+            <span className={`rounded-full px-2 py-0.5 text-ops-caption font-semibold ${
               notification.status === 'pending'
                 ? 'bg-amber-100 text-amber-700'
                 : notification.status === 'in_progress'
@@ -106,7 +106,7 @@ export function NotificationCard({ notification }: { notification: OpsNotificati
             </span>
           </div>
           <p className="mt-1 text-xs text-slate-600">{notification.message}</p>
-          <p className="mt-1 text-[11px] text-content-secondary">{fmt.datetime(notification.createdAt)}</p>
+          <p className="mt-1 text-ops-caption text-content-secondary">{fmt.datetime(notification.createdAt)}</p>
         </div>
       </div>
 
@@ -175,7 +175,7 @@ export function NotificationCard({ notification }: { notification: OpsNotificati
       )}
 
       {notification.claimedBy && notification.status !== 'resolved' && (
-        <p className="mt-2 flex items-center gap-1 text-[11px] text-slate-500">
+        <p className="mt-2 flex items-center gap-1 text-ops-caption text-slate-500">
           <UserCheck className="h-3 w-3" /> En gestión por {notification.claimedBy.name}
         </p>
       )}
@@ -306,7 +306,7 @@ export function NotificationBell() {
     >
       <Bell className="h-4 w-4" />
       {openCount > 0 && (
-        <span className="absolute -right-1 -top-1 min-w-5 rounded-full bg-red-500 px-1 text-center text-[10px] font-bold leading-5 text-white">
+        <span className="absolute -right-1 -top-1 min-w-5 rounded-full bg-red-500 px-1 text-center text-ops-caption font-bold leading-5 text-white">
           {openCount > 99 ? '99+' : openCount}
         </span>
       )}
@@ -341,7 +341,7 @@ export function NotificationDrawer() {
       ) : visible.length === 0 ? (
         <div className="py-12 text-center">
           {/* Decorative empty-state illustration: the message below carries the information. */}
-          {showResolved ? <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-300" /> : <AlertTriangle className="mx-auto h-8 w-8 text-slate-300" />}
+          {showResolved ? <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-300" /> : <AlertTriangle className="mx-auto h-8 w-8 text-slate-600" />}
           <p className="mt-2 text-sm text-content-secondary">{showResolved ? 'Sin alertas resueltas recientes' : 'No hay alertas pendientes'}</p>
         </div>
       ) : (

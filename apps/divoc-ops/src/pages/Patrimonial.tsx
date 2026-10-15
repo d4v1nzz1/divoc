@@ -916,7 +916,7 @@ export default function Patrimonial() {
                             </td>
                             <td className="px-5 py-4 font-medium text-divoc-ink">
                               <span className="block">{PATRIMONIAL_TYPE_LABELS[record.type]}</span>
-                              <span className="text-[11px] font-normal text-content-secondary">
+                              <span className="text-ops-caption font-normal text-content-secondary">
                                 {record.status === 'released' ? 'Trabajo concluido' : record.availabilityMode === 'immediate_hold' ? 'Retiro inmediato' : 'Ventana programada'}
                               </span>
                             </td>

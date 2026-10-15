@@ -33,7 +33,7 @@
 }
 
 @layer utilities {
-  /* Existing folio/code utilities use Arial with aligned numeric figures. */
+  /* Roboto with aligned figures for amounts, codes and folios. */
   .font-mono { font-variant-numeric: tabular-nums; }
   .gold-gradient-text {
     background: linear-gradient(135deg, #C9A961, #B8954A);
@@ -41,4 +41,40 @@
     -webkit-text-fill-color: transparent;
     background-clip: text;
   }
+}
+
+@layer components {
+  .ops-workspace {
+    background: linear-gradient(180deg, #c8dfe9 0, #e4eff5 240px, #f5f9fc 460px, #fff 740px);
+    background-repeat: no-repeat;
+    background-color: #fff;
+  }
+  .ops-page {
+    width: 100%;
+    max-width: 1680px;
+    margin-inline: auto;
+    padding: 1.5rem;
+  }
+  .ops-card {
+    border: 1px solid #d7e2ea;
+    border-radius: 1.25rem;
+    background: #fff;
+    box-shadow: 0 4px 18px -10px rgb(0 77 120 / 18%);
+  }
+  .ops-calendar-button {
+    display: inline-flex;
+    min-height: 2.75rem;
+    align-items: center;
+    justify-content: center;
+    gap: .5rem;
+    border-radius: .75rem;
+    padding: .625rem .875rem;
+    font-size: .875rem;
+    line-height: 1.25rem;
+    font-weight: 600;
+    color: #004d78;
+    transition: background-color .15s;
+  }
+  .ops-calendar-button:hover { background-color: #e4eff5; }
+  @media (max-width: 639px) { .ops-page { padding: 1rem; } }
 }

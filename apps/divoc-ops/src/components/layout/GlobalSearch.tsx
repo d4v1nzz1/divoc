@@ -157,7 +157,7 @@ export default function GlobalSearch() {
     <div ref={wrapperRef} className="relative w-full max-w-sm">
       <div className="relative">
         {/* Decorative: redundant with the field's own placeholder and label — no contrast minimum applies. */}
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-600" />
         <input
           ref={inputRef}
           type="text"
@@ -181,7 +181,7 @@ export default function GlobalSearch() {
             </button>
           )}
           {!loading && !query && (
-            <kbd className="hidden rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-content-secondary sm:inline-block">
+            <kbd className="hidden rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-ops-caption font-medium text-content-secondary sm:inline-block">
               {isMac ? '⌘K' : 'Ctrl K'}
             </kbd>
           )}
@@ -205,7 +205,7 @@ export default function GlobalSearch() {
               const Icon = TYPE_ICONS[type]
               return (
                 <div key={type} className="py-1.5">
-                  <p className="px-4 py-1 text-[11px] font-semibold uppercase tracking-wide text-content-secondary">
+                  <p className="px-4 py-1 text-ops-caption font-semibold uppercase tracking-wide text-content-secondary">
                     {TYPE_LABELS[type]}
                   </p>
                   {items.map(item => {

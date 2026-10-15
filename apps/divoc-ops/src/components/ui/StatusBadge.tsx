@@ -63,7 +63,7 @@ type Size = 'md' | 'sm'
 
 const SIZE_CLASSES: Record<Size, string> = {
   md: 'px-2.5 py-0.5 text-xs',
-  sm: 'px-2 py-0.5 text-[11px]',
+  sm: 'px-2 py-0.5 text-ops-caption',
 }
 
 interface Props { status: string; variant?: Variant; size?: Size }

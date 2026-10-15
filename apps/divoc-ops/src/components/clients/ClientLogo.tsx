@@ -12,7 +12,7 @@ export default function ClientLogo({ name, logo, large = false }: {
       {logo && logo !== failedLogo ? (
         <img src={logo} alt={`Logotipo de ${name}`} loading="lazy" decoding="async" className="h-full w-full object-contain" onError={() => setFailedLogo(logo)} />
       ) : (
-        <span role="img" aria-label={`Sin logotipo de ${name}`} className="text-slate-300"><Building2 className={large ? 'h-8 w-8' : 'h-5 w-5'} aria-hidden="true" /></span>
+        <span role="img" aria-label={`Sin logotipo de ${name}`} className="text-slate-600"><Building2 className={large ? 'h-8 w-8' : 'h-5 w-5'} aria-hidden="true" /></span>
       )}
     </div>
   )

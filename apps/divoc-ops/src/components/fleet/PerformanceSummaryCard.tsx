@@ -25,7 +25,7 @@ export default function PerformanceSummaryCard({ vehicleId, onOpenFull }: Props)
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2">
           <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-divoc-gold/10 text-content-accent"><Fuel className="h-4 w-4" /></span>
-          <div><h3 className="text-sm font-bold text-divoc-ink">Rendimiento y combustible</h3><p className="text-[11px] text-slate-500">Mes calendario actual</p></div>
+          <div><h3 className="text-sm font-bold text-divoc-ink">Rendimiento y combustible</h3><p className="text-ops-caption text-slate-500">Mes calendario actual</p></div>
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => setRegistering(true)} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-divoc-gold px-3 text-xs font-semibold text-divoc-navy shadow-gold"><Plus className="h-3.5 w-3.5" />Registrar carga</button>
@@ -38,7 +38,7 @@ export default function PerformanceSummaryCard({ vehicleId, onOpenFull }: Props)
       ) : summary.isError ? (
         <div role="alert" className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"><span className="flex items-center gap-2"><AlertCircle className="h-4 w-4" />No fue posible cargar el resumen.</span><button type="button" onClick={() => summary.refetch()} className="font-semibold underline">Reintentar</button></div>
       ) : !data?.lastMovement ? (
-        <div className="mt-4 rounded-lg border border-dashed border-slate-200 bg-slate-50 px-4 py-6 text-center"><Gauge className="mx-auto h-7 w-7 text-slate-300" /><p className="mt-2 text-sm font-semibold text-divoc-ink">Sin movimientos registrados</p><p className="mt-1 text-xs text-slate-500">Registre la primera carga para iniciar el historial de la unidad.</p></div>
+        <div className="mt-4 rounded-lg border border-dashed border-slate-200 bg-slate-50 px-4 py-6 text-center"><Gauge className="mx-auto h-7 w-7 text-slate-600" /><p className="mt-2 text-sm font-semibold text-divoc-ink">Sin movimientos registrados</p><p className="mt-1 text-xs text-slate-500">Registre la primera carga para iniciar el historial de la unidad.</p></div>
       ) : (
         <>
           {data.lastMovement.status === 'needs_review' && <div role="status" className="mt-4 flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"><AlertCircle className="h-4 w-4" />El último movimiento está incompleto o pendiente de revisión.</div>}
@@ -62,5 +62,5 @@ export default function PerformanceSummaryCard({ vehicleId, onOpenFull }: Props)
 
 function Metric({ label, value, detail, tone = 'default' }: { label: string; value: string; detail?: string; tone?: 'default' | 'good' | 'warning' }) {
   const color = tone === 'good' ? 'text-emerald-700' : tone === 'warning' ? 'text-amber-700' : 'text-divoc-ink'
-  return <div className="min-h-16 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2"><p className="text-[10px] font-medium uppercase tracking-wide text-slate-500">{label}</p><p className={`mt-1 text-sm font-bold ${color}`}>{value}</p>{detail && <p className="text-[11px] text-slate-500">{detail}</p>}</div>
+  return <div className="min-h-16 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2"><p className="text-ops-caption font-medium uppercase tracking-wide text-slate-500">{label}</p><p className={`mt-1 text-sm font-bold ${color}`}>{value}</p>{detail && <p className="text-ops-caption text-slate-500">{detail}</p>}</div>
 }

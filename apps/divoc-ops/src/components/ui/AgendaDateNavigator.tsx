@@ -156,7 +156,7 @@ export default function AgendaDateNavigator({
 
             <div className="grid grid-cols-7">
               {WEEKDAYS.map(weekday => (
-                <span key={weekday} className="py-1 text-center text-[11px] font-semibold text-content-secondary">
+                <span key={weekday} className="py-1 text-center text-ops-caption font-semibold text-content-secondary">
                   {weekday}
                 </span>
               ))}

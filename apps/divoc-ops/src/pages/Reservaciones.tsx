@@ -105,7 +105,7 @@ function WaitingTimeBadge({ sessionType, sessionStartedAt, marksCount }: {
   const label = sessionType === 'pre_transit' ? 'Retraso previo al inicio' : 'Espera en vivo'
 
   return (
-    <span className="mt-1 flex w-fit items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+    <span className="mt-1 flex w-fit items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-ops-caption font-semibold text-amber-800">
       <Clock className="h-3 w-3" />
       {label}: {formatWaitingElapsed(elapsedMs)}
       {marksCount > 0 ? ` · ${marksCount} marca${marksCount !== 1 ? 's' : ''}` : ''}
@@ -217,7 +217,7 @@ function FinancialProgressSummary({ itinerary }: { itinerary: ItineraryView }) {
           <div key={label} className="bg-white px-4 py-4">
             <p className="text-xs font-medium text-slate-500">{label}</p>
             <p className="mt-1 text-xl font-bold tabular-nums text-divoc-ink">{value}</p>
-            <p className="mt-1 text-[11px] text-slate-400">{meta}</p>
+            <p className="mt-1 text-ops-caption text-slate-600">{meta}</p>
           </div>
         ))}
       </div>
@@ -356,11 +356,11 @@ function TramosTab({
           <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary">Servicio</p>
           <p className="font-medium text-divoc-ink">{itinerary.folio}</p>
           <div className="mt-1 flex flex-wrap gap-1.5">
-            <span className="rounded-full bg-blue-50 px-2 py-1 text-[11px] font-semibold text-blue-700">
+            <span className="rounded-full bg-blue-50 px-2 py-1 text-ops-caption font-semibold text-blue-700">
               {itinerary.designStatus === 'in_design' ? 'En diseño' : itinerary.designStatus === 'quote_sent' ? 'Cotización enviada' : itinerary.designStatus === 'quote_approved' ? 'Cotización aprobada' : 'Confirmado'}
             </span>
             {itinerary.customer.rateGroupName && (
-              <span className="rounded-full bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800">
+              <span className="rounded-full bg-amber-50 px-2 py-1 text-ops-caption font-semibold text-amber-800">
                 CORP · {itinerary.customer.rateGroupName}
               </span>
             )}
@@ -543,25 +543,25 @@ function TramosTab({
                 <td className="px-2 py-2">
                   {seg.status === 'completed' && !seg.isClosed && itinerary.directCollectionMode !== 'at_end' && (
                     <button type="button" onClick={() => seg.id === currentReservationId ? onReviewFinancialClose?.() : onOpenSegment?.(seg.id)}
-                      className="rounded-lg bg-divoc-gold px-2 py-1 text-[11px] font-semibold text-divoc-navy whitespace-nowrap">
+                      className="rounded-lg bg-divoc-gold px-2 py-1 text-ops-caption font-semibold text-divoc-navy whitespace-nowrap">
                       Revisar cierre
                     </button>
                   )}
                   {seg.isClosed && notePending > 0.005 && (
                     <button type="button" onClick={() => document.getElementById('passenger-billing')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                      className="rounded-lg border border-cyan-200 px-2 py-1 text-[11px] font-semibold text-cyan-700 whitespace-nowrap">
+                      className="rounded-lg border border-cyan-200 px-2 py-1 text-ops-caption font-semibold text-cyan-700 whitespace-nowrap">
                       Emitir Nota
                     </button>
                   )}
                   {seg.isClosed && invoicePending > 0.005 && onGoToBilling && (
                     <button type="button" onClick={onGoToBilling}
-                      className="ml-1 rounded-lg border border-blue-200 px-2 py-1 text-[11px] font-semibold text-blue-700 whitespace-nowrap">
+                      className="ml-1 rounded-lg border border-blue-200 px-2 py-1 text-ops-caption font-semibold text-blue-700 whitespace-nowrap">
                       Facturar
                     </button>
                   )}
                   {['pending', 'confirmed', 'assigned'].includes(seg.status) && !itinerary.mergedInto && (
                     <button type="button" onClick={() => openMerge(seg.id)}
-                      className="rounded-lg border border-violet-200 px-2 py-1 text-[11px] font-semibold text-violet-700 whitespace-nowrap">
+                      className="rounded-lg border border-violet-200 px-2 py-1 text-ops-caption font-semibold text-violet-700 whitespace-nowrap">
                       Fusionar
                     </button>
                   )}
@@ -1834,10 +1834,10 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
             {paymentRequest && (
               <div className="mt-4 space-y-4">
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  <div><p className="text-[11px] text-content-secondary">Folio</p><p className="font-semibold text-divoc-ink">{paymentRequest.folio}</p></div>
-                  <div><p className="text-[11px] text-content-secondary">Requerido</p><p className="font-semibold text-divoc-ink">{fmt.currency(paymentRequest.requiredAmount)}</p></div>
-                  <div><p className="text-[11px] text-content-secondary">Recibido</p><p className="font-semibold text-emerald-700">{fmt.currency(paymentRequest.paidAmount)}</p></div>
-                  <div><p className="text-[11px] text-content-secondary">Estado</p><p className="font-semibold text-divoc-ink">{PAYMENT_REQUEST_STATUS_LABELS[paymentRequest.status]}</p></div>
+                  <div><p className="text-ops-caption text-content-secondary">Folio</p><p className="font-semibold text-divoc-ink">{paymentRequest.folio}</p></div>
+                  <div><p className="text-ops-caption text-content-secondary">Requerido</p><p className="font-semibold text-divoc-ink">{fmt.currency(paymentRequest.requiredAmount)}</p></div>
+                  <div><p className="text-ops-caption text-content-secondary">Recibido</p><p className="font-semibold text-emerald-700">{fmt.currency(paymentRequest.paidAmount)}</p></div>
+                  <div><p className="text-ops-caption text-content-secondary">Estado</p><p className="font-semibold text-divoc-ink">{PAYMENT_REQUEST_STATUS_LABELS[paymentRequest.status]}</p></div>
                 </div>
                 <label className="block text-xs font-medium text-divoc-ink">
                   Tratamiento fiscal
@@ -1877,7 +1877,7 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
                   <p className="text-xs font-semibold text-divoc-ink">
                     {paymentRequest.fiscalTreatment === 'tax_advance' ? 'CFDI de anticipo externo' : 'Complemento de pago externo'}
                   </p>
-                  <p className="mt-1 text-[11px] text-content-secondary">DIVOC registra la referencia; la emisión ocurre en Advans/PAC.</p>
+                  <p className="mt-1 text-ops-caption text-content-secondary">DIVOC registra la referencia; la emisión ocurre en Advans/PAC.</p>
                   {user && ['admin', 'ops'].includes(user.role) && paymentRequest.fiscalDocuments.map(document => <InvoiceDocuments key={document.id} id={document.id} />)}
                   {paymentRequest.fiscalDocuments.length > 0 && (
                     <div className="mt-2 space-y-1 text-xs text-content-secondary">
@@ -1971,7 +1971,7 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
             {showTramosTab && <ExportButtons itineraryId={res.itinerary.id} compact onError={setError} />}
           </div>
         </div>
-        {showTramosTab && <p className="mb-3 text-[11px] text-content-secondary">El segundo par de botones exporta la bitácora completa del servicio {res.itinerary.folio}.</p>}
+        {showTramosTab && <p className="mb-3 text-ops-caption text-content-secondary">El segundo par de botones exporta la bitácora completa del servicio {res.itinerary.folio}.</p>}
         {events.length === 0 ? (
           <p className="text-xs text-content-secondary">Sin eventos registrados.</p>
         ) : (
@@ -2446,7 +2446,7 @@ function AgendaDateNavigator({ selectedDate, onChange }: {
   }
 
   return (
-    <div className="mb-6 flex items-center justify-center gap-3">
+    <div className="mx-auto mb-6 grid w-full max-w-lg grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 sm:gap-3">
       <button
         type="button"
         onClick={() => onChange(addLocalDays(selectedDate, -1))}
@@ -2456,13 +2456,13 @@ function AgendaDateNavigator({ selectedDate, onChange }: {
         <ChevronLeft className="h-4 w-4" />
       </button>
 
-      <div ref={containerRef} className="relative">
+      <div ref={containerRef} className="relative min-w-0">
         <button
           type="button"
           onClick={toggleCalendar}
           aria-haspopup="dialog"
           aria-expanded={open}
-          className="min-w-64 rounded-2xl border border-divoc-gold/40 bg-white px-5 py-2 text-center shadow-sm transition hover:border-divoc-gold focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 sm:min-w-80"
+          className="w-full rounded-2xl border border-slate-300 bg-white px-2 py-2 text-center shadow-sm transition hover:border-ops-blue focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 sm:px-5"
         >
           <span className="flex items-center justify-center gap-1.5 text-xs font-medium text-content-secondary">
             <CalendarDays className="h-3.5 w-3.5" />
@@ -2475,7 +2475,7 @@ function AgendaDateNavigator({ selectedDate, onChange }: {
           <div
             role="dialog"
             aria-label="Seleccionar fecha de la agenda"
-            className="absolute left-1/2 top-full z-50 mt-2 w-72 -translate-x-1/2 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl sm:w-80"
+            className="fixed left-[calc(50%+2rem)] top-1/2 z-50 w-[calc(100vw-6rem)] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl sm:absolute sm:left-1/2 sm:top-full sm:mt-2 sm:w-80 sm:translate-y-0 sm:p-4"
           >
             <div className="mb-3 flex items-center justify-between">
               <button
@@ -2499,7 +2499,7 @@ function AgendaDateNavigator({ selectedDate, onChange }: {
 
             <div className="grid grid-cols-7">
               {CALENDAR_WEEKDAYS.map(weekday => (
-                <span key={weekday} className="py-1 text-center text-[11px] font-semibold text-content-secondary">
+                <span key={weekday} className="py-1 text-center text-ops-caption font-semibold text-content-secondary">
                   {weekday}
                 </span>
               ))}
@@ -2645,16 +2645,16 @@ export default function Reservaciones() {
         />
       </TopBar>
 
-      <div className="p-8">
+      <div className="p-4 sm:p-8">
 
         <div className="flex flex-wrap items-center gap-3 mb-6">
           <select value={status} onChange={e => { setStatus(e.target.value); setPage(1) }}
-            className="px-4 py-2 rounded-xl border border-line-control bg-white text-sm text-divoc-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2">
+            className="max-w-full px-4 py-2 rounded-xl border border-line-control bg-white text-sm text-divoc-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2">
             <option value="">Todos los estados</option>
             {STATUSES.map(s => <option key={s} value={s}>{STATUS_LABELS[s] ?? s}</option>)}
           </select>
           <select value={operationalStatus} onChange={e => { setOperationalStatus(e.target.value); setPage(1) }}
-            className="px-4 py-2 rounded-xl border border-line-control bg-white text-sm text-divoc-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2">
+            className="max-w-full px-4 py-2 rounded-xl border border-line-control bg-white text-sm text-divoc-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2">
             <option value="">Todos los estados operativos</option>
             {Object.entries(OPERATIONAL_STATUS_LABELS).map(([value, label]) => (
               <option key={value} value={value}>{label}</option>
@@ -2731,7 +2731,7 @@ export default function Reservaciones() {
                   </span>
 
                   <span className="min-w-0">
-                    <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-content-secondary">
+                    <span className="flex items-center gap-1.5 text-ops-caption font-semibold uppercase tracking-wide text-content-secondary">
                       <MapPin className="h-3.5 w-3.5" /> Ruta
                     </span>
                     <span className="mt-1 block truncate text-sm text-divoc-ink">{reservation.pickup}</span>
@@ -2739,7 +2739,7 @@ export default function Reservaciones() {
                   </span>
 
                   <span className="min-w-0">
-                    <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-content-secondary">
+                    <span className="flex items-center gap-1.5 text-ops-caption font-semibold uppercase tracking-wide text-content-secondary">
                       <Car className="h-3.5 w-3.5" /> Chofer / Unidad
                     </span>
                     <span className={`mt-1 block truncate text-sm ${reservation.driver ? 'text-divoc-ink' : 'text-slate-500'}`}>
@@ -2755,12 +2755,12 @@ export default function Reservaciones() {
                   <span className="flex min-w-36 flex-col items-start gap-1 md:items-end">
                     <StatusBadge status={reservation.manuallyRegularizedAt ? "manual_completed" : reservation.status} />
                     {reservation.operationalStatus && (
-                      <span className={`block w-fit rounded-full px-2 py-0.5 text-[11px] font-medium ${OPERATIONAL_STATUS_CLASSES[reservation.operationalStatus]}`}>
+                      <span className={`block w-fit rounded-full px-2 py-0.5 text-ops-caption font-medium ${OPERATIONAL_STATUS_CLASSES[reservation.operationalStatus]}`}>
                         {reservation.manuallyRegularizedAt ? "Realizado – regularización manual" : OPERATIONAL_STATUS_LABELS[reservation.operationalStatus]}
                       </span>
                     )}
                     {reservation.status === 'completed' && !reservation.service && reservation.itinerary.directCollectionMode !== 'at_end' && (
-                      <span className="block text-[11px] font-medium text-amber-600">Cierre financiero pendiente</span>
+                      <span className="block text-ops-caption font-medium text-amber-600">Cierre financiero pendiente</span>
                     )}
                     <WaitingTimeBadge
                       sessionType={reservation.waitingTimeSessionType}

@@ -21,14 +21,6 @@ export default {
         'divoc-panel':  '#111D2A',
         'divoc-panel-2':'#172534',
       },
-      fontFamily: {
-        /* Differs from the preset, which inserts `system-ui` before the generic
-         * fallback. Kept local so the compiled value is unchanged; adopting the
-         * preset stack is a separate, deliberate decision. */
-        /* Playfair. The preset reserves the `display` key until D-02 settles the
-         * brand typeface, so this app keeps its own family. */
-        serif: ['"Playfair Display"', 'serif'],
-      },
       boxShadow: {
         /* The preset's `lux` is the majority value
          * `0 10px 40px -10px rgba(11,27,43,0.25)`. This app's is a different,

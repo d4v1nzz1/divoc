@@ -212,50 +212,14 @@ const preset: TailwindPreset = {
         },
       },
 
-      /**
-       * Typography. Both families are to be self-hosted (R-24, SIS-09): all five
-       * apps load them from `fonts.googleapis.com` in the critical render path
-       * today, which breaks the homelab-portability commitment and, in
-       * `divoc-passenger`, leaks a 64-character access token through `Referer`.
-       *
-       * `display` deliberately resolves to the sans stack until D-02 decides the
-       * brand typeface. It is declared rather than omitted so that `font-display`
-       * renders *something* instead of silently doing nothing — which is exactly
-       * the trap `divoc-passenger` fell into by naming its Playfair key `serif`
-       * while the other three named it `display` (R-15).
-       */
+      /** Roboto is the system typeface, approved 2026-10-15. Assets are
+       * bundled through @divoc/ui-tokens/fonts.css, with no external font calls.
+       * Legacy family aliases keep existing components on the same typeface. */
       fontFamily: {
-        /**
-         * `system-ui` sits between Inter and the generic fallback deliberately.
-         *
-         * It only renders while the webfont is loading or if it never arrives,
-         * and in that window it is far closer to Inter than `sans-serif` — which
-         * resolves to Times-like defaults on some platforms. The app it matters
-         * most for is `divoc-drivers`, used in a moving vehicle on cellular data.
-         *
-         * This landed as its own change, applied to all five apps at once via
-         * this file, rather than as a side effect of adopting the preset. That
-         * ordering was the point: when it was bundled into the wiring, four apps
-         * overrode `sans` back to protect their pixels and the shared token went
-         * dead. Approved by Daniel 2026-08-11.
-         */
-        sans: ['Inter', 'system-ui', 'sans-serif'],
-        display: ['Inter', 'system-ui', 'sans-serif'],
-        /**
-         * Tailwind's own default stack, restated verbatim.
-         *
-         * JetBrains Mono is deliberately NOT here. `divoc-adn/ui-context.md`
-         * prescribes it for `divochub.com` only, and no app loads the font today
-         * (R-24 self-hosting is still open). Naming it ecosystem-wide changed the
-         * rendered stack in four apps that never asked for it, for a font that
-         * only resolves on a machine that happens to have it installed locally —
-         * i.e. a developer's, not a user's. `divoc-ops` overrides this with
-         * JetBrains Mono first, which is where the requirement actually lives.
-         */
-        mono: [
-          'ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas',
-          '"Liberation Mono"', '"Courier New"', 'monospace',
-        ],
+        sans: ['Roboto', 'system-ui', 'sans-serif'],
+        display: ['Roboto', 'system-ui', 'sans-serif'],
+        serif: ['Roboto', 'system-ui', 'sans-serif'],
+        mono: ['Roboto', 'system-ui', 'sans-serif'],
       },
 
       /**

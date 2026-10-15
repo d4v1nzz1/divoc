@@ -169,7 +169,7 @@ export default function DriverAccessSection({ driver }: { driver: DriverDetail |
                   <p className="flex items-center gap-2 text-xs font-semibold text-divoc-navy">
                     <ShieldCheck className="h-4 w-4 text-emerald-600" /> Cuenta vinculada
                   </p>
-                  <p className="text-[11px] text-slate-500">Último acceso: {linkedAccount.lastLogin ? new Date(linkedAccount.lastLogin).toLocaleString('es-MX') : 'Nunca'}</p>
+                  <p className="text-ops-caption text-slate-500">Último acceso: {linkedAccount.lastLogin ? new Date(linkedAccount.lastLogin).toLocaleString('es-MX') : 'Nunca'}</p>
                 </div>
                 <label className={labelClass} htmlFor={`${fieldId}-email`}>
                   Correo de acceso

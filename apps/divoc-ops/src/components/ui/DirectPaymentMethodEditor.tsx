@@ -46,7 +46,7 @@ export default function DirectPaymentMethodEditor({
     <div className="grid gap-3 border-t border-slate-100 px-4 py-3 first:border-t-0 sm:grid-cols-[minmax(0,1fr)_minmax(220px,280px)_auto] sm:items-end">
       <div>
         <p className="text-xs font-semibold text-divoc-ink">{folio}</p>
-        <p className="mt-0.5 text-[11px] text-content-secondary">Cobro directo</p>
+        <p className="mt-0.5 text-ops-caption text-content-secondary">Cobro directo</p>
       </div>
       <label className="block text-xs font-medium text-slate-600">
         Forma de pago

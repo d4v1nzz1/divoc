@@ -140,7 +140,7 @@ export default function Solicitudes() {
       <main className="p-6">
         <div className="mb-5 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 md:grid-cols-[minmax(0,1fr)_190px_190px_150px_150px]">
           <label className="relative">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-600" />
             <input value={search} onChange={event => setSearch(event.target.value)} placeholder="Folio SOL, alias, cliente o pasajero" className="w-full rounded-xl border border-slate-300 py-2 pl-9 pr-3 text-sm" />
           </label>
           <select value={status} onChange={event => setStatus(event.target.value)} className="rounded-xl border border-slate-300 px-3 py-2 text-sm">

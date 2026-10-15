@@ -467,7 +467,7 @@ function VehiclePhotoImage({
 
   if (!src || failed) {
     return (
-      <span className={`flex items-center justify-center bg-slate-100 text-slate-300 ${className ?? ''}`} aria-label={failed ? `No se pudo cargar ${alt}` : `Cargando ${alt}`}>
+      <span className={`flex items-center justify-center bg-slate-100 text-slate-600 ${className ?? ''}`} aria-label={failed ? `No se pudo cargar ${alt}` : `Cargando ${alt}`}>
         {failed ? <Camera className="h-1/4 w-1/4" /> : <Loader2 className="h-1/4 w-1/4 animate-spin" />}
       </span>
     )
@@ -621,13 +621,13 @@ function PhotoManagerModal({
                 <div className="relative aspect-[4/3] bg-slate-100">
                   <VehiclePhotoImage photoId={photo.id} alt={`${vehicle.brand} ${vehicle.model}, foto ${index + 1}`} className="h-full w-full object-contain" />
                   {index === 0 && (
-                    <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-divoc-gold px-2 py-1 text-[10px] font-bold text-divoc-navy shadow-sm">
+                    <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-divoc-gold px-2 py-1 text-ops-caption font-bold text-divoc-navy shadow-sm">
                       <Star className="h-3 w-3 fill-current" /> Portada
                     </span>
                   )}
                 </div>
                 <div className="flex items-center justify-between gap-2 border-t border-slate-100 p-2">
-                  <p className="min-w-0 truncate text-[11px] text-slate-500" title={photo.originalName ?? `Foto ${index + 1}`}>
+                  <p className="min-w-0 truncate text-ops-caption text-slate-500" title={photo.originalName ?? `Foto ${index + 1}`}>
                     {photo.originalName ?? `Foto ${index + 1}`}
                   </p>
                   <div className="flex shrink-0 items-center gap-1">
@@ -652,7 +652,7 @@ function PhotoManagerModal({
           </div>
         ) : (
           <div className="rounded-xl border border-slate-200 bg-white px-6 py-8 text-center">
-            <Camera className="mx-auto h-8 w-8 text-slate-300" />
+            <Camera className="mx-auto h-8 w-8 text-slate-600" />
             <p className="mt-2 text-sm font-semibold text-divoc-ink">Esta unidad todavía no tiene fotografías</p>
           </div>
         )}
@@ -788,12 +788,12 @@ export default function Flotilla() {
   }, [searchParams, setSearchParams])
 
   return (
-    <div className="min-h-screen bg-slate-50 text-divoc-ink">
-      <header className="shrink-0 border-b border-slate-200 bg-white px-5 py-3 lg:px-6">
+    <div className="min-h-full text-divoc-ink">
+      <header className="shrink-0 border-b border-white/70 bg-[#d9e9f2]/95 px-5 py-4 lg:px-6">
         <div className="mx-auto flex max-w-[1600px] flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-content-secondary">Operación</p>
-            <h1 className="mt-0.5 font-display text-xl font-semibold text-divoc-ink">Flotilla</h1>
+            <p className="text-ops-caption font-semibold uppercase tracking-[0.22em] text-content-secondary">Operación</p>
+            <h1 className="mt-0.5 text-ops-page text-divoc-ink">Flotilla</h1>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <ExportButtons reportKey="vehicles" params={status ? { status } : {}} compact />
@@ -856,7 +856,7 @@ export default function Flotilla() {
         ) : !vehicles.length ? (
           <div className="rounded-lg border border-slate-200 bg-white p-10 text-center shadow-sm lg:flex-1">
             {/* Decorative empty-state illustration: the message below carries the information. */}
-            <Car className="mx-auto h-10 w-10 text-slate-300" />
+            <Car className="mx-auto h-10 w-10 text-slate-600" />
             <p className="mt-3 font-semibold text-divoc-ink">Sin vehículos registrados</p>
             <p className="mt-1 text-sm text-slate-500">Agrega la primera unidad al inventario operativo.</p>
           </div>
@@ -870,13 +870,13 @@ export default function Flotilla() {
               <KpiTile icon={<TrendingUp />} label="Oportunidad" value={fmt.currency(summary?.economics.estimatedIdleOpportunity ?? 0)} sublabel="Estimado por ociosidad" progress={percentage(summary?.economics.estimatedIdleOpportunity, (summary?.economics.monthlyRevenue ?? 0) + (summary?.economics.estimatedIdleOpportunity ?? 0))} />
             </section>
 
-            <section className="mb-3 grid gap-3 xl:grid-cols-12">
+            <section className="mb-3 grid grid-cols-1 gap-3 xl:grid-cols-12">
               <FleetStatusOverview summary={summary} />
               <PlanningOverview vehicle={selected} />
               <EconomicsOverview summary={summary} />
             </section>
 
-            <section className="grid items-start gap-3 xl:grid-cols-[280px_minmax(0,1fr)]">
+            <section className="grid grid-cols-1 items-start gap-3 xl:grid-cols-[280px_minmax(0,1fr)]">
               <VehicleInventory
                 vehicles={visibleVehicles}
                 query={query}
@@ -969,16 +969,16 @@ function KpiTile({
           {icon}
         </div>
         <div className="min-w-0">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-content-secondary">{label}</p>
+          <p className="text-ops-caption font-semibold uppercase tracking-[0.1em] text-content-secondary">{label}</p>
           <p className="mt-0.5 truncate text-xl font-bold leading-6 text-divoc-ink">{value}</p>
-          <p className="mt-0.5 truncate text-[11px] text-slate-500">{sublabel}</p>
+          <p className="mt-0.5 truncate text-ops-caption text-slate-500">{sublabel}</p>
         </div>
       </div>
       <div className="mt-3 flex items-center gap-2">
         <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-200">
           <div className={`h-full rounded-full transition-[width] duration-500 ${toneClasses.bar}`} style={{ width: `${safeProgress}%` }} />
         </div>
-        <span className="w-8 text-right text-[10px] font-semibold text-slate-600">{Math.round(safeProgress)}%</span>
+        <span className="w-8 text-right text-ops-caption font-semibold text-slate-600">{Math.round(safeProgress)}%</span>
       </div>
     </div>
   )
@@ -995,13 +995,13 @@ function FleetStatusOverview({ summary }: { summary: FleetSummary | null }) {
   const donut = `conic-gradient(#47ad74 0 ${availableStop}%, #94a3b8 ${availableStop}% ${serviceStop}%, #c9a961 ${serviceStop}% ${interventionStop}%, #e2e8f0 ${interventionStop}% 100%)`
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm xl:col-span-4">
+    <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm xl:col-span-4">
       <PanelTitle icon={<Car />} title="Estado operativo" />
-      <div className="mt-3 flex items-center justify-around gap-5">
+      <div className="mt-3 flex flex-wrap items-center justify-around gap-5">
         <div className="relative h-32 w-32 shrink-0 rounded-full" style={{ background: donut }}>
           <div className="absolute inset-[17px] flex flex-col items-center justify-center rounded-full bg-white shadow-inner">
             <span className="text-2xl font-bold text-divoc-ink">{total}</span>
-            <span className="text-[11px] text-slate-500">unidades</span>
+            <span className="text-ops-caption text-slate-500">unidades</span>
           </div>
         </div>
         <div className="min-w-0 space-y-3 text-xs">
@@ -1025,14 +1025,14 @@ function PlanningOverview({ vehicle }: { vehicle: VehicleSummary | VehicleDetail
   ]
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm xl:col-span-4">
+    <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm xl:col-span-4">
       <PanelTitle icon={<CalendarDays />} title="Planeación y cumplimiento" />
       <div className="mt-2 divide-y divide-slate-100">
         {rows.map(row => (
-          <div key={row.label} className="grid grid-cols-[18px_minmax(0,1fr)_minmax(100px,auto)] items-center gap-2 py-1.5 text-[11px]">
-            <span className="text-slate-400 [&_svg]:h-3.5 [&_svg]:w-3.5">{row.icon}</span>
-            <span className="truncate text-slate-600">{row.label}</span>
-            <span className={`truncate text-right font-semibold ${row.pending ? 'text-amber-700' : 'text-divoc-ink'}`}>{row.value}</span>
+          <div key={row.label} className="grid grid-cols-[18px_minmax(0,1fr)] items-center gap-x-2 gap-y-1 py-2 text-ops-caption sm:grid-cols-[18px_minmax(0,1fr)_minmax(0,1fr)]">
+            <span className="text-slate-600 [&_svg]:h-3.5 [&_svg]:w-3.5">{row.icon}</span>
+            <span className="break-words text-slate-600">{row.label}</span>
+            <span className={`col-start-2 break-words font-semibold sm:col-start-auto sm:text-right ${row.pending ? 'text-amber-700' : 'text-divoc-ink'}`}>{row.value}</span>
           </div>
         ))}
       </div>
@@ -1055,12 +1055,12 @@ function EconomicsOverview({ summary }: { summary: FleetSummary | null }) {
   ]
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm xl:col-span-4">
+    <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm xl:col-span-4">
       <PanelTitle icon={<BarChart3 />} title="Desempeño económico" />
-      <div className="mt-3 grid grid-cols-4 divide-x divide-slate-200">
+      <div className="mt-3 grid grid-cols-2 gap-y-4 divide-x divide-slate-200 sm:grid-cols-4">
         {metrics.map(metric => (
           <div key={metric.label} className="px-2 text-center first:pl-0 last:pr-0">
-            <p className="truncate text-[9px] text-slate-500">{metric.label}</p>
+            <p className="truncate text-ops-caption text-slate-500">{metric.label}</p>
             <p className={`mt-0.5 truncate text-sm font-bold ${metric.color}`}>{fmt.currency(metric.value)}</p>
           </div>
         ))}
@@ -1068,7 +1068,7 @@ function EconomicsOverview({ summary }: { summary: FleetSummary | null }) {
       <div className="mt-3 flex h-16 items-end gap-3 border-b border-slate-200 px-3">
         {metrics.map(metric => (
           <div key={metric.label} className="flex h-full min-w-0 flex-1 flex-col justify-end text-center">
-            <span className="mb-1 truncate text-[9px] font-semibold text-slate-600">{fmt.currency(metric.value)}</span>
+            <span className="mb-1 truncate text-ops-caption font-semibold text-slate-600">{fmt.currency(metric.value)}</span>
             <div className={`mx-auto w-8 max-w-full rounded-t ${metric.bar}`} style={{ height: `${Math.max(metric.value > 0 ? 7 : 2, Math.abs(metric.value) / max * 40)}px` }} />
           </div>
         ))}
@@ -1140,8 +1140,8 @@ function VehicleInventory({
   }
 
   return (
-    <aside className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm xl:sticky xl:top-3">
-      <div className="flex items-center justify-between gap-3">
+    <aside className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 shadow-sm xl:sticky xl:top-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <ListFilter className="h-[18px] w-[18px] text-content-accent" />
           <h2 className="text-sm font-bold text-divoc-ink">Inventario operativo</h2>
@@ -1157,7 +1157,7 @@ function VehicleInventory({
           >
             <ChevronLeft className="h-3.5 w-3.5" />
           </button>
-          <span aria-live="polite" className="min-w-[42px] border-x border-slate-200 px-1.5 text-center text-[10px] font-bold tabular-nums text-slate-600">
+          <span aria-live="polite" className="min-w-[42px] border-x border-slate-200 px-1.5 text-center text-ops-caption font-bold tabular-nums text-slate-600">
             {vehicles.length ? `${selectedIndex >= 0 ? selectedIndex + 1 : '–'} / ${vehicles.length}` : '0 / 0'}
           </span>
           <button
@@ -1174,11 +1174,11 @@ function VehicleInventory({
       </div>
       <label className="relative mt-3 block">
         <span className="sr-only">Buscar unidad</span>
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-600" />
         <input
           value={query}
           onChange={event => onQueryChange(event.target.value)}
-          className="h-9 w-full rounded-lg border border-line-control bg-white pl-9 pr-3 text-xs text-divoc-ink outline-none placeholder:text-slate-400 focus:border-focus focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-1"
+          className="h-9 w-full rounded-lg border border-line-control bg-white pl-9 pr-3 text-xs text-divoc-ink outline-none placeholder:text-slate-600 focus:border-focus focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-1"
           placeholder="Buscar unidad..."
         />
       </label>
@@ -1197,17 +1197,17 @@ function VehicleInventory({
                   : 'border-slate-100 bg-slate-50/70 hover:border-divoc-gold/50 hover:bg-white'
               }`}
             >
-              <span className="flex h-9 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-100 bg-white text-slate-400 shadow-sm">
+              <span className="flex h-9 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-100 bg-white text-slate-600 shadow-sm">
                 {vehicle.photos?.[0]
                   ? <VehiclePhotoImage photoId={vehicle.photos[0].id} alt={`${vehicle.brand} ${vehicle.model}`} className="h-full w-full object-cover" />
                   : <Car className="h-4 w-4" />}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate font-mono text-[11px] font-bold text-divoc-ink">{vehicle.econNumber ?? vehicle.plate}</span>
-                <span className="block truncate text-[10px] text-slate-500">{vehicle.brand} {vehicle.model} · {vehicle.year}</span>
+                <span className="block truncate font-mono text-ops-caption font-bold text-divoc-ink">{vehicle.econNumber ?? vehicle.plate}</span>
+                <span className="block truncate text-ops-caption text-slate-500">{vehicle.brand} {vehicle.model} · {vehicle.year}</span>
               </span>
               {activeRecord ? (
-                <span className={`shrink-0 rounded-full px-2 py-0.5 text-[9px] font-semibold ${overdue ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700'}`}>{overdue ? 'Vencida' : 'Intervención'}</span>
+                <span className={`shrink-0 rounded-full px-2 py-0.5 text-ops-caption font-semibold ${overdue ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700'}`}>{overdue ? 'Vencida' : 'Intervención'}</span>
               ) : (
                 <StatusBadge status={vehicle.status} variant="vehicle" />
               )}
@@ -1262,7 +1262,7 @@ function VehicleProfile({
   const overdue = activeRecord ? isPatrimonialOverdue(activeRecord) : false
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
       <div className="flex flex-col gap-3 border-b border-slate-100 pb-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -1280,7 +1280,7 @@ function VehicleProfile({
         </button>
       </div>
 
-      <div className="mt-3 grid gap-3 lg:grid-cols-2 2xl:grid-cols-12">
+      <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-12">
         <VehicleGallery vehicle={vehicle} onManage={onManagePhotos} />
 
         <div className="space-y-3 2xl:col-span-4">
@@ -1305,11 +1305,11 @@ function VehicleProfile({
               <div className="flex min-h-[54px] flex-wrap items-center gap-2 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
                 <StatusBadge status={vehicle.status} variant="vehicle" />
                 {activeRecord ? (
-                  <button onClick={onOpenPatrimonial} className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${overdue ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700'}`}>
+                  <button onClick={onOpenPatrimonial} className={`rounded-full px-2.5 py-1 text-ops-caption font-semibold ${overdue ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700'}`}>
                     {PATRIMONIAL_TYPE_LABELS[activeRecord.type]}
                   </button>
                 ) : (
-                  <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700">Sin intervención activa</span>
+                  <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-ops-caption font-semibold text-emerald-700">Sin intervención activa</span>
                 )}
               </div>
               <DetailTile label="Notas" value={valueOrPending(notes)} />
@@ -1358,7 +1358,7 @@ function VehicleGallery({
           <Camera className="h-4 w-4" />
           <h3 className="text-xs font-bold text-divoc-ink">Vista del vehículo</h3>
         </div>
-        <button type="button" onClick={onManage} className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2 py-1 text-[10px] font-semibold text-slate-600 transition hover:border-divoc-gold hover:text-content-accent">
+        <button type="button" onClick={onManage} className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2 py-1 text-ops-caption font-semibold text-slate-600 transition hover:border-divoc-gold hover:text-content-accent">
           <ImagePlus className="h-3.5 w-3.5" />
           Fotos
         </button>
@@ -1368,7 +1368,7 @@ function VehicleGallery({
         <>
           <div className="group relative aspect-[4/3] overflow-hidden rounded-lg border border-slate-100 bg-gradient-to-br from-slate-50 to-slate-100">
             <VehiclePhotoImage photoId={activePhoto.id} alt={`${vehicle.brand} ${vehicle.model}, vista ${activeIndex + 1}`} className="h-full w-full object-contain" />
-            <span className="absolute right-2 top-2 rounded-full bg-white/90 px-2 py-1 text-[10px] font-bold text-divoc-ink shadow-sm backdrop-blur">{vehicle.year}</span>
+            <span className="absolute right-2 top-2 rounded-full bg-white/90 px-2 py-1 text-ops-caption font-bold text-divoc-ink shadow-sm backdrop-blur">{vehicle.year}</span>
             {photos.length > 1 && (
               <>
                 <button type="button" onClick={() => setActiveIndex(index => (index - 1 + photos.length) % photos.length)} aria-label="Foto anterior" className="absolute left-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-divoc-ink opacity-0 shadow-md transition hover:bg-white group-hover:opacity-100 focus:opacity-100">
@@ -1377,7 +1377,7 @@ function VehicleGallery({
                 <button type="button" onClick={() => setActiveIndex(index => (index + 1) % photos.length)} aria-label="Foto siguiente" className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-divoc-ink opacity-0 shadow-md transition hover:bg-white group-hover:opacity-100 focus:opacity-100">
                   <ChevronRight className="h-4 w-4" />
                 </button>
-                <span className="absolute bottom-2 right-2 rounded-full bg-divoc-navy/80 px-2 py-1 text-[10px] font-semibold text-white backdrop-blur">{activeIndex + 1} / {photos.length}</span>
+                <span className="absolute bottom-2 right-2 rounded-full bg-divoc-navy/80 px-2 py-1 text-ops-caption font-semibold text-white backdrop-blur">{activeIndex + 1} / {photos.length}</span>
               </>
             )}
           </div>
@@ -1440,7 +1440,7 @@ function BalanceMetric({ label, value, tone = 'default' }: { label: string; valu
   const toneClass = tone === 'emerald' ? 'text-emerald-700' : tone === 'red' ? 'text-red-600' : 'text-divoc-ink'
   return (
     <div className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
-      <p className="text-[10px] text-content-secondary">{label}</p>
+      <p className="text-ops-caption text-content-secondary">{label}</p>
       <p className={`mt-0.5 truncate text-sm font-bold ${toneClass}`}>{value}</p>
     </div>
   )
@@ -1449,7 +1449,7 @@ function BalanceMetric({ label, value, tone = 'default' }: { label: string; valu
 function InsurancePolicyCard({ title, policy }: { title: string; policy?: VehiclePolicy }) {
   return (
     <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-content-secondary">{title}</p>
+      <p className="text-ops-caption font-semibold uppercase tracking-[0.14em] text-content-secondary">{title}</p>
       {policy && (policy.provider || policy.policyNumber || policy.expiresAt) ? (
         <div className="mt-2 space-y-0.5 text-xs text-slate-600">
           <p className="font-semibold text-divoc-ink">{valueOrPending(policy.provider)}</p>
@@ -1466,7 +1466,7 @@ function InsurancePolicyCard({ title, policy }: { title: string; policy?: Vehicl
 function DetailTile({ label, value, wide = false }: { label: string; value: string; wide?: boolean }) {
   return (
     <div className={`min-h-[52px] rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 ${wide ? 'sm:col-span-2' : ''}`}>
-      <p className="text-[9px] font-medium text-content-secondary">{label}</p>
+      <p className="text-ops-caption font-medium text-content-secondary">{label}</p>
       <p className="mt-0.5 line-clamp-1 break-words text-xs font-semibold text-divoc-ink">{value}</p>
     </div>
   )
@@ -1505,12 +1505,12 @@ function AlertPanel({
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2">
           <span className="truncate text-sm font-semibold">{title}</span>
-          <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-bold shadow-sm">{count}</span>
+          <span className="rounded-full bg-white px-2 py-0.5 text-ops-caption font-bold shadow-sm">{count}</span>
           {extraCount > 0 && (
-            <span className="rounded-full bg-white/70 px-2 py-0.5 text-[11px] font-semibold">+{extraCount}</span>
+            <span className="rounded-full bg-white/70 px-2 py-0.5 text-ops-caption font-semibold">+{extraCount}</span>
           )}
         </span>
-        <span className="mt-0.5 flex min-w-0 items-center gap-2 text-[11px] text-slate-600">
+        <span className="mt-0.5 flex min-w-0 items-center gap-2 text-ops-caption text-slate-600">
           <span className="font-mono font-semibold text-divoc-ink">{primary.vehicle.plate}</span>
           <span className="truncate">{PATRIMONIAL_TYPE_LABELS[primary.type]}</span>
           <span className="ml-auto shrink-0">{primary.estimatedEndAt ? fmt.date(primary.estimatedEndAt) : 'Sin fecha'}</span>

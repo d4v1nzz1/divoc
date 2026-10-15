@@ -311,8 +311,8 @@ export function NewInvoiceModal({
                         <span className="font-mono text-xs text-content-secondary">T{row.sequence} · {row.reservationFolio}</span>
                         <span className="ml-2 text-divoc-ink">{row.passengerCount} pasajero{row.passengerCount === 1 ? '' : 's'}</span>
                         <span className="ml-2 text-xs text-content-secondary">{fmt.date(row.scheduledAt)}</span>
-                        {!row.invoiceEligible && <span className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">Cobertura parcial; cancele primero</span>}
-                        {row.paymentType === 'direct' && row.paidAt && <span className="ml-2 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">Cobro directo · liquidado</span>}
+                        {!row.invoiceEligible && <span className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 text-ops-caption font-semibold text-amber-700">Cobertura parcial; cancele primero</span>}
+                        {row.paymentType === 'direct' && row.paidAt && <span className="ml-2 rounded-full bg-emerald-50 px-2 py-0.5 text-ops-caption font-semibold text-emerald-700">Cobro directo · liquidado</span>}
                       </span>
                       <span className="font-semibold text-divoc-ink">{fmt.currencyDecimal(row.invoicePending)}</span>
                     </label>
@@ -331,13 +331,13 @@ export function NewInvoiceModal({
                       <span className="ml-2 font-mono text-xs text-content-secondary">{row.reservationFolio}</span>
                       <span className="ml-2 text-xs text-content-secondary">{fmt.date(row.scheduledAt)}</span>
                       {row.paymentType === 'direct' && row.paidAt && (
-                        <span className="ml-2 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">Cobro directo · liquidado</span>
+                        <span className="ml-2 rounded-full bg-emerald-50 px-2 py-0.5 text-ops-caption font-semibold text-emerald-700">Cobro directo · liquidado</span>
                       )}
                     </span>
                     <span className="font-semibold text-divoc-ink">{fmt.currencyDecimal(row.invoicePending)}</span>
                   </label>
                 ))}
-                {(serviceNotes.length > 0 || services.length > 0) && <p className="px-1 pt-2 text-[11px] font-semibold uppercase text-content-secondary">Compatibilidad histórica</p>}
+                {(serviceNotes.length > 0 || services.length > 0) && <p className="px-1 pt-2 text-ops-caption font-semibold uppercase text-content-secondary">Compatibilidad histórica</p>}
                 {serviceNotes.map(note => (
                   <label key={note.id} className="flex items-center gap-3 rounded-lg bg-white px-3 py-2 text-sm hover:ring-1 hover:ring-divoc-gold/40">
                     <input type="checkbox" checked={selected.has(note.id)} onChange={() => toggle(note.id)} />
@@ -346,13 +346,13 @@ export function NewInvoiceModal({
                       <span className="ml-2 text-divoc-ink">Servicio {note.itinerary.folio}</span>
                       <span className="ml-2 text-xs text-content-secondary">{fmt.date(note.issuedAt)}</span>
                       {note.lines.every(line => line.paymentType === 'direct' && Boolean(line.service?.paidAt)) && (
-                        <span className="ml-2 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">Cobro directo · liquidado</span>
+                        <span className="ml-2 rounded-full bg-emerald-50 px-2 py-0.5 text-ops-caption font-semibold text-emerald-700">Cobro directo · liquidado</span>
                       )}
                     </span>
                     <span className="font-semibold text-divoc-ink">{fmt.currencyDecimal(note.total)}</span>
                   </label>
                 ))}
-                {services.length > 0 && <p className="px-1 pt-2 text-[11px] font-semibold uppercase text-content-secondary">Servicios históricos sin Nota</p>}
+                {services.length > 0 && <p className="px-1 pt-2 text-ops-caption font-semibold uppercase text-content-secondary">Servicios históricos sin Nota</p>}
                 {services.map(s => (
                   <label key={s.id} className="flex items-center gap-3 rounded-lg bg-white px-3 py-2 text-sm hover:ring-1 hover:ring-divoc-gold/40">
                     <input type="checkbox" checked={selected.has(s.id)} onChange={() => toggle(s.id)} />
@@ -361,7 +361,7 @@ export function NewInvoiceModal({
                       <span className="ml-2 text-divoc-ink">{s.reservation.passengerName}</span>
                       <span className="ml-2 text-xs text-content-secondary">{fmt.date(s.reservation.scheduledAt)}</span>
                       {s.reservation.paymentType === 'direct' && s.paidAt && (
-                        <span className="ml-2 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">Cobro directo · liquidado</span>
+                        <span className="ml-2 rounded-full bg-emerald-50 px-2 py-0.5 text-ops-caption font-semibold text-emerald-700">Cobro directo · liquidado</span>
                       )}
                     </span>
                     <span className="font-semibold text-divoc-ink">{fmt.currencyDecimal(s.total)}</span>
@@ -400,7 +400,7 @@ export function NewInvoiceModal({
                 <option value="invoice" disabled={total < -0.005}>Factura</option>
                 <option value="credit_note" disabled={total >= -0.005}>Nota de crédito</option>
               </select>
-              <p className="mt-1 text-[11px] text-slate-500">Los saldos positivos se facturan; los ajustes negativos generan una Nota de crédito relacionada.</p>
+              <p className="mt-1 text-ops-caption text-slate-500">Los saldos positivos se facturan; los ajustes negativos generan una Nota de crédito relacionada.</p>
             </div>
             {documentType === 'credit_note' && (
               <div>
@@ -779,7 +779,7 @@ export function InvoiceModal({ id, onClose, onUpdated, embedded = false, onBusyC
               <label className={label} htmlFor="invoice-payment-amount">Importe *</label>
               <input id="invoice-payment-amount" type="number" min="0.01" step="0.01" max={Math.max(0, balance)} className={input}
                 value={paymentAmount} onChange={event => setPaymentAmount(event.target.value)} />
-              <p className="mt-1 text-[11px] text-slate-500">Saldo disponible: {fmt.currencyDecimal(balance)}</p>
+              <p className="mt-1 text-ops-caption text-slate-500">Saldo disponible: {fmt.currencyDecimal(balance)}</p>
             </div>
             <div>
               <label className={label} htmlFor="invoice-payment-method">Forma de pago *</label>

@@ -8,7 +8,7 @@ interface Props {
 }
 
 const BUTTON =
-  'rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm text-divoc-ink transition ' +
+  'min-h-11 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm text-divoc-ink transition ' +
   'hover:border-divoc-navy disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-slate-300 ' +
   'focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2'
 
@@ -25,7 +25,7 @@ export default function Pagination({ page, totalPages, onChange, className = '' 
   return (
     <nav
       aria-label="Paginación de resultados"
-      className={`mt-6 flex items-center justify-center gap-3 ${className}`}
+      className={`mt-6 flex flex-wrap items-center justify-center gap-3 ${className}`}
     >
       <button
         type="button"
@@ -35,7 +35,7 @@ export default function Pagination({ page, totalPages, onChange, className = '' 
       >
         Anterior
       </button>
-      <span aria-live="polite" className="text-sm text-slate-600">
+      <span aria-live="polite" className="order-first w-full text-center text-sm text-slate-600 sm:order-none sm:w-auto">
         Página {page} de {totalPages}
       </span>
       <button

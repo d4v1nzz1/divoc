@@ -122,7 +122,7 @@
     html { scroll-behavior: auto; }
   }
   body {
-    font-family: 'Inter', sans-serif;
+    font-family: 'Roboto', system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
     /*
      * The page canvas. Every light section either sits on this warm tint or on

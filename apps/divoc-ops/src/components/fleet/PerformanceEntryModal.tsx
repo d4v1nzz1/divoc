@@ -145,5 +145,5 @@ export default function PerformanceEntryModal({ vehicleId, onClose, onSaved }: P
 }
 
 function ReadOnlyMetric({ label, value }: { label: string; value: string }) {
-  return <div className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2"><p className="text-[10px] font-medium text-slate-500">{label}</p><p className="mt-1 text-sm font-semibold text-divoc-ink">{value}</p></div>
+  return <div className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2"><p className="text-ops-caption font-medium text-slate-500">{label}</p><p className="mt-1 text-sm font-semibold text-divoc-ink">{value}</p></div>
 }

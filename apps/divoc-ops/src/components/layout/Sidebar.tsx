@@ -97,7 +97,7 @@ export default function Sidebar() {
   }
 
   return (
-    <aside className={`${collapsed ? 'w-[68px]' : 'w-[220px]'} sticky top-0 flex h-screen shrink-0 flex-col overflow-hidden border-r border-slate-200 bg-white transition-[width] duration-200 ease-in-out`}>
+    <aside className={`${collapsed ? 'w-[68px]' : 'w-[244px]'} sticky top-0 flex h-screen shrink-0 flex-col overflow-hidden border-r border-slate-200 bg-white transition-[width] duration-200 ease-in-out`}>
 
       {/* Logo + toggle */}
       <div className={`flex min-h-[70px] items-center border-b border-slate-100 ${collapsed ? 'flex-col gap-1 px-2 py-3' : 'px-4'}`}>
@@ -112,7 +112,7 @@ export default function Sidebar() {
         {!collapsed && (
           <div className="order-1 min-w-0">
             <img src="/divoc-wordmark.svg" alt="DIVOC" width={347} height={88} className="h-auto w-28" />
-            <p className="mt-0.5 truncate text-[11px] font-normal text-content-secondary">Panel Operativo</p>
+            <p className="mt-0.5 truncate text-ops-caption font-normal text-content-secondary">Panel Operativo</p>
           </div>
         )}
       </div>
@@ -123,8 +123,8 @@ export default function Sidebar() {
           onClick={() => navigate('/cotizaciones/nueva')}
           title="Nueva cotización"
           className={`flex w-full items-center justify-center gap-2 rounded-xl py-2.5
-                     bg-gradient-to-r from-divoc-gold to-divoc-gold-2 text-divoc-navy
-                     text-ops-control hover:opacity-90 transition shadow-gold
+                     bg-ops-blue text-white
+                     text-ops-control hover:opacity-90 transition shadow-sm
                      ${collapsed ? 'px-0' : 'px-4'}`}
         >
           <Plus className="w-4 h-4 shrink-0" />
@@ -144,13 +144,13 @@ export default function Sidebar() {
               `relative flex items-center gap-3 rounded-lg py-2 text-ops-nav transition-all
                ${collapsed ? 'px-3 justify-center' : 'px-3'}
                ${isActive
-                ? 'border-l-2 border-divoc-gold bg-slate-50 text-divoc-navy pl-[10px]'
-                : 'text-slate-500 hover:text-divoc-navy hover:bg-slate-50 border-l-2 border-transparent'}`
+                ? 'border-l-2 border-ops-blue bg-blue-50 text-divoc-navy pl-[10px]'
+                : 'text-slate-600 hover:text-divoc-navy hover:bg-slate-50 border-l-2 border-transparent'}`
             }
           >
             {({ isActive }) => (
               <>
-                <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-divoc-gold' : 'text-content-secondary'}`} />
+                <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-ops-blue' : 'text-content-secondary'}`} />
                 {!collapsed && <span className={`flex-1 ${isActive ? 'font-bold' : ''}`}>{label}</span>}
                 {live && !collapsed && (
                   <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
@@ -168,7 +168,7 @@ export default function Sidebar() {
             onClick={() => { setTalentInitialRole('ops'); setTalentOpen(true) }}
             title={collapsed ? 'Talento' : undefined}
             aria-haspopup="dialog"
-            className={`relative flex w-full items-center gap-3 rounded-lg border-l-2 border-transparent py-2.5 text-ops-nav text-slate-500 transition-all hover:bg-slate-50 hover:text-divoc-navy ${collapsed ? 'justify-center px-3' : 'px-3'}`}
+            className={`relative flex w-full items-center gap-3 rounded-lg border-l-2 border-transparent py-2.5 text-ops-nav text-slate-600 transition-all hover:bg-slate-50 hover:text-divoc-navy ${collapsed ? 'justify-center px-3' : 'px-3'}`}
           >
             <UserRoundCog className="h-4 w-4 shrink-0 text-content-secondary" />
             {!collapsed && <span className="flex-1 text-left">Talento</span>}
@@ -216,7 +216,7 @@ export default function Sidebar() {
             <button
               onClick={handleLogout}
               title="Cerrar sesión"
-              className="text-slate-500 hover:text-divoc-navy transition"
+              className="text-slate-600 hover:text-divoc-navy transition"
             >
               <LogOut className="w-4 h-4" />
             </button>

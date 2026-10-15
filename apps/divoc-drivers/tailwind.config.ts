@@ -5,7 +5,7 @@ export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   // Shared design tokens (SIS-06). Everything this app used to redeclare by
   // copy-paste — `divoc-navy`, `divoc-gold`, `divoc-gold-2`, `shadow-gold`,
-  // the Inter stack — now comes from here at a byte-identical value.
+  // typography — now comes from the shared Roboto preset.
   // `divoc-navy-2` did NOT: this app meant `#0c0e14` by it while the other
   // three meant `#13293D` (collision R-02). The value lives on in the preset
   // as `divoc-carbon`, and every usage in this app was renamed to match.
@@ -16,7 +16,6 @@ export default {
   presets: [preset],
   theme: {
     extend: {
-      fontFamily: { sans: ['Arial', 'sans-serif'] },
       colors: {
         // Raised surface of the charcoal dark theme (`--bg-surface`,
         // ui-context.md:145). Kept app-local for now. The preset carries the

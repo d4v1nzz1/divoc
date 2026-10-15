@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { DollarSign, Car, Users, CalendarCheck, TrendingUp, AlertTriangle, Wifi, WifiOff } from 'lucide-react'
 import {
@@ -17,7 +18,7 @@ import { useOpsConnectionState, useOpsSocket } from '@/contexts/RealtimeContext'
 import { useRealtimeRefresh } from '@divoc/realtime-client'
 import type { DashboardCalendarEvent, DashboardCalendarEventKind } from '@divoc/shared-types'
 
-const PIE_COLORS = ['#C9A961', '#1565C0', '#6366F1', '#10B981']
+const PIE_COLORS = ['#9A6700', '#1565C0', '#6366F1', '#047857']
 
 const EMPTY_CALENDAR_COUNTS: Record<DashboardCalendarEventKind, number> = {
   reservation: 0,
@@ -28,27 +29,27 @@ const EMPTY_CALENDAR_COUNTS: Record<DashboardCalendarEventKind, number> = {
 
 function SectionHeader({ title, subtitle }: { title: string; subtitle?: string }) {
   return (
-    <div className="flex items-center gap-3 mb-5">
+    <div className="flex items-center gap-3">
       <span className="w-[3px] h-5 bg-divoc-gold rounded-full shrink-0" />
       <div>
-        <h3 className="text-xs font-bold uppercase tracking-widest text-divoc-navy">{title}</h3>
-        {subtitle && <p className="text-xs text-content-secondary mt-0.5">{subtitle}</p>}
+        <h3 className="text-ops-section text-divoc-navy">{title}</h3>
+        {subtitle && <p className="text-ops-caption text-content-secondary mt-1">{subtitle}</p>}
       </div>
     </div>
   )
 }
 
-function AlertRow({ color, icon, children }: { color: 'amber' | 'red' | 'blue'; icon: React.ReactNode; children: React.ReactNode }) {
+function AlertRow({ color, icon, children, href }: { color: 'amber' | 'red' | 'blue'; icon: React.ReactNode; children: React.ReactNode; href: string }) {
   const styles = {
     amber: { border: 'border-amber-500', bg: 'bg-amber-50', text: 'text-amber-700' },
     red:   { border: 'border-red-500',   bg: 'bg-red-50',   text: 'text-red-700'   },
     blue:  { border: 'border-blue-500',  bg: 'bg-blue-50',  text: 'text-blue-700'  },
   }[color]
   return (
-    <div className={`flex items-center gap-3 border-l-4 ${styles.border} ${styles.bg} px-4 py-3 rounded-r-lg`}>
+    <Link to={href} className={`flex items-center gap-3 border-l-4 ${styles.border} ${styles.bg} px-4 py-4 rounded-r-lg transition hover:underline`}>
       <span className={`shrink-0 ${styles.text}`}>{icon}</span>
       <span className={`text-sm font-medium ${styles.text}`}>{children}</span>
-    </div>
+    </Link>
   )
 }
 
@@ -118,14 +119,14 @@ export default function Dashboard() {
 
   if (loading) return (
     <>
-      <TopBar title="Dashboard" subtitle="Panorama de operaciones" />
+      <TopBar title="Dashboard" subtitle="Tu operación, de un vistazo" />
       <Spinner className="mt-24" />
     </>
   )
 
   if (error || !kpis) return (
     <>
-      <TopBar title="Dashboard" subtitle="Panorama de operaciones" />
+      <TopBar title="Dashboard" subtitle="Tu operación, de un vistazo" />
       <div className="p-8">
         <ErrorState
           message={error || 'El servidor no devolvió información del panel.'}
@@ -153,14 +154,129 @@ export default function Dashboard() {
 
   return (
     <>
-      <TopBar title="Dashboard" subtitle="Panorama de operaciones">
-        <div className={`flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full border ${live ? 'border-emerald-400/40 bg-emerald-50 text-emerald-600' : 'border-slate-200 bg-white text-content-secondary'}`}>
+      <TopBar title="Dashboard" subtitle="Tu operación, de un vistazo">
+        <div className={`flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full border ${live ? 'border-emerald-400/40 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-white text-content-secondary'}`}>
           {live ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
-          {live ? 'En vivo' : 'Offline'}
+          {live ? 'En vivo' : 'Sin conexión'}
         </div>
       </TopBar>
 
-      <div className="bg-white min-h-full p-6 space-y-5">
+      <div className="ops-page space-y-6 pb-16">
+
+
+
+        {/* ── KPI Strip ── */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {([
+            { icon: <DollarSign className="w-4 h-4" />,   label: 'Ingresos del mes',     value: fmt.currency(kpis.revenue.thisMonth),           sublabel: `Hoy: ${fmt.currency(kpis.revenue.today)}`,                                                  accentColor: 'bg-ops-blue'     },
+            { icon: <Car         className="w-4 h-4" />,   label: 'Flotilla activa',       value: `${kpis.fleet.inService} / ${kpis.fleet.total}`, sublabel: `${kpis.fleet.available} disponibles · ${kpis.fleet.maintenance} en mantenimiento`,                         accentColor: 'bg-divoc-electric' },
+            { icon: <Users       className="w-4 h-4" />,   label: 'Choferes disponibles',  value: kpis.drivers.available,                         sublabel: `${kpis.drivers.busy} en servicio · ${kpis.drivers.offDuty} fuera`,                         accentColor: 'bg-emerald-500'    },
+            { icon: <CalendarCheck className="w-4 h-4" />, label: 'Reservaciones hoy',     value: kpis.reservations.scheduledToday,               sublabel: `${kpis.reservations.completedToday} completadas · ${kpis.reservations.cancelledToday} canceladas`, accentColor: 'bg-ops-blue'   },
+          ] as const).map(card => (
+            <div key={card.label} className="ops-card min-w-0 overflow-hidden">
+              <KPICard {...card} />
+            </div>
+          ))}
+        </div>
+
+        {/* ── Upcoming + Alerts ── */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+
+          {/* Upcoming services */}
+          <div className="lg:col-span-2 ops-card min-w-0 overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-5 sm:px-6">
+              <SectionHeader title="Próximas reservaciones" />
+              <Link to="/reservaciones" className="text-ops-caption font-semibold text-ops-blue hover:underline">Ver reservaciones →</Link>
+            </div>
+
+            {kpis.reservations.upcoming.length === 0 ? (
+              <div className="px-6 py-12 text-center text-slate-500 text-sm">
+                No hay reservaciones próximas confirmadas
+              </div>
+            ) : (
+              <>
+              <div className="divide-y divide-slate-200 md:hidden">
+                {kpis.reservations.upcoming.map(r => (
+                  <Link key={r.id} to={`/reservaciones?open=${encodeURIComponent(r.id)}`} className="block space-y-3 p-5 hover:bg-slate-50">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-base font-semibold text-divoc-navy">{r.passengerName}</span>
+                      <StatusBadge status={r.status} />
+                    </div>
+                    <p className="text-ops-caption text-slate-600">{r.pickup} → {r.dropoff}</p>
+                    <p className="text-ops-caption font-medium text-divoc-navy">{fmt.time(r.scheduledAt)} · {fmt.date(r.scheduledAt)}</p>
+                    <p className="text-ops-caption text-content-secondary">{r.driver?.name ?? 'Sin chofer'}</p>
+                  </Link>
+                ))}
+              </div>
+              <div className="hidden overflow-x-auto md:block"><table className="w-full text-ops-caption">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-100">
+                    <th className="px-5 py-2.5 text-left text-ops-caption text-divoc-navy w-8">#</th>
+                    <th className="px-3 py-2.5 text-left text-xs font-bold text-content-secondary">Pasajero</th>
+                    <th className="px-3 py-2.5 text-left text-xs font-bold text-content-secondary hidden md:table-cell">Ruta</th>
+                    <th className="px-3 py-2.5 text-right text-xs font-bold text-content-secondary">Hora</th>
+                    <th className="px-5 py-2.5 text-right text-xs font-bold text-content-secondary">Estado</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {kpis.reservations.upcoming.map((r, i) => (
+                    <tr key={r.id} className={`border-b border-slate-50 hover:bg-slate-50 transition ${i % 2 === 0 ? 'bg-white' : 'bg-slate-50/50'}`}>
+                      <td className="px-5 py-3">
+                        <span className="w-5 h-5 rounded-full bg-divoc-gold/20 text-divoc-navy text-xs font-bold flex items-center justify-center">
+                          {i + 1}
+                        </span>
+                      </td>
+                      <td className="px-3 py-3">
+                        <Link to={`/reservaciones?open=${encodeURIComponent(r.id)}`} className="font-semibold text-divoc-navy text-sm hover:underline">{r.passengerName}</Link>
+                        <p className="text-xs text-content-secondary font-mono">{r.driver?.name ?? 'Sin chofer'}</p>
+                      </td>
+                      <td className="px-3 py-3 hidden md:table-cell max-w-xs">
+                        <p className="text-xs text-slate-600 whitespace-normal break-words">{r.pickup}</p>
+                        <p className="text-xs text-slate-600 whitespace-normal break-words">→ {r.dropoff}</p>
+                      </td>
+                      <td className="px-3 py-3 text-right">
+                        <p className="text-sm font-bold text-divoc-navy tabular-nums">{fmt.time(r.scheduledAt)}</p>
+                        <p className="text-xs text-content-secondary">{fmt.date(r.scheduledAt)}</p>
+                      </td>
+                      <td className="px-5 py-3 text-right">
+                        <StatusBadge status={r.status} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table></div>
+              </>
+            )}
+          </div>
+
+          {/* Alerts */}
+          <div className="ops-card min-w-0 overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100">
+              <SectionHeader title="Requiere atención" />
+            </div>
+            <div className="p-5 space-y-3">
+              {kpis.reservations.pending > 0 && (
+                <AlertRow href="/reservaciones" color="amber" icon={<AlertTriangle className="w-4 h-4" />}>
+                  {kpis.reservations.pending} reservación{kpis.reservations.pending > 1 ? 'es' : ''} sin confirmar
+                </AlertRow>
+              )}
+              {kpis.fleet.maintenance > 0 && (
+                <AlertRow href="/flotilla" color="red" icon={<Car className="w-4 h-4" />}>
+                  {kpis.fleet.maintenance} unidad{kpis.fleet.maintenance > 1 ? 'es' : ''} en mantenimiento
+                </AlertRow>
+              )}
+              {kpis.drivers.offDuty > 0 && (
+                <AlertRow href="/choferes" color="blue" icon={<Users className="w-4 h-4" />}>
+                  {kpis.drivers.offDuty} chofer{kpis.drivers.offDuty > 1 ? 'es' : ''} fuera de turno
+                </AlertRow>
+              )}
+              {kpis.reservations.pending === 0 && kpis.fleet.maintenance === 0 && kpis.drivers.offDuty === 0 && (
+                <p className="text-xs text-content-secondary text-center py-6">Sin alertas activas</p>
+              )}
+            </div>
+          </div>
+        </div>
+
 
         <BusinessCalendar
           events={calendarEvents}
@@ -171,62 +287,48 @@ export default function Dashboard() {
           onRetry={refreshCalendar}
         />
 
-        {/* ── KPI Strip ── */}
-        <div className="grid grid-cols-2 xl:grid-cols-4 divide-y xl:divide-y-0 xl:divide-x divide-slate-100 bg-white rounded-xl border border-slate-200 overflow-hidden shadow-lux">
-          {([
-            { icon: <DollarSign className="w-4 h-4" />,   label: 'Ingresos del mes',     value: fmt.currency(kpis.revenue.thisMonth),           sublabel: `Hoy: ${fmt.currency(kpis.revenue.today)}`,                                                  accentColor: 'bg-divoc-gold'     },
-            { icon: <Car         className="w-4 h-4" />,   label: 'Flotilla activa',       value: `${kpis.fleet.inService} / ${kpis.fleet.total}`, sublabel: `${kpis.fleet.available} dispon. · ${kpis.fleet.maintenance} mant.`,                         accentColor: 'bg-divoc-electric' },
-            { icon: <Users       className="w-4 h-4" />,   label: 'Choferes disponibles',  value: kpis.drivers.available,                         sublabel: `${kpis.drivers.busy} en servicio · ${kpis.drivers.offDuty} fuera`,                         accentColor: 'bg-emerald-500'    },
-            { icon: <CalendarCheck className="w-4 h-4" />, label: 'Reservaciones hoy',     value: kpis.reservations.scheduledToday,               sublabel: `${kpis.reservations.completedToday} completadas · ${kpis.reservations.cancelledToday} cancel.`, accentColor: 'bg-divoc-gold-2'   },
-          ] as const).map((card, i) => (
-            <div key={card.label} className="animate-fade-in-up" style={{ animationDelay: `${i * 60}ms` }}>
-              <KPICard {...card} />
-            </div>
-          ))}
-        </div>
-
         {/* ── Charts ── */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
 
           {/* Revenue */}
-          <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-6 shadow-lux">
+          <div className="lg:col-span-2 ops-card min-w-0 p-5 sm:p-6">
             <div className="flex items-center justify-between mb-5">
               <SectionHeader title="Ingresos" subtitle="Hoy · Esta semana · Este mes" />
-              <TrendingUp className="w-4 h-4 text-divoc-gold shrink-0" />
+              <TrendingUp className="w-4 h-4 text-ops-blue shrink-0" />
             </div>
-            <ResponsiveContainer width="100%" height={200}>
+            <ResponsiveContainer width="100%" height={240} minWidth={0}>
               <BarChart data={revenueData} barSize={44}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
+                <XAxis dataKey="name" tick={{ fontSize: 14, fill: '#475569' }} axisLine={false} tickLine={false} />
                 <YAxis
-                  tick={{ fontSize: 11, fill: '#94a3b8' }}
+                  tick={{ fontSize: 14, fill: '#475569' }}
                   axisLine={false} tickLine={false}
                   tickFormatter={v => `$${((v as number) / 1000).toFixed(0)}k`}
                 />
                 <Tooltip
                   formatter={(v) => [fmt.currency(v as number), 'Ingresos']}
-                  contentStyle={{ borderRadius: 10, border: '1px solid #e2e8f0', background: '#fff', color: '#0F172A', fontSize: 12 }}
+                  contentStyle={{ borderRadius: 10, border: '1px solid #e2e8f0', background: '#fff', color: '#0F172A', fontSize: 14 }}
                   cursor={{ fill: 'rgba(201,169,97,0.06)' }}
                 />
-                <Bar dataKey="value" fill="#C9A961" radius={[5, 5, 0, 0]} />
+                <Bar dataKey="value" fill="#004D78" radius={[5, 5, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
 
           {/* Status donut */}
-          <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-lux">
-            <SectionHeader title="Estado actual" subtitle={`${totalActive} reservaciones activas`} />
+          <div className="ops-card min-w-0 p-5 sm:p-6">
+            <div className="mb-5"><SectionHeader title="Estado actual" subtitle={`${totalActive} reservaciones activas`} /></div>
             {statusData.length > 0 ? (
-              <ResponsiveContainer width="100%" height={200}>
+              <ResponsiveContainer width="100%" height={240} minWidth={0}>
                 <PieChart>
                   <Pie data={statusData} cx="50%" cy="50%" innerRadius={52} outerRadius={78} dataKey="value" paddingAngle={3}>
                     {statusData.map((_, i) => (
                       <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
                     ))}
                   </Pie>
-                  <Legend iconType="circle" iconSize={7} formatter={v => <span style={{ color: '#94a3b8', fontSize: 11 }}>{v}</span>} />
+                  <Legend iconType="circle" iconSize={7} formatter={v => <span style={{ color: '#475569', fontSize: 14 }}>{v}</span>} />
                   <Tooltip
-                    contentStyle={{ borderRadius: 10, border: '1px solid #e2e8f0', background: '#fff', color: '#0F172A', fontSize: 12 }}
+                    contentStyle={{ borderRadius: 10, border: '1px solid #e2e8f0', background: '#fff', color: '#0F172A', fontSize: 14 }}
                   />
                 </PieChart>
               </ResponsiveContainer>
@@ -239,88 +341,6 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* ── Upcoming + Alerts ── */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-
-          {/* Upcoming — F1 standings table */}
-          <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 overflow-hidden shadow-lux">
-            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-              <SectionHeader title="Próximas reservaciones" />
-              <span className="text-xs text-content-secondary font-mono">{kpis.reservations.upcoming.length} pendientes</span>
-            </div>
-
-            {kpis.reservations.upcoming.length === 0 ? (
-              <div className="px-6 py-12 text-center text-slate-500 text-sm">
-                No hay reservaciones próximas confirmadas
-              </div>
-            ) : (
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-100">
-                    <th className="px-5 py-2.5 text-left text-xs font-bold uppercase tracking-widest text-divoc-navy w-8">#</th>
-                    <th className="px-3 py-2.5 text-left text-xs font-bold uppercase tracking-widest text-content-secondary">Pasajero</th>
-                    <th className="px-3 py-2.5 text-left text-xs font-bold uppercase tracking-widest text-content-secondary hidden md:table-cell">Ruta</th>
-                    <th className="px-3 py-2.5 text-right text-xs font-bold uppercase tracking-widest text-content-secondary">Hora</th>
-                    <th className="px-5 py-2.5 text-right text-xs font-bold uppercase tracking-widest text-content-secondary">Est.</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {kpis.reservations.upcoming.map((r, i) => (
-                    <tr key={r.id} className={`border-b border-slate-50 hover:bg-slate-50 transition ${i % 2 === 0 ? 'bg-white' : 'bg-slate-50/50'}`}>
-                      <td className="px-5 py-3">
-                        <span className="w-5 h-5 rounded-full bg-divoc-gold/20 text-divoc-navy text-xs font-bold flex items-center justify-center">
-                          {i + 1}
-                        </span>
-                      </td>
-                      <td className="px-3 py-3">
-                        <p className="font-semibold text-divoc-navy text-sm">{r.passengerName}</p>
-                        <p className="text-xs text-content-secondary font-mono">{r.driver?.name ?? 'Sin chofer'}</p>
-                      </td>
-                      <td className="px-3 py-3 hidden md:table-cell max-w-xs">
-                        <p className="text-xs text-slate-500 truncate">{r.pickup}</p>
-                        <p className="text-xs text-slate-500 truncate">→ {r.dropoff}</p>
-                      </td>
-                      <td className="px-3 py-3 text-right">
-                        <p className="text-sm font-bold text-divoc-navy tabular-nums">{fmt.time(r.scheduledAt)}</p>
-                        <p className="text-xs text-content-secondary">{fmt.date(r.scheduledAt)}</p>
-                      </td>
-                      <td className="px-5 py-3 text-right">
-                        <StatusBadge status={r.status} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-
-          {/* Alerts */}
-          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-lux">
-            <div className="px-6 py-4 border-b border-slate-100">
-              <SectionHeader title="Alertas" />
-            </div>
-            <div className="p-5 space-y-3">
-              {kpis.reservations.pending > 0 && (
-                <AlertRow color="amber" icon={<AlertTriangle className="w-4 h-4" />}>
-                  {kpis.reservations.pending} reservación{kpis.reservations.pending > 1 ? 'es' : ''} sin confirmar
-                </AlertRow>
-              )}
-              {kpis.fleet.maintenance > 0 && (
-                <AlertRow color="red" icon={<Car className="w-4 h-4" />}>
-                  {kpis.fleet.maintenance} unidad{kpis.fleet.maintenance > 1 ? 'es' : ''} en mantenimiento
-                </AlertRow>
-              )}
-              {kpis.drivers.offDuty > 0 && (
-                <AlertRow color="blue" icon={<Users className="w-4 h-4" />}>
-                  {kpis.drivers.offDuty} chofer{kpis.drivers.offDuty > 1 ? 'es' : ''} fuera de turno
-                </AlertRow>
-              )}
-              {kpis.reservations.pending === 0 && kpis.fleet.maintenance === 0 && kpis.drivers.offDuty === 0 && (
-                <p className="text-xs text-content-secondary text-center py-6">Sin alertas activas</p>
-              )}
-            </div>
-          </div>
-        </div>
 
       </div>
     </>

@@ -363,3 +363,12 @@ content scanning: they are only emitted if the class literally appears in a
 scanned file. All five apps already glob `./index.html`, so placing
 `class="theme-driver"` on `<html>` works. If an app ever narrows its `content`
 array, the theme variables would disappear silently.
+
+## System font (2026-10-15)
+
+All five frontends now use Roboto through this preset, including legacy display,
+serif and code family aliases. Import `@divoc/ui-tokens/fonts.css` once in the app
+entry point. Vite bundles the variable normal and italic WOFF2 files; the Latin
+and extended Latin subsets include Spanish. See `fonts/OFL.txt` for the license.
+No runtime call to Google Fonts is needed. Ops defines its own readable type
+scale in `apps/divoc-ops/tailwind.config.ts` and documents it in `TYPOGRAPHY.md`.

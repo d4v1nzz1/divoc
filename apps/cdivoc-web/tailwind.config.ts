@@ -30,7 +30,7 @@ export default {
    *
    * `fontFamily.display` is deliberately absent. It used to override the preset
    * back to Playfair Display; the display face is now the preset's sans stack
-   * (Inter), set at weight 400 in the sizes below. `src/index.css` dropped its
+   * (Roboto), set at weight 400 in the sizes below. `src/index.css` dropped its
    * matching `.font-display` utility in the same change — the two were wired
    * together and had to move together.
    */

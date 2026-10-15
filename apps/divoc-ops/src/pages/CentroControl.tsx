@@ -51,7 +51,7 @@ function CompactFolio({ folio, reservationId }: { folio: string; reservationId: 
   return (
     <Link
       to={`/reservaciones?open=${encodeURIComponent(reservationId)}`}
-      className="inline-flex min-w-[4.25rem] flex-col rounded font-mono text-[11px] font-semibold leading-[1.15] text-content-accent underline decoration-divoc-gold/60 underline-offset-2 transition hover:text-divoc-navy hover:decoration-divoc-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
+      className="inline-flex min-w-[4.25rem] flex-col rounded font-mono text-ops-caption font-semibold leading-[1.15] text-content-accent underline decoration-divoc-gold/60 underline-offset-2 transition hover:text-divoc-navy hover:decoration-divoc-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
       title={folio}
       aria-label={`Abrir tramo ${folio}`}
     >
@@ -97,9 +97,9 @@ function KpiTile({
         </span>
       )}
       <div className="min-w-0 flex-1">
-        <p className="text-[10px] font-semibold uppercase tracking-wide text-content-secondary">{label}</p>
+        <p className="text-ops-caption font-semibold uppercase tracking-wide text-content-secondary">{label}</p>
         <p className={`mt-0.5 font-sans text-xl font-bold leading-none ${styles.value}`}>{value}</p>
-        {sublabel && <p className="mt-1 truncate text-[11px] text-content-secondary">{sublabel}</p>}
+        {sublabel && <p className="mt-1 truncate text-ops-caption text-content-secondary">{sublabel}</p>}
         {progress != null && (
           <div className="mt-2 flex items-center gap-2" aria-label={`${progress}% de cumplimiento`}>
             <span
@@ -111,7 +111,7 @@ function KpiTile({
             >
               <span className="block h-full rounded-full bg-divoc-gold transition-[width]" style={{ width: `${Math.max(0, Math.min(100, progress))}%` }} />
             </span>
-            <span className="text-[10px] font-semibold text-content-secondary">{progress}%</span>
+            <span className="text-ops-caption font-semibold text-content-secondary">{progress}%</span>
           </div>
         )}
       </div>
@@ -125,7 +125,7 @@ function SectionHeading({ id, title, description, icon: Icon }: { id?: string; t
       {Icon && <Icon className="mt-0.5 h-5 w-5 shrink-0 text-divoc-gold" aria-hidden="true" />}
       <div>
         <h2 id={id} className="text-[15px] font-bold leading-tight text-divoc-navy">{title}</h2>
-        <p className="mt-0.5 text-[11px] leading-tight text-content-secondary">{description}</p>
+        <p className="mt-0.5 text-ops-caption leading-tight text-content-secondary">{description}</p>
       </div>
     </div>
   )
@@ -152,8 +152,8 @@ function CompactListCard({
       </div>
       {empty ? (
         <div className="flex min-h-20 flex-col items-center justify-center px-3 py-3 text-center text-content-secondary">
-          <ChartNoAxesColumnIncreasing className="h-5 w-5 text-slate-300" aria-hidden="true" />
-          <p className="mt-1 text-[11px]">{emptyLabel}</p>
+          <ChartNoAxesColumnIncreasing className="h-5 w-5 text-slate-600" aria-hidden="true" />
+          <p className="mt-1 text-ops-caption">{emptyLabel}</p>
         </div>
       ) : (
         <div className="max-h-32 divide-y divide-slate-100 overflow-y-auto px-3">{children}</div>
@@ -385,12 +385,12 @@ function TripTable({
                       {r.fare ? fmt.currency(r.fare) : '—'}
                     </td>
                     <td className="px-2.5 py-2">
-                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ${PAYMENT_CLASSES[r.payment] ?? 'bg-slate-100 text-slate-600'}`}>
+                      <span className={`rounded-full px-2 py-0.5 text-ops-caption font-medium whitespace-nowrap ${PAYMENT_CLASSES[r.payment] ?? 'bg-slate-100 text-slate-600'}`}>
                         {r.payment}
                       </span>
                     </td>
                     <td className="px-2.5 py-2">
-                      <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ${INVOICE_TREATMENT[r.invoiceTreatment].className}`}>
+                      <span className={`inline-flex rounded-full px-2 py-0.5 text-ops-caption font-medium whitespace-nowrap ${INVOICE_TREATMENT[r.invoiceTreatment].className}`}>
                         {INVOICE_TREATMENT[r.invoiceTreatment].label}
                       </span>
                     </td>
@@ -476,7 +476,7 @@ function AlertsPanel({ summary, onChanged }: { summary: TodaySummary; onChanged:
               <ListTodo className="h-5 w-5 text-divoc-gold" aria-hidden="true" />
               <span>
                 <span id="operational-alerts-title" className="block text-[15px] font-bold leading-tight text-divoc-navy">Bandeja operativa</span>
-                <span className="mt-0.5 block text-[11px] text-content-secondary">Pendientes priorizados del equipo</span>
+                <span className="mt-0.5 block text-ops-caption text-content-secondary">Pendientes priorizados del equipo</span>
               </span>
             </span>
         </div>
@@ -508,15 +508,15 @@ function AlertsPanel({ summary, onChanged }: { summary: TodaySummary; onChanged:
       <div className={`grid grid-cols-3 gap-2 p-3 ${expanded ? 'border-b border-slate-100' : ''}`}>
         <div className="flex items-center justify-center gap-2 rounded-lg bg-red-50 px-2 py-2">
           <AlertTriangle className="h-4 w-4 text-red-600" />
-          <span><p className="text-base font-bold leading-none text-red-700">{urgentCount}</p><p className="mt-1 text-[9px] font-semibold uppercase text-red-600">Críticas</p></span>
+          <span><p className="text-base font-bold leading-none text-red-700">{urgentCount}</p><p className="mt-1 text-ops-caption font-semibold uppercase text-red-600">Críticas</p></span>
         </div>
         <div className="flex items-center justify-center gap-2 rounded-lg bg-amber-50 px-2 py-2">
           <ListTodo className="h-4 w-4 text-amber-700" />
-          <span><p className="text-base font-bold leading-none text-amber-800">{openCount}</p><p className="mt-1 text-[9px] font-semibold uppercase text-amber-700">Pendientes</p></span>
+          <span><p className="text-base font-bold leading-none text-amber-800">{openCount}</p><p className="mt-1 text-ops-caption font-semibold uppercase text-amber-700">Pendientes</p></span>
         </div>
         <div className="flex items-center justify-center gap-2 rounded-lg bg-blue-50 px-2 py-2">
           <Users className="h-4 w-4 text-blue-700" />
-          <span><p className="text-base font-bold leading-none text-blue-800">{reservationRequestOpenCount}</p><p className="mt-1 text-[9px] font-semibold uppercase text-blue-700">Solicitudes</p></span>
+          <span><p className="text-base font-bold leading-none text-blue-800">{reservationRequestOpenCount}</p><p className="mt-1 text-ops-caption font-semibold uppercase text-blue-700">Solicitudes</p></span>
         </div>
       </div>
       {expanded && <div id="operational-alerts-details" className="max-h-64 space-y-2 overflow-y-auto p-3">
@@ -562,7 +562,7 @@ function AlertsPanel({ summary, onChanged }: { summary: TodaySummary; onChanged:
                 <span className={`mt-0.5 h-2 w-2 shrink-0 rounded-full ${notification.severity === 'urgent' ? 'bg-red-500' : 'bg-amber-500'}`} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-xs font-semibold text-divoc-ink">{notification.title}</span>
-                  <span className="mt-0.5 block max-h-8 overflow-hidden text-[11px] leading-4 text-content-secondary">{notification.message}</span>
+                  <span className="mt-0.5 block max-h-8 overflow-hidden text-ops-caption leading-4 text-content-secondary">{notification.message}</span>
                 </span>
               </button>
             ))}
@@ -609,7 +609,7 @@ function DueDateWatch({ events, today }: { events: DueDateEvent[]; today: string
         <div className="flex items-start justify-between gap-3">
           <div>
             <p id="due-date-watch-title" className="text-[15px] font-bold leading-tight text-divoc-navy">Vencimientos</p>
-            <p className="mt-0.5 text-[11px] text-content-secondary">Facturas y cobros por atender</p>
+            <p className="mt-0.5 text-ops-caption text-content-secondary">Facturas y cobros por atender</p>
           </div>
           <div className="flex items-center gap-1">
             <CalendarClock className="h-4 w-4 text-divoc-gold" aria-hidden="true" />
@@ -631,11 +631,11 @@ function DueDateWatch({ events, today }: { events: DueDateEvent[]; today: string
         <div className="grid grid-cols-2 gap-2">
           <div className="flex items-center gap-3 rounded-lg bg-red-50 px-3 py-2">
             <Clock className="h-5 w-5 shrink-0 text-red-600" />
-            <span><p className="text-lg font-bold leading-none text-red-700">{overdue.length}</p><p className="mt-1 text-[10px] font-semibold uppercase text-red-600">Vencidos</p></span>
+            <span><p className="text-lg font-bold leading-none text-red-700">{overdue.length}</p><p className="mt-1 text-ops-caption font-semibold uppercase text-red-600">Vencidos</p></span>
           </div>
           <div className="flex items-center gap-3 rounded-lg bg-amber-50 px-3 py-2">
             <CalendarDays className="h-5 w-5 shrink-0 text-amber-700" />
-            <span><p className="text-lg font-bold leading-none text-amber-800">{nextSevenDays.length}</p><p className="mt-1 text-[10px] font-semibold uppercase text-amber-700">Próx. 7 días</p></span>
+            <span><p className="text-lg font-bold leading-none text-amber-800">{nextSevenDays.length}</p><p className="mt-1 text-ops-caption font-semibold uppercase text-amber-700">Próx. 7 días</p></span>
           </div>
         </div>
         {expanded && <div id="due-date-watch-details">{priorityEvents.length === 0 ? (
@@ -647,7 +647,7 @@ function DueDateWatch({ events, today }: { events: DueDateEvent[]; today: string
                 <span className={`h-2 w-2 shrink-0 rounded-full ${event.overdue || event.date < today ? 'bg-red-500' : 'bg-amber-500'}`} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-xs font-medium text-divoc-ink">{event.label}</span>
-                  <span className="text-[10px] text-content-secondary">{fmt.date(`${event.date}T12:00:00`)}</span>
+                  <span className="text-ops-caption text-content-secondary">{fmt.date(`${event.date}T12:00:00`)}</span>
                 </span>
                 <span className="shrink-0 text-xs font-semibold text-divoc-ink">{fmt.currency(event.amount)}</span>
               </li>
@@ -1006,7 +1006,7 @@ export default function CentroControl() {
                               }`}
                             >
                               {tab.label}
-                              <span className={`rounded-full px-1.5 py-0.5 text-[10px] ${
+                              <span className={`rounded-full px-1.5 py-0.5 text-ops-caption ${
                                 selected
                                   ? 'bg-white/15 text-white'
                                   : tab.attention
@@ -1069,7 +1069,7 @@ export default function CentroControl() {
                   <KpiTile compact label="Cuentas por cobrar" value={fmt.currency(financial.cxcRevenue)} sublabel={`${kpis.cxcCount} servicios`} icon={CalendarClock} tone={financial.pendingCollectionCount > 0 ? 'warning' : 'neutral'} />
                   <KpiTile compact label="Cobros pendientes" value={financial.pendingCollectionCount} sublabel="Requieren conciliación" icon={AlertTriangle} tone={financial.pendingCollectionCount > 0 ? 'warning' : 'positive'} />
                 </div>
-                <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 px-3 py-2 text-[11px]">
+                <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 px-3 py-2 text-ops-caption">
                   <span className="font-semibold text-divoc-navy">Esquemas de hoy</span>
                   <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-600">CxC&nbsp; {kpis.cxcCount}</span>
                   <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700">Directo&nbsp; {kpis.directPaymentCount}</span>
@@ -1087,7 +1087,7 @@ export default function CentroControl() {
                 <div className="grid grid-cols-1 gap-2 border-t border-slate-100 p-2.5 sm:grid-cols-2 lg:grid-cols-5">
                   <CompactListCard title="Por tipo de servicio" icon={ChartNoAxesColumnIncreasing} empty={categoryData.length === 0} emptyLabel="Sin ingresos hoy">
                     {categoryData.slice(0, 4).map(item => (
-                      <div key={item.name} className="flex items-center justify-between gap-2 py-2 text-[11px]">
+                      <div key={item.name} className="flex items-center justify-between gap-2 py-2 text-ops-caption">
                         <span className="truncate text-content-secondary">{item.name}</span>
                         <strong className="shrink-0 text-divoc-ink">{fmt.currency(item.value)}</strong>
                       </div>
@@ -1095,7 +1095,7 @@ export default function CentroControl() {
                   </CompactListCard>
                   <CompactListCard title="Por vehículo" icon={CarFront} empty={vehicleData.length === 0} emptyLabel="Sin ingresos hoy">
                     {vehicleData.slice(0, 4).map(item => (
-                      <div key={item.name} className="flex items-center justify-between gap-2 py-2 text-[11px]">
+                      <div key={item.name} className="flex items-center justify-between gap-2 py-2 text-ops-caption">
                         <span className="truncate font-mono text-content-secondary">{item.name}</span>
                         <strong className="shrink-0 text-divoc-ink">{fmt.currency(item.value)}</strong>
                       </div>
@@ -1103,8 +1103,8 @@ export default function CentroControl() {
                   </CompactListCard>
                   <CompactListCard title="Top clientes" icon={Users} empty={summary.topClients.length === 0} emptyLabel="Sin ingresos hoy">
                     {summary.topClients.slice(0, 4).map((client, index) => (
-                      <div key={client.clientId} className="flex items-center gap-2 py-2 text-[11px]">
-                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[10px] font-bold text-slate-500">{index + 1}</span>
+                      <div key={client.clientId} className="flex items-center gap-2 py-2 text-ops-caption">
+                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-100 text-ops-caption font-bold text-slate-500">{index + 1}</span>
                         <span className="min-w-0 flex-1 truncate text-content-secondary">{client.name}</span>
                         <strong className="shrink-0 text-divoc-ink">{fmt.currency(client.revenue)}</strong>
                       </div>
@@ -1112,10 +1112,10 @@ export default function CentroControl() {
                   </CompactListCard>
                   <CompactListCard title="Cobros pendientes" icon={FileText} empty={summary.pendingInvoices.length === 0} emptyLabel="Sin facturas pendientes">
                     {summary.pendingInvoices.slice(0, 4).map(invoice => (
-                      <div key={invoice.id} className="flex items-center justify-between gap-2 py-2 text-[11px]">
+                      <div key={invoice.id} className="flex items-center justify-between gap-2 py-2 text-ops-caption">
                         <span className="min-w-0">
                           <span className="block truncate text-divoc-ink">{invoice.client}</span>
-                          <span className="block text-[10px] text-content-secondary">Vence {fmt.date(invoice.dueAt)}</span>
+                          <span className="block text-ops-caption text-content-secondary">Vence {fmt.date(invoice.dueAt)}</span>
                         </span>
                         <strong className="shrink-0 text-red-700">{fmt.currency(invoice.balance)}</strong>
                       </div>
@@ -1130,11 +1130,11 @@ export default function CentroControl() {
                         title="Ver cuenta y seguimiento"
                         onClick={() => collection.itineraryId ? navigate('/invoice?account=' + encodeURIComponent(collection.itineraryId)) : setPendingCollection({ id: collection.id, client: collection.client, total: collection.total })}
                         disabled={collectingId === collection.id}
-                        className="flex w-full items-center gap-2 py-2 text-left text-[11px] transition hover:text-content-accent disabled:opacity-40"
+                        className="flex w-full items-center gap-2 py-2 text-left text-ops-caption transition hover:text-content-accent disabled:opacity-40"
                       >
                         <span className="min-w-0 flex-1">
                           <span className="block truncate font-medium text-divoc-ink">{collection.client}</span>
-                          <span className="block truncate font-mono text-[10px] text-content-secondary">{collection.folio}</span>
+                          <span className="block truncate font-mono text-ops-caption text-content-secondary">{collection.folio}</span>
                         </span>
                         <strong className="shrink-0 text-divoc-ink">{fmt.currency(collection.total)}</strong>
                         <ChevronRight className="h-3.5 w-3.5 shrink-0 text-divoc-gold" />

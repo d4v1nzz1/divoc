@@ -9,7 +9,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./tailwind-preset": "./src/tailwind-preset.ts",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./fonts.css": "./fonts.css"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
