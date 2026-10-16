@@ -1,3 +1,4 @@
+import { canRegularizeServices } from '@divoc/shared-types'
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, Check, CheckCircle2, ClipboardCheck, Clock3, CreditCard, Download, FileCheck2, FileText, MapPin, Paperclip, Plus, ReceiptText, ShieldCheck, Trash2, Users, Wallet } from 'lucide-react'
@@ -32,7 +33,7 @@ export default function RegularizarServicio() {
     if (saved && !c.regularization) { try { setP(JSON.parse(saved).command.proposal) } catch { /* ignore obsolete draft */ } }
   })
   useEffect(() => {
-    if (user?.role !== 'admin') return
+    if (!canRegularizeServices(user)) return
     load().catch(e => setError(e.message))
     const receipt = sessionStorage.getItem(`${storageKey}-collection`)
     if (receipt) { try { const v = JSON.parse(receipt) as RegularizationCollection; setPendingReceipt(v); collectionKey.current = v.idempotencyKey; setCollection({ ...v, amount: String(v.amount), receivedAt: local(v.receivedAt) }) } catch { /* ignore obsolete draft */ } }
@@ -41,7 +42,7 @@ export default function RegularizarServicio() {
   }, [id, user?.id])
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
   useEffect(() => { if (preview || context?.regularization) { stageRef.current?.focus(); stageRef.current?.scrollIntoView({ block: 'start' }) } }, [!!preview, !!context?.regularization])
-  if (user?.role !== 'admin') return <Navigate to="/reservaciones" replace />
+  if (!canRegularizeServices(user)) return <Navigate to="/reservaciones" replace />
   const patch = (value: Partial<RegularizationProposal>) => { setP(old => old ? { ...old, ...value } : old); setPreview(null); setCommand(null) }
   async function run(fn: () => Promise<void>) {
     if (saving.current) return
@@ -100,7 +101,7 @@ export default function RegularizarServicio() {
           <div className="h-1 bg-divoc-gold" />
           <div className="flex flex-wrap items-start justify-between gap-4 p-4 sm:p-6">
             <div className="min-w-0"><p className="text-ops-label uppercase tracking-wider text-content-secondary">Reservación</p><p className="mt-1 break-words text-ops-page">{context.reservation.folio}</p><p className="mt-1 text-ops-body text-content-secondary">{context.reservation.clientName || 'Cliente por confirmar'}</p></div>
-            <div className="space-y-2 [&>span]:whitespace-normal"><StatusBadge status={done ? 'manual_completed' : context.reservation.status} /><p className="flex items-center gap-1.5 text-ops-caption text-content-secondary"><ShieldCheck className="h-4 w-4" aria-hidden="true" />Solo ADMIN · Historial de auditoría</p></div>
+            <div className="space-y-2 [&>span]:whitespace-normal"><StatusBadge status={done ? 'manual_completed' : context.reservation.status} /><p className="flex items-center gap-1.5 text-ops-caption text-content-secondary"><ShieldCheck className="h-4 w-4" aria-hidden="true" />Historial de auditoría</p></div>
           </div>
           <div ref={stageRef} tabIndex={-1} className="scroll-mt-28 border-t border-line bg-surface-raised px-4 py-4 sm:px-6">
             <ol aria-label="Progreso de regularización" className="grid grid-cols-3 gap-2 sm:gap-4">{['Capturar servicio', 'Revisar cambios', 'Gestionar cobro'].map((label, i) => <li key={label} aria-current={stage === i ? 'step' : undefined} className={`flex min-w-0 flex-col items-start gap-2 sm:flex-row sm:items-center ${stage === i ? 'text-content' : 'text-content-secondary'}`}>

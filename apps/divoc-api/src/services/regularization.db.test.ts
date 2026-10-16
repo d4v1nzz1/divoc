@@ -149,9 +149,9 @@ db('manual regularization on isolated PostgreSQL', () => {
     const {preview}=await confirm(f); expect(preview.paid).toBe(amount.toFixed(2))
     expect(await prisma.payment.count({where:{paymentRequestId:request.id}})).toBe(1)
   })
-  it('rejects ops even with a stale admin token and detects preview changes', async () => {
+  it('rejects drivers even with a stale admin token and detects preview changes', async () => {
     const f=await fixture(); const preview=await previewRegularization(f.reservation.id,f.p,f.actor.id)
-    await prisma.user.update({where:{id:f.actor.id},data:{role:'ops'}})
+    await prisma.user.update({where:{id:f.actor.id},data:{role:'driver'}})
     await expect(confirmRegularization(f.reservation.id,{proposal:f.p,previewHash:preview.previewHash,idempotencyKey:randomUUID()},f.actor.id,null)).rejects.toMatchObject({statusCode:403})
     await prisma.user.update({where:{id:f.actor.id},data:{role:'admin'}})
     await prisma.reservation.update({where:{id:f.reservation.id},data:{pickup:'Otro origen'}})

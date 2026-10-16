@@ -1,5 +1,11 @@
 import { z } from 'zod'
 
+export const REGULARIZATION_ROLES = ['admin', 'ops', 'coordinador'] as const
+
+export function canRegularizeServices(actor: { role: string } | null | undefined): boolean {
+  return !!actor && REGULARIZATION_ROLES.some(role => role === actor.role)
+}
+
 const money = z.number().finite().min(0).max(9999999).multipleOf(0.01)
 export const regularizationProposalSchema = z.object({
   driverId: z.string().uuid(), vehicleId: z.string().uuid(), clientId: z.string().uuid(),

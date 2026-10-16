@@ -2,9 +2,9 @@ import { createHash } from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { prisma } from '@divoc/db'
-import { regularizationProposalSchema, regularizationCommandSchema, regularizationCollectionSchema } from '@divoc/shared-types'
+import { REGULARIZATION_ROLES, regularizationProposalSchema, regularizationCommandSchema, regularizationCollectionSchema } from '@divoc/shared-types'
 import { requireRole } from '../middleware/rbac'
-import { collectRegularizedService, confirmRegularization, previewRegularization, regularizationContext, requireRegularizationAdmin } from '../services/regularization.service'
+import { collectRegularizedService, confirmRegularization, previewRegularization, regularizationContext, requireRegularizationAccess } from '../services/regularization.service'
 import { getCommissionReport } from '../services/commissions.service'
 
 const uploadSchema = z.object({ name: z.string().trim().min(1).max(200), mime: z.enum(['application/pdf','image/jpeg','image/png','image/webp']), content: z.string().min(4).max(14_000_000).regex(/^[A-Za-z0-9+/]+={0,2}$/) }).strict()
@@ -15,14 +15,14 @@ export function evidenceMatches(mime: string, b: Buffer) {
     (mime === 'image/webp' && b.subarray(0,4).toString() === 'RIFF' && b.subarray(8,12).toString() === 'WEBP')
 }
 export async function regularizationRoutes(app: FastifyInstance) {
-  const admin = { preHandler: requireRole('admin') }
-  app.get('/api/reservations/:id/regularization', admin, async (req, reply) => {
+  const access = { preHandler: requireRole(...REGULARIZATION_ROLES) }
+  app.get('/api/reservations/:id/regularization', access, async (req, reply) => {
     const parsed = z.object({ id: z.string().uuid() }).safeParse(req.params)
     if (!parsed.success) return reply.status(400).send({ error: 'ID inválido' })
     return regularizationContext(parsed.data.id, req.user.sub)
   })
   for (const action of ['preview','confirm','collect'] as const) {
-    app.post(`/api/reservations/:id/regularization${action === 'confirm' ? '' : `/${action}`}`, admin, async (req, reply) => {
+    app.post(`/api/reservations/:id/regularization${action === 'confirm' ? '' : `/${action}`}`, access, async (req, reply) => {
       if (action !== 'collect' && process.env.MANUAL_REGULARIZATION_ENABLED === 'false') return reply.status(503).send({ error: 'La regularización está temporalmente deshabilitada' })
       const params = z.object({ id: z.string().uuid() }).safeParse(req.params)
       if (!params.success) return reply.status(400).send({ error: 'ID inválido' })
@@ -41,8 +41,8 @@ export async function regularizationRoutes(app: FastifyInstance) {
       return confirmRegularization(params.data.id, parsed.data, req.user.sub, req.ip)
     })
   }
-  app.post('/api/regularization-evidence', { ...admin, bodyLimit: 14_100_000 }, async (req, reply) => {
-    await requireRegularizationAdmin(req.user.sub)
+  app.post('/api/regularization-evidence', { ...access, bodyLimit: 14_100_000 }, async (req, reply) => {
+    await requireRegularizationAccess(req.user.sub)
     const parsed = uploadSchema.safeParse(req.body)
     if (!parsed.success) return reply.status(400).send({ error: 'Adjunte un PDF, JPG, PNG o WebP válido (máximo 10 MB)' })
     const data = parsed.data, content = Buffer.from(data.content, 'base64')
@@ -53,8 +53,8 @@ export async function regularizationRoutes(app: FastifyInstance) {
     return prisma.regularizationEvidence.create({ data: { name: data.name, mime: data.mime, actorId: req.user.sub, content,
       size: content.length, sha256: createHash('sha256').update(content).digest('hex') }, select: { id: true, name: true, size: true, mime: true } })
   })
-  app.get('/api/regularization-evidence/:id', admin, async (req, reply) => {
-    await requireRegularizationAdmin(req.user.sub)
+  app.get('/api/regularization-evidence/:id', access, async (req, reply) => {
+    await requireRegularizationAccess(req.user.sub)
     const parsed = z.object({ id: z.string().uuid() }).safeParse(req.params)
     if (!parsed.success) return reply.status(400).send({ error: 'ID inválido' })
     const file = await prisma.regularizationEvidence.findUnique({ where: parsed.data })

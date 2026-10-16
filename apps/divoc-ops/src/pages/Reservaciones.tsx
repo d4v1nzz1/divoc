@@ -1,3 +1,4 @@
+import { canRegularizeServices } from '@divoc/shared-types'
 import InvoiceDocuments from '@/components/invoices/InvoiceDocuments'
 import PassengerBillingPanel, { BillingStateBadge } from '@/components/reservations/PassengerBillingPanel'
 import { serviceCreditDate } from '@divoc/shared-types'
@@ -1628,7 +1629,7 @@ function DetailModal({ id, onClose, onUpdated, onOpenSegment }: {
       onTabChange={setActiveTab}
     >
       {!res.requestDraft && <div className="mb-4"><AccountAccessButton itineraryId={res.itinerary.id} disabled={busy} onOpen={setAccountId} /></div>}
-      {user?.role === 'admin' && (res.manuallyRegularizedAt || ['cancelled','pending','confirmed','assigned'].includes(res.status)) && <button className="mb-4 rounded-xl border border-divoc-gold px-4 py-2 font-medium" onClick={() => navigate(`/reservaciones/${res.id}/regularizar`)}>{res.manuallyRegularizedAt ? 'Ver regularización / registrar cobro' : 'Regularizar servicio realizado'}</button>}
+      {canRegularizeServices(user) && (res.manuallyRegularizedAt || ['cancelled','pending','confirmed','assigned'].includes(res.status)) && <button className="mb-4 rounded-xl border border-divoc-gold px-4 py-2 font-medium" onClick={() => navigate(`/reservaciones/${res.id}/regularizar`)}>{res.manuallyRegularizedAt ? 'Ver regularización / registrar cobro' : 'Regularizar servicio realizado'}</button>}
       {res.manuallyRegularizedAt && <p className="mb-4 rounded-xl bg-emerald-50 p-3 font-medium text-emerald-800">Realizado – regularización manual</p>}
       {res.registrationMode === 'historical' && <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"><strong>Servicio extemporáneo</strong><p>{res.historicalReason}</p><p>Capturado: {fmt.datetime(res.createdAt)}. Consulte las fechas y pagos originales en la bitácora.</p></div>}
       {externalUpdate.updateAvailable && (

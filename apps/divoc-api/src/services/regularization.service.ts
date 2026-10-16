@@ -1,7 +1,7 @@
 import { invoiceServiceReceipts } from './service-receipts'
 import { createHash } from 'node:crypto'
 import { prisma, Prisma } from '@divoc/db'
-import { serviceCreditDate, serviceCreditAgreementSchema, regularizationProposalSchema, type RegularizationProposal, type RegularizationCommand, type RegularizationCollection, type RegularizationPreview } from '@divoc/shared-types'
+import { canRegularizeServices, serviceCreditDate, serviceCreditAgreementSchema, regularizationProposalSchema, type RegularizationProposal, type RegularizationCommand, type RegularizationCollection, type RegularizationPreview } from '@divoc/shared-types'
 import { calculateServiceFinancials } from './financial-calculation'
 import { createFinancialCloseRecords } from './financial-close.service'
 
@@ -18,9 +18,9 @@ const include = {
   regularization: { include: { evidence: { select: { id: true, name: true, size: true, mime: true } } } },
 } as const
 
-export async function requireRegularizationAdmin(userId: string, db: Prisma.TransactionClient = prisma) {
+export async function requireRegularizationAccess(userId: string, db: Prisma.TransactionClient = prisma) {
   const user = await db.user.findUnique({ where: { id: userId }, select: { id: true, name: true, role: true, active: true } })
-  if (!user?.active || user.role !== 'admin') throw fail('Solo ADMIN puede regularizar servicios', 403)
+  if (!user?.active || !canRegularizeServices(user)) throw fail('Su rol no permite regularizar servicios', 403)
   return user
 }
 async function row(id: string, db: Prisma.TransactionClient) {
@@ -36,7 +36,7 @@ function eligible(r: Awaited<ReturnType<typeof row>>) {
   if (r.operationalStatus && !['assigned', 'cancelled'].includes(r.operationalStatus)) throw fail('Hay una operación iniciada; finalícela desde el flujo operativo')
 }
 export async function regularizationContext(id: string, userId: string) {
-  await requireRegularizationAdmin(userId)
+  await requireRegularizationAccess(userId)
   const r = await row(id, prisma)
   const snapshot = r.pricingSnapshot as Record<string, unknown> | null
   const agreement = serviceCreditAgreementSchema.safeParse(r.creditAgreement)
@@ -73,7 +73,7 @@ export async function regularizationContext(id: string, userId: string) {
 
 async function prepare(id: string, input: RegularizationProposal, userId: string, db: Prisma.TransactionClient) {
   const p = regularizationProposalSchema.parse(input)
-  const actor = await requireRegularizationAdmin(userId, db)
+  const actor = await requireRegularizationAccess(userId, db)
   const r = await row(id, db)
   eligible(r)
   const [driver, vehicle, client, evidence] = await Promise.all([
@@ -162,7 +162,7 @@ async function lock(id: string, tx: Prisma.TransactionClient) {
 export async function confirmRegularization(id: string, input: RegularizationCommand, userId: string, ip: string | null) {
   const payloadHash = hash({ id, proposal: input.proposal })
   return serial(async tx => {
-    await requireRegularizationAdmin(userId, tx)
+    await requireRegularizationAccess(userId, tx)
     await lock(id, tx)
     const prior = await tx.reservationRegularization.findUnique({ where: { idempotencyKey: input.idempotencyKey }, include: { reservation: { select: { folio: true } } } })
     if (prior) {
@@ -235,7 +235,7 @@ export async function confirmRegularization(id: string, input: RegularizationCom
 
 export async function collectRegularizedService(id: string, input: RegularizationCollection, userId: string) {
   return serial(async tx => {
-    await requireRegularizationAdmin(userId, tx); await lock(id, tx)
+    await requireRegularizationAccess(userId, tx); await lock(id, tx)
     const payloadHash = hash({ id, input })
     const prior = await tx.regularizationCollection.findUnique({ where: { id: input.idempotencyKey } })
     if (prior) { if (prior.payloadHash !== payloadHash || prior.actorId !== userId) throw fail('Clave de cobro reutilizada'); return prior.result }
