@@ -1,3 +1,4 @@
+import { commercialDocumentEmail } from './commercial-document-contact'
 import { DIVOC_EMAIL_LOGO } from '../assets/divoc-email-logo'
 import { QUOTE_EMAIL_LOGO_CID, renderQuoteEmail } from './quote-email-renderer'
 import { convertCommercialQuotation } from './quotation-conversion.service'
@@ -500,7 +501,7 @@ function issuerSnapshot() {
     commercialName: process.env.QUOTE_ISSUER_COMMERCIAL_NAME ?? null,
     rfc: process.env.QUOTE_ISSUER_RFC ?? null,
     address: process.env.QUOTE_ISSUER_ADDRESS ?? null,
-    email: process.env.QUOTE_ISSUER_EMAIL ?? process.env.QUOTE_EMAIL_FROM ?? DEFAULT_EMAIL_FROM,
+    email: commercialDocumentEmail(),
     phone: process.env.QUOTE_ISSUER_PHONE ?? null,
   }
 }
@@ -624,17 +625,17 @@ function buildDocumentSnapshot(
         vatAmount: draft.quotePricing.vatAmount,
         invoiceTotal: draft.quotePricing.invoiceTotal,
       } : null,
-      taxDisclosure: process.env.QUOTE_TAX_DISCLOSURE
-        ?? template.taxDisclosure
-        ?? 'Impuestos no desglosados. El tratamiento aplicable se confirmará antes de la aceptación.',
+      taxDisclosure: process.env.QUOTE_TAX_DISCLOSURE?.trim()
+        || template.taxDisclosure
+        || 'Impuestos no desglosados. El tratamiento aplicable se confirmará antes de la aceptación.',
     },
     terms: {
       paymentTerms: [commercial?.paymentConditions || draft.client?.paymentTerms, advanceBasisPaymentTerms(advancePaymentBasis)].filter(Boolean).join('\n') || null,
       inclusions: [...configuredList(process.env.QUOTE_INCLUSIONS, template.inclusions), ...(addendum.inclusions ?? [])],
       exclusions: [...configuredList(process.env.QUOTE_EXCLUSIONS, template.exclusions), ...(addendum.exclusions ?? [])],
-      additionalCharges: [process.env.QUOTE_ADDITIONAL_CHARGES ?? template.additionalCharges, addendum.additionalCharges]
+      additionalCharges: [process.env.QUOTE_ADDITIONAL_CHARGES?.trim() || template.additionalCharges, addendum.additionalCharges]
         .filter(Boolean).join('\n') || null,
-      cancellationPolicy: [process.env.QUOTE_CANCELLATION_POLICY ?? template.cancellationPolicy, addendum.cancellationPolicy]
+      cancellationPolicy: [process.env.QUOTE_CANCELLATION_POLICY?.trim() || template.cancellationPolicy, addendum.cancellationPolicy]
         .filter(Boolean).join('\n') || null,
       templateVersion: template.version,
     },

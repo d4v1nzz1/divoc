@@ -1,8 +1,9 @@
+import { commercialDocumentEmail } from './commercial-document-contact'
 import PDFDocument from 'pdfkit'
 import { drawDivocLogo } from '../assets/divoc-logo'
 import type { ExportCell, ExportDataset, ExportRow } from './export-renderer'
 
-export const SERVICE_NOTE_DOCUMENT_TEMPLATE_VERSION = '2026.09.2' as const
+export const SERVICE_NOTE_DOCUMENT_TEMPLATE_VERSION = '2026.10.2' as const
 
 const NAVY = '#102A46'
 const BLUE = '#DEECF8'
@@ -67,7 +68,7 @@ function issuerLines(): { legalName: string; details: string[] } {
       commercialName && commercialName !== legalName ? commercialName : null,
       process.env.QUOTE_ISSUER_RFC ? `RFC ${process.env.QUOTE_ISSUER_RFC}` : null,
       process.env.QUOTE_ISSUER_ADDRESS,
-      [process.env.QUOTE_ISSUER_EMAIL ?? process.env.QUOTE_EMAIL_FROM, process.env.QUOTE_ISSUER_PHONE]
+      [commercialDocumentEmail(), process.env.QUOTE_ISSUER_PHONE]
         .filter(Boolean)
         .join(' · ') || null,
     ].filter((line): line is string => Boolean(line)),
@@ -277,6 +278,8 @@ export async function renderServiceNotePdf(dataset: ExportDataset): Promise<Buff
     financialCard('Conciliación del servicio', reconciliation, LEFT, false)
     financialCard('Composición del cobro', charges, LEFT + half + 12, true)
     cursor = top + cardHeight + 14
+    const commercialConditions = dataset.sheets.find(sheet => sheet.name === 'Condiciones comerciales')?.rows ?? []
+    if (commercialConditions.length) panel('Condiciones comerciales', commercialConditions.map(row => `${asText(row.Concepto)}: ${asText(row.Condición, '')}`))
     const auditLines = [
       `Emitida por ${asText(summary['Emitió'])} · ${dateTime(summary['Emisión'])}`,
       `Estado documental: ${status}`,
@@ -293,7 +296,7 @@ export async function renderServiceNotePdf(dataset: ExportDataset): Promise<Buff
     }
 
     const pages = doc.bufferedPageRange()
-    const contacts = [process.env.QUOTE_ISSUER_PHONE, process.env.QUOTE_ISSUER_EMAIL ?? process.env.QUOTE_EMAIL_FROM].filter(Boolean).join(' · ')
+    const contacts = [process.env.QUOTE_ISSUER_PHONE, commercialDocumentEmail()].filter(Boolean).join(' · ')
     for (let index = 0; index < pages.count; index += 1) {
       doc.switchToPage(pages.start + index)
       doc.page.margins.bottom = 0

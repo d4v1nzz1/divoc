@@ -414,6 +414,7 @@ export async function buildServiceNote(noteId: string): Promise<ExportDataset> {
   const note = await prisma.serviceNote.findUnique({
     where: { id: noteId },
     select: {
+      itineraryId: true,
       folio: true,
       version: true,
       status: true,
@@ -462,6 +463,14 @@ export async function buildServiceNote(noteId: string): Promise<ExportDataset> {
     },
   })
   if (!note) throw Object.assign(new Error('Nota no encontrada'), { statusCode: 404 })
+  // Choose the accepted version that existed when this note was issued, including
+  // versions later superseded. Never apply today's policies to an older agreement.
+  const quote = await prisma.serviceQuote.findFirst({
+    where: { itineraryId: note.itineraryId, acceptedAt: { lte: note.issuedAt } },
+    orderBy: [{ acceptedAt: 'desc' }, { version: 'desc' }],
+    select: { snapshot: true },
+  })
+  const conditions = commercialConditionRows(await recoverCommercialPolicies(quote?.snapshot))
   const reportLines = note.billingScope === 'passenger'
     ? note.lines
     : [...note.lines.reduce((groups, line) => {
@@ -513,6 +522,7 @@ export async function buildServiceNote(noteId: string): Promise<ExportDataset> {
       Moneda: note.currency,
     },
     sheets: [
+      ...(conditions.length ? [{ name: 'Condiciones comerciales', rows: conditions }] : []),
       {
         name: 'Desglose financiero',
         rows: reportLines.map(line => ({
@@ -647,4 +657,39 @@ export async function recordExport(userId: string, ip: string | null, key: strin
 
 export function exportedRows(dataset: ExportDataset): number {
   return rowCount(dataset)
+}
+
+export function commercialConditionRows(snapshot: unknown): ExportRow[] {
+  if (!snapshot || typeof snapshot !== 'object' || !('terms' in snapshot)) return []
+  const terms = snapshot.terms
+  if (!terms || typeof terms !== 'object' || Array.isArray(terms)) return []
+  const t = terms as Record<string, unknown>
+  const list = (value: unknown) => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && Boolean(item.trim())).join('; ') : ''
+  const text = (value: unknown) => typeof value === 'string' ? value.trim() : ''
+  return [
+    ['Incluye', list(t.inclusions)], ['No incluye', list(t.exclusions)],
+    ['Cargos adicionales', text(t.additionalCharges)], ['Política de cancelación', text(t.cancellationPolicy)],
+    ['Forma y condiciones de pago', text(t.paymentTerms)],
+  ].filter(([, value]) => Boolean(value)).map(([Concepto, Condición]) => ({ Concepto: Concepto!, Condición: Condición! }))
+}
+
+async function recoverCommercialPolicies(snapshot: unknown): Promise<unknown> {
+  if (!snapshot || typeof snapshot !== 'object' || !('terms' in snapshot)) return snapshot
+  const terms = snapshot.terms
+  if (!terms || typeof terms !== 'object' || Array.isArray(terms)) return snapshot
+  const t = terms as Record<string, unknown>
+  const missing = (value: unknown) => value == null || (typeof value === 'string' && !value.trim())
+  if (!Number.isInteger(t.templateVersion) || (!missing(t.additionalCharges) && !missing(t.cancellationPolicy))) return snapshot
+  // Empty Docker overrides used to erase these fields. Recover only the exact
+  // historical template referenced by the quote, never the current active one.
+  const template = await prisma.quoteTermsTemplate.findUnique({
+    where: { version: t.templateVersion as number },
+    select: { additionalCharges: true, cancellationPolicy: true },
+  })
+  if (!template) return snapshot
+  return { ...snapshot, terms: {
+    ...t,
+    additionalCharges: missing(t.additionalCharges) ? template.additionalCharges : t.additionalCharges,
+    cancellationPolicy: missing(t.cancellationPolicy) ? template.cancellationPolicy : t.cancellationPolicy,
+  } }
 }

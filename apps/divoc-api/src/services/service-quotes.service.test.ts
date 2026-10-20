@@ -1,5 +1,5 @@
 import crypto from 'crypto'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@divoc/db', () => {
   class Decimal {
@@ -180,6 +180,7 @@ function acceptanceRow(overrides: Record<string, unknown> = {}) {
 }
 
 describe('service-quotes.service', () => {
+  afterEach(() => vi.unstubAllEnvs())
   beforeEach(() => {
     vi.clearAllMocks()
     vi.stubGlobal('fetch', vi.fn())
@@ -306,6 +307,31 @@ describe('service-quotes.service', () => {
       reservationId: 'res-1',
       paymentMethod: 'transfer',
     })
+  })
+
+  it.each(['', '   '])('prints saved policies when Docker supplies empty overrides (%j)', async empty => {
+    vi.stubEnv('QUOTE_ADDITIONAL_CHARGES', empty)
+    vi.stubEnv('QUOTE_CANCELLATION_POLICY', empty)
+    vi.stubEnv('QUOTE_ISSUER_EMAIL', 'divocte@gmail.com')
+    vi.mocked(prisma.quoteTermsTemplate.findFirst).mockResolvedValue({
+      id: 'terms-1', version: 1, active: true, createdAt: new Date(), createdBy: { name: 'Admin' },
+      inclusions: ['Traslado'], exclusions: ['Propinas'], additionalCharges: 'Espera con cargo.',
+      cancellationPolicy: 'Cancelación seg?n acuerdo.', taxDisclosure: 'IVA desglosado.',
+    } as never)
+    vi.mocked(prisma.serviceQuote.findFirst).mockResolvedValue(null)
+    const create = vi.fn().mockResolvedValue(quoteRow())
+    vi.mocked(prisma.$transaction).mockImplementation(async (callback: unknown) => (
+      (callback as (tx: unknown) => Promise<unknown>)({
+        quoteTermsTemplate: prisma.quoteTermsTemplate, serviceQuote: { create },
+        quoteDelivery: { updateMany: vi.fn() }, reservationRequest: { updateMany: vi.fn() }, auditLog: { create: vi.fn() },
+      })
+    ))
+    await publishServiceQuote('itin-1', 'user-1', null)
+    expect(create.mock.calls[0]?.[0].data.snapshot).toMatchObject({
+      issuer: { email: 'reservaciones@cdivoc.com' },
+      terms: { additionalCharges: 'Espera con cargo.', cancellationPolicy: 'Cancelación seg?n acuerdo.' },
+    })
+    vi.mocked(prisma.quoteTermsTemplate.findFirst).mockResolvedValue(null)
   })
 
   it('publishes immutable versions and records a portal delivery', async () => {

@@ -246,6 +246,8 @@ describe('official quote document renderer', () => {
     expect(text).toContain('Traslado ejecutivo 1')
     expect(text).toContain('Origen corporativo 1')
     expect(text).toContain('Crédito a 15 días.')
+    expect(text).toContain('Cancelación sin cargo hasta 24 horas antes.')
+    expect(text).toContain('Tiempo de espera sujeto a tarifa vigente.')
     expect(text).toContain('QA-VERIFY-001')
     expect(text).toContain('$2,500.00 MXN')
   })

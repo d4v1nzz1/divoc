@@ -150,6 +150,23 @@ describe('official service-note document renderer', () => {
     expect(text).toContain('$1,595.00 MXN')
   })
 
+  it('prints agreed policies in full over continuation pages and the updated contact', async () => {
+    vi.stubEnv('QUOTE_ISSUER_EMAIL', 'divocte@gmail.com')
+    const dataset = noteDataset()
+    dataset.sheets.push({ name: 'Condiciones comerciales', rows: [
+      { Concepto: 'Incluye', Condición: 'Traslado en ruta.' },
+      { Concepto: 'No incluye', Condición: 'Propinas.' },
+      { Concepto: 'Cargos adicionales', Condición: 'Espera adicional con cargo. '.repeat(200) + 'FIN-CARGOS' },
+      { Concepto: 'Política de cancelación', Condición: 'Cancelar seg?n acuerdo. '.repeat(200) + 'FIN-CANCELACION' },
+    ] })
+    const pdf = inspectPdf(await renderServiceNotePdf(dataset))
+    const text = pdf.pageTexts.join(' ')
+    expect(pdf.pages.length).toBeGreaterThan(2)
+    for (const expected of ['Incluye:', 'No incluye:', 'Cargos adicionales:', 'Política de cancelación:', 'FIN-CARGOS', 'FIN-CANCELACION']) expect(text).toContain(expected)
+    for (const page of pdf.pageTexts) expect(page).toContain('reservaciones@cdivoc.com')
+    expect(text).not.toContain('divocte@gmail.com')
+  })
+
   it('keeps a normal one-segment note on one page', async () => {
     const pdf = inspectPdf(await renderServiceNotePdf(noteDataset()))
     expect(pdf.pages).toHaveLength(1)
