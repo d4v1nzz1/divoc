@@ -24,7 +24,7 @@ export default function AppLayout() {
     <RealtimeProvider>
       <NotificationsProvider>
         <AssistanceProvider>
-        <div className="flex h-dvh overflow-hidden bg-white">
+        <div className="ops-layout flex h-dvh overflow-hidden bg-white">
           <Sidebar />
           <main id="ops-content" className="ops-workspace min-w-0 flex-1 overflow-y-auto flex flex-col">
             <Outlet />

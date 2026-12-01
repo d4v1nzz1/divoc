@@ -1,7 +1,7 @@
 import { FileText } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { NavLink, useNavigate } from 'react-router-dom'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, CalendarCheck, Radio, Car, Users, Building2, Receipt,
   LogOut, Plus, BarChart2, Wrench, UserRound, ShieldCheck, Gauge, Calculator,
@@ -9,7 +9,9 @@ import {
   UserRoundCog,
   ClipboardList,
   BookOpen,
+  ChevronDown,
 } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { canAccessOpsModule } from '@divoc/shared-types'
 import { fmt } from '@/lib/format'
@@ -28,29 +30,44 @@ function loadCollapsed(): boolean {
   }
 }
 
-const NAV = [
-  { to: '/',              label: 'Dashboard',      icon: LayoutDashboard },
+type NavGroup = 'operations' | 'resources' | 'administration'
+type NavItem = { to: string; label: string; icon: LucideIcon; group?: NavGroup; live?: boolean }
+
+const NAV: NavItem[] = [
+  { to: '/', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/centro-control', label: 'Centro de Control', icon: Gauge },
-  { to: '/solicitudes',   label: 'Solicitudes',     icon: ClipboardList },
-  { to: '/cotizaciones', label: 'Cotizaciones', icon: FileText },
-  { to: '/reservaciones', label: 'Reservaciones',  icon: CalendarCheck },
-  { to: '/invoice',       label: 'Invoice',        icon: Receipt },
-  { to: '/operaciones',   label: 'Operaciones',    icon: Radio, live: true },
-  { to: '/flotilla',      label: 'Flotilla',       icon: Car },
-  { to: '/divoc-patrimonial', label: 'Patrimonial', icon: Wrench },
-  { to: '/choferes',      label: 'Choferes',       icon: Users },
-  { to: '/clientes',      label: 'Clientes',       icon: Building2 },
-  { to: '/pasajeros',     label: 'Pasajeros',      icon: UserRound },
-  { to: '/facturacion',   label: 'Facturación',    icon: Receipt },
-  { to: '/contabilidad',  label: 'Contabilidad',   icon: Calculator },
-  { to: '/reportes',      label: 'Reportes',       icon: BarChart2 },
-  { to: '/auditoria',     label: 'Auditoría',      icon: ShieldCheck, adminOnly: true },
+  { to: '/solicitudes', label: 'Solicitudes', icon: ClipboardList, group: 'operations' },
+  { to: '/cotizaciones', label: 'Cotizaciones', icon: FileText, group: 'operations' },
+  { to: '/reservaciones', label: 'Reservaciones', icon: CalendarCheck, group: 'operations' },
+  { to: '/operaciones', label: 'Operaciones', icon: Radio, group: 'operations', live: true },
+  { to: '/pasajeros', label: 'Pasajeros', icon: UserRound, group: 'operations' },
+  { to: '/flotilla', label: 'Flotilla', icon: Car, group: 'resources' },
+  { to: '/divoc-patrimonial', label: 'Patrimonial', icon: Wrench, group: 'resources' },
+  { to: '/choferes', label: 'Choferes', icon: Users, group: 'resources' },
+  { to: '/clientes', label: 'Clientes', icon: Building2, group: 'resources' },
+  { to: '/invoice', label: 'Invoice', icon: Receipt, group: 'administration' },
+  { to: '/facturacion', label: 'Facturación', icon: Receipt, group: 'administration' },
+  { to: '/contabilidad', label: 'Contabilidad', icon: Calculator, group: 'administration' },
+  { to: '/reportes', label: 'Reportes', icon: BarChart2, group: 'administration' },
+  { to: '/auditoria', label: 'Auditoría', icon: ShieldCheck, group: 'administration' },
 ]
+
+const NAV_GROUPS: { id: NavGroup; label: string; icon: LucideIcon }[] = [
+  { id: 'operations', label: 'Operación', icon: Radio },
+  { id: 'resources', label: 'Recursos', icon: Car },
+  { id: 'administration', label: 'Administración', icon: Receipt },
+]
+
+function groupForPath(pathname: string): NavGroup | undefined {
+  return NAV.find(item => item.group && (pathname === item.to || pathname.startsWith(`${item.to}/`)))?.group
+}
 
 export default function Sidebar() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
   const [collapsed, setCollapsed] = useState<boolean>(loadCollapsed)
+  const [openGroup, setOpenGroup] = useState<NavGroup | null>(() => groupForPath(location.pathname) ?? 'operations')
   const [talentOpen, setTalentOpen] = useState(false)
   const [talentInitialRole, setTalentInitialRole] = useState<'ops' | 'driver'>('ops')
   useEffect(() => {
@@ -79,6 +96,11 @@ export default function Sidebar() {
     return () => window.removeEventListener('talent:updated', refresh)
   }, [refreshProfile])
 
+  useEffect(() => {
+    const group = groupForPath(location.pathname)
+    if (group) setOpenGroup(group)
+  }, [location.pathname])
+
   async function handleLogout() {
     await logout()
     navigate('/login')
@@ -96,8 +118,35 @@ export default function Sidebar() {
     })
   }
 
+  function renderNavLink(item: NavItem, grouped = false) {
+    const Icon = item.icon
+    return (
+      <NavLink
+        key={item.to}
+        to={item.to}
+        end={item.to === '/'}
+        title={collapsed ? item.label : undefined}
+        className={({ isActive }) =>
+          `relative flex items-center gap-3 rounded-lg border-l-2 py-2 text-ops-nav transition-colors
+           ${collapsed ? 'justify-center px-3' : grouped ? 'pl-6 pr-2' : 'px-3'}
+           ${isActive
+             ? 'border-ops-blue bg-blue-50 font-bold text-divoc-navy'
+             : 'border-transparent text-slate-600 hover:bg-slate-50 hover:text-divoc-navy'}`
+        }
+      >
+        {({ isActive }) => (
+          <>
+            <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-ops-blue' : 'text-content-secondary'}`} />
+            {!collapsed && <span className="min-w-0 flex-1 truncate">{item.label}</span>}
+            {item.live && <span className={`h-2 w-2 shrink-0 rounded-full bg-emerald-400 ${collapsed ? 'absolute right-1.5 top-1.5 h-1.5 w-1.5' : ''}`} />}
+          </>
+        )}
+      </NavLink>
+    )
+  }
+
   return (
-    <aside className={`${collapsed ? 'w-[68px]' : 'w-[244px]'} sticky top-0 flex h-screen shrink-0 flex-col overflow-hidden border-r border-slate-200 bg-white transition-[width] duration-200 ease-in-out`}>
+    <aside className={`ops-sidebar ${collapsed ? 'w-[68px]' : 'w-[244px]'} sticky top-0 flex h-screen shrink-0 flex-col overflow-hidden border-r border-slate-200 bg-white transition-[width] duration-200 ease-in-out`}>
 
       {/* Logo + toggle */}
       <div className={`flex min-h-[70px] items-center border-b border-slate-100 ${collapsed ? 'flex-col gap-1 px-2 py-3' : 'px-4'}`}>
@@ -133,47 +182,51 @@ export default function Sidebar() {
       </div>
 
       {/* Nav */}
-      <nav className="mt-3 flex-1 space-y-0.5 overflow-y-auto px-2.5">
-        {NAV.filter(item => canAccessOpsModule(user, item.to)).map(({ to, label, icon: Icon, live }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={to === '/'}
-            title={collapsed ? label : undefined}
-            className={({ isActive }) =>
-              `relative flex items-center gap-3 rounded-lg py-2 text-ops-nav transition-all
-               ${collapsed ? 'px-3 justify-center' : 'px-3'}
-               ${isActive
-                ? 'border-l-2 border-ops-blue bg-blue-50 text-divoc-navy pl-[10px]'
-                : 'text-slate-600 hover:text-divoc-navy hover:bg-slate-50 border-l-2 border-transparent'}`
-            }
-          >
-            {({ isActive }) => (
-              <>
-                <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-ops-blue' : 'text-content-secondary'}`} />
-                {!collapsed && <span className={`flex-1 ${isActive ? 'font-bold' : ''}`}>{label}</span>}
-                {live && !collapsed && (
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+      <nav aria-label="Módulos de DIVOC OPS" className="mt-3 min-h-0 flex-1 space-y-0.5 px-2.5">
+        {NAV.filter(item => !item.group && canAccessOpsModule(user, item.to)).map(item => renderNavLink(item))}
+        {NAV_GROUPS.map(group => {
+          const items = NAV.filter(item => item.group === group.id && canAccessOpsModule(user, item.to))
+          const hasTalent = group.id === 'administration' && user?.role === 'admin'
+          if (items.length === 0 && !hasTalent) return null
+          const expanded = !collapsed && openGroup === group.id
+          const containsCurrentPage = groupForPath(location.pathname) === group.id
+          const GroupIcon = group.icon
+          return (
+            <div key={group.id}>
+              <button
+                type="button"
+                onClick={() => {
+                  if (collapsed) {
+                    setCollapsed(false)
+                    try { localStorage.setItem(STORAGE_KEY, '0') } catch { /* preference is optional */ }
+                  }
+                  setOpenGroup(current => current === group.id && !collapsed ? null : group.id)
+                }}
+                aria-expanded={expanded}
+                aria-controls={`ops-nav-${group.id}`}
+                title={collapsed ? group.label : undefined}
+                className={`flex w-full items-center gap-3 rounded-lg py-2 text-ops-nav font-semibold transition-colors hover:bg-slate-50 hover:text-divoc-navy ${collapsed ? 'justify-center px-3' : 'px-3'} ${expanded || containsCurrentPage ? 'text-divoc-navy' : 'text-slate-600'}`}
+              >
+                <GroupIcon className="h-4 w-4 shrink-0 text-content-secondary" />
+                {!collapsed && <><span className="flex-1 text-left">{group.label}</span><ChevronDown className={`h-3.5 w-3.5 transition-transform ${expanded ? 'rotate-180' : ''}`} /></>}
+              </button>
+              <div id={`ops-nav-${group.id}`} hidden={!expanded} className="space-y-0.5">
+                {items.map(item => renderNavLink(item, true))}
+                {hasTalent && (
+                  <button
+                    type="button"
+                    onClick={() => { setTalentInitialRole('ops'); setTalentOpen(true) }}
+                    aria-haspopup="dialog"
+                    className="flex w-full items-center gap-3 rounded-lg border-l-2 border-transparent py-2 pl-6 pr-2 text-ops-nav text-slate-600 transition-colors hover:bg-slate-50 hover:text-divoc-navy"
+                  >
+                    <UserRoundCog className="h-4 w-4 shrink-0 text-content-secondary" />
+                    <span>Talento</span>
+                  </button>
                 )}
-                {live && collapsed && (
-                  <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                )}
-              </>
-            )}
-          </NavLink>
-        ))}
-        {user?.role === 'admin' && (
-          <button
-            type="button"
-            onClick={() => { setTalentInitialRole('ops'); setTalentOpen(true) }}
-            title={collapsed ? 'Talento' : undefined}
-            aria-haspopup="dialog"
-            className={`relative flex w-full items-center gap-3 rounded-lg border-l-2 border-transparent py-2.5 text-ops-nav text-slate-600 transition-all hover:bg-slate-50 hover:text-divoc-navy ${collapsed ? 'justify-center px-3' : 'px-3'}`}
-          >
-            <UserRoundCog className="h-4 w-4 shrink-0 text-content-secondary" />
-            {!collapsed && <span className="flex-1 text-left">Talento</span>}
-          </button>
-        )}
+              </div>
+            </div>
+          )
+        })}
       </nav>
 
       <div className="shrink-0 px-2 py-2">

@@ -78,3 +78,10 @@
   .ops-calendar-button:hover { background-color: #e4eff5; }
   @media (max-width: 639px) { .ops-page { padding: 1rem; } }
 }
+
+/* On short windows, let the page scroll so every navigation item remains reachable. */
+@media (max-height: 640px) {
+  .ops-layout { overflow-y: auto; }
+  .ops-sidebar { position: static; height: max-content; min-height: 100%; overflow: visible; }
+  .ops-layout > main { overflow-y: visible; }
+}
