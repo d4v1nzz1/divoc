@@ -306,35 +306,9 @@ PUBLIC_MIDIVOC_URL="http://localhost:5176"
 PUBLIC_PASSENGER_URL="http://localhost:5177"
 ```
 
-## 💾 Backups
-
-Backups automatizados por `pg_dump` + cron. Ver `scripts/backup.sh`.
-**Bajo control total del cliente** — los respaldos viven donde DIVOC decida (NAS, S3 propio, homelab).
-
-## 👤 Tono del proyecto
-
-- **Cliente:** Lic. Janeth Esparza — formal, "usted", profesional mexicano.
-- **Equipo de Daniel ↔ Claude Code:** español mexicano, "compadre", técnico-cómplice.
-- En el código y los commits: inglés técnico.
-- En la UI para el cliente: español formal mexicano.
-
 ## 🎨 Identidad Visual
 
 Pendiente recibir de DIVOC:
 - Logo vectorial (requerido día 1)
 - Confirmación de dominios cdivoc.com, divochub.com, midivoc.com
 - Paleta y tipografía corporativa (definir en proyecto si no la tienen)
-
-## 📜 Compromisos Contractuales Clave
-
-- **Garantía extendida:** 6 meses post-entrega (sin costo)
-- **Soporte post-garantía:** 6 años con estructura escalonada
-  - Meses 1-24: disponibilidad obligatoria @ $580 MXN/hora
-  - Meses 25-72: mejor esfuerzo razonable @ $580 MXN/hora ajustada por INPC
-- **No reutilización:** la arquitectura específica DIVOC no se reutiliza para terceros
-- **Cesión total de PI al cliente** al recibir el último pago
-- **Comunicación semanal de avance** todos los viernes
-
----
-
-*Stack E aprobado mediante Change Order CO-001 firmado el [fecha por completar]*
